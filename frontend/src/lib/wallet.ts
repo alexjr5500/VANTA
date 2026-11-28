@@ -16,8 +16,10 @@ export function giftRecipientCoins(price: number): number {
 
 export const VANTA_COIN_PACKAGES = [
   { id: 'pkg_starter', name: 'Starter', coins: 100, price: 1, badge: null },
+  { id: 'pkg_250_coins', name: '250 Coins', coins: 250, price: 2.5, badge: null },
   { id: 'pkg_popular', name: 'Popular', coins: 500, price: 5, badge: 'MOST_POPULAR' },
   { id: 'pkg_standard', name: 'Standard', coins: 1000, price: 10, badge: null },
+  { id: 'pkg_2500_coins', name: '2,500 Coins', coins: 2500, price: 25, badge: null },
   { id: 'pkg_premium', name: 'Premium', coins: 5000, price: 50, badge: null },
   { id: 'pkg_elite', name: 'Elite', coins: 10000, price: 100, badge: null },
   { id: 'pkg_ultimate', name: 'Ultimate', coins: 25000, price: 250, badge: 'BEST_VALUE' },
