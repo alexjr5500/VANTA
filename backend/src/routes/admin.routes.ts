@@ -1,3 +1,5 @@
+import { dispatchCreatorSandboxPayout,recoverCreatorSandboxPayout,simulateCreatorSandboxPayout } from '../services/wise-creator-sandbox.service';
+import { resolveRecordedSandboxDispute,listSandboxFinance,refundSandboxCard,reconcileSandboxRefund,recordSandboxDispute,quoteSandboxFiat,submitSandboxFiat,trackSandboxFiat } from '../services/sandbox-finance-workflow.service';
 import { setContentSensitivity } from '../controllers/sensitive-content.controller';
 import { Router } from 'express';
 import { getWiseSandboxPayoutQuote,wiseSandboxEnabled } from '../services/wise-payout-quote.service';
@@ -99,6 +101,39 @@ router.use(authenticate);
 router.use(requireRole(Role.ADMIN, Role.CEO, Role.SUPER_ADMIN, Role.MODERATOR));
 router.use(requireAdminTwoFactorVerified);
 const treasuryRole = requireRole(Role.CEO, Role.SUPER_ADMIN);
+router.get('/finance/sandbox-operations',treasuryRole,requirePermission(Permission.MANAGE_PAYMENTS),async(_req,res)=>{
+ try{res.setHeader('Cache-Control','no-store');res.json(await listSandboxFinance());}catch{res.status(503).json({error:'Sandbox operations unavailable'});}
+});
+router.post('/finance/sandbox-refunds/:orderId',treasuryRole,requirePermission(Permission.MANAGE_PAYMENTS),rateLimiter.otp,async(req:AuthenticatedRequest,res)=>{
+ try{res.json(await refundSandboxCard(req.user!.userId,req.params.orderId,req.body?.amountCents,req.body?.requestId));}catch{res.status(400).json({error:'Refund unavailable; reconcile before retrying'});}
+});
+router.post('/finance/sandbox-refunds/:id/reconcile',treasuryRole,requirePermission(Permission.MANAGE_PAYMENTS),rateLimiter.otp,async(req,res)=>{
+ try{res.json(await reconcileSandboxRefund(req.params.id));}catch{res.status(400).json({error:'Refund not reconciled'});}
+});
+router.post('/finance/sandbox-disputes/:orderId',treasuryRole,requirePermission(Permission.MANAGE_PAYMENTS),rateLimiter.otp,async(req:AuthenticatedRequest,res)=>{
+ try{res.json(await recordSandboxDispute(req.user!.userId,req.params.orderId,req.body?.disputeId));}catch{res.status(400).json({error:'Dispute not verified'});}
+});
+router.post('/finance/sandbox-disputes/:id/resolve',treasuryRole,requirePermission(Permission.MANAGE_PAYMENTS),rateLimiter.otp,async(req:AuthenticatedRequest,res)=>{
+ try{res.json(await resolveRecordedSandboxDispute(req.user!.userId,req.params.id,req.body||{}));}catch{res.status(400).json({error:'Dispute resolution requires reconciliation'});}
+});
+router.post('/finance/sandbox-fiat/:creatorId/quote',treasuryRole,requirePermission(Permission.PROCESS_WITHDRAWALS),rateLimiter.otp,async(req:AuthenticatedRequest,res)=>{
+ try{res.json(await quoteSandboxFiat(req.user!.userId,req.params.creatorId,req.body||{}));}catch{res.status(400).json({error:'Sandbox quote unavailable'});}
+});
+router.post('/finance/sandbox-fiat/:id/submit',treasuryRole,requirePermission(Permission.PROCESS_WITHDRAWALS),rateLimiter.otp,async(req,res)=>{
+ try{res.json(await submitSandboxFiat(req.params.id));}catch{res.status(400).json({error:'Sandbox transfer requires reconciliation'});}
+});
+router.post('/finance/sandbox-fiat/:id/track',treasuryRole,requirePermission(Permission.PROCESS_WITHDRAWALS),rateLimiter.otp,async(req,res)=>{
+ try{res.json(await trackSandboxFiat(req.params.id));}catch{res.status(400).json({error:'Sandbox transfer not verified'});}
+});
+router.post('/finance/sandbox-creator-payout/:id/dispatch',treasuryRole,requirePermission(Permission.PROCESS_WITHDRAWALS),rateLimiter.otp,async(req,res)=>{
+ try{res.json(await dispatchCreatorSandboxPayout(req.params.id));}catch{res.status(400).json({error:'Sandbox draft unavailable; reconcile before retrying'});}
+});
+router.post('/finance/sandbox-creator-payout/:id/recover',treasuryRole,requirePermission(Permission.PROCESS_WITHDRAWALS),rateLimiter.otp,async(req,res)=>{
+ try{res.json(await recoverCreatorSandboxPayout(req.params.id));}catch{res.status(400).json({error:'Sandbox recovery unavailable'});}
+});
+router.post('/finance/sandbox-creator-payout/:id/simulate',treasuryRole,requirePermission(Permission.PROCESS_WITHDRAWALS),rateLimiter.otp,async(req,res)=>{
+ try{res.json(await simulateCreatorSandboxPayout(req.params.id,req.body?.status));}catch{res.status(400).json({error:'Sandbox simulation unavailable'});}
+});
 router.get('/finance/provider-readiness',treasuryRole,requirePermission(Permission.MANAGE_PAYMENTS),(_req,res)=>{
  res.setHeader('Cache-Control','no-store');res.json({cryptoAdmission:!!financeLimits(),paystackMode:paystackMode(),wiseSandbox:wiseSandboxEnabled(),cardFulfillmentConnected:paystackTestCheckoutEnabled(),fiatPayoutsEnabled:false});
 });

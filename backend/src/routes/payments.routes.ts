@@ -1,3 +1,5 @@
+import { handleSandboxPaystackEvent } from '../services/sandbox-finance-workflow.service';
+import { financeSandboxEnabled } from '../services/sandbox-finance-provider.service';
 import { Router, Request, Response } from 'express';
 import { rateLimiter } from '../security/rateLimiter';
 
@@ -38,4 +40,11 @@ router.post('/webhook', rateLimiter.coinWebhook, (_req: Request, res: Response) 
 
 
 
+router.post('/shop/paystack/webhook',rateLimiter.coinWebhook,async(req:Request,res:Response)=>{
+ if(!financeSandboxEnabled()){res.status(503).json({error:'Sandbox webhook disabled'});return;}
+ const raw=(req as Request & {rawBody?:string}).rawBody;
+ if(typeof raw!=='string'){res.status(400).json({error:'Raw body required'});return;}
+ try{res.json(await handleSandboxPaystackEvent(raw,req.headers['x-paystack-signature']));}
+ catch{res.status(400).json({error:'Sandbox event verification or reconciliation failed'});}
+});
 export default router;

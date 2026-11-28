@@ -4,7 +4,7 @@ on:
   push:
     branches: [fix/moderation-removal-propagation-2026-11-15-compliance-base, fix/privacy-analytics-consent-enforcement]
   pull_request:
-    branches: [main]
+    branches: [main, feat/vanta-shop-checkout-320]
   workflow_dispatch:
 
 permissions:
@@ -98,6 +98,8 @@ jobs:
           src/__tests__/wallet.coin-purchase.test.ts
           src/__tests__/blockchain-verifier.service.test.ts
           src/__tests__/finance-provider-boundaries.test.ts
+          src/__tests__/sandbox-finance-provider.test.ts
+          src/__tests__/sandbox-finance-lifecycle.test.ts
           src/__tests__/fireblocks-readonly.service.test.ts
           src/__tests__/shop-card.config.test.ts
           src/__tests__/shop-card.service.test.ts
