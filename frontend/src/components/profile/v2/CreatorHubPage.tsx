@@ -380,10 +380,10 @@ function ProfileFailure({ kind, retry }: { kind: string; retry: () => void }) {
   const banned = kind === 'account-banned';
   const unauthorized = kind === 'unauthorized';
   return <main className="profile-page"><div className="profile-state full-page" role="alert">
-    <span className="profile-state-code">{notFound ? '404' : suspended ? 'SUSPENDED' : banned ? 'BANNED' : unauthorized ? 'PRIVATE' : 'PROFILE ERROR'}</span>
+    <span className="profile-state-code">{notFound ? 'ACCOUNT UNAVAILABLE' : suspended ? 'SUSPENDED' : banned ? 'BANNED' : unauthorized ? 'PRIVATE' : 'PROFILE ERROR'}</span>
     <Info size={28} />
-    <h1>{notFound ? 'Profile not found' : unauthorized ? 'This profile is unavailable' : 'Couldn\'t load this profile'}</h1>
-    <p>{notFound ? 'The account may have been removed or the username has changed.' : suspended ? 'This account has been suspended by VANTA moderation. Its profile is unavailable while the suspension is active.' : banned ? 'This account has been banned from VANTA. Its profile is unavailable.' : unauthorized ? 'Sign in with an account that has permission to view this profile.' : kind}</p>
+    <h1>{notFound ? 'User not found' : unauthorized ? 'This profile is unavailable' : 'Couldn\'t load this profile'}</h1>
+    <p>{notFound ? 'This username does not exist or the account is no longer available.' : suspended ? 'This account has been suspended by VANTA moderation. Its profile is unavailable while the suspension is active.' : banned ? 'This account has been banned from VANTA. Its profile is unavailable.' : unauthorized ? 'Sign in with an account that has permission to view this profile.' : kind}</p>
     {!notFound && <button className="profile-button" onClick={retry}><RefreshCw size={15} />Try again</button>}
   </div></main>;
 }
