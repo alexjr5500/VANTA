@@ -139,7 +139,7 @@ export class CreatorService {
       totalSaves: saves,
 
       giftsReceived: user._count.receivedGifts,
-      coins: user.coins ?? user.wallet?.coinBalance ?? 0,
+      coins: user.wallet?.coinBalance ?? user.coins ?? 0,
       earnings: user.wallet?.lifetimeEarnings ?? user.earnings ?? 0,
       earningsBalance: user.wallet?.earningsBalance ?? 0,
     };
