@@ -2,6 +2,7 @@ import { prisma } from '../prisma';
 import { resolveShopGiftRecipient } from './shop-gift.service';
 import { shopCryptoNetworks, shopLiveCryptoEnabled } from '../config/shop-crypto.config';
 import { shopSandboxEnabled } from '../config/shop-sandbox.config';
+import { isShopCustomCoinQuantity } from '../config/shop-custom-quantity.config';
 import { coinsToUsd } from '../config/wallet.config';
 import { walletService } from './wallet.service';
 import { auditLog } from '../security/auditLog';
@@ -127,8 +128,8 @@ export class CoinPaymentService {
 
     const recipientUserId = await resolveShopGiftRecipient(userId, recipientId, dedicatedInvoice);
     const isCustom = packageId === 'custom';
-    if (isCustom && ((!shopSandboxEnabled() && !shopLiveCryptoEnabled()) || typeof customCoins !== 'number' || !Number.isSafeInteger(customCoins) || customCoins < 100 || customCoins > 100000)) {
-      throw new Error('Custom quantity must be a whole number from 100 to 100,000 in an enabled checkout.');
+    if (isCustom && ((!shopSandboxEnabled() && !shopLiveCryptoEnabled()) || !isShopCustomCoinQuantity(customCoins))) {
+      throw new Error('Custom quantity must be a whole number from 30,000 to 1,000,000 in an enabled checkout.');
     }
     const pkg = isCustom
       ? { id: null, name: 'Custom amount', coins: customCoins as number, price: coinsToUsd(customCoins as number), isActive: true }
