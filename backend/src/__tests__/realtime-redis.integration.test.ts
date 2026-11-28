@@ -3,7 +3,7 @@ import type { AddressInfo } from 'net';
 import { randomUUID } from 'crypto';
 import { Server } from 'socket.io';
 import { io as connect, Socket } from 'socket.io-client';
-import { RealtimeRedisAdapter, realtimeRedisConfig } from '../services/realtime-redis-adapter';
+import { RealtimeRedisAdapter, realtimeRedisConfig, observePublishFailure } from '../services/realtime-redis-adapter';
 import { observeRoomPresence } from '../services/realtime-presence';
 
 describe('realtime adapter configuration', () => {
@@ -15,6 +15,30 @@ describe('realtime adapter configuration', () => {
     expect(() => realtimeRedisConfig({ ...env, VANTA_SOCKET_REDIS_PREFIX: 'socket.io' })).toThrow();
     expect(() => realtimeRedisConfig({ ...env, VANTA_SOCKET_REDIS_TRANSPORT: 'polling' })).toThrow();
     expect(() => realtimeRedisConfig({ ...env, VANTA_SOCKET_REDIS_URL: 'https://example.com' })).toThrow();
+  });
+});
+
+describe('realtime publish rejection handling', () => {
+  it('observes an ignored rejection and preserves the rejected result', async () => {
+    const error = new Error('Redis unavailable');
+    const report = jest.fn();
+    const failed = Promise.reject(error);
+    expect(observePublishFailure(failed, report)).toBe(failed);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(report).toHaveBeenCalledTimes(1);
+    await expect(failed).rejects.toBe(error);
+  });
+  it('preserves successful publish results', async () => {
+    const report = jest.fn();
+    await expect(observePublishFailure(Promise.resolve(2), report)).resolves.toBe(2);
+    expect(report).not.toHaveBeenCalled();
+  });
+  it('contains diagnostic errors without changing the command result', async () => {
+    const error = new Error('Redis unavailable');
+    const failed = Promise.reject(error);
+    observePublishFailure(failed, () => { throw new Error('report unavailable'); });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    await expect(failed).rejects.toBe(error);
   });
 });
 
