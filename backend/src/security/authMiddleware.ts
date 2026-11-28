@@ -64,7 +64,8 @@ export async function authenticate(req: AuthenticatedRequest, res: Response, nex
 
     // Check session expiry
     if (session.expiresAt < new Date()) {
-      await prisma.session.delete({ where: { id: session.id } });
+      // Access expiry is recoverable using the independently expiring refresh token.
+      // Do not delete the session here or race a concurrent rotation.
       res.status(401).json({ error: 'Session expired' });
       return;
     }

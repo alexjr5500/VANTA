@@ -154,7 +154,7 @@ export async function subscribeAndRegister(
 
   let subscription: PushSubscription | null = null;
   try {
-    subscription = await manager.subscribe({
+    subscription = await manager.getSubscription() || await manager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: config.vapidPublicKey,
     });
@@ -188,7 +188,7 @@ const token = JSON.stringify({
     authToken
   );
 
-  if (!device) {
+  if (!device?.isActive) {
     // A browser subscription alone is not a completed registration. Keep the
     // UI out of the enabled state until the authenticated backend confirms the
     // device record; a later refresh can safely retry this idempotent upsert.
@@ -204,26 +204,26 @@ const token = JSON.stringify({
   return { ok: true, permission, deviceId: device.id };
 }
 
-/** Best-effort unsubscribe + tell the backend the token is dead (logout). */
-export async function unsubscribeAndUnregister(authToken: string | null): Promise<void> {
-  let token: string | null = null;
+/** Remove the confirmed server registration and the browser subscription.
+ * Keep the stored token on failure so an explicit retry can finish cleanup. */
+export async function unsubscribeAndUnregister(authToken: string | null): Promise<boolean> {
   try {
-    token = localStorage.getItem(STORED_TOKEN_KEY);
-  } catch {
-    token = null;
-  }
-
-  if (token) {
-    if (authToken) {
-      await unregisterDeviceByToken(token, authToken).catch(() => undefined);
-    }
-    try {
-      localStorage.removeItem(STORED_TOKEN_KEY);
-      localStorage.removeItem(STORED_DEVICE_ID_KEY);
-    } catch {
-      // ignore
-    }
-  }
+    const registration = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration('/') : undefined;
+    const subscription = await registration?.pushManager?.getSubscription();
+    const token = localStorage.getItem(STORED_TOKEN_KEY) || (subscription ? JSON.stringify({
+      endpoint: subscription.endpoint,
+      expirationTime: subscription.expirationTime,
+      keys: {
+        p256dh: bufferToBase64Url(subscription.getKey('p256dh') ?? new ArrayBuffer(0)),
+        auth: bufferToBase64Url(subscription.getKey('auth') ?? new ArrayBuffer(0)),
+      },
+    }) : null);
+    if (token && (!authToken || !await unregisterDeviceByToken(token, authToken))) return false;
+    if (subscription && !await subscription.unsubscribe()) return false;
+    localStorage.removeItem(STORED_TOKEN_KEY);
+    localStorage.removeItem(STORED_DEVICE_ID_KEY);
+    return true;
+  } catch { return false; }
 }
 
 /** Human-readable device description for the settings screen. */

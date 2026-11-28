@@ -7,6 +7,8 @@ import { authGetMe, authRefreshToken, authLogout } from '@/lib/authApi';
 import type { AuthUser } from '@/lib/authApi';
 import { ApiError } from '@/lib/api';
 import { invalidateCache } from '@/lib/apiClient';
+import { unregisterDeviceByToken } from '@/lib/pushApi';
+import { unsubscribeAndUnregister } from '@/lib/pushClient';
 import { emitProfileMediaUpdate, versionMediaUrl } from '@/lib/profileMedia';
 
 interface AuthContextType {
@@ -48,6 +50,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const tokenRef = useRef<string | null>(null);
   const refreshTokenRef = useRef<string | null>(null);
   const refreshInFlightRef = useRef<Promise<string | null> | null>(null);
+  const sessionGeneration = useRef(0);
+  const loggingOut = useRef(false);
+  const needsRefresh = useRef(false);
   
   const router = useRouter();
   const pathname = usePathname();
@@ -150,6 +155,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   // Clear session
   const clearSession = useCallback(async () => {
+    sessionGeneration.current++;
+    needsRefresh.current = false;
+    invalidateCache();
     setToken(null);
     setRefreshToken(null);
     setUser(null);
@@ -164,8 +172,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   // Refresh access token
   const refreshAccessToken = useCallback(async (currentRefreshToken: string) => {
+    if (loggingOut.current) return null;
     if (refreshInFlightRef.current) return refreshInFlightRef.current;
-
+    const generation = sessionGeneration.current;
+    const currentUserId = userRef.current?.id;
+    const stillCurrent = () => sessionGeneration.current === generation && userRef.current?.id === currentUserId;
     setIsRefreshing(true);
     const refreshPromise = (async () => {
       const executeRefresh = async () => {
@@ -173,9 +184,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         try {
           // Another tab may have rotated the token while this caller waited.
           const latestRefreshToken = await storage.getItem(REFRESH_TOKEN_STORAGE_KEY);
-          attemptedRefreshToken = latestRefreshToken || currentRefreshToken;
+          if (!stillCurrent() || !latestRefreshToken) return null;
+          if (latestRefreshToken !== currentRefreshToken) {
+            // A different tab may have rotated or replaced the session. Never
+            // replay its refresh token using credentials from an older login.
+            return null;
+          }
+          attemptedRefreshToken = latestRefreshToken;
           const response = await authRefreshToken({ refreshToken: attemptedRefreshToken });
-          if (!response.token) return null;
+          if (!response.token || !response.refreshToken || !stillCurrent()) return null;
+          if (await storage.getItem(REFRESH_TOKEN_STORAGE_KEY) !== attemptedRefreshToken || !stillCurrent()) return null;
+          needsRefresh.current = false;
+          invalidateCache();
 
           setToken(response.token);
           tokenRef.current = response.token;
@@ -190,11 +210,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         } catch (error) {
           // Only a definitive 401 from the refresh endpoint invalidates the
           // session. Keep the stored session through outages/restarts.
+          if (!stillCurrent()) return null;
+          needsRefresh.current = true;
           if (error instanceof ApiError && error.statusCode === 401) {
             // A second tab may have rotated the token while this request was
             // in flight. Never erase a newer persisted session.
             const latestRefreshToken = await storage.getItem(REFRESH_TOKEN_STORAGE_KEY);
-            if (!latestRefreshToken || latestRefreshToken === attemptedRefreshToken) {
+            if (stillCurrent() && latestRefreshToken === attemptedRefreshToken) {
               await clearSession();
               setError('Session expired. Please log in again.');
             }
@@ -313,6 +335,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   // Login
   const login = useCallback(async (userData: AuthUser, accessToken: string, newRefreshToken?: string) => {
+    sessionGeneration.current++;
+    loggingOut.current = false;
+    needsRefresh.current = false;
+    invalidateCache();
     setToken(accessToken);
     setRefreshToken(newRefreshToken || null);
     setUser(userData);
@@ -333,19 +359,32 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   // Logout
   const logout = useCallback(async () => {
-    if (token) {
-      try {
-        await authLogout(token);
-      } catch (error) {
-        console.warn('Logout API call failed:', error);
-        // Continue with local logout even if API fails
+    if (loggingOut.current) return;
+    loggingOut.current = true;
+    const generation = sessionGeneration.current;
+    try {
+      // Let a rotation already in progress settle before revoking the latest token.
+      await refreshInFlightRef.current;
+      if (generation !== sessionGeneration.current) return;
+      const activeToken = tokenRef.current;
+      if (activeToken) {
+        try {
+          if (/\bVANTAAndroid\b/.test(navigator.userAgent)) {
+            const native = window as Window & { __VANTA_NATIVE_FCM_TOKEN__?: string };
+            if (native.__VANTA_NATIVE_FCM_TOKEN__) await unregisterDeviceByToken(native.__VANTA_NATIVE_FCM_TOKEN__, activeToken);
+          } else {
+            await unsubscribeAndUnregister(activeToken);
+          }
+        } catch { console.warn('Push unregister temporarily unavailable'); }
+        try { await authLogout(activeToken); }
+        catch { console.warn('Logout API call failed'); }
       }
-    }
-    
-    await clearSession();
-    setError(null);
-    router.push('/login');
-  }, [token, clearSession, router]);
+      if (generation !== sessionGeneration.current) return;
+      await clearSession();
+      setError(null);
+      router.push('/login');
+    } finally { loggingOut.current = false; }
+  }, [clearSession, router]);
 
   // Restore session on mount
   useEffect(() => {
@@ -359,7 +398,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       const expiredToken = (event as CustomEvent<{ token?: string }>).detail?.token;
       // Ignore a late 401 from a request that used a token already replaced by
       // a successful refresh.
-      if (expiredToken && tokenRef.current && expiredToken !== tokenRef.current) return;
+      if (loggingOut.current || !expiredToken || expiredToken !== tokenRef.current) return;
+      needsRefresh.current = true;
+      const generation = sessionGeneration.current;
       const storedRefreshToken = refreshTokenRef.current;
       if (storedRefreshToken) {
         void refreshAccessToken(storedRefreshToken);
@@ -368,6 +409,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         // hydration, or a cross-tab rotation). Re-read it before concluding
         // that the persistent session is absent.
         void storage.getItem(REFRESH_TOKEN_STORAGE_KEY).then((persistedRefreshToken) => {
+          if (generation !== sessionGeneration.current || expiredToken !== tokenRef.current || loggingOut.current) return;
           if (persistedRefreshToken) {
             setRefreshToken(persistedRefreshToken);
             refreshTokenRef.current = persistedRefreshToken;
@@ -386,7 +428,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   // Keep the persistent session and retry when connectivity/app focus returns.
   useEffect(() => {
     const recoverPersistedSession = () => {
-      if (tokenRef.current || !refreshTokenRef.current || refreshInFlightRef.current) return;
+      if ((tokenRef.current && !needsRefresh.current) || !refreshTokenRef.current || refreshInFlightRef.current || loggingOut.current) return;
       void refreshAccessToken(refreshTokenRef.current);
     };
     window.addEventListener('online', recoverPersistedSession);
@@ -402,6 +444,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     if (!token || !refreshToken) return;
 
     const interval = setInterval(async () => {
+      if (loggingOut.current || !navigator.onLine || document.hidden) return;
       await refreshAccessToken(refreshToken);
     }, REFRESH_TOKEN_INTERVAL);
 

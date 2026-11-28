@@ -3,6 +3,7 @@ import { SOCKET_BASE_URL } from './api';
 
 // Socket connection pool for reusing connections
 const socketPool = new Map<string, Socket>();
+const poolTokens = new Map<string, string | undefined>();
 
 // Event batching configuration
 const BATCH_INTERVAL = 100; // ms to batch events
@@ -68,9 +69,10 @@ export const createSocket = (token?: string, namespace?: string, poolKey?: strin
 
   // Reuse existing socket connection from pool
   const existing = socketPool.get(key);
-  if (existing?.connected) {
+  if (existing && poolTokens.get(key) === token && (existing.connected || existing.active)) {
     return existing;
   }
+  if (existing) existing.disconnect();
   
   const socket: Socket = io(namespace && namespace.startsWith('/') ? SOCKET_BASE_URL + namespace : SOCKET_BASE_URL, {
     ...RECONNECTION_CONFIG,
@@ -101,13 +103,15 @@ export const createSocket = (token?: string, namespace?: string, poolKey?: strin
   
   // Store in pool for reuse
   socketPool.set(key, socket);
+  poolTokens.set(key, token);
   
   // Clean up on disconnect
   socket.on('disconnect', () => {
     // Don't remove from pool immediately - allow reconnection
     setTimeout(() => {
-      if (!socket.connected) {
+      if (!socket.connected && !socket.active && socketPool.get(key) === socket) {
         socketPool.delete(key);
+        poolTokens.delete(key);
       }
     }, 5000);
   });
@@ -121,6 +125,7 @@ export const disconnectAllSockets = () => {
     socket.disconnect();
     socketPool.delete(key);
   }
+  poolTokens.clear();
   // Clear event buffers
   for (const [key, timer] of batchTimers) {
     clearTimeout(timer);
