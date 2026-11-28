@@ -102,7 +102,9 @@ const activityTabs = [
 type ActivityTab = typeof activityTabs[number]['id'];
 
 function activityMessage(notification: VantaNotification, actorName?: string | null) {
-  const message = notification.message || notification.title || 'New notification';
+  const message = notification.message?.trim().toLowerCase() === 'processed by admin'
+    ? notification.title || 'Your account received a moderation update.'
+    : notification.message || notification.title || 'New notification';
   if (!actorName) return message;
   const data = metadataOf(notification);
   const names = [actorName, notification.actor?.username, data.followerUsername, data.likerUsername, data.commenterUsername, data.senderUsername]
@@ -297,7 +299,8 @@ export default function NotificationsPage() {
             const normalizedType = normalizedTypeOf(notification);
             const Icon = iconByType[normalizedType] ?? Bell;
             const data = metadataOf(notification);
-            const actorName = notification.actor?.fullName || notification.actor?.username;
+            const moderation = ['moderation_warning', 'account_banned', 'account_suspended'].includes(normalizedType);
+            const actorName = moderation ? undefined : notification.actor?.fullName || notification.actor?.username;
             const destination = notificationDestination(notification);
             const thumbnail = [data.thumbnailUrl, data.imageUrl].find(value => typeof value === 'string' && value.trim());
             const message = activityMessage(notification, actorName);
@@ -305,7 +308,7 @@ export default function NotificationsPage() {
               <button type="button" onClick={() => void openNotification(notification)} className="flex w-full items-start gap-3 px-4 py-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#d6a83f]" aria-label={`${notification.read ? 'Read' : 'Unread'} notification: ${actorName ? actorName + ' ' : ''}${message}${destination ? '. Open related content' : ''}`}>
                 <span className={cn('mt-1 flex w-7 shrink-0 justify-center', activityColor(normalizedType))}><Icon size={26} strokeWidth={2.2} aria-hidden="true" /></span>
                 <div className="min-w-0 flex-1">
-                  {notification.actor && <div className="mb-1.5"><Avatar src={notification.actor.avatar} alt={actorName || 'User'} size="md" /></div>}
+                  {!moderation && notification.actor && <div className="mb-1.5"><Avatar src={notification.actor.avatar} alt={actorName || 'User'} size="md" /></div>}
                   <p className="break-words text-sm leading-5 text-white/85">
                     {actorName && <><strong className="font-bold text-white">{actorName}</strong>{notification.actor?.verified && notification.actor.verificationType && <span className="ml-1 inline-flex align-middle"><VerificationBadge verified type={notification.actor.verificationType} size="sm" /></span>}{' '}</>}
                     {message}{' '}<span className="whitespace-nowrap text-white/45">· <time dateTime={notification.createdAt}>{localTime(notification.createdAt)}</time></span>
