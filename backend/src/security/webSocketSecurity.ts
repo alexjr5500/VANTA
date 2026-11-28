@@ -10,6 +10,7 @@ import { config } from './config';
 import { auditLog } from './auditLog';
 import { Role, hasPermission, Permission, parseRole } from './rbac';
 import { rateLimiter } from './rateLimiter';
+import { bindSocketSession } from './socketSessionLifecycle';
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
@@ -26,7 +27,7 @@ export async function authenticateSocket(
 ): Promise<void> {
   const token = socket.handshake.auth?.token || socket.handshake.query?.token;
 
-  if (!token) {
+  if (typeof token !== 'string' || !token) {
     return next(new Error('Authentication required'));
   }
 
@@ -36,9 +37,11 @@ export async function authenticateSocket(
       userId?: string;
       role?: string;
       sessionId?: string;
+      type?: string;
+      exp?: number;
     };
 
-    if (!decoded || !decoded.userId) {
+    if (!decoded || !decoded.userId || decoded.type !== 'access' || !decoded.sessionId) {
       return next(new Error('Invalid token'));
     }
 
@@ -61,7 +64,7 @@ export async function authenticateSocket(
       return next(new Error('Session invalid or revoked'));
     }
 
-    if (decoded.sessionId && decoded.sessionId !== session.id) {
+    if (decoded.sessionId !== session.id) {
       return next(new Error('Session invalid or revoked'));
     }
 
@@ -85,11 +88,14 @@ export async function authenticateSocket(
     socket.sessionId = session.id;
 
     // Join user-specific room
-    socket.join(`user:${decoded.userId}`);
+    await socket.join(`user:${decoded.userId}`);
+    await bindSocketSession(socket, decoded.userId, session.id, token, new Date(Math.min(session.expiresAt.getTime(), (decoded.exp ?? 0) * 1000)));
 
     next();
   } catch (error) {
-    next(new Error('Authentication failed'));
+    if (error instanceof jwt.TokenExpiredError) return next(new Error('Session expired'));
+    if (error instanceof jwt.JsonWebTokenError) return next(new Error('Invalid token'));
+    next(new Error('Authentication temporarily unavailable'));
   }
 }
 
@@ -319,6 +325,7 @@ export const eventSubscriptionManager = new EventSubscriptionManager();
  * Socket disconnect handler - logs session end
  */
 export function handleDisconnect(socket: AuthenticatedSocket, managePresence = true): void {
+  eventCounts.delete(socket.id);
   if (socket.userId) {
     auditLog.log({
       userId: socket.userId,
