@@ -109,7 +109,7 @@ describe('canonical authenticate', () => {
     await authenticate(req, res, jest.fn());
     expect(res.status).toHaveBeenCalledWith(401);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'Session expired' }));
-    expect(prisma.session.delete).toHaveBeenCalledWith({ where: { id: 'sess1' } });
+    expect(prisma.session.delete).not.toHaveBeenCalled();
   });
 
   test('rejects a token whose sessionId does not match the session row', async () => {
