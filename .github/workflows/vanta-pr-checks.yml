@@ -76,6 +76,8 @@ jobs:
           src/__tests__/private-media.service.test.ts
           src/__tests__/private-media.controller.test.ts
           src/__tests__/chat.service.test.ts
+          src/__tests__/chat-contact.service.test.ts
+          src/__tests__/chat-contact.routes.test.ts
           src/__tests__/upload.service.test.ts
           src/__tests__/chunk-upload.service.test.ts
           src/__tests__/reel-media-finalization.test.ts
@@ -100,6 +102,7 @@ jobs:
           src/__tests__/finance-provider-boundaries.test.ts
           src/__tests__/fireblocks-readonly.service.test.ts
           src/__tests__/shop-card.config.test.ts
+          src/__tests__/shop-custom-quantity.config.test.ts
           src/__tests__/shop-card.service.test.ts
           src/__tests__/shop-coin-badge.service.test.ts
           src/__tests__/shop-crypto.config.test.ts
