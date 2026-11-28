@@ -2879,7 +2879,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         <div className="flex h-14 min-h-14 shrink-0 items-center justify-between border-b border-white/[0.08] px-4">
           <div className="flex items-center gap-3">
             <h1 className="text-base font-semibold tracking-tight text-[var(--vanta-gold-bright)]">Chats</h1>
-            <button type="button" onClick={() => router.push('/chat/requests')} className="flex min-h-10 items-center gap-1.5 text-xs text-[var(--vanta-gold)]" aria-label="Message requests"><UserPlus size={16} /> Requests</button>
+            <button type="button" onClick={() => router.push('/chat/requests')} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] px-3 text-xs font-medium text-[var(--vanta-gold)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]" aria-label="Message requests"><UserPlus size={16} /> Requests</button>
           </div>
           <button type="button" onClick={() => router.push('/notifications')} aria-label="Open notifications" className="relative grid h-10 w-10 shrink-0 place-items-center rounded-lg text-[#dfbd55] transition hover:bg-white/[.06] hover:text-[#f2c75c]">
             <Bell size={18} />
