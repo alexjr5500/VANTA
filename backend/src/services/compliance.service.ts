@@ -817,7 +817,7 @@ For questions about your data, contact privacy@vanta.app
             userId: targetUserId, actorId: adminId,
             type: action === 'warn' ? 'MODERATION_WARNING' : action === 'ban' ? 'ACCOUNT_BANNED' : 'ACCOUNT_SUSPENDED',
             title: action === 'warn' ? 'VANTA policy warning' : action === 'ban' ? 'Account banned' : 'Account suspended',
-            message: note || (action === 'warn' ? 'Your account received a policy warning.' : action === 'ban' ? 'Your account has been banned following a moderation review.' : 'Your account has been suspended following a moderation review.'),
+            message: (note?.trim().toLowerCase() !== 'processed by admin' && note?.trim()) || (action === 'warn' ? 'Your account received a policy warning.' : action === 'ban' ? 'Your account has been banned following a moderation review.' : 'Your account has been suspended following a moderation review.'),
             entityType: 'COMPLIANCE', entityId: reportId,
             data: JSON.stringify({ action, targetType: report.targetType, targetId: report.targetId }),
           },
