@@ -1,3 +1,4 @@
+import { requirePaystackTestProof } from './shop-paystack-proof.service';
 import { requireShopPaymentProof } from './shop-payment-proof.service';
 import { shopCardEnabled } from '../config/shop-card.config';
 import { shopSandboxEnabled } from '../config/shop-sandbox.config';
@@ -594,14 +595,15 @@ export class WalletService {
       throw new Error("This purchase was refunded and cannot be completed again.");
     }
     const dedicated = options.mode === 'live' && options.dedicatedInvoiceId ? await requireShopPaymentProof('coins',order,options.dedicatedInvoiceId,options.providerOrderId) : null;
-    const creditable = dedicated ? [...COIN_PAYMENT_CREDITABLE_STATUSES, 'EXPIRED'] : [...COIN_PAYMENT_CREDITABLE_STATUSES];
+    const paystack = order.paymentMethod==='paystack-card' ? await requirePaystackTestProof('coins',order,options.mode,options.providerOrderId):null;
+    const creditable = dedicated || paystack ? [...COIN_PAYMENT_CREDITABLE_STATUSES, 'EXPIRED'] : [...COIN_PAYMENT_CREDITABLE_STATUSES];
     if (!creditable.includes(order.status)) {
       throw new Error(`This purchase order cannot be completed (status: ${order.status}).`);
     }
     if (order.paymentMethod === "stripe-card") {
       const paid = await prisma.shopCardCheckout.findFirst({ where: { orderId, payerId: userId, product: "coins", paidAt: { not: null }, paymentIntentId: { not: null } } });
       if (!shopCardEnabled() || options.mode !== "test" || !paid || paid.amountCents !== Math.round(order.amount * 100) || options.providerOrderId !== paid.paymentIntentId || !order.expiresAt || order.expiresAt.getTime() <= Date.now()) throw new Error("Card payment is not verified or expired.");
-    } else if (!dedicated && COIN_PAYMENT_ORDER_TTL_SECONDS > 0) {
+    } else if (!dedicated && !paystack && COIN_PAYMENT_ORDER_TTL_SECONDS > 0) {
       const createdAt = new Date(order.createdAt).getTime();
       if (Date.now() - createdAt > COIN_PAYMENT_ORDER_TTL_SECONDS * 1000) {
         throw new Error("This payment session has expired. Please start a new purchase.");
@@ -639,6 +641,7 @@ export class WalletService {
     // Conditional status flip makes the completion idempotent under concurrency:
     // a second request finds 0 rows updated and cannot credit twice.
     const result = await prisma.$transaction(async (tx) => {
+      if(paystack) await requirePaystackTestProof('coins',order,options.mode,options.providerOrderId,tx);
       if (dedicated) {
         await tx.$queryRaw`SELECT "id" FROM "ShopCryptoInvoice" WHERE "id" = ${dedicated.id} FOR UPDATE`;
         await requireShopPaymentProof("coins",order,dedicated.id,options.providerOrderId,tx);

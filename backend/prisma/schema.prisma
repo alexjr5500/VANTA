@@ -3948,3 +3948,20 @@ model ShopCryptoCase {
   refundHash String? @unique
   @@index([status, createdAt])
 }
+
+model ShopPaystackCheckout {
+ id String @id @default(cuid())
+ orderId String @unique
+ payerId String
+ product String
+ email String
+ reference String @unique
+ amountCents Int
+ checkoutUrl String?
+ providerPaymentId String? @unique
+ paidAt DateTime?
+ settledAt DateTime?
+ expiresAt DateTime
+ createdAt DateTime @default(now())
+ @@index([payerId, createdAt])
+}

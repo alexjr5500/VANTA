@@ -1,3 +1,4 @@
+import { requirePaystackTestProof } from './shop-paystack-proof.service';
 import { requireShopPaymentProof } from './shop-payment-proof.service';
 import { shopCoinBadgeEnabled, badgeCoinCost } from '../config/shop-coin-badge.config';
 import { shopCryptoNetworks, shopLiveCryptoEnabled } from '../config/shop-crypto.config';
@@ -297,11 +298,12 @@ export class VerificationPaymentService {
       throw new Error('This purchase was refunded and cannot be completed again.');
     }
     const dedicated = options.mode === 'live' && options.dedicatedInvoiceId ? await requireShopPaymentProof('badge',existingAttempt,options.dedicatedInvoiceId,options.providerReference) : null;
-    const activable = dedicated ? [...VERIFICATION_PURCHASE_ACTIVABLE_STATUSES,'EXPIRED'] : [...VERIFICATION_PURCHASE_ACTIVABLE_STATUSES];
+    const paystack=existingAttempt.network==='paystack-card'?await requirePaystackTestProof('badge',existingAttempt,options.mode,options.providerReference):null;
+    const activable = dedicated || paystack ? [...VERIFICATION_PURCHASE_ACTIVABLE_STATUSES,'EXPIRED'] : [...VERIFICATION_PURCHASE_ACTIVABLE_STATUSES];
     if (!activable.includes(existingAttempt.status)) {
       throw new Error(`This purchase cannot be completed (status: ${existingAttempt.status}).`);
     }
-    if (!dedicated && new Date(existingAttempt.expiresAt).getTime() < Date.now()) {
+    if (!dedicated && !paystack && new Date(existingAttempt.expiresAt).getTime() < Date.now()) {
       throw new Error('This payment session has expired. Please start a new purchase.');
     }
 
@@ -324,6 +326,7 @@ export class VerificationPaymentService {
     const now = new Date();
 
     const result = await prisma.$transaction(async (tx) => {
+      if(paystack)await requirePaystackTestProof('badge',existingAttempt,options.mode,options.providerReference,tx);
       if (dedicated) {
         await tx.$queryRaw`SELECT "id" FROM "ShopCryptoInvoice" WHERE "id" = ${dedicated.id} FOR UPDATE`;
         await requireShopPaymentProof('badge',existingAttempt,dedicated.id,options.providerReference,tx);

@@ -15,14 +15,14 @@ type Recipient = { id: string; username: string; fullName?: string };
 type Invoice = { gift?:boolean; closed?:boolean; status?:string; orderId: string; amount: number; currency: string; network: string; expiresAt: string; coins?: number; planId?: string; product?: Product } & ({ mode: 'test'; simulateToken: string } | { mode: 'live'; address: string; paymentUri: string; qrCode: string; token: string; tokenAmount: string });
 type PendingInvoice = { status?:string; gift?:boolean; orderId: string; product: Product; network: string; amount: number; expiresAt: string };
 type Step = 'choose' | 'payment' | 'token' | 'invoice' | 'waiting' | 'card' | 'success';
-type CardOrder = { orderId: string; product: Product; amount: number; expiresAt: string; checkoutUrl?: string | null; status?: string };
+type CardOrder = { provider?:'stripe'|'paystack'; orderId: string; product: Product; amount: number; expiresAt: string; checkoutUrl?: string | null; status?: string };
 function cardFrom(value: unknown): CardOrder {
   const a = obj(value);
   if (a.mode !== 'card-test' || typeof a.orderId !== 'string' || (a.product !== 'coins' && a.product !== 'badge') || typeof a.amount !== 'number' || !Number.isFinite(a.amount) || a.amount <= 0 || typeof a.expiresAt !== 'string') throw new Error('Invalid card order');
   if (a.checkoutUrl != null) {
     if (typeof a.checkoutUrl !== 'string') throw new Error('Invalid checkout link');
     const u = new URL(a.checkoutUrl);
-    if (u.protocol !== 'https:' || u.hostname !== 'checkout.stripe.com' || u.username || u.password || u.port || !u.pathname.startsWith('/c/pay/cs_test_')) throw new Error('Invalid checkout link');
+    if (u.protocol !== 'https:' || u.username || u.password || u.port || !(a.provider==='paystack'?u.hostname==='checkout.paystack.com'&&/^\/[A-Za-z0-9_-]+$/.test(u.pathname):u.hostname==='checkout.stripe.com'&&u.pathname.startsWith('/c/pay/cs_test_'))) throw new Error('Invalid checkout link');
   }
   return a as CardOrder;
 }
@@ -110,6 +110,7 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
   const [liveGifts,setLiveGifts]=useState(false);
   const [liveNetworks, setLiveNetworks] = useState<string[]>([]);
   const [cardTest, setCardTest] = useState(false);
+  const [cardProvider,setCardProvider]=useState('Stripe');
   const [cardOrder, setCardOrder] = useState<CardOrder | null>(null);
   const [pendingCards, setPendingCards] = useState<CardOrder[]>([]);
   const [pendingInvoices, setPendingInvoices] = useState<PendingInvoice[]>([]);
@@ -151,7 +152,7 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
         setLiveCrypto(capabilities.liveCrypto === true); setLiveGifts(capabilities.liveGifts===true);
         if (Array.isArray(capabilities.cryptoNetworks)) setLiveNetworks(capabilities.cryptoNetworks.filter((v: unknown): v is string => typeof v === 'string'));
         const webCard = capabilities.cardTest === true && !/VANTAAndroid/i.test(navigator.userAgent);
-        setCardTest(webCard);
+        setCardTest(webCard);setCardProvider(capabilities.cardProvider==='paystack'?'Paystack':'Stripe');
         if (webCard) {
           request('/api/wallets/shop/card/checkouts', token).then(data => {
             if (!active) return;
@@ -392,7 +393,7 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
         {step === 'token' ? <><label className="flex items-center gap-2 rounded-xl bg-[#212529] p-3"><Search size={18}/><input aria-label="Search payment tokens" placeholder="Search…" value={networkSearch} onChange={e => setNetworkSearch(e.target.value)} className="min-w-0 flex-1 bg-transparent outline-none"/></label>{networks.filter(n => (n.label + ' ' + n.chain).toLowerCase().includes(networkSearch.toLowerCase())).map(n => <Choice key={n.id} selected={network === n.id} disabled={!networkEnabled(n.id)} onClick={() => setNetwork(n.id)} icon={<Bitcoin size={22}/>} title={n.label} detail={n.chain + (!networkEnabled(n.id) ? ' · Not configured' : '')}/>)}</> : <>
           <div className={cardClass + ' p-4'}><p className={'text-sm ' + muted}>Total</p><p className="my-1 text-2xl font-bold">{usd(price || 0)}</p><div className="mt-4 flex justify-between gap-2 text-sm"><span className={muted}>{product === 'coins' ? 'VANTA Coins' : 'Verification Badge'}</span><span className="text-right">{product === 'coins' ? quantity.toLocaleString() : plan?.durationLabel}</span></div><div className="mt-2 flex justify-between text-sm"><span className={muted}>Recipient</span><span>{recipientLabel}</span></div>{product === 'badge' && <><label className="mt-2 flex justify-between text-sm"><span className={muted}>Auto-renewal</span><input type="checkbox" role="switch" checked={renew} onChange={e => setRenew(e.target.checked)}/></label>{renew && <div className="mt-2 flex justify-between text-sm"><span className={muted}>Renewal period</span><span>Every {plan?.durationLabel}</span></div>}</>}</div>
           {product === 'badge' && plan && <><div className="flex items-center justify-between text-sm"><span>Plan</span><button type="button" onClick={() => go('choose')} className="flex items-center gap-1 text-[#b8bcc0]"><Pencil size={14}/>Change</button></div><Choice selected onClick={() => go('choose')} icon={<VerificationBadge type={plan.badgeType} size="md"/>} title={plan.name} detail={usd(plan.priceUSD)}/></>}
-          <h3 className="pt-2 text-sm">Payment method</h3><Choice selected={method === 'card'} onClick={() => setMethod('card')} icon={<CreditCard size={22}/>} title="Card" detail={cardTest ? "Secure Stripe hosted checkout · test mode" : "Hosted web card checkout · not configured"}/>
+          <h3 className="pt-2 text-sm">Payment method</h3><Choice selected={method === 'card'} onClick={() => setMethod('card')} icon={<CreditCard size={22}/>} title="Card" detail={cardTest ? "Secure "+cardProvider+" hosted checkout · test mode" : "Hosted web card checkout · not configured"}/>
           <Choice selected={method === 'crypto'} onClick={() => { setMethod('crypto'); setRenew(false); }} icon={<Bitcoin size={22}/>} title="Crypto" detail={(networkInfo?.label || '') + ' · ' + (networkInfo?.chain || '') + ' · One-time payment'}/>
           {method === 'crypto' && <button type="button" onClick={() => { setNetworkSearch(''); go('token'); }} className="w-full rounded-xl bg-[#212529] p-3 text-left text-sm">Change payment token <ChevronDown className="float-right" size={18}/></button>}
           {product === 'badge' && <Choice selected={method === 'coins'} onClick={() => { setMethod('coins'); setRenew(false); }} icon={<WalletCards size={22}/>} title="VANTA Coins" detail={coinBadge ? (badgeCost === null ? 'Select a plan' : badgeCost.toLocaleString() + ' coins · test checkout') : 'Coin-balance checkout · not configured'}/>}
@@ -403,7 +404,7 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
             <label className="block">Confirm wallet PIN<input type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={walletPin} onChange={e => setWalletPin(e.target.value.replace(/[^0-9]/g, ''))} className="mt-2 w-full rounded-xl bg-[#191d21] p-3" placeholder="4–6 digits"/></label>
             <p className={muted}>One-time payment from spendable test coins. Existing active or suspended badges cannot be replaced with this payment method.</p>
           </div>}
-          <p className={'text-sm ' + muted}>{renew ? 'Recurring billing is not connected yet.' : method === 'card' ? (cardTest ? 'You will enter card details on Stripe in test mode.' : 'Web card checkout is not configured; Android Play Billing is separate.') : method === 'coins' ? (coinBadge ? 'Your PIN authorizes the exact coin debit.' : 'Coin checkout is not configured.') : method !== 'crypto' ? 'This payment provider is not configured.' : sandbox ? 'Test checkout only. No real funds will be requested.' : liveCrypto && gift && !liveGifts ? 'Live gifts are not enabled yet.' : liveCrypto ? 'Send the exact token amount on the selected network.' : 'Checkout is disabled on this environment.'}</p>
+          <p className={'text-sm ' + muted}>{renew ? 'Recurring billing is not connected yet.' : method === 'card' ? (cardTest ? 'You will enter card details on '+cardProvider+' in test mode.' : 'Web card checkout is not configured; Android Play Billing is separate.') : method === 'coins' ? (coinBadge ? 'Your PIN authorizes the exact coin debit.' : 'Coin checkout is not configured.') : method !== 'crypto' ? 'This payment provider is not configured.' : sandbox ? 'Test checkout only. No real funds will be requested.' : liveCrypto && gift && !liveGifts ? 'Live gifts are not enabled yet.' : liveCrypto ? 'Send the exact token amount on the selected network.' : 'Checkout is disabled on this environment.'}</p>
         </>}
       </div><footer className="shrink-0 space-y-2 px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-2">{error && <p role="alert" className="text-sm text-red-300">{error}</p>}{step === 'token' ? footerButton('OK', () => go('payment')) : footerButton(method === 'coins' && badgeCost !== null ? 'Pay ' + badgeCost.toLocaleString() + ' test coins' : ((sandbox || (method === 'card' && cardTest)) ? 'Test pay ' : 'Pay ') + usd(price || 0), start, !ready || !canPay)}{step === 'payment' && <p className={'text-center text-xs ' + muted}>No payment is charged until a supported checkout is confirmed.</p>}</footer></section></div>}
     </div>
