@@ -1,3 +1,5 @@
+import { startRecurringSandbox,getRecurringSandbox,stopRecurringSandbox } from '../services/sandbox-finance-workflow.service';
+import { financeSandboxEnabled } from '../services/sandbox-finance-provider.service';
 import { paystackTestCheckoutEnabled } from '../services/shop-paystack-proof.service';
 import { createPaystackTestCheckout, listPaystackTestCheckouts,resumePaystackTestCheckout,checkPaystackTestCheckout } from '../services/shop-paystack-checkout.service';
 import { prisma as shopPrisma } from '../prisma';
@@ -154,5 +156,20 @@ router.get('/users/search', searchWalletUsers);
 router.get('/receive-link', getReceiveLink);
 router.get('/receive-recipient', resolveReceiveRecipient);
 
+
+
+router.post('/shop/recurring',rateLimiter.otp,async(req:import('../middleware/auth.middleware').AuthRequest,res)=>{
+ if(!financeSandboxEnabled()||/VANTAAndroid/i.test(req.get('user-agent')||'')){res.status(503).json({error:'Recurring sandbox unavailable'});return;}
+ if(!req.user?.userId){res.status(401).json({error:'Unauthorized'});return;}
+ try{res.setHeader('Cache-Control','no-store');if(typeof req.body?.orderId!=='string')throw new Error('Missing order');res.status(201).json(await startRecurringSandbox(req.user.userId,req.body.orderId,req.body.consent));}catch{res.status(400).json({error:'Subscription unavailable or requires reconciliation'});}
+});
+router.get('/shop/recurring',async(req:import('../middleware/auth.middleware').AuthRequest,res)=>{
+ if(!req.user?.userId){res.status(401).json({error:'Unauthorized'});return;}
+ try{res.setHeader('Cache-Control','no-store');res.json(await getRecurringSandbox(req.user.userId));}catch{res.status(503).json({error:'Subscription status unavailable'});}
+});
+router.post('/shop/recurring/cancel',rateLimiter.otp,async(req:import('../middleware/auth.middleware').AuthRequest,res)=>{
+ if(!req.user?.userId){res.status(401).json({error:'Unauthorized'});return;}
+ try{res.setHeader('Cache-Control','no-store');res.json(await stopRecurringSandbox(req.user.userId));}catch{res.status(503).json({error:'Cancellation requires reconciliation'});}
+});
 
 export default router;
