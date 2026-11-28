@@ -10,6 +10,9 @@ export interface VerificationStatus {
   membershipPlan: string | null;
   expiryDate: string | null;
   renewalDate: string | null;
+  autoRenew: boolean;
+  lastBadgeType: 'BLUE' | 'GOLD' | null;
+  lastBadgeExpiryDate: string | null;
   canAccessCreatorStudio: boolean;
   subscriptionEndDate: string | null;
   // Paid Verified Badge info (server-authoritative)
@@ -83,7 +86,7 @@ export interface StudioAccess {
  * Get current user's verification status
  */
 export const getVerificationStatus = async (token: string): Promise<VerificationStatus> => {
-  return apiGet<VerificationStatus>('/api/verification/status', token);
+  return apiGet<VerificationStatus>('/api/verification/status', token, { skipCache: true });
 };
 
 /**
@@ -126,14 +129,14 @@ export const cancelMembership = async (token: string): Promise<CreatorMembership
  * Get verification history
  */
 export const getVerificationHistory = async (token: string): Promise<VerificationHistory[]> => {
-  return apiGet<VerificationHistory[]>('/api/verification/history', token);
+  return apiGet<VerificationHistory[]>('/api/verification/history', token, { skipCache: true });
 };
 
 /**
  * Check creator studio access
  */
 export const checkStudioAccess = async (token: string): Promise<StudioAccess> => {
-  return apiGet<StudioAccess>('/api/verification/studio-access', token);
+  return apiGet<StudioAccess>('/api/verification/studio-access', token, { skipCache: true });
 };
 
 /**
@@ -248,7 +251,7 @@ export const getVerificationPurchases = async (token: string): Promise<{
   purchases: VerificationPurchaseRecord[];
   total: number;
 }> => {
-  return apiGet('/api/verification/purchases', token);
+  return apiGet('/api/verification/purchases', token, { skipCache: true });
 };
 
 /**
