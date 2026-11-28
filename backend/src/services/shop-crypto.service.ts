@@ -1,3 +1,4 @@
+import { admitCryptoInvoice,financeLimits } from './finance-admission.service';
 import { refundSender } from './shop-crypto-case.service';
 import { shopLiveGiftsEnabled } from '../config/shop-crypto.config';
 import { shopPaymentReference } from './shop-payment-proof.service';
@@ -90,7 +91,7 @@ async function renderInvoice(i: ShopCryptoInvoice) {
 }
 
 export async function createShopCryptoInvoice(payerId: string, input: Record<string, unknown>) {
-  if (!shopLiveCryptoEnabled()) throw new Error('Live crypto checkout is not configured');
+  if (!shopLiveCryptoEnabled() || !financeLimits()) throw new Error('Live crypto checkout is not configured');
   const product: Product = input.product === 'coins' ? 'coins' : input.product === 'badge' ? 'badge' : (() => { throw new Error('Invalid product'); })();
   if (input.renew === true || (input.recipientId != null && !shopLiveGiftsEnabled())) throw new Error('Gift or recurring checkout unavailable');
   if(product==='badge' && typeof input.recipientId==='string') {
@@ -119,7 +120,7 @@ export async function createShopCryptoInvoice(payerId: string, input: Record<str
     try {
       if (network.ton && !(await tonDepositWalletReady(address))) continue;
       if (network.native && await rpc(network, 'eth_getCode', [address, 'latest']) !== '0x') continue;
-      invoice = await prisma.shopCryptoInvoice.create({ data: { product, orderId, payerId, network: network.id, address, ...quote, expiresAt, startBlock, scanCursor: startBlock } });
+      invoice = await prisma.$transaction(async tx=>{await admitCryptoInvoice(tx,payerId,amount);return tx.shopCryptoInvoice.create({ data: { product, orderId, payerId, network: network.id, address, ...quote, expiresAt, startBlock, scanCursor: startBlock } });});
       break;
     } catch (e) {
       if ((e as { code?: string })?.code !== 'P2002') throw e;

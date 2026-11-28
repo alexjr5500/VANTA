@@ -1,4 +1,7 @@
 import { Router } from 'express';
+import { getWiseSandboxPayoutQuote,wiseSandboxEnabled } from '../services/wise-payout-quote.service';
+import { financeLimits } from '../services/finance-admission.service';
+import { paystackMode } from '../services/paystack-provider.service';
 import { listShopCryptoCases,reviewShopCryptoCase,verifyShopCryptoRefund } from '../services/shop-crypto-case.service';
 import { rateLimiter, AuthenticatedRequest } from '../security';
 import { treasuryDashboard, authorizeTreasuryTransfer, recordTreasuryBroadcast, verifyTreasuryTransfer } from '../services/shop-treasury.service';
@@ -91,6 +94,12 @@ router.use(authenticate);
 router.use(requireRole(Role.ADMIN, Role.CEO, Role.SUPER_ADMIN, Role.MODERATOR));
 router.use(requireAdminTwoFactorVerified);
 const treasuryRole = requireRole(Role.CEO, Role.SUPER_ADMIN);
+router.get('/finance/provider-readiness',treasuryRole,requirePermission(Permission.MANAGE_PAYMENTS),(_req,res)=>{
+ res.setHeader('Cache-Control','no-store');res.json({cryptoAdmission:!!financeLimits(),paystackMode:paystackMode(),wiseSandbox:wiseSandboxEnabled(),cardFulfillmentConnected:false,fiatPayoutsEnabled:false});
+});
+router.post('/finance/fiat-sandbox-quote',treasuryRole,requirePermission(Permission.MANAGE_PAYMENTS),rateLimiter.otp,async(req,res)=>{
+ try{res.json(await getWiseSandboxPayoutQuote(req.body?.sourceCents,req.body?.targetCurrency));}catch{res.status(400).json({error:'Sandbox payout quote unavailable'});}
+});
 router.get('/shop-crypto-cases',treasuryRole,requirePermission(Permission.VIEW_WALLET),async(req,res)=>{
  res.setHeader('Cache-Control','no-store');try{res.json(await listShopCryptoCases(typeof req.query.cursor==='string'?req.query.cursor:undefined));}catch{res.status(503).json({error:'Cases unavailable'});}
 });
