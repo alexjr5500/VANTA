@@ -7,6 +7,8 @@ import { authGetMe, authRefreshToken, authLogout } from '@/lib/authApi';
 import type { AuthUser } from '@/lib/authApi';
 import { ApiError } from '@/lib/api';
 import { invalidateCache } from '@/lib/apiClient';
+import { unregisterDeviceByToken } from '@/lib/pushApi';
+import { unsubscribeAndUnregister } from '@/lib/pushClient';
 import { emitProfileMediaUpdate, versionMediaUrl } from '@/lib/profileMedia';
 
 interface AuthContextType {
@@ -335,6 +337,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const logout = useCallback(async () => {
     if (token) {
       try {
+        // Device ownership must be removed while the access token is still
+        // valid. Server-side owner checks remain the authority.
+        if (/\bVANTAAndroid\b/.test(navigator.userAgent)) {
+          const native = window as Window & { __VANTA_NATIVE_FCM_TOKEN__?: string };
+          if (native.__VANTA_NATIVE_FCM_TOKEN__) await unregisterDeviceByToken(native.__VANTA_NATIVE_FCM_TOKEN__, token);
+        } else {
+          await unsubscribeAndUnregister(token);
+        }
         await authLogout(token);
       } catch (error) {
         console.warn('Logout API call failed:', error);
