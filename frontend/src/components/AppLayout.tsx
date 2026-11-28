@@ -277,8 +277,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     };
 
     const handleScroll = (event: Event) => {
-      // Reels is a full-screen, swipe-driven feed: keep the primary VANTA
-      // navigation visible while users move between videos.
+      // Reels and the dedicated request inbox keep primary navigation visible
+      // while users swipe or scroll their content.
       if (pathname === '/chat/requests' || pathname?.startsWith('/reels')) {
         queueNavVisibility(false);
         return;
@@ -633,10 +633,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           {(!isHomesTaskPage && !isEditProfilePage && !isPostDetailPage && (!isReelsPage || isReelsFeed) && !isLiveViewer && !isStoryPage && !isGoLivePage && !isChatConversation && !createHubOpen && !activeFlow && !isFloatingCreateOpen) && (
           <motion.nav
             initial={{ y: 64, opacity: 0 }}
-            animate={{ y: bottomNavHidden && pathname !== '/chat/requests' ? '100%' : 0, opacity: bottomNavHidden && pathname !== '/chat/requests' ? 0 : 1 }}
+            animate={{ y: bottomNavHidden ? '100%' : 0, opacity: bottomNavHidden ? 0 : 1 }}
             exit={{ y: '100%', opacity: 0 }}
             transition={{ duration: 0.22, ease: 'easeInOut' }}
-            style={{ pointerEvents: bottomNavHidden && pathname !== '/chat/requests' ? 'none' : 'auto' }}
+            style={{ pointerEvents: bottomNavHidden ? 'none' : 'auto' }}
             className="fixed inset-x-0 bottom-[var(--vanta-kb,0px)] z-40 w-full border-t border-white/[0.10] bg-[var(--nav-surface)] pb-[var(--vanta-native-safe-bottom,env(safe-area-inset-bottom))] shadow-none will-change-transform"
             aria-label="Mobile navigation"
           >
