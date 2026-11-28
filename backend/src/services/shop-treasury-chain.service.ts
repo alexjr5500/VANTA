@@ -7,7 +7,7 @@ import { tronCall, verifyTronUsdt } from './shop-tron.service';
 import { tonCall, tonHead, tonHashHex, verifyGram, validTransfer } from './shop-ton.service';
 import { verifyNativeEth, ethAtomicFromQuote } from './shop-native-eth.service';
 import { gramAtomicFromQuote } from './shop-ton.service';
-type Row = ShopTreasuryTransfer & { invoice: ShopCryptoInvoice };
+type Row = Pick<ShopTreasuryTransfer,'network'|'source'|'destination'|'amountAtomic'|'transactionHash'|'dispatchStartedAt'|'maxFeeAtomic'> & { invoice: ShopCryptoInvoice };
 type Rpc = (chain: BlockchainNetworkConfig, method: string, params: unknown[]) => Promise<unknown>;
 type Json = Record<string, any>;
 type TronCall = typeof tronCall;

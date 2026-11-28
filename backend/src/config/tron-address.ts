@@ -28,3 +28,11 @@ export function shopTronAddresses(): string[] {
   if (addresses.some(v => !tronAddressHex(v) || v === TRON_USDT_ADDRESS || tronAddressHex(v) === '41' + '0'.repeat(40))) return [];
   return [...new Set(addresses)];
 }
+
+export function tronBase58Address(value: unknown): string | null {
+ const h=normalizeTronHex(value);if(!h)return null;
+ const payload=Buffer.from(h,'hex');const bytes=Buffer.concat([payload,sha(sha(payload)).subarray(0,4)]);
+ let n=BigInt('0x'+bytes.toString('hex')),result='';
+ while(n>BigInt(0)){result=ALPHABET[Number(n%BigInt(58))]+result;n/=BigInt(58);}
+ return tronAddressHex(result)===h?result:null;
+}

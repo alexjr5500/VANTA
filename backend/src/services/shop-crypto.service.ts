@@ -1,3 +1,4 @@
+import { refundSender } from './shop-crypto-case.service';
 import { shopLiveGiftsEnabled } from '../config/shop-crypto.config';
 import { shopPaymentReference } from './shop-payment-proof.service';
 import { treasuryHash } from '../config/shop-treasury-hash';
@@ -76,13 +77,13 @@ async function renderInvoice(i: ShopCryptoInvoice) {
   const order = await orderFor(i);
   if (!network || !order) throw new Error('Invoice unavailable');
   if (expectedAtomic(i, network, order.amount) !== i.amountAtomic) throw new Error('Invoice price mismatch');
-  if (!recoverableStates.includes(order.status) && !['COMPLETED','REFUNDED'].includes(order.status)) throw new Error('Invoice unavailable');
+  if (!recoverableStates.includes(order.status) && !['COMPLETED','REFUNDED','REFUND_PENDING'].includes(order.status)) throw new Error('Invoice unavailable');
   const closed=!shopLiveCryptoEnabled()||!shopCryptoNetworks().includes(network.id)||!shopCryptoAddresses(i.network).includes(i.address)||(!!order.recipientUserId&&!shopLiveGiftsEnabled())||!pendingStates.includes(order.status)||Date.now()>=i.expiresAt.getTime();
   const uri = paymentUri(network, i.address, i.amountAtomic);
   return { orderId: i.orderId, product: i.product, amount: order.amount, currency: 'USD', network: i.network,
     gift: !!order.recipientUserId, closed, mode: 'live' as const, expiresAt: i.expiresAt.toISOString(), address: network.ton ? tonFriendlyAddress(i.address) : i.address, paymentUri: uri,
     qrCode: await QRCode.toDataURL(uri, { width: 360, margin: 3, errorCorrectionLevel: 'M' }),
-    token: network.tokenName, tokenAmount: (network.native || network.ton) ? atomicDisplay(i.amountAtomic, network.tokenDecimals) : order.amount.toFixed(2), status: closed && !['COMPLETED','REFUNDED'].includes(order.status)?'RECONCILIATION':order.status,
+    token: network.tokenName, tokenAmount: (network.native || network.ton) ? atomicDisplay(i.amountAtomic, network.tokenDecimals) : order.amount.toFixed(2), status: closed && !['COMPLETED','REFUNDED','REFUND_PENDING'].includes(order.status)?'RECONCILIATION':order.status,
     ...(i.product === 'coins' && 'coins' in order ? { coins: order.coins } : {}),
     ...(i.product === 'badge' && 'planId' in order ? { planId: order.planId } : {}),
   };
@@ -143,7 +144,7 @@ export async function listShopCryptoInvoices(payerId: string) {
   const result: { orderId: string; product: string; network: string; amount: number; expiresAt: Date; status:string; gift:boolean }[] = [];
   for (const invoice of invoices) {
     const order = await orderFor(invoice);
-    if (order && (recoverableStates.includes(order.status)||['COMPLETED','REFUNDED'].includes(order.status))) result.push({ orderId: invoice.orderId, product: invoice.product, network: invoice.network, amount: order.amount, expiresAt: invoice.expiresAt, status:['COMPLETED','REFUNDED'].includes(order.status)?order.status:Date.now()>=invoice.expiresAt.getTime()?'RECONCILIATION':order.status,gift:!!order.recipientUserId });
+    if (order && (recoverableStates.includes(order.status)||['COMPLETED','REFUNDED','REFUND_PENDING'].includes(order.status))) result.push({ orderId: invoice.orderId, product: invoice.product, network: invoice.network, amount: order.amount, expiresAt: invoice.expiresAt, status:['COMPLETED','REFUNDED','REFUND_PENDING'].includes(order.status)?order.status:Date.now()>=invoice.expiresAt.getTime()?'RECONCILIATION':order.status,gift:!!order.recipientUserId });
   }
   return { invoices: result };
 }
@@ -175,7 +176,7 @@ async function verifyAndSettle(i: ShopCryptoInvoice, txHash: string) {
   });
   const hash = verified.txHash.toLowerCase();
   if (!verified.verified || hash !== (network.ton ? tonHashHex(txHash) : txHash.toLowerCase())) throw new Error('Payment could not be independently verified');
-  const sender = 'sender' in verified && typeof verified.sender === 'string' ? verified.sender : null;
+  const sender = 'sender' in verified && typeof verified.sender === 'string' ? refundSender(i.network,verified.sender) : null;
   await prisma.$transaction(async tx=>{
     await tx.$queryRaw`SELECT "id" FROM "ShopCryptoInvoice" WHERE "id" = ${i.id} FOR UPDATE`;
     const existing=await tx.shopCryptoInvoice.findUniqueOrThrow({where:{id:i.id}});
