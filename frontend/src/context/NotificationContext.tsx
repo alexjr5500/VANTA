@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { apiGet } from '@/lib/apiClient';
+import { rememberNotificationId } from '@/lib/notificationIdentity';
 import { createSocket } from '@/lib/socketClient';
 import { emitProfileMediaUpdate, ProfileMediaUpdate, versionMediaUrl } from '@/lib/profileMedia';
 import type { VerificationType } from '@/types/verification';
@@ -100,12 +101,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       // affect the Notifications badge or trigger the feed refresh.
       if (disposed || currentScope.current !== scope || !notification?.id || isChatNotification(notification)) return;
       const seen = seenNotifications.current;
-      if (seen.userId !== userId || seen.ids.has(notification.id)) return;
-      seen.ids.add(notification.id);
-      if (seen.ids.size > 512) {
-        const oldest = seen.ids.values().next().value;
-        if (oldest !== undefined) seen.ids.delete(oldest);
-      }
+      if (seen.userId !== userId || !rememberNotificationId(seen.ids, notification.id)) return;
       setLatestNotification(notification);
       // The server sends the authoritative unread count separately. Never
       // increment locally on repeated socket deliveries or out-of-order counts.
