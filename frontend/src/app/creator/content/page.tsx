@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { FileText, Video, Eye, Heart, MessageCircle, Search, ArrowUpRight, Share2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { apiGet } from '@/lib/apiClient';
-import type { CreatorContentItem } from '@/lib/creatorStudio';
+import { creatorContentPath, type CreatorContentItem } from '@/lib/creatorStudio';
 import ConsolePanel from '@/components/console/Panel';
 import { ConsoleErrorState, ConsoleEmptyState, SkeletonRows } from '@/components/console/States';
 import { fmtCompact, fmtDate } from '@/components/console/format';
@@ -98,7 +98,7 @@ export default function CreatorContentPage() {
           ))}
         </div>
         <span className="ml-auto shrink-0 text-[11px] text-console-text-3">
-          {items.length} published · showing {filtered.length}
+          {items.length} recent items loaded · showing {filtered.length}
         </span>
       </div>
 
@@ -107,7 +107,7 @@ export default function CreatorContentPage() {
           <ConsoleEmptyState
             icon={<FileText size={19} />}
             title="No content yet"
-            description="Posts you publish will appear here with their views, likes and comments."
+            description="Posts and reels you publish will appear here with their views, likes and comments."
           />
         </ConsolePanel>
       ) : filtered.length === 0 ? (
@@ -166,7 +166,7 @@ export default function CreatorContentPage() {
                     <td className="whitespace-nowrap">{fmtDate(item.createdAt)}</td>
                     <td className="text-right">
                       <Link
-                        href={`/post/${item.id}`}
+                        href={creatorContentPath(item)}
                         className="vc-focus inline-flex items-center gap-1 rounded-[var(--vc-radius)] border border-console-border px-2.5 py-1 text-[11px] font-semibold text-console-text-2 transition-colors hover:bg-white/[0.04] hover:text-console-text"
                       >
                         View <ArrowUpRight size={11} aria-hidden />
@@ -183,7 +183,7 @@ export default function CreatorContentPage() {
             {filtered.map((item) => (
               <Link
                 key={item.id}
-                href={`/post/${item.id}`}
+                href={creatorContentPath(item)}
                 className="vc-focus flex items-center gap-3 px-4 py-3 transition-colors hover:bg-white/[0.02]"
               >
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--vc-radius)] border border-console-border bg-console-bg2 text-console-text-3">
