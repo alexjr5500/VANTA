@@ -1,4 +1,4 @@
-import { listSandboxFinance,refundSandboxCard,reconcileSandboxRefund,recordSandboxDispute,quoteSandboxFiat,submitSandboxFiat,trackSandboxFiat } from '../services/sandbox-finance-workflow.service';
+import { resolveRecordedSandboxDispute,listSandboxFinance,refundSandboxCard,reconcileSandboxRefund,recordSandboxDispute,quoteSandboxFiat,submitSandboxFiat,trackSandboxFiat } from '../services/sandbox-finance-workflow.service';
 import { setContentSensitivity } from '../controllers/sensitive-content.controller';
 import { Router } from 'express';
 import { getWiseSandboxPayoutQuote,wiseSandboxEnabled } from '../services/wise-payout-quote.service';
@@ -111,6 +111,9 @@ router.post('/finance/sandbox-refunds/:id/reconcile',treasuryRole,requirePermiss
 });
 router.post('/finance/sandbox-disputes/:orderId',treasuryRole,requirePermission(Permission.MANAGE_PAYMENTS),rateLimiter.otp,async(req:AuthenticatedRequest,res)=>{
  try{res.json(await recordSandboxDispute(req.user!.userId,req.params.orderId,req.body?.disputeId));}catch{res.status(400).json({error:'Dispute not verified'});}
+});
+router.post('/finance/sandbox-disputes/:id/resolve',treasuryRole,requirePermission(Permission.MANAGE_PAYMENTS),rateLimiter.otp,async(req:AuthenticatedRequest,res)=>{
+ try{res.json(await resolveRecordedSandboxDispute(req.user!.userId,req.params.id,req.body||{}));}catch{res.status(400).json({error:'Dispute resolution requires reconciliation'});}
 });
 router.post('/finance/sandbox-fiat/:creatorId/quote',treasuryRole,requirePermission(Permission.PROCESS_WITHDRAWALS),rateLimiter.otp,async(req:AuthenticatedRequest,res)=>{
  try{res.json(await quoteSandboxFiat(req.user!.userId,req.params.creatorId,req.body||{}));}catch{res.status(400).json({error:'Sandbox quote unavailable'});}

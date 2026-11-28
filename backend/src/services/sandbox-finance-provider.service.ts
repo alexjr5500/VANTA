@@ -34,7 +34,7 @@ export function cents(value: unknown, max = 100000): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > max) throw new Error('Invalid amount');
   return value;
 }
-async function paystack(path: string, method: 'GET' | 'POST' = 'GET', body?: object) {
+async function paystack(path: string, method: 'GET' | 'POST' | 'PUT' = 'GET', body?: object) {
   assertPaystackSandbox();
   const response = await fetch('https://api.paystack.co'+path, {
     method, redirect:'error', signal:AbortSignal.timeout(12000),
@@ -137,7 +137,7 @@ export function validateDispute(data:any,paymentId:string) {
   if (data?.domain !== 'test' || data.transaction?.domain !== 'test' ||
       positiveId(data.transaction?.id) !== positiveId(paymentId) || data.transaction?.currency !== 'USD' ||
       typeof data.status !== 'string') throw new Error('Dispute binding mismatch');
-  return {providerId:String(positiveId(data.id)),status:data.status as string,resolution:typeof data.resolution==='string'?data.resolution:null};
+  return {providerId:String(positiveId(data.id)),status:data.status as string,resolution:typeof data.resolution==='string'?data.resolution:null,refundCents:Number.isSafeInteger(data.refund_amount)&&data.refund_amount>=0?data.refund_amount as number:null};
 }
 export async function inspectSandboxDispute(id:string,paymentId:string) {
   const result=validateDispute(await paystack('/dispute/'+positiveId(id)),paymentId);
@@ -191,4 +191,18 @@ export async function verifySandboxRenewal(event:any, expected:{subscriptionCode
     data.customer?.email?.toLowerCase()!==expected.email.toLowerCase()||
     !Number.isFinite(Date.parse(data.paid_at||'')))throw new Error('Renewal transaction mismatch');
   return {providerPaymentId:String(data.id),reference:data.reference as string,invoiceCode:invoice.invoice_code as string,paidAt:new Date(data.paid_at)};
+}
+
+export async function resolveSandboxDispute(id:string,paymentId:string,amountCents:number,input:Record<string,unknown>){
+  assertPaystackSandbox();
+  const current=await inspectSandboxDispute(id,paymentId);
+  if(current.status==='resolved')return current;
+  if(current.status!=='pending'&&current.status!=='awaiting-merchant-feedback')throw new Error('Dispute not open');
+  if(input.resolution!=='merchant-accepted'&&input.resolution!=='declined')throw new Error('Invalid dispute resolution');
+  const reason=typeof input.message==='string'?input.message.trim():'';
+  const filename=typeof input.uploadedFilename==='string'?input.uploadedFilename:'';
+  if(reason.length<10||reason.length>500||! /^[A-Za-z0-9_.-]{1,150}$/.test(filename))throw new Error('Resolution evidence required');
+  const refundAmount=input.resolution==='declined'?0:cents(input.refundCents,amountCents);
+  await paystack('/dispute/'+positiveId(id)+'/resolve','PUT',{resolution:input.resolution,message:reason,refund_amount:refundAmount,uploaded_filename:filename});
+  return inspectSandboxDispute(id,paymentId);
 }

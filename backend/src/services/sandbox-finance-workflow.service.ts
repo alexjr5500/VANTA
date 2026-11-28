@@ -8,7 +8,7 @@ import {
   assertPaystackSandbox,assertWiseSandbox,financeSandboxEnabled,cents,uuid,positiveId,
   fetchRecurringPlan,createSandboxSubscription,cancelSandboxSubscription,inspectSandboxSubscription,
   signedSandboxEvent,verifySandboxRenewal,submitSandboxRefund,inspectSandboxRefund,inspectSandboxDispute,
-  prepareWiseTransfer,createWiseDraft,inspectWiseDraft
+  prepareWiseTransfer,createWiseDraft,inspectWiseDraft,resolveSandboxDispute
 } from './sandbox-finance-provider.service';
 
 type Proof = {orderId:string;reference:string;amountCents:number;email:string;product:'coins'|'badge';providerPaymentId:string};
@@ -20,10 +20,10 @@ function evidence(op:SandboxFinanceOperation):Record<string,any>{
   if(!op.evidence||typeof op.evidence!=='object'||Array.isArray(op.evidence))throw new Error('Operation evidence missing');
   return op.evidence as Record<string,any>;
 }
-function display(op:SandboxFinanceOperation){
+export function display(op:SandboxFinanceOperation){
   return {id:op.id,kind:op.kind,subjectId:op.subjectId,state:op.state,providerId:op.providerId,amountCents:op.amountCents,currency:op.currency,createdAt:op.createdAt,updatedAt:op.updatedAt};
 }
-async function lock(tx:Prisma.TransactionClient,key:string){
+export async function lock(tx:Prisma.TransactionClient,key:string){
   await tx.$queryRaw`SELECT 1::int AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${key})::bigint)) AS finance_lock`;
 }
 async function activeUser(userId:string){
@@ -63,7 +63,12 @@ export async function startRecurringSandbox(userId:string,orderId:string,consent
 export async function getRecurringSandbox(userId:string){
   assertPaystackSandbox();
   const op=await prisma.sandboxFinanceOperation.findFirst({where:{kind:'SUBSCRIPTION',ownerId:userId}});
-  if(!op)return null;
+  if(!op){
+    const badge=await prisma.verificationBadge.findUnique({where:{userId}});
+    const order=badge?.sourcePurchaseId&&badge.status==='ACTIVE'&&badge.expiresAt&&badge.expiresAt>new Date()?await prisma.verificationPurchase.findFirst({where:{id:badge.sourcePurchaseId,userId,recipientUserId:null,status:'COMPLETED',paymentMode:'test',network:'paystack-card'}}):null;
+    const checkout=order?await prisma.shopPaystackCheckout.findFirst({where:{orderId:order.id,payerId:userId,settledAt:{not:null},providerPaymentId:{not:null}}}):null;
+    return {eligibleOrderId:checkout?.orderId||null};
+  }
   if(!op.providerId)return display(op);
   const c=await prisma.shopPaystackCheckout.findUniqueOrThrow({where:{orderId:op.subjectId}});
   const r=await inspectSandboxSubscription(op.providerId,evidence(op).planCode,c.email,op.amountCents);
@@ -75,11 +80,26 @@ export async function stopRecurringSandbox(userId:string){
   if(!op?.providerId)throw new Error('Subscription requires reconciliation');
   const c=await prisma.shopPaystackCheckout.findUniqueOrThrow({where:{orderId:op.subjectId}});
   const result=await cancelSandboxSubscription(op.providerId,evidence(op).planCode,c.email,op.amountCents);
+  await prisma.sandboxFinanceOperation.update({where:{id:op.id},data:{evidence:{...evidence(op),providerStatus:result.status,nextPaymentDate:result.nextPaymentDate}}});
   return { ...display(op),providerStatus:result.status,nextPaymentDate:result.nextPaymentDate };
 }
 export async function handleSandboxPaystackEvent(raw:string,signature:unknown){
   const event=signedSandboxEvent(raw,signature);
   const data=event.data;
+  if(event.event==='refund.processed'||event.event==='refund.failed'||event.event==='refund.pending'||event.event==='refund.processing'){
+    const providerId=String(positiveId(data.id));
+    const op=await prisma.sandboxFinanceOperation.findFirst({where:{kind:'REFUND',providerId}});
+    if(!op)return {ignored:true};
+    await reconcileSandboxRefund(op.id);
+    return {received:true};
+  }
+  if(['charge.dispute.create','charge.dispute.remind','charge.dispute.resolve'].includes(event.event)){
+    const paymentId=String(positiveId(data.transaction?.id));
+    const c=await prisma.shopPaystackCheckout.findUnique({where:{providerPaymentId:paymentId}});
+    if(!c)return {ignored:true};
+    await recordSandboxDispute(c.payerId,c.orderId,data.id);
+    return {received:true};
+  }
   if(!['invoice.update','invoice.payment_failed','subscription.not_renew','subscription.disable'].includes(event.event))return {ignored:true};
   const subscriptionCode=data.subscription?.subscription_code||data.subscription_code;
   if(typeof subscriptionCode!=='string')throw new Error('Subscription code missing');
@@ -141,14 +161,19 @@ export async function refundSandboxCard(adminId:string,orderId:string,amount:unk
     return tx.sandboxFinanceOperation.create({data:{id,kind:'REFUND',subjectId:orderId,ownerId:c.payerId,actorId:adminId,amountCents,currency:'USD'}});
   });
   if(op.state!=='RESERVED')return display(op);
-  return dispatch(op,()=>submitSandboxRefund(p,amountCents,id),async result=>prisma.sandboxFinanceOperation.update({where:{id},data:{providerId:result.providerId,state:'RECONCILIATION',evidence:{providerStatus:result.status,ledgerReconciled:false}}}));
+  await dispatch(op,()=>submitSandboxRefund(p,amountCents,id),async result=>prisma.sandboxFinanceOperation.update({where:{id},data:{providerId:result.providerId,state:'RECONCILIATION',evidence:{providerStatus:result.status,ledgerReconciled:false}}}));
+  return reconcileSandboxRefund(id);
 }
 export async function reconcileSandboxRefund(id:string){
   assertPaystackSandbox();const op=await prisma.sandboxFinanceOperation.findFirst({where:{id:uuid(id),kind:'REFUND'}});
   if(!op?.providerId)throw new Error('Unknown provider outcome; reconcile manually');
   const c=await prisma.shopPaystackCheckout.findUniqueOrThrow({where:{orderId:op.subjectId}});
   const r=await inspectSandboxRefund(op.providerId,proof(c).providerPaymentId,op.amountCents);
-  return {...display(await prisma.sandboxFinanceOperation.update({where:{id:op.id},data:{state:'RECONCILIATION',evidence:{providerStatus:r.status,ledgerReconciled:false}}})),providerStatus:r.status,ledgerReconciled:false};
+  if(r.status!=='processed'){
+    if(op.state==='COMPLETED')return {...display(op),ledgerReconciled:true};
+    return {...display(await prisma.sandboxFinanceOperation.update({where:{id:op.id},data:{evidence:{providerStatus:r.status,ledgerReconciled:false}}})),providerStatus:r.status,ledgerReconciled:false};
+  }
+  return reconcileCardLoss(op,c,op.amountCents,r.status);
 }
 export async function recordSandboxDispute(adminId:string,orderId:string,disputeId:unknown){
   assertPaystackSandbox();
@@ -158,7 +183,8 @@ export async function recordSandboxDispute(adminId:string,orderId:string,dispute
     await lock(tx,'sandbox-refund:'+orderId);
     const existing=await tx.sandboxFinanceOperation.findFirst({where:{kind:'DISPUTE',providerId:r.providerId}});
     if(existing&&existing.subjectId!==orderId)throw new Error('Dispute already bound');
-    const data={providerStatus:r.status,resolution:r.resolution,ledgerReconciled:false};
+    if(existing?.state==='COMPLETED')return {...display(existing),ledgerReconciled:true};
+    const data={...(existing?.evidence as object||{}),providerStatus:r.status,resolution:r.resolution,refundCents:r.refundCents,ledgerReconciled:false};
     const op=existing?await tx.sandboxFinanceOperation.update({where:{id:existing.id},data:{evidence:data}}):
       await tx.sandboxFinanceOperation.create({data:{id:randomUUID(),kind:'DISPUTE',subjectId:orderId,ownerId:c.payerId,actorId:adminId,amountCents:c.amountCents,currency:'USD',state:'RECONCILIATION',providerId:r.providerId,evidence:data}});
     return {...display(op),...data};
@@ -193,4 +219,82 @@ export async function listSandboxFinance(){
   if(!financeSandboxEnabled())throw new Error('Sandbox finance unavailable');
   const rows=await prisma.sandboxFinanceOperation.findMany({orderBy:{createdAt:'desc'},take:100});
   return rows.map(display);
+}
+
+export function proportionalCoinReversal(coins:number,original:number,prior:number,amount:number){
+  if(!Number.isSafeInteger(coins)||coins<=0)throw new Error('Invalid coin amount');
+  assertRefundCapacity(original,prior,amount);
+  return Number(BigInt(coins)*BigInt(prior+amount)/BigInt(original)-BigInt(coins)*BigInt(prior)/BigInt(original));
+}
+async function reconcileCardLoss(op:SandboxFinanceOperation,c:ShopPaystackCheckout,amount:number,providerStatus:string){
+  return prisma.$transaction(async tx=>{
+    await lock(tx,'sandbox-refund:'+c.orderId);
+    const current=await tx.sandboxFinanceOperation.findUniqueOrThrow({where:{id:op.id}});
+    if(current.state==='COMPLETED')return {...display(current),ledgerReconciled:true};
+    const previous=await tx.sandboxFinanceOperation.findMany({where:{subjectId:c.orderId,kind:{in:['REFUND','DISPUTE']},state:'COMPLETED'}});
+    const prior=previous.reduce((sum,x)=>sum+Number(evidence(x).appliedCents||0),0);
+    assertRefundCapacity(c.amountCents,prior,amount);
+    const full=prior+amount===c.amountCents;
+    const manual=async(reason:string)=>({...display(await tx.sandboxFinanceOperation.update({where:{id:op.id},data:{state:'RECONCILIATION',evidence:{...(current.evidence as object||{}),providerStatus,ledgerReconciled:false,reason}}})),ledgerReconciled:false,reason});
+    if(c.product==='coins'){
+      const order=await tx.purchaseOrder.findFirst({where:{id:c.orderId,userId:c.payerId,provider:'paystack',paymentMode:'test',paymentMethod:'paystack-card',status:'COMPLETED'}});
+      if(!order||Math.round(order.amount*100)!==c.amountCents)return manual('Original coin purchase requires review');
+      const recipient=order.recipientUserId||order.userId;
+      const delta=proportionalCoinReversal(order.coins,c.amountCents,prior,amount);
+      await tx.$queryRaw`SELECT "id" FROM "Wallet" WHERE "userId"=${recipient} FOR UPDATE`;
+      const wallet=await tx.wallet.findUnique({where:{userId:recipient}});
+      if(!wallet||wallet.coinBalance-wallet.lockedCoins<delta)return manual('Insufficient spendable coins; review required');
+      if(delta>0){
+        const changed=await tx.wallet.updateMany({where:{id:wallet.id,coinBalance:wallet.coinBalance,lockedCoins:wallet.lockedCoins},data:{coinBalance:{decrement:delta}}});
+        if(changed.count!==1)throw new Error('Wallet changed');
+        await tx.walletTransaction.create({data:{walletId:wallet.id,userId:recipient,type:'REFUND',currency:'VANTA',amount:-delta,fee:0,balanceBefore:wallet.coinBalance,balance:wallet.coinBalance-delta,status:'COMPLETED',reference:op.id,description:'Verified sandbox card reversal',metadata:JSON.stringify({orderId:c.orderId,amountCents:amount})}});
+      }
+      if(full)await tx.purchaseOrder.update({where:{id:order.id},data:{status:'REFUNDED',refundedAt:new Date(),refundedBy:op.actorId,refundReason:'Verified sandbox card reversal'}});
+    }else if(c.product==='badge'){
+      const order=await tx.verificationPurchase.findFirst({where:{id:c.orderId,userId:c.payerId,paymentMode:'test',network:'paystack-card',status:'COMPLETED'}});
+      if(!order||Math.round(order.amount*100)!==c.amountCents)return manual('Original badge purchase requires review');
+      // Partial refunds retain the paid term; full refunds only revoke an exact current source.
+      if(full){
+        const recipient=order.recipientUserId||order.userId;
+        const activeSubscription=await tx.sandboxFinanceOperation.findFirst({where:{kind:'SUBSCRIPTION',ownerId:recipient}});
+        if(activeSubscription&&!['non-renewing','cancelled','complete','completed'].includes(evidence(activeSubscription).providerStatus))return manual('Cancel recurring billing before badge reversal');
+        const badge=await tx.verificationBadge.findUnique({where:{userId:recipient}});
+        if(badge?.sourcePurchaseId!==order.id||badge.status!=='ACTIVE')return manual('Badge changed or expired; review entitlement');
+        const previousPurchase=await tx.verificationPurchase.findFirst({where:{id:{not:order.id},status:'COMPLETED',OR:[{userId:recipient,recipientUserId:null},{recipientUserId:recipient}]}});
+        if(previousPurchase)return manual('Stacked badge terms require review');
+        const claim=await tx.verificationBadge.updateMany({where:{userId:recipient,sourcePurchaseId:order.id,status:'ACTIVE'},data:{status:'REVOKED',revokedAt:new Date(),revokedBy:op.actorId,revokeReason:'Verified sandbox card reversal'}});
+        if(claim.count!==1)throw new Error('Badge changed');
+        if(badge.badgeType==='GOLD')await tx.creatorMembership.updateMany({where:{userId:recipient,planId:order.planId,status:'ACTIVE',paymentMethod:'paystack-card',paymentTxHash:'paystack:'+c.providerPaymentId},data:{status:'CANCELLED',cancelledAt:new Date(),autoRenew:false}});
+        await tx.verificationPurchase.update({where:{id:order.id},data:{status:'REFUNDED',refundedAt:new Date(),refundedBy:op.actorId,refundReason:'Verified sandbox card reversal'}});
+      }
+    }else return manual('Unsupported product');
+    return {...display(await tx.sandboxFinanceOperation.update({where:{id:op.id},data:{state:'COMPLETED',evidence:{...(current.evidence as object||{}),providerStatus,ledgerReconciled:true,appliedCents:amount}}})),ledgerReconciled:true};
+  });
+}
+export async function resolveRecordedSandboxDispute(adminId:string,id:string,input:Record<string,unknown>){
+  assertPaystackSandbox();
+  const op=await prisma.sandboxFinanceOperation.findFirst({where:{id:uuid(id),kind:'DISPUTE'}});
+  if(!op?.providerId)throw new Error('Dispute unavailable');
+  const c=await prisma.shopPaystackCheckout.findUniqueOrThrow({where:{orderId:op.subjectId}});
+  const p=proof(c);
+  const current=await inspectSandboxDispute(op.providerId,p.providerPaymentId);
+  let result=current;
+  if(current.status!=='resolved'){
+    await prisma.$transaction(async tx=>{
+      await lock(tx,'sandbox-refund:'+c.orderId);
+      if(await tx.sandboxFinanceOperation.findFirst({where:{kind:'REFUND',subjectId:c.orderId}}))throw new Error('Existing refund requires review');
+      const latest=await tx.sandboxFinanceOperation.findUniqueOrThrow({where:{id:op.id}});
+      if(evidence(latest).resolutionAttempted)throw new Error('Dispute submission requires reconciliation');
+      const claim=await tx.sandboxFinanceOperation.updateMany({where:{id:op.id,state:'RECONCILIATION'},data:{actorId:adminId,evidence:{...evidence(latest),resolutionAttempted:true}}});
+      if(claim.count!==1)throw new Error('Dispute submission requires reconciliation');
+    });
+    result=await resolveSandboxDispute(op.providerId,p.providerPaymentId,c.amountCents,input);
+  }
+  if(result.status!=='resolved')return {...display(op),providerStatus:result.status,ledgerReconciled:false};
+  if(result.resolution==='merchant-accepted'&&result.refundCents&&result.refundCents<=c.amountCents){
+    if(await prisma.sandboxFinanceOperation.findFirst({where:{kind:'REFUND',subjectId:c.orderId}}))return {...display(op),ledgerReconciled:false,reason:'Existing refund requires review'};
+    return reconcileCardLoss(op,c,result.refundCents,result.status);
+  }
+  if(result.resolution==='declined'&&result.refundCents===0)return {...display(await prisma.sandboxFinanceOperation.update({where:{id:op.id},data:{state:'COMPLETED',evidence:{providerStatus:result.status,resolution:result.resolution,ledgerReconciled:true,appliedCents:0}}})),ledgerReconciled:true};
+  return {...display(op),ledgerReconciled:false,reason:'Provider resolution requires review'};
 }

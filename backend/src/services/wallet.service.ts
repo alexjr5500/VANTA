@@ -716,6 +716,7 @@ export class WalletService {
       );
     }
 
+    if (order.paymentMethod === "paystack-card") throw new Error("Paystack refunds require verified provider reconciliation");
     const recipientId = order.recipientUserId || order.userId;
     if (order.paymentMode === "live" && await prisma.shopCryptoInvoice.findUnique({where:{orderId}})) throw new Error("Dedicated crypto purchases require payment case reconciliation; a ledger reversal is not a crypto refund.");
     const refundReason = (reason || "").trim().slice(0, 500) || null;
