@@ -4,6 +4,10 @@ import { SOCKET_BASE_URL } from './api';
 // Socket connection pool for reusing connections
 const socketPool = new Map<string, Socket>();
 const poolTokens = new Map<string, string | undefined>();
+const disposeRetries = new WeakMap<Socket, () => void>();
+const notifyExpired = (token?: string) => {
+  if (token && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('vanta-auth-expired', { detail: { token } }));
+};
 
 // Event batching configuration
 const BATCH_INTERVAL = 100; // ms to batch events
@@ -27,7 +31,9 @@ const RECONNECTION_CONFIG: Partial<ManagerOptions & SocketOptions> = {
 
 // Batched event emitter - reduces network traffic
 export const emitBatched = (socket: Socket, event: string, data: any) => {
-  const key = `${socket.id}-${event}`;
+  if (!socket.connected || !socket.id) return;
+  const connectionId = socket.id;
+  const key = `${connectionId}-${event}`;
   
   if (!eventBuffer.has(key)) {
     eventBuffer.set(key, []);
@@ -43,7 +49,7 @@ export const emitBatched = (socket: Socket, event: string, data: any) => {
   // Set new timer to flush batch
   batchTimers.set(key, setTimeout(() => {
     const batch = eventBuffer.get(key);
-    if (batch && batch.length > 0) {
+    if (socket.connected && socket.id === connectionId && batch && batch.length > 0) {
       // If single event, emit normally
       if (batch.length === 1) {
         socket.emit(event, batch[0].data);
@@ -72,7 +78,7 @@ export const createSocket = (token?: string, namespace?: string, poolKey?: strin
   if (existing && poolTokens.get(key) === token && (existing.connected || existing.active)) {
     return existing;
   }
-  if (existing) existing.disconnect();
+  if (existing) { disposeRetries.get(existing)?.(); existing.disconnect(); }
   
   const socket: Socket = io(namespace && namespace.startsWith('/') ? SOCKET_BASE_URL + namespace : SOCKET_BASE_URL, {
     ...RECONNECTION_CONFIG,
@@ -81,47 +87,58 @@ export const createSocket = (token?: string, namespace?: string, poolKey?: strin
     },
   });
   
-  // Connection event handlers with performance monitoring
-  socket.on('connect', () => {
-    if (process.env.NODE_ENV === 'development') {
-      console.log(`[Socket] Connected: ${socket.id}`, {
-        transport: socket.io.engine.transport.name,
-        reconnectionAttempts: socket.io.reconnectionAttempts(),
-      });
-    }
+  // Transport reconnection is owned by Socket.IO. Namespace authentication
+  // errors are different: never loop on a rejected credential.
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let delay = 1000;
+  let invalid = false;
+  const cancelRetry = () => { if (retry !== undefined) clearTimeout(retry); retry = undefined; };
+  disposeRetries.set(socket, cancelRetry);
+  const recover = () => {
+    if (retry !== undefined || invalid || socketPool.get(key) !== socket) return;
+    retry = setTimeout(() => {
+      retry = undefined;
+      if (!invalid && socketPool.get(key) === socket && !socket.connected && !socket.active) socket.connect();
+    }, delay + Math.floor(Math.random() * 500));
+    delay = Math.min(30000, delay * 2);
+  };
+  socket.on('connect', () => { cancelRetry(); delay = 1000; });
+  socket.on('session:invalid', (event: { reason?: string }) => {
+    invalid = true; cancelRetry();
+    if (event?.reason === 'expired' || event?.reason === 'revoked') notifyExpired(token);
   });
-  
-  socket.on('disconnect', (reason) => {
-    if (process.env.NODE_ENV === 'development') {
-      console.log(`[Socket] Disconnected: ${reason}`);
-    }
-  });
-  
   socket.on('connect_error', (error) => {
-    console.error(`[Socket] Connection error:`, error.message);
+    if (/^Session expired$|^Session invalid or revoked$|^Invalid token$/i.test(error.message)) {
+      invalid = true; cancelRetry(); notifyExpired(token);
+    } else if (error.message === 'Authentication temporarily unavailable' && !socket.active) {
+      recover();
+    }
   });
-  
-  // Store in pool for reuse
+  socket.on('disconnect', (reason) => {
+    if (reason === 'io client disconnect' || invalid) {
+      cancelRetry();
+      if (socketPool.get(key) === socket) { socketPool.delete(key); poolTokens.delete(key); }
+    }
+  });
+  // Explicit component cleanup also cancels a pending namespace retry even
+  // when the socket is currently disconnected and emits no disconnect event.
+  const disconnect = socket.disconnect.bind(socket);
+  socket.disconnect = () => {
+    invalid = true;
+    cancelRetry();
+    if (socketPool.get(key) === socket) { socketPool.delete(key); poolTokens.delete(key); }
+    return disconnect();
+  };
   socketPool.set(key, socket);
   poolTokens.set(key, token);
-  
-  // Clean up on disconnect
-  socket.on('disconnect', () => {
-    // Don't remove from pool immediately - allow reconnection
-    setTimeout(() => {
-      if (!socket.connected && !socket.active && socketPool.get(key) === socket) {
-        socketPool.delete(key);
-        poolTokens.delete(key);
-      }
-    }, 5000);
-  });
-  
+
   return socket;
 };
 
 // Disconnect and cleanup all sockets
 export const disconnectAllSockets = () => {
   for (const [key, socket] of socketPool) {
+    disposeRetries.get(socket)?.();
     socket.disconnect();
     socketPool.delete(key);
   }
