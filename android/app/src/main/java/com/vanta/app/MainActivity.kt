@@ -246,6 +246,7 @@ class MainActivity : Activity() {
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                     if (destroying || view !== webView) return
                     galleryPageTrusted = false
+                    applyShopSystemBars(false)
                     pendingNativeLocationId = null
                     if (isTrustedPage(url)) lastTrustedUrl = url!!
                     super.onPageStarted(view, url, favicon)
@@ -312,6 +313,7 @@ class MainActivity : Activity() {
                     val parent = view.parent as? ViewGroup
                     val childIndex = parent?.indexOfChild(view) ?: -1
                     val layoutParams = view.layoutParams
+                    applyShopSystemBars(false)
                     galleryPageTrusted = false
                     pendingNativeLocationId = null
                     runCatching { pendingFileCallback?.onReceiveValue(null) }
@@ -869,6 +871,18 @@ class MainActivity : Activity() {
         }
     }
 
+    /** The Shop covers the usable WebView, while Android owns the system bars.
+     * Restrict the bridge to two fixed colors; never change system inset sizes. */
+    private fun applyShopSystemBars(active: Boolean) {
+        val color = if (active) Color.rgb(25, 29, 33) else Color.rgb(31, 38, 48)
+        window.decorView.setBackgroundColor(color)
+        if (::webView.isInitialized) (webView.parent as? View)?.setBackgroundColor(color)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = color
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = color
+    }
+
     private fun publishNativeSettings(view: WebView, url: String?) {
         if (!isTrustedPage(url)) return
         val manager = AppWidgetManager.getInstance(this)
@@ -885,6 +899,16 @@ class MainActivity : Activity() {
     }
 
     inner class VantaNativeSettingsBridge {
+        @JavascriptInterface
+        fun setShopSystemBars(nonce: String?, active: Boolean) {
+            if (nonce != nativeSettingsNonce || !galleryPageTrusted) return
+            runOnUiThread {
+                if (destroying || isFinishing || !galleryPageTrusted ||
+                    !::webView.isInitialized || !isTrustedPage(webView.url)) return@runOnUiThread
+                applyShopSystemBars(active)
+            }
+        }
+
         @JavascriptInterface
         fun openNotificationSettings(nonce: String?) {
             if (nonce != nativeSettingsNonce || !galleryPageTrusted) return

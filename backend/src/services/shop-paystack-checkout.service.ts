@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { ShopPaystackCheckout } from '@prisma/client';
+import { isShopCustomCoinQuantity } from '../config/shop-custom-quantity.config';
 import { prisma } from '../prisma';
 import { BADGE_PLAN_BY_ID } from '../config/verification-badge.config';
 import { VANTA_COIN_PACKAGES,coinsToUsd } from '../config/wallet.config';
@@ -33,7 +34,7 @@ export async function createPaystackTestCheckout(payerId:string,input:Record<str
   if(product==='coins'){
    let coins:number,packageId:string|null=null,packageName='Custom amount';
    if(input.packageId==='custom'){
-    if(typeof input.customCoins!=='number'||!Number.isSafeInteger(input.customCoins)||input.customCoins<100||input.customCoins>100000)throw new Error('Invalid amount');
+    if(!isShopCustomCoinQuantity(input.customCoins))throw new Error('Invalid amount');
     coins=input.customCoins;amount=coinsToUsd(coins);
    }else{
     const catalog=VANTA_COIN_PACKAGES.find(p=>p.id===input.packageId);

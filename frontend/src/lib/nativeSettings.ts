@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 export type NativeSettings={nonce:string;linkMode:'browser'|'custom_tab';pinSupported:boolean;version:string;versionCode:number};
-type NativeBridge={setExternalLinkMode:(nonce:string,mode:'browser'|'custom_tab',id:string)=>void;requestChatWidget:(nonce:string,id:string)=>void};
+type NativeBridge={setShopSystemBars?:(nonce:string,active:boolean)=>void;setExternalLinkMode:(nonce:string,mode:'browser'|'custom_tab',id:string)=>void;requestChatWidget:(nonce:string,id:string)=>void};
 type NativeWindow=Window & {__VANTA_NATIVE_SETTINGS__?:NativeSettings;VantaNativeSettings?:NativeBridge};
 const nativeWindow=()=>window as NativeWindow;
 export function useNativeSettings(){
@@ -25,4 +25,20 @@ export function nativeSettingAction(action:'widget'|'browser'|'custom_tab'):Prom
     window.addEventListener('vanta-native-settings-result',listener);
     try{if(action==='widget')bridge.requestChatWidget(settings.nonce,id);else bridge.setExternalLinkMode(settings.nonce,action,id);}catch{finish(false);}
   });
+}
+
+/** The native host owns the system-bar insets. Match its color only while the Shop is open. */
+export function useShopSystemBars(open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    const apply = (active: boolean) => {
+      const w = nativeWindow();
+      const nonce = w.__VANTA_NATIVE_SETTINGS__?.nonce;
+      if (nonce) { try { w.VantaNativeSettings?.setShopSystemBars?.(nonce, active); } catch { /* Older APKs use their default system-bar colors. */ } }
+    };
+    const ready = () => apply(true);
+    apply(true);
+    window.addEventListener('vanta-native-settings-ready', ready);
+    return () => { window.removeEventListener('vanta-native-settings-ready', ready); apply(false); };
+  }, [open]);
 }

@@ -283,9 +283,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     };
 
     const handleScroll = (event: Event) => {
-      // Reels is a full-screen, swipe-driven feed: keep the primary VANTA
-      // navigation visible while users move between videos.
-      if (pathname?.startsWith('/reels')) {
+      // Reels and the dedicated request inbox keep primary navigation visible
+      // while users swipe or scroll their content.
+      if (pathname === '/chat/requests' || pathname?.startsWith('/reels')) {
         queueNavVisibility(false);
         return;
       }
@@ -416,7 +416,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const isChatPage = pathname?.startsWith('/chat');
   // Conversation view (direct, group, or channel) is immersive; keep the
   // bottom navigation only on the Chat inbox/list surface.
-  const isChatConversation = isChatPage && Boolean(searchParams.get('conversation'));
+  const isChatConversation = pathname === '/chat' && Boolean(searchParams.get('conversation'));
   const isPostDetailPage = Boolean(pathname && /^\/post\/[^/]+/.test(pathname));
   const isPostReplyPage = Boolean(pathname && /^\/post\/[^/]+\/reply$/.test(pathname));
   const isReelsPage = pathname?.startsWith('/reels');
