@@ -7,8 +7,11 @@ import {
   isVerificationPlanKey,
   addCalendarMonths,
   computePlanExpiry,
+  verificationService,
 } from '../services/verification.service';
-import { describe, expect, test } from '@jest/globals';
+import { describe, expect, test, jest, beforeEach } from '@jest/globals';
+import { prisma } from '../prisma';
+import { isBadgeRowActive, enrichPublicUser } from '../services/public-verification';
 
 describe('plan catalog', () => {
   test('exactly the four required plans exist', () => {
@@ -59,9 +62,7 @@ describe('calendar-month expiry arithmetic', () => {
 /**
  * Verification plan tests (part 2a): assignment + removal.
  */
-import { verificationService } from '../services/verification.service';
-import { prisma } from '../prisma';
-import { describe, expect, test, jest, beforeEach } from '@jest/globals';
+
 
 jest.mock('../prisma', () => ({
   prisma: {
@@ -74,10 +75,12 @@ jest.mock('../prisma', () => ({
       updateMany: jest.fn(),
     },
     verificationHistory: { create: jest.fn() },
+    creatorMembership: { updateMany: jest.fn() },
+    $transaction: jest.fn((fn: any) => fn(prisma)),
   },
 }));
 
-const asMock = (fn: unknown) => fn as jest.Mock;
+const asMock = (fn: unknown) => fn as jest.Mock<any>;
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -157,12 +160,7 @@ describe('removeVerification', () => {
 /**
  * Verification plan tests (part 2b): read-time expiry + the expiry sweep.
  */
-import { verificationService } from '../services/verification.service';
-import { isBadgeRowActive, enrichPublicUser } from '../services/public-verification';
-import { prisma } from '../prisma';
-import { describe, expect, test, jest } from '@jest/globals';
 
-const asMockBadge = (fn: unknown) => fn as jest.Mock;
 
 describe('read-time expiry enforcement', () => {
   test('an overdue badge row is inactive and hides the legacy flag', () => {
@@ -196,21 +194,17 @@ describe('read-time expiry enforcement', () => {
 describe('sweepExpiredBadges', () => {
   test('overdue ACTIVE badges expire and the legacy flag is cleared', async () => {
     jest.clearAllMocks();
+    const overdue = new Date(Date.now() - 1000);
     asMock(prisma.verificationBadge.findMany).mockResolvedValue([
-      { id: 'b1', userId: 'u1' },
-      { id: 'b2', userId: 'u2' },
+      { userId: 'u1', badgeType: 'BLUE' },
+      { userId: 'u2', badgeType: 'BLUE' },
     ]);
-
-    const processed = await verificationService.sweepExpiredBadges();
-    expect(processed).toBe(2);
-    expect(asMock(prisma.verificationBadge.updateMany).mock.calls[0][0]).toMatchObject({
-      where: { id: { in: ['b1', 'b2'] } },
-      data: { status: 'EXPIRED' },
-    });
-    expect(asMock(prisma.user.updateMany).mock.calls[0][0]).toMatchObject({
-      where: { id: { in: ['u1', 'u2'] }, verified: true },
-      data: { verified: false },
-    });
+    asMock(prisma.verificationBadge.findUnique).mockResolvedValueOnce({ id: 'b1', status: 'ACTIVE', badgeType: 'BLUE', expiresAt: overdue }).mockResolvedValueOnce({ id: 'b2', status: 'ACTIVE', badgeType: 'BLUE', expiresAt: overdue });
+    asMock(prisma.verificationBadge.updateMany).mockResolvedValue({ count: 1 });
+    expect(await verificationService.sweepExpiredBadges()).toBe(2);
+    expect(prisma.verificationBadge.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'b1', status: 'ACTIVE', expiresAt: { lte: expect.any(Date) } } }));
+    expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { id: 'u1', verified: true }, data: { verified: false } });
+    expect(prisma.verificationHistory.create).toHaveBeenCalledTimes(2);
   });
 
   test('a clean table is a cheap no-op', async () => {
