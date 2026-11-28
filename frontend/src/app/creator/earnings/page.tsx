@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Coins, Gift, Wallet, ArrowDownRight, ArrowUpRight, Info } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { apiGet } from '@/lib/apiClient';
-import { getTransactionHistory, getGiftHistory } from '@/lib/walletApi';
+import { resolveWalletSpendable } from '@/lib/wallet';
 import type { CreatorStats } from '@/lib/creatorStudio';
 import ConsolePanel from '@/components/console/Panel';
 import StatusBadge, { statusToneFor } from '@/components/console/StatusBadge';
@@ -22,39 +22,68 @@ import { fmtCompact, fmtCurrency, fmtDateTime } from '@/components/console/forma
 // /balance flow — the backend payout workflow is not duplicated here.
 // ============================================================================
 
+type LedgerRow = {
+  id: string; type: string; description?: string | null; createdAt: string;
+  status: string; displayAmount: number; currency: string;
+};
+type ReceivedGift = {
+  id: string; amount: number; createdAt: string; isAnon?: boolean;
+  gift?: { name?: string }; sender?: { username?: string };
+};
+type WalletSummary = {
+  coinBalance: number; lockedCoins: number; availableCoins?: number;
+  lifetimeEarnings: number; earningsBalance: number;
+};
+
 export default function CreatorEarningsPage() {
-  const { token } = useAuth();
+  const { token, isLoading } = useAuth();
+  const requestVersion = useRef(0);
+  const [wallet, setWallet] = useState<WalletSummary | null>(null);
   const [stats, setStats] = useState<CreatorStats | null>(null);
-  const [transactions, setTransactions] = useState<any[]>([]);
-  const [giftHistory, setGiftHistory] = useState<any[]>([]);
+  const [transactions, setTransactions] = useState<LedgerRow[]>([]);
+  const [giftHistory, setGiftHistory] = useState<ReceivedGift[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
-    if (!token) { setLoading(false); return; }
-    setLoading(true);
+    const version = ++requestVersion.current;
+    setStats(null);
+    setWallet(null);
+    setTransactions([]);
+    setGiftHistory([]);
     setError(null);
+    if (!token) { setError('Please sign in again to view your earnings.'); setLoading(false); return; }
+    setLoading(true);
     try {
-      const [statsRes, txRes, giftRes] = await Promise.all([
-        apiGet<{ stats: CreatorStats }>('/api/creator/stats', token).catch(() => ({ stats: null }) as any),
-        getTransactionHistory({ limit: 25 }).catch(() => ({}) as any),
-        getGiftHistory(15).catch(() => ({}) as any),
+      const [statsRes, walletData, txData, giftData] = await Promise.all([
+        apiGet<{ stats: CreatorStats }>('/api/creator/stats', token, { skipCache: true }),
+        apiGet<WalletSummary>('/api/wallets/balance', token, { skipCache: true }),
+        apiGet<{ transactions: LedgerRow[] }>('/api/wallets/transactions?limit=25&offset=0', token, { skipCache: true }),
+        apiGet<{ receivedGifts: ReceivedGift[] }>('/api/wallets/gift-history?limit=15', token, { skipCache: true }),
       ]);
-      const txData: any = txRes ?? {};
-      const giftData: any = giftRes ?? {};
-      setStats(statsRes?.stats ?? null);
-      setTransactions(Array.isArray(txData.transactions) ? txData.transactions : []);
-      setGiftHistory(Array.isArray(giftData.transactions) ? giftData.transactions : []);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load earnings.');
+      if (version !== requestVersion.current) return;
+      if (!statsRes?.stats || resolveWalletSpendable(walletData) === null ||
+          !Number.isFinite(walletData.lifetimeEarnings) || !Number.isFinite(walletData.earningsBalance) ||
+          !Array.isArray(txData?.transactions) || !Array.isArray(giftData?.receivedGifts)) {
+        throw new Error('Invalid earnings response');
+      }
+      setStats(statsRes.stats);
+      setWallet(walletData);
+      setTransactions(txData.transactions);
+      setGiftHistory(giftData.receivedGifts);
+    } catch {
+      if (version === requestVersion.current) setError('Your earnings or wallet activity could not be loaded. Please try again.');
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
   }, [token]);
 
-  useEffect(() => { void fetchData(); }, [fetchData]);
+  useEffect(() => {
+    if (!isLoading) void fetchData();
+    return () => { requestVersion.current++; };
+  }, [fetchData, isLoading]);
 
-  if (loading) {
+  if (isLoading || loading) {
     return (
       <div className="space-y-6" aria-busy="true">
         <div className="vc-panel h-28 animate-pulse" />
@@ -68,8 +97,8 @@ export default function CreatorEarningsPage() {
     );
   }
 
-  if (error) {
-    return <ConsoleErrorState title="Couldn't load your earnings" message={error} onRetry={() => void fetchData()} />;
+  if (error || !wallet || !stats) {
+    return <ConsoleErrorState title="Couldn't load your earnings" message={error || 'Your earnings are unavailable.'} onRetry={() => void fetchData()} />;
   }
 
   const hasActivity = transactions.length > 0 || giftHistory.length > 0;
@@ -84,7 +113,7 @@ export default function CreatorEarningsPage() {
               Lifetime creator earnings
             </p>
             <p className="mt-2 text-3xl font-semibold tracking-tight text-console-text tabular-nums">
-              {fmtCurrency(stats?.earnings ?? 0)}
+              {fmtCurrency(wallet.lifetimeEarnings)}
             </p>
             <p className="mt-1.5 text-xs text-console-text-3">
               Total credited to date. Not the same as your withdrawable balance.
@@ -103,19 +132,19 @@ export default function CreatorEarningsPage() {
             <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-console-text-3">
               <Wallet size={12} aria-hidden /> Withdrawable balance
             </dt>
-            <dd className="mt-1 text-xl font-semibold text-console-gold tabular-nums">{fmtCurrency(stats?.earningsBalance ?? 0)}</dd>
+            <dd className="mt-1 text-xl font-semibold text-console-gold tabular-nums">{fmtCurrency(wallet.earningsBalance)}</dd>
           </div>
           <div>
             <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-console-text-3">
-              <Coins size={12} aria-hidden /> Coin balance
+              <Coins size={12} aria-hidden /> Total coin balance
             </dt>
-            <dd className="mt-1 text-xl font-semibold text-console-text tabular-nums">{fmtCompact(stats?.coins ?? 0)}</dd>
+            <dd className="mt-1 text-xl font-semibold text-console-text tabular-nums">{wallet.coinBalance.toLocaleString()}</dd>
           </div>
           <div>
             <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-console-text-3">
               <Gift size={12} aria-hidden /> Gifts received
             </dt>
-            <dd className="mt-1 text-xl font-semibold text-console-text tabular-nums">{fmtCompact(stats?.giftsReceived ?? 0)}</dd>
+            <dd className="mt-1 text-xl font-semibold text-console-text tabular-nums">{fmtCompact(stats.giftsReceived)}</dd>
           </div>
         </dl>
       </section>
@@ -125,7 +154,7 @@ export default function CreatorEarningsPage() {
         title="Wallet transactions"
         description="Real ledger entries from your wallet, newest first"
         actions={
-          <Link href="/balance" className="vc-focus inline-flex items-center gap-1 rounded text-xs font-semibold text-console-gold hover:text-console-gold-hover">
+          <Link href="/balance?tab=transactions" className="vc-focus inline-flex items-center gap-1 rounded text-xs font-semibold text-console-gold hover:text-console-gold-hover">
             Full history <ArrowUpRight size={13} aria-hidden />
           </Link>
         }
@@ -139,8 +168,8 @@ export default function CreatorEarningsPage() {
           />
         ) : (
           <ul className="divide-y divide-console-border">
-            {transactions.slice(0, 12).map((tx: any) => {
-              const positive = Number(tx.amount || 0) > 0;
+            {transactions.slice(0, 12).map((tx) => {
+              const positive = tx.displayAmount > 0;
               return (
                 <li key={tx.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
                   <span
@@ -155,13 +184,13 @@ export default function CreatorEarningsPage() {
                     <p className="truncate text-[13px] font-medium text-console-text">
                       {tx.description || tx.type || 'Transaction'}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-console-text-3">{fmtDateTime(tx.createdAt || tx.timestamp)}</p>
+                    <p className="mt-0.5 text-[11px] text-console-text-3">{fmtDateTime(tx.createdAt)}</p>
                   </div>
                   {tx.status ? (
                     <StatusBadge tone={statusToneFor(tx.status)} label={String(tx.status)} className="hidden sm:inline-flex" />
                   ) : null}
                   <span className={`shrink-0 text-[13px] font-semibold tabular-nums ${positive ? 'text-console-success' : 'text-console-text'}`}>
-                    {positive ? '+' : ''}{fmtCurrency(tx.amount || 0)}
+                    {positive ? '+' : ''}{tx.currency === 'USD' ? fmtCurrency(tx.displayAmount) : `${tx.displayAmount.toLocaleString()} ${tx.currency === 'VANTA' ? 'coins' : tx.currency}`}
                   </span>
                 </li>
               );
@@ -172,19 +201,19 @@ export default function CreatorEarningsPage() {
 
       {/* ── Gift activity ──────────────────────────────────────────────────── */}
       {giftHistory.length > 0 && (
-        <ConsolePanel title="Recent gifts received" description="Coins credited to you from viewers" bodyClassName="p-0">
+        <ConsolePanel title="Recent gifts received" description="Gift activity from viewers; wallet credits are shown in transactions" bodyClassName="p-0">
           <ul className="divide-y divide-console-border">
-            {giftHistory.slice(0, 8).map((g: any, i: number) => (
-              <li key={g.id || i} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+            {giftHistory.slice(0, 8).map((g) => (
+              <li key={g.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
                 <div className="min-w-0">
                   <p className="truncate text-[13px] text-console-text">
-                    {g.gift?.name || g.giftName || 'Gift'}
-                    {g.from?.username ? <span className="text-console-text-3"> from @{g.from.username}</span> : null}
+                    {g.gift?.name || 'Gift'}
+                    {g.isAnon ? <span className="text-console-text-3"> from an anonymous viewer</span> : g.sender?.username ? <span className="text-console-text-3"> from @{g.sender.username}</span> : null}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-console-text-3">{fmtDateTime(g.createdAt || g.timestamp)}</p>
+                  <p className="mt-0.5 text-[11px] text-console-text-3">{fmtDateTime(g.createdAt)}</p>
                 </div>
                 <span className="shrink-0 text-[13px] font-semibold text-console-gold tabular-nums">
-                  {fmtCompact(g.amount ?? g.coins ?? 0)} coins
+                  {fmtCompact(g.amount)} coins
                 </span>
               </li>
             ))}
