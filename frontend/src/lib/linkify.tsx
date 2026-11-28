@@ -26,7 +26,11 @@
 //    ("a@b.com") is left untouched.
 // ============================================================================
 
-import { createElement, Fragment, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
+import { createElement, Fragment, useEffect, useRef, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
+import { useToast } from '@/components/ui/Toast';
+import { apiGet } from '@/lib/apiClient';
 import LinkPreviewContent from '@/components/social/LinkPreviewContent';
 import {readWebLinkMode,shouldUseSameTab} from './externalLinkPreferences';
 
@@ -61,6 +65,32 @@ export function safeUrlHref(match: string): string {
   return `https://${match}`;
 }
 
+/** Validate on activation, not while rendering a feed of untrusted mentions. */
+export function ValidatedMention({ username, children }: { username: string; children: ReactNode }) {
+  const router = useRouter();
+  const { token } = useAuth();
+  const toast = useToast();
+  const pending = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, [username, token]);
+  const activate = async (event: ReactMouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    event.preventDefault();
+    if (pending.current) return;
+    pending.current = true;
+    try {
+      await apiGet('/api/profiles/public/' + encodeURIComponent(username), token || undefined, { skipCache: true });
+      if (mounted.current) router.push('/profile/' + encodeURIComponent(username));
+    } catch (error: any) {
+      if (mounted.current) {
+        if (error?.statusCode === 404) toast.error('User not found', 'This username does not exist or is no longer available.');
+        else toast.error('Profile unavailable', 'Unable to open this user right now.');
+      }
+    } finally { pending.current = false; }
+  };
+  return createElement('button', { type: 'button', className: 'vanta-inline-tag', style: { color: '#dfbd55', WebkitTextFillColor: '#dfbd55', display: 'inline', padding: 0, border: 0, background: 'none', font: 'inherit' }, onClick: activate }, children);
+}
+
 /** Split a plain text segment into React nodes, linking mentions and hashtags. */
 function renderTextTokens(
   text: string,
@@ -82,9 +112,12 @@ function renderTextTokens(
     if (tokenStart > lastIndex) {
       nodes.push(createElement(Fragment, { key: keyRef.current++ }, text.slice(lastIndex, tokenStart)));
     }
-    const href = marker === '@'
-      ? `/profile/${value.toLowerCase()}`
-      : `/discover?q=%23${encodeURIComponent(value)}`;
+    if (marker === '@') {
+      nodes.push(createElement(ValidatedMention, { key: keyRef.current++, username: value.toLowerCase(), children: `${marker}${value}` }));
+      lastIndex = tokenStart + value.length + 1;
+      continue;
+    }
+    const href = `/discover?q=%23${encodeURIComponent(value)}`;
     nodes.push(createElement('a', {
       key: keyRef.current++,
       href,
