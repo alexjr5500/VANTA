@@ -1,3 +1,4 @@
+import { disconnectRevokedSessions } from '../security/socketSessionLifecycle';
 import { Request, Response } from 'express';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { authService, userService } from '../services';
@@ -80,6 +81,7 @@ export const revokeSession = async (req: AuthRequest, res: Response): Promise<vo
     }
     if (sessionId === req.user!.sessionId) { res.status(400).json({ error: 'Use Log out to end your current session' }); return; }
     await authService.revokeSession(userId, sessionId);
+    disconnectRevokedSessions(userId, sessionId);
     await auditLog.log({ userId, action: 'SESSION_REVOKED', metadata: { sessionId } });
     res.status(200).json({ message: 'Session revoked successfully' });
   } catch (error) {
@@ -92,6 +94,7 @@ export const revokeAllSessions = async (req: AuthRequest, res: Response): Promis
     const userId = req.user?.userId;
     if (!userId) return handleUnauthorized(res);
     const count = await revokeOtherAccountSessions(userId, req.user!.sessionId);
+    disconnectRevokedSessions(userId, undefined, req.user!.sessionId);
     await auditLog.log({ userId, action: 'SESSION_REVOKED_OTHERS', metadata: { count } });
     res.status(200).json({ message: 'Other sessions revoked', count });
   } catch (error) {
@@ -263,6 +266,7 @@ export const getSecurityLogs = async (req: AuthRequest, res: Response): Promise<
     const userId = req.user?.userId;
     if (!userId) return handleUnauthorized(res);
     const logs = await userService.getSecurityLogs(userId);
+    res.set('Cache-Control', 'private, no-store');
     res.status(200).json({ logs });
   } catch (error) {
     handleError(res, error);
