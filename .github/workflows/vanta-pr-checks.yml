@@ -116,6 +116,7 @@ jobs:
           src/__tests__/shop-tron.service.test.ts
           src/__tests__/tron-refund-address.test.ts
           src/__tests__/verification-payment.service.test.ts
+          src/__tests__/verification-plans.test.ts
           src/__tests__/coin-purchase-no-bonus.test.ts
           src/__tests__/admin.finance-currency.test.ts
           src/__tests__/account-status.test.ts
