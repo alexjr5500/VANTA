@@ -97,7 +97,7 @@ export default function CreatorEarningsPage() {
     );
   }
 
-  if (error || !wallet || !stats) {
+  if (!token || error || !wallet || !stats) {
     return <ConsoleErrorState title="Couldn't load your earnings" message={error || 'Your earnings are unavailable.'} onRetry={() => void fetchData()} />;
   }
 
@@ -152,7 +152,7 @@ export default function CreatorEarningsPage() {
       {/* ── Transaction ledger ─────────────────────────────────────────────── */}
       <ConsolePanel
         title="Wallet transactions"
-        description="Real ledger entries from your wallet, newest first"
+        description="Recent wallet activity, newest first"
         actions={
           <Link href="/balance?tab=transactions" className="vc-focus inline-flex items-center gap-1 rounded text-xs font-semibold text-console-gold hover:text-console-gold-hover">
             Full history <ArrowUpRight size={13} aria-hidden />
@@ -164,7 +164,7 @@ export default function CreatorEarningsPage() {
           <ConsoleEmptyState
             icon={<Wallet size={19} aria-hidden />}
             title="No transactions yet"
-            description="Gifts, transfers and purchases you take part in will appear here as real ledger entries."
+            description="Gifts, transfers and purchases will appear here."
           />
         ) : (
           <ul className="divide-y divide-console-border">
@@ -190,7 +190,7 @@ export default function CreatorEarningsPage() {
                     <StatusBadge tone={statusToneFor(tx.status)} label={String(tx.status)} className="hidden sm:inline-flex" />
                   ) : null}
                   <span className={`shrink-0 text-[13px] font-semibold tabular-nums ${positive ? 'text-console-success' : 'text-console-text'}`}>
-                    {positive ? '+' : ''}{tx.currency === 'USD' ? fmtCurrency(tx.displayAmount) : `${tx.displayAmount.toLocaleString()} ${tx.currency === 'VANTA' ? 'coins' : tx.currency}`}
+                    {tx.displayAmount < 0 ? '−' : positive ? '+' : ''}{tx.currency === 'USD' ? fmtCurrency(Math.abs(tx.displayAmount)) : `${Math.abs(tx.displayAmount).toLocaleString()} ${tx.currency === 'VANTA' ? 'coins' : tx.currency}`}
                   </span>
                 </li>
               );
