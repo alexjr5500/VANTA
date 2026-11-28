@@ -1,4 +1,5 @@
 import { prisma } from '../prisma';
+import { BADGE_USER_SELECT, enrichPublicUser } from './public-verification';
 
 /**
  * CreatorService
@@ -39,6 +40,10 @@ export interface CreatorStats {
 
   // Monetization (reuses the existing wallet/earnings system)
   giftsReceived: number;
+  giftTransactions: number;
+  giftCoinValue: number;
+  liveGiftsReceived: number;
+  liveGiftCoinValue: number;
   coins: number;
   earnings: number;
   earningsBalance: number;
@@ -57,129 +62,89 @@ export interface CreatorContentItem {
   createdAt: string;
 }
 
-/**
- * Small helper: run a count/aggregate but never let an unexpected schema edge
- * crash the whole dashboard. A failed sub-metric resolves to 0 (an honest
- * "no data" rather than a fabricated number).
- */
-async function safe<T>(promise: Promise<T>, fallback: T): Promise<T> {
-  try {
-    return await promise;
-  } catch {
-    return fallback;
-  }
+// Keep the same eligible content predicates for totals and per-item metrics.
+export const publishedPostWhere = (userId: string) => ({ authorId: userId, moderationRemovedAt: null });
+export const publishedReelWhere = (userId: string) => ({ creatorId: userId, moderationRemovedAt: null, publishStatus: 'PUBLISHED', videoUrl: { not: null } });
+export const hostedLiveWhere = (userId: string) => ({ hostId: userId, moderationRemovedAt: null, status: { in: ['LIVE', 'ENDED'] } });
+
+export async function getReceivedGiftMetrics(userId: string) {
+  const where = { receiverId: userId, status: 'COMPLETED' };
+  const [all, live] = await Promise.all([
+    prisma.giftTransaction.aggregate({ where, _count: { _all: true }, _sum: { quantity: true, amount: true } }),
+    prisma.giftTransaction.aggregate({ where: { ...where, streamId: { not: null } }, _sum: { quantity: true, amount: true } }),
+  ]);
+  return { giftsReceived: all._sum.quantity ?? 0, giftTransactions: all._count._all,
+    giftCoinValue: all._sum.amount ?? 0, liveGiftsReceived: live._sum.quantity ?? 0,
+    liveGiftCoinValue: live._sum.amount ?? 0 };
 }
 
 export class CreatorService {
-  /**
-   * Aggregate the authenticated creator's overview stats from real tables.
-   */
   async getCreatorStats(userId: string): Promise<CreatorStats> {
-    // Identity + counts that map directly to confirmed User relations.
     const user = await prisma.user.findUnique({
       where: { id: userId },
       select: {
-        username: true,
-        fullName: true,
-        avatar: true,
-        verified: true,
-        role: true,
-        coins: true,
-        earnings: true,
+        username: true, fullName: true, avatar: true, verified: true, role: true,
+        ...BADGE_USER_SELECT, coins: true, earnings: true,
         wallet: { select: { coinBalance: true, earningsBalance: true, lifetimeEarnings: true } },
-        _count: {
-          select: {
-            posts: true,
-            followers: true,
-            following: true,
-            liveStreams: true,
-            receivedGifts: true,
-            videos: true,
-          },
-        },
+        _count: { select: { followers: true, following: true } },
       },
     });
-
-    if (!user) {
-      throw new Error('User not found');
-    }
-
-    // Engagement aggregated across the creator's own posts.
-    const [postAgg, likes, comments, saves] = await Promise.all([
-      safe(
-        prisma.post.aggregate({
-          where: { authorId: userId },
-          _sum: { views: true, shareCount: true },
-        }),
-        { _sum: { views: 0, shareCount: 0 } } as any
-      ),
-      safe(prisma.postLike.count({ where: { post: { authorId: userId } } }), 0),
-      safe(prisma.postComment.count({ where: { post: { authorId: userId } } }), 0),
-      safe(prisma.postSave.count({ where: { post: { authorId: userId } } }), 0),
+    if (!user) throw new Error('User not found');
+    const post = publishedPostWhere(userId), video = publishedReelWhere(userId);
+    const [posts, reels, postLikes, reelLikes, postComments, reelComments, postSaves, reelSaves, reelShares, totalLiveSessions, gifts] = await Promise.all([
+      prisma.post.aggregate({ where: post, _count: { _all: true }, _sum: { views: true, shareCount: true } }),
+      prisma.video.aggregate({ where: video, _count: { _all: true }, _sum: { views: true } }),
+      prisma.postLike.count({ where: { post } }),
+      prisma.videoLike.count({ where: { video } }),
+      prisma.postComment.count({ where: { post, moderationRemovedAt: null } }),
+      prisma.videoComment.count({ where: { video, moderationRemovedAt: null } }),
+      prisma.postSave.count({ where: { post } }),
+      prisma.videoSave.count({ where: { video } }),
+      prisma.reelShare.count({ where: { video } }),
+      prisma.liveStream.count({ where: hostedLiveWhere(userId) }),
+      getReceivedGiftMetrics(userId),
     ]);
-
     return {
-      username: user.username,
-      fullName: user.fullName,
-      avatar: user.avatar,
-      verified: Boolean(user.verified),
-      role: user.role,
-
-      totalFollowers: user._count.followers,
-      totalFollowing: user._count.following,
-
-      totalPosts: user._count.posts,
-      totalReels: user._count.videos,
-      totalLiveSessions: user._count.liveStreams,
-
-      totalViews: postAgg?._sum?.views ?? 0,
-      totalLikes: likes,
-      totalComments: comments,
-      totalShares: postAgg?._sum?.shareCount ?? 0,
-      totalSaves: saves,
-
-      giftsReceived: user._count.receivedGifts,
-      coins: user.coins ?? user.wallet?.coinBalance ?? 0,
+      username: user.username, fullName: user.fullName, avatar: user.avatar,
+      verified: enrichPublicUser(user).verified, role: user.role,
+      totalFollowers: user._count.followers, totalFollowing: user._count.following,
+      totalPosts: posts._count._all, totalReels: reels._count._all, totalLiveSessions,
+      totalViews: (posts._sum.views ?? 0) + (reels._sum.views ?? 0),
+      totalLikes: postLikes + reelLikes, totalComments: postComments + reelComments,
+      totalSaves: postSaves + reelSaves, totalShares: (posts._sum.shareCount ?? 0) + reelShares,
+      ...gifts,
+      coins: user.wallet?.coinBalance ?? user.coins ?? 0,
       earnings: user.wallet?.lifetimeEarnings ?? user.earnings ?? 0,
       earningsBalance: user.wallet?.earningsBalance ?? 0,
     };
   }
 
-  /**
-   * Return the authenticated creator's most recent content with real
-   * per-item performance numbers.
-   */
   async getCreatorContent(userId: string, limit = 20): Promise<CreatorContentItem[]> {
-    const posts = await safe(
+    // Bound each query independently, then merge by date (with deterministic tie
+    // ordering). No historical full-table scan and no invented empty fallback.
+    const [posts, reels] = await Promise.all([
       prisma.post.findMany({
-        where: { authorId: userId },
-        orderBy: { createdAt: 'desc' },
-        take: limit,
-        select: {
-          id: true,
-          content: true,
-          mediaUrl: true,
-          views: true,
-          shareCount: true,
-          createdAt: true,
-          _count: { select: { likes: true, comments: true, saves: true } },
-        },
+        where: publishedPostWhere(userId),
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit,
+        select: { id: true, content: true, mediaUrl: true, views: true, shareCount: true, createdAt: true,
+          _count: { select: { likes: true, comments: { where: { moderationRemovedAt: null } }, saves: true } } },
       }),
-      [] as any[]
-    );
-
-    return posts.map((post: any) => ({
-      id: post.id,
-      type: 'post' as const,
-      title: (post.content || '').slice(0, 120) || 'Untitled post',
-      mediaUrl: post.mediaUrl ?? null,
-      views: post.views ?? 0,
-      likes: post._count?.likes ?? 0,
-      comments: post._count?.comments ?? 0,
-      saves: post._count?.saves ?? 0,
-      shares: post.shareCount ?? 0,
-      createdAt: post.createdAt instanceof Date ? post.createdAt.toISOString() : String(post.createdAt),
-    }));
+      prisma.video.findMany({
+        where: publishedReelWhere(userId),
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit,
+        select: { id: true, title: true, description: true, videoUrl: true, views: true, createdAt: true,
+          _count: { select: { likes: true, comments: { where: { moderationRemovedAt: null } }, saves: true, shares: true } } },
+      }),
+    ]);
+    const items: CreatorContentItem[] = [
+      ...posts.map(post => ({ id: post.id, type: 'post' as const, title: post.content.slice(0, 120) || 'Untitled post',
+        mediaUrl: post.mediaUrl, views: post.views, likes: post._count.likes, comments: post._count.comments,
+        saves: post._count.saves, shares: post.shareCount, createdAt: post.createdAt.toISOString() })),
+      ...reels.map(reel => ({ id: reel.id, type: 'reel' as const, title: (reel.title || reel.description || 'Untitled reel').slice(0, 120),
+        mediaUrl: reel.videoUrl, views: reel.views, likes: reel._count.likes, comments: reel._count.comments,
+        saves: reel._count.saves, shares: reel._count.shares, createdAt: reel.createdAt.toISOString() })),
+    ];
+    return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id) || a.type.localeCompare(b.type)).slice(0, limit);
   }
 }
 
