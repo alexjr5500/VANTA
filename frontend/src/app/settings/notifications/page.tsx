@@ -70,7 +70,9 @@ const BACKEND_DEFAULTS: BackendPrefs = {
 type BackendKey = keyof BackendPrefs;
 
 export default function NotificationSettingsPage() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const accountRef = useRef(user?.id);
+  accountRef.current = user?.id;
   const toast = useToast();
 
   const [backend, setBackend] = useState<BackendPrefs>(BACKEND_DEFAULTS);
@@ -99,7 +101,7 @@ export default function NotificationSettingsPage() {
 
   useEffect(() => {
     setLoading(true); setLoadError(false); setBackend(BACKEND_DEFAULTS);
-    if (!token) { setLoading(false); return; }
+    if (!token) { setLoading(false); setLoadError(true); return; }
     let cancel = false;
     const controller = new AbortController();
     apiGet<BackendPrefs>('/api/settings/notifications', token, { skipCache: true, signal: controller.signal })
@@ -118,17 +120,24 @@ export default function NotificationSettingsPage() {
     };
   }, [token, revision]);
 
-  /* Toggle a backend-persisted channel (immediate update + debounced PUT) */
+  /* Persist the requested field and use the server's confirmed value. */
   const toggleBackend = async (key: BackendKey, value: boolean) => {
-    if (!token || loadError || pendingKeys.current.has(key)) return;
+    const account = user?.id;
+    if (!token || !account || loading || loadError || pendingKeys.current.has(key)) return;
     pendingKeys.current.add(key);
     setSaving((prev) => [...prev, key]);
     try {
-      await apiPut('/api/settings/notifications', { [key]: value }, token);
-      setBackend((prev) => ({ ...prev, [key]: value }));
+      const result = await apiPut<{ preferences: BackendPrefs }>('/api/settings/notifications', { [key]: value }, token);
+      if (accountRef.current !== account) return;
+      const confirmed = result.preferences?.[key];
+      if (typeof confirmed !== 'boolean' || confirmed !== value) throw new Error('Preference not confirmed');
+      setBackend((prev) => ({ ...prev, [key]: confirmed }));
       flagSaved(key);
     } catch {
-      toast.error('Could not save', 'Please try again.');
+      if (accountRef.current === account) {
+        toast.error('Could not save', 'Please try again.');
+        setRevision(current => current + 1);
+      }
     } finally {
       pendingKeys.current.delete(key);
       setSaving((prev) => prev.filter((item) => item !== key));
