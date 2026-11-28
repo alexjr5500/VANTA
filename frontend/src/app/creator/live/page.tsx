@@ -57,7 +57,7 @@ export default function CreatorLivePage() {
     return (
       <div className="space-y-6" aria-busy="true">
         <div className="vc-panel h-32 animate-pulse" />
-        <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-5 min-[1200px]:grid-cols-4">
           {[1, 2, 3, 4].map((i) => <div key={i} className="h-16 animate-pulse rounded bg-white/[0.04]" />)}
         </div>
       </div>
@@ -93,7 +93,7 @@ export default function CreatorLivePage() {
 
       {/* Host stats */}
       <section aria-label="Host statistics">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-5 min-[1200px]:grid-cols-4">
           <MetricTile label="Total streams" value={fmtCompact(stats?.totalStreams ?? 0)} icon={<Radio size={13} />} accent />
           <MetricTile label="Total viewers" value={fmtCompact(stats?.totalViewers ?? 0)} icon={<Users size={13} />} />
           <MetricTile label="Gifts received" value={fmtCompact(stats?.totalGifts ?? 0)} icon={<Gift size={13} />} />
