@@ -6,7 +6,7 @@ import { notificationService } from '../services/notification.service';
 import { getChatUploadUsage } from '../services/chat-contact.service';
 
 export const chatContactRoutes = Router();
-const publicSelect = { id: true, username: true } as const;
+const publicSelect = { id: true, username: true, avatar: true } as const;
 const requestSelect = { id: true, sender: { select: publicSelect }, recipient: { select: publicSelect }, status: true, createdAt: true, updatedAt: true } as const;
 
 chatContactRoutes.get('/storage-usage', async (req: AuthRequest, res) => {
@@ -78,4 +78,21 @@ chatContactRoutes.put('/requests/:id', async (req: AuthRequest, res) => {
     }
     res.json({ status });
   } catch { res.status(500).json({ error: 'Could not review request' }); }
+});
+
+/** Only the original sender may withdraw a pending request. The status
+ * transition is atomic, so a concurrent acceptance or decline cannot be
+ * overwritten. Retain the row to preserve the one-request-per-pair policy. */
+chatContactRoutes.put('/requests/:id/cancel', async (req: AuthRequest, res) => {
+  const senderId = req.user?.userId;
+  if (!senderId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+  const id = typeof req.params.id === 'string' ? req.params.id : '';
+  if (!id) { res.status(400).json({ error: 'Invalid request' }); return; }
+  try {
+    const changed = await prisma.chatContactRequest.updateMany({
+      where: { id, senderId, status: 'PENDING' }, data: { status: 'CANCELLED' },
+    });
+    if (!changed.count) { res.status(404).json({ error: 'Pending request not found' }); return; }
+    res.json({ status: 'CANCELLED' });
+  } catch { res.status(500).json({ error: 'Could not cancel request' }); }
 });

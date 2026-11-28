@@ -1,5 +1,6 @@
 import Stripe from 'stripe';
 import type { ShopCardCheckout } from '@prisma/client';
+import { isShopCustomCoinQuantity } from '../config/shop-custom-quantity.config';
 import { prisma } from '../prisma';
 import { shopCardEnabled } from '../config/shop-card.config';
 import { BADGE_PLAN_BY_ID } from '../config/verification-badge.config';
@@ -42,7 +43,7 @@ export async function createShopCardCheckout(payerId: string, input: Record<stri
     if (product === 'coins') {
       let coins: number, amount: number, packageId: string | null = null, packageName = 'Custom amount';
       if (input.packageId === 'custom') {
-        if (typeof input.customCoins !== 'number' || !Number.isSafeInteger(input.customCoins) || input.customCoins < 100 || input.customCoins > 100000) throw new Error('Invalid custom coin quantity');
+        if (!isShopCustomCoinQuantity(input.customCoins)) throw new Error('Invalid custom coin quantity');
         coins = input.customCoins; amount = coinsToUsd(coins);
       } else {
         const catalog = VANTA_COIN_PACKAGES.find(p => p.id === input.packageId);
