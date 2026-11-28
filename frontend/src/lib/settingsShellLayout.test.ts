@@ -17,12 +17,13 @@ describe('Settings shared shell layout contract', () => {
       expect(isSettingsPage(route)).toBe(false);
     }
     expect(shell).toContain("const persistentSettingsNav = isSettingsPage(pathname || '');");
-    expect(shell).toContain('const hideBottomNav = !persistentSettingsNav && bottomNavHidden;');
-    expect(shell).toContain('if (persistentSettingsNav) return;');
+    expect(shell).toContain('const hideBottomNav = !persistentBottomNav && bottomNavHidden;');
+    expect(shell).toContain('if (persistentBottomNav) return;');
+    expect(shell).toContain('const persistentBottomNav = persistentSettingsNav || isCreatorStudio;');
   });
 
   it('allocates the actual footer height rather than overlaying settings content', () => {
-    expect(shell).toContain("persistentSettingsNav ? 'relative shrink-0 vanta-settings-nav' : 'fixed");
+    expect(shell).toContain("persistentSettingsNav ? 'relative shrink-0 vanta-settings-nav' : isCreatorStudio ? 'relative shrink-0 vanta-creator-bottom-nav'");
     expect(shell).toContain("persistentSettingsNav && 'vanta-settings-viewport'");
     expect(shell).toContain("persistentSettingsNav && (showBottomNav ? 'pb-4'");
     expect(css).toMatch(/\.vanta-settings-viewport\s*\{\s*height:\s*var\(--vanta-vh, 100dvh\);/);

@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { motion, AnimatePresence } from 'framer-motion';
+import type { LucideIcon } from 'lucide-react';
 import {
   Home, FileText, Radio, DollarSign, Crown, Users, BarChart3, Megaphone,
   MessageCircle, Wallet, Gift, Bell, Shield, BadgeCheck,
@@ -26,7 +26,7 @@ import VantaLogo from '@/components/ui/VantaLogo';
 interface NavItem {
   href: string;
   label: string;
-  icon: any;
+  icon: LucideIcon;
 }
 
 interface NavSection {
@@ -88,7 +88,7 @@ function StudioNav({
   return (
     <>
       {sections.map((section) => (
-        <section key={section.label} className="mb-5">
+        <section key={section.label} className="mb-4">
           <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-console-text-3">
             {section.label}
           </p>
@@ -102,7 +102,7 @@ function StudioNav({
                 onClick={onNavigate}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'vc-focus group relative mb-0.5 flex min-h-9 items-center gap-3 rounded-[var(--vc-radius)] px-3 text-[13px] transition-colors',
+                  'vc-focus group relative mb-0.5 flex min-h-11 items-center gap-3 rounded-[var(--vc-radius)] px-3 text-[13px] transition-colors',
                   active
                     ? 'bg-console-gold-soft font-semibold text-console-text'
                     : 'text-console-text-2 hover:bg-white/[0.04] hover:text-console-text',
@@ -128,8 +128,34 @@ export default function CreatorLayout({ children }: { children: React.ReactNode 
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => { setDrawerOpen(false); }, [pathname]);
+  useLayoutEffect(() => {
+    setDrawerOpen(false);
+    scrollRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    closeRef.current?.focus();
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const onResize = () => { if (desktop.matches) setDrawerOpen(false); };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); setDrawerOpen(false); return; }
+      if (event.key !== 'Tab') return;
+      const focusable = Array.from(drawerRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') ?? []);
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (!first || !last) return;
+      if (event.shiftKey && (document.activeElement === first || !drawerRef.current?.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && (document.activeElement === last || !drawerRef.current?.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
+    };
+    desktop.addEventListener('change', onResize);
+    document.addEventListener('keydown', onKey);
+    return () => { desktop.removeEventListener('change', onResize); document.removeEventListener('keydown', onKey); menuRef.current?.focus({ preventScroll: true }); };
+  }, [drawerOpen]);
 
   // Check creator studio access on every route change
   useEffect(() => {
@@ -142,10 +168,11 @@ export default function CreatorLayout({ children }: { children: React.ReactNode 
       return;
     }
 
+    let active = true;
     const verifyAccess = async () => {
       try {
         const access = await checkStudioAccess(token);
-        if (!access.allowed) {
+        if (active && !access.allowed) {
           router.push('/creator/upgrade');
         }
       } catch {
@@ -153,14 +180,15 @@ export default function CreatorLayout({ children }: { children: React.ReactNode 
       }
     };
 
-    verifyAccess();
+    void verifyAccess();
+    return () => { active = false; };
   }, [token, pathname, router]);
 
   // Show a loading state while auth is being restored
   // This prevents showing the login prompt on page refresh
   if (isLoading) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-console-bg">
+      <div className="flex h-full min-h-0 items-center justify-center bg-console-bg">
         <div className="h-10 w-10 animate-spin rounded-full border-2 border-console-border border-t-console-gold" role="status" aria-label="Restoring session" />
       </div>
     );
@@ -168,7 +196,7 @@ export default function CreatorLayout({ children }: { children: React.ReactNode 
 
   if (!token) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-console-bg px-4">
+      <div className="flex h-full min-h-0 items-center justify-center bg-console-bg px-4">
         <div className="vc-panel w-full max-w-sm p-8 text-center">
           <Radio size={34} className="mx-auto mb-4 text-console-gold" aria-hidden />
           <h1 className="text-lg font-semibold text-console-text">Creator Studio</h1>
@@ -188,98 +216,52 @@ export default function CreatorLayout({ children }: { children: React.ReactNode 
 
 
   return (
-    <div className="min-h-dvh w-full bg-console-bg text-console-text">
-      {/* Mobile drawer navigation */}
-      <AnimatePresence>
-        {drawerOpen && (
-          <>
-            <motion.button
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              aria-label="Close studio navigation"
-              className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm"
-              onClick={() => setDrawerOpen(false)}
-            />
-            <motion.aside
-              initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }}
-              transition={{ type: 'spring', damping: 28, stiffness: 240 }}
-              className="fixed bottom-0 left-0 top-0 z-50 flex w-[min(300px,calc(100vw-32px))] flex-col border-r border-console-border bg-console-bg2"
-            >
-              <div className="flex h-14 shrink-0 items-center justify-between border-b border-console-border px-4">
-                <Link href="/creator" className="flex items-center gap-2.5 vc-focus rounded">
-                  <VantaLogo size={24} />
-                  <span className="text-xs font-bold uppercase tracking-[0.2em] text-console-gold">Studio</span>
-                </Link>
-                <button onClick={() => setDrawerOpen(false)} className="vc-focus grid h-10 w-10 place-items-center rounded-[var(--vc-radius)] text-console-text-2 hover:bg-white/[0.05]" aria-label="Close navigation">
-                  <X size={19} aria-hidden />
-                </button>
-              </div>
-              <nav className="flex-1 overflow-y-auto overscroll-contain px-3 py-3" aria-label="Creator Studio">
-                <StudioNav sections={navSections} pathname={pathname} onNavigate={() => setDrawerOpen(false)} />
-              </nav>
-              <button
-                onClick={logout}
-                className="vc-focus flex min-h-12 shrink-0 items-center gap-3 border-t border-console-border px-6 text-sm text-console-text-2 transition-colors hover:text-console-danger"
-              >
-                <LogOut size={16} aria-hidden /> Logout
-              </button>
-            </motion.aside>
-          </>
-        )}
-      </AnimatePresence>
-
-      {/* Desktop persistent sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[var(--vc-sidebar-w)] flex-col border-r border-console-border bg-console-bg2 lg:flex">
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-console-border px-4">
-          <Link href="/creator" className="flex items-center gap-2.5 vc-focus rounded">
-            <VantaLogo size={24} />
-            <span className="text-xs font-bold uppercase tracking-[0.2em] text-console-gold">Studio</span>
-          </Link>
+    <div className="vanta-creator-shell relative flex h-full min-h-0 w-full overflow-hidden bg-console-bg text-console-text">
+      {drawerOpen && (
+        <div className="absolute inset-0 z-50 min-[1024px]:hidden">
+          <button type="button" tabIndex={-1} aria-label="Dismiss studio navigation" className="absolute inset-0 bg-black/70" onClick={() => setDrawerOpen(false)} />
+          <aside ref={drawerRef} id="studio-drawer" role="dialog" aria-modal="true" aria-label="Creator Studio navigation"
+            className="absolute inset-y-0 left-0 flex w-[min(300px,calc(100%_-_40px))] max-w-full flex-col border-r border-console-border bg-console-bg2">
+            <div className="vanta-creator-header flex shrink-0 items-center justify-between border-b border-console-border px-4">
+              <Link href="/creator" onClick={() => setDrawerOpen(false)} className="vc-focus flex items-center gap-2.5 rounded">
+                <VantaLogo size={24} /><span className="text-sm font-semibold text-console-text">Creator Studio</span>
+              </Link>
+              <button ref={closeRef} type="button" onClick={() => setDrawerOpen(false)} data-vanta-back-close className="vc-focus grid h-11 w-11 place-items-center rounded-lg text-console-text-2" aria-label="Close navigation"><X size={20} aria-hidden /></button>
+            </div>
+            <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3" aria-label="Studio sections">
+              <StudioNav sections={navSections} pathname={pathname} onNavigate={() => setDrawerOpen(false)} />
+            </nav>
+            <button type="button" onClick={logout} className="vc-focus flex min-h-12 shrink-0 items-center gap-3 border-t border-console-border px-6 text-sm text-console-text-2 hover:text-console-danger"><LogOut size={16} aria-hidden /> Logout</button>
+          </aside>
         </div>
-        <nav className="flex-1 overflow-y-auto overscroll-contain px-3 py-4" aria-label="Creator Studio">
+      )}
+
+      <aside className="hidden min-h-0 w-[var(--vc-sidebar-w)] shrink-0 flex-col border-r border-console-border bg-console-bg2 min-[1024px]:flex" aria-label="Studio sidebar">
+        <div className="vanta-creator-header flex shrink-0 items-center border-b border-console-border px-4">
+          <Link href="/creator" className="vc-focus flex items-center gap-2.5 rounded"><VantaLogo size={24} /><span className="text-sm font-semibold">Creator Studio</span></Link>
+        </div>
+        <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3" aria-label="Creator Studio">
           <StudioNav sections={navSections} pathname={pathname} />
         </nav>
         <div className="shrink-0 border-t border-console-border px-4 py-3">
-          <p className="truncate text-xs font-medium text-console-text-2" title={user?.email}>
-            {user?.fullName || user?.username}
-          </p>
-          <p className="truncate text-[11px] text-console-text-3">{user?.email}</p>
-          <button
-            onClick={logout}
-            className="vc-focus mt-2 flex min-h-9 items-center gap-2 rounded-[var(--vc-radius)] text-xs text-console-text-2 transition-colors hover:text-console-danger"
-          >
-            <LogOut size={14} aria-hidden /> Logout
-          </button>
+          <p className="truncate text-sm font-medium text-console-text">{user?.fullName || user?.username}</p>
+          <p className="truncate text-xs text-console-text-3">{user?.email}</p>
+          <button type="button" onClick={logout} className="vc-focus mt-2 flex min-h-11 items-center gap-2 text-sm text-console-text-2 hover:text-console-danger"><LogOut size={16} aria-hidden /> Logout</button>
         </div>
       </aside>
 
-      {/* Compact top bar (full-bleed, starts after the desktop sidebar) */}
-      <header className="fixed inset-x-0 top-0 z-30 border-b border-console-border bg-console-bg2/95 pt-[env(safe-area-inset-top)] backdrop-blur-xl lg:left-[var(--vc-sidebar-w)]">
-        <div className="flex h-14 items-center gap-2 px-4">
-          <button
-            onClick={() => setDrawerOpen(true)}
-            className="vc-focus grid h-9 w-9 shrink-0 place-items-center rounded-[var(--vc-radius)] text-console-text-2 transition-colors hover:bg-white/[0.05] hover:text-console-text lg:hidden"
-            aria-label="Open studio navigation"
-          >
-            <Menu size={19} aria-hidden />
-          </button>
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-sm font-semibold text-console-text">{title}</h1>
-          </div>
-          <Link
-            href="/creator/notifications"
-            className="vc-focus grid h-9 w-9 shrink-0 place-items-center rounded-[var(--vc-radius)] text-console-text-2 transition-colors hover:bg-white/[0.05] hover:text-console-text"
-            aria-label="Studio notifications"
-            title="Notifications"
-          >
-            <BellRing size={17} aria-hidden />
-          </Link>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="vanta-creator-header z-10 flex shrink-0 items-center gap-2 border-b border-console-border bg-console-bg2 px-3 sm:px-5">
+          <button ref={menuRef} type="button" onClick={() => setDrawerOpen(true)} aria-expanded={drawerOpen} aria-controls={drawerOpen ? 'studio-drawer' : undefined}
+            className="vc-focus grid h-11 w-11 shrink-0 place-items-center rounded-lg text-console-text-2 hover:bg-white/[0.05] min-[1024px]:hidden" aria-label="Open studio navigation"><Menu size={21} aria-hidden /></button>
+          <h1 className="min-w-0 flex-1 truncate text-base font-semibold text-console-text">{title}</h1>
+          <Link href="/creator/notifications" aria-label="Studio notifications" aria-current={pathname === '/creator/notifications' ? 'page' : undefined} className={cn('vc-focus grid h-11 w-11 shrink-0 place-items-center rounded-lg hover:bg-white/[0.05]', pathname === '/creator/notifications' ? 'text-console-gold' : 'text-console-text-2')}><BellRing size={19} aria-hidden /></Link>
+        </header>
+        <div ref={scrollRef} data-vanta-creator-scroll className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain" aria-label={title + ' content'}>
+          <section data-vanta-console-workspace="creator" className="vanta-creator-workspace">
+            <div className="vanta-creator-page w-full min-w-0">{children}</div>
+          </section>
         </div>
-      </header>
-
-      {/* Content starts below the fixed viewport header (its full height,
-          including the safe-area inset, is reserved as top padding). */}
-      <div className="flex min-h-dvh flex-col lg:pl-[var(--vc-sidebar-w)]">
-        <main data-vanta-console-workspace="creator" className="min-w-0 w-full max-w-none flex-1 overflow-x-clip px-3 pb-10 pt-[calc(env(safe-area-inset-top)+3.5rem)] sm:px-5 lg:px-6"><div className="w-full min-w-0">{children}</div></main>
       </div>
     </div>
   );

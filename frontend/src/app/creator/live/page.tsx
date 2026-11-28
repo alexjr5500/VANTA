@@ -23,6 +23,8 @@ interface HostStats {
   totalStreams: number;
   totalViewers: number;
   totalGifts: number;
+  liveGiftsReceived: number;
+  liveGiftCoinValue: number;
   totalDuration: number;
 }
 
@@ -39,9 +41,10 @@ export default function CreatorLivePage() {
     setError(null);
     try {
       const [statsRes, historyRes] = await Promise.all([
-        apiGet<HostStats>('/api/live/stats', token).catch(() => null),
-        apiGet<any[]>('/api/live/history?limit=10', token).catch(() => []),
+        apiGet<HostStats>('/api/live/stats', token, { skipCache: true }),
+        apiGet<any[]>('/api/live/history?limit=10', token, { skipCache: true }),
       ]);
+      if (!statsRes || !Array.isArray(historyRes)) throw new Error('Live analytics unavailable');
       setStats(statsRes);
       setHistory(Array.isArray(historyRes) ? historyRes : []);
     } catch (err: any) {
@@ -57,7 +60,7 @@ export default function CreatorLivePage() {
     return (
       <div className="space-y-6" aria-busy="true">
         <div className="vc-panel h-32 animate-pulse" />
-        <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-5 min-[1200px]:grid-cols-4">
           {[1, 2, 3, 4].map((i) => <div key={i} className="h-16 animate-pulse rounded bg-white/[0.04]" />)}
         </div>
       </div>
@@ -93,14 +96,14 @@ export default function CreatorLivePage() {
 
       {/* Host stats */}
       <section aria-label="Host statistics">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-5 min-[1200px]:grid-cols-4">
           <MetricTile label="Total streams" value={fmtCompact(stats?.totalStreams ?? 0)} icon={<Radio size={13} />} accent />
           <MetricTile label="Total viewers" value={fmtCompact(stats?.totalViewers ?? 0)} icon={<Users size={13} />} />
-          <MetricTile label="Gifts received" value={fmtCompact(stats?.totalGifts ?? 0)} icon={<Gift size={13} />} />
+          <MetricTile label="Live gift units received" value={fmtCompact(stats?.liveGiftsReceived ?? 0)} icon={<Gift size={13} />} />
           <MetricTile label="Stream time" value={fmtDuration(stats?.totalDuration ?? 0)} icon={<Clock size={13} />} />
         </div>
         <p className="mt-3 text-[11px] text-console-text-3">
-          Aggregated by the VANTA live service across your hosted sessions.
+          Stream metrics cover hosted sessions. Live gifts count completed gifts received by you, including guest gifts, not their coin value.
         </p>
       </section>
 

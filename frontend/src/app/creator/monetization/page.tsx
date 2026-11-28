@@ -41,7 +41,7 @@ export default function MonetizationPage() {
     setError(null);
     try {
       const [statsRes, verifyRes, walletRes] = await Promise.all([
-        apiGet<{ stats: CreatorStats }>('/api/creator/stats', token).catch(() => ({ stats: null })),
+        apiGet<{ stats: CreatorStats }>('/api/creator/stats', token, { skipCache: true }),
         getVerificationStatus(token).catch(() => null),
         getBalance().catch(() => null),
       ]);
@@ -86,7 +86,7 @@ export default function MonetizationPage() {
       icon: Gift,
       label: 'Gifts',
       desc: 'Followers send gifts that appear on your content and live streams.',
-      value: `${Number(stats?.giftsReceived || 0).toLocaleString()} received`,
+      value: stats ? `${Number(stats.giftsReceived).toLocaleString()} gift units received` : 'Unavailable',
       tile: 'bg-violet-500/15 text-violet-300',
       href: '/gift-store',
       cta: 'Browse gift store',

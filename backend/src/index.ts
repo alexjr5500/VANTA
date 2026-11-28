@@ -18,6 +18,7 @@ import { provisionDatabaseSchema } from './provision-db';
 import { initializeSecurity, config, rateLimiter, botProtection, auditLog } from './security';
 import { sendError, AppError } from './utils/api-error';
 import { authenticateSocket, handleConnect, handleDisconnect } from './security';
+import { registerSessionNamespace } from './security/socketSessionLifecycle';
 import { buildAllowedOrigins, isOriginAllowed } from './security/cors';
 import authRoutes from './routes/auth.routes';
 import oauthRoutes from './routes/oauth.routes';
@@ -598,6 +599,8 @@ registerAISocketHandlers(io);
 
 // Register Analytics Socket.io handlers
 registerAnalyticsSocketHandlers(io);
+// Register on every replica even before its first local client connects.
+for (const name of ['/', '/gifts', '/analytics']) registerSessionNamespace(io.of(name));
 
 // Global socket connection handler
 io.on('connection', (socket) => {

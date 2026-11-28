@@ -86,7 +86,7 @@ export default function CreatorAmplifierPage() {
       </div>
     </section>
 
-    <section className="grid grid-cols-1 gap-5 sm:grid-cols-3" aria-label="Ways to grow">
+    <section className="grid grid-cols-1 gap-3 min-[1200px]:grid-cols-3" aria-label="Ways to grow">
       <div className="border-b border-console-border pb-4 sm:border-b-0 sm:border-r sm:pr-5"><Share2 size={18} className="mb-3 text-console-gold" /><h3 className="text-sm font-semibold text-console-text">Share your work</h3><p className="mt-1 text-xs leading-5 text-console-text-3">Send direct links to your published content on the platforms and chats you already use.</p></div>
       <div className="border-b border-console-border pb-4 sm:border-b-0 sm:border-r sm:pr-5"><BarChart3 size={18} className="mb-3 text-console-gold" /><h3 className="text-sm font-semibold text-console-text">Learn what works</h3><p className="mt-1 text-xs leading-5 text-console-text-3">Review views and engagement in Creator Analytics and repeat the formats your audience enjoys.</p><Link href="/creator/analytics" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-console-gold">Open analytics <ArrowUpRight size={13} /></Link></div>
       <div className="pb-2"><FileText size={18} className="mb-3 text-console-gold" /><h3 className="text-sm font-semibold text-console-text">Keep publishing</h3><p className="mt-1 text-xs leading-5 text-console-text-3">A consistent schedule gives your audience a reason to return.</p><Link href="/creator/content" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-console-gold">Manage content <ArrowUpRight size={13} /></Link></div>

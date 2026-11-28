@@ -43,6 +43,7 @@ jest.mock('../security/auditLog', () => ({
 // Import AFTER mocks are registered.
 import { prisma } from '../prisma';
 import { handleGiftSocket } from '../sockets/gift.socket';
+import { disconnectRevokedSessions } from '../security/socketSessionLifecycle';
 
 const JWT_SECRET = 'gift-socket-test-secret';
 
@@ -168,4 +169,28 @@ describe('/gifts socket authentication (VANTA-003)', () => {
     (prisma.user.findUnique as jest.Mock).mockResolvedValue({ id: 'user-1', username: 'alice' });
     await expectAccepted({ token: accessToken('user-1', 'sess-1') });
   });
+  test('rejects a refresh token even when signed with the access secret', async () => {
+    const token = jwt.sign({ userId: 'user-1', sessionId: 'sess-1', type: 'refresh' }, JWT_SECRET, { expiresIn: '15m' });
+    expect(await expectRejected({ token })).toMatch(/invalid token/i);
+    expect(prisma.session.findUnique).not.toHaveBeenCalled();
+  });
+
+  test('disconnects an already-connected revoked session', async () => {
+    (prisma.session.findUnique as jest.Mock).mockResolvedValue({
+      id: 'sess-1', userId: 'user-1', expiresAt: new Date(Date.now() + 60_000),
+      user: { status: 'ACTIVE', role: 'USER' },
+    });
+    (prisma.user.findUnique as jest.Mock).mockResolvedValue({ id: 'user-1', username: 'alice' });
+    const client = connect(`http://127.0.0.1:${port}/gifts`, { transports: ['websocket'], auth: { token: accessToken('user-1', 'sess-1') }, reconnection: false });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        client.once('connect', resolve);
+        client.once('connect_error', reject);
+      });
+      const disconnected = new Promise<string>(resolve => client.once('disconnect', resolve));
+      disconnectRevokedSessions('user-1', 'sess-1');
+      expect(await disconnected).toBe('io server disconnect');
+    } finally { client.disconnect(); }
+  });
+
 });

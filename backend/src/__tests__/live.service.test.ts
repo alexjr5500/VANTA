@@ -57,6 +57,7 @@ jest.mock('../prisma', () => {
       },
       giftTransaction: {
         findMany: jest.fn(),
+        aggregate: jest.fn(),
       },
     },
   };
@@ -275,11 +276,16 @@ describe('LiveService', () => {
       (prisma.liveStream.count as jest.Mock).mockResolvedValue(1);
       (prisma.liveStream.aggregate as jest.Mock)
         .mockResolvedValueOnce({ _sum: { totalViewers: 50 } })
-        .mockResolvedValueOnce({ _sum: { gifts: 30 } })
         .mockResolvedValueOnce({ _sum: { duration: 120 } });
 
+      (prisma.giftTransaction.aggregate as jest.Mock)
+        .mockResolvedValueOnce({ _count: { _all: 5 }, _sum: { quantity: 9, amount: 50 } })
+        .mockResolvedValueOnce({ _sum: { quantity: 3, amount: 30 } });
       const result = await liveService.getHostStats('host1');
       expect(result.totalGifts).toBe(30);
+      expect(result.liveGiftCoinValue).toBe(30);
+      expect(result.liveGiftsReceived).toBe(3);
+      expect(result.totalDuration).toBe(120);
       expect(result.totalStreams).toBe(1);
       expect(result.totalViewers).toBe(50);
     });

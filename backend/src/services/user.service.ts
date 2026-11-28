@@ -1145,10 +1145,12 @@ export class UserService {
   }
 
   async getSecurityLogs(userId: string) {
+    const categories = ['LOGIN', 'LOGOUT', 'SESSION_CREATED', 'SESSION_REVOKED', 'REMEMBER_ME_SESSION_CREATED', 'OAUTH_LOGIN', 'OAUTH_ACCOUNT_LINKED', 'OAUTH_ACCOUNT_UNLINKED', 'TRUSTED_DEVICE_REMOVED', 'SESSION_REMOVED_OLDEST', 'PASSWORD_CHANGED', 'PASSWORD_RESET', 'TWO_FACTOR_ENABLED', 'TWO_FACTOR_DISABLED', '2FA_ENABLED', '2FA_DISABLED', 'REFRESH_TOKEN_REUSE_DETECTED'];
     return prisma.securityLog.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      take: 20,
+      where: { userId, OR: categories.flatMap(action => [{ action }, { action: { startsWith: action + '_' } }]) },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 50,
+      select: { id: true, action: true, createdAt: true, userAgent: true, ipAddress: true },
     });
   }
 

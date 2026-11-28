@@ -174,12 +174,12 @@ export default function CreatorRewardsPage() {
   };
 
   if (loading) {
-    return <div className="mx-auto w-full max-w-2xl px-4"><RewardsSkeleton /></div>;
+    return <div className="w-full min-w-0"><RewardsSkeleton /></div>;
   }
 
   if (goldRequired) {
     return (
-      <div className="mx-auto w-full max-w-2xl px-4">
+      <div className="w-full min-w-0">
         <section className="mt-6 overflow-hidden rounded-2xl border border-[var(--active-border)] bg-[var(--surface)]">
           <div className="px-5 py-6 text-center">
             <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-[var(--active-soft)] text-[var(--active)]">
@@ -198,11 +198,8 @@ export default function CreatorRewardsPage() {
     );
   }
 return (
-    <div className="mx-auto w-full max-w-2xl px-4">
-      <header className="flex h-14 max-h-14 items-center justify-between gap-3 overflow-hidden border-b border-white/[0.08]">
-        <h1 className="truncate text-base font-semibold text-[var(--text-primary)]">Follower Rewards</h1>
-      </header>
-      <p className="mb-4 mt-2 text-xs leading-5 text-[var(--text-secondary)]">Reserve coins or gifts for your followers — claims are immutable and fully ledgered.</p>
+    <div className="w-full min-w-0">
+      <p className="mb-4 text-sm leading-5 text-[var(--text-secondary)]">Set aside coins or gifts for your followers.</p>
 
       <section className="mb-4 grid grid-cols-3 gap-2">
         <StatCard label="Available" value={coin(wallet.availableCoins)} accent />
@@ -377,7 +374,7 @@ return (
 
 function RewardsSkeleton() {
   return (
-    <div className="mt-6 space-y-3">
+    <div className="space-y-3">
       <div className="h-6 w-48 animate-pulse rounded-lg bg-white/[0.06]" />
       <div className="grid grid-cols-3 gap-2">
         {[1, 2, 3].map((item) => <div key={item} className="h-16 animate-pulse rounded-2xl bg-white/[0.06]" />)}
