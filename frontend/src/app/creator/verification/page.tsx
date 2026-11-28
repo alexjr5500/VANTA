@@ -300,7 +300,7 @@ return (
                         disabled={Boolean(activeType)}
                         className={cn(
                           'group flex flex-col justify-between rounded-2xl border bg-white/[0.02] p-4 text-left transition-all',
-                          activeType === 'BLUE'
+                          activeType
                             ? 'cursor-default border-sky-400/20 opacity-80'
                             : 'border-white/[0.06] hover:border-sky-400/40 hover:bg-sky-500/[0.04]',
                         )}
@@ -314,7 +314,7 @@ return (
                           <span
                             className={cn(
                               'rounded-lg px-2.5 py-1 text-[10px] font-bold',
-                              activeType === 'BLUE' ? 'bg-white/[0.05] text-white/40' : 'bg-sky-500 text-white',
+                              activeType ? 'bg-white/[0.05] text-white/40' : 'bg-sky-500 text-white',
                             )}
                           >
                             {activeType ? 'Already verified' : 'Buy now'}
@@ -334,7 +334,7 @@ return (
                       <button
                         key={plan.id}
                         onClick={() => setSelectedPlan(plan)}
-                        disabled={Boolean(activeType)}
+                        disabled={activeType === 'GOLD'}
                         className={cn(
                           'group flex flex-col justify-between rounded-2xl border bg-white/[0.02] p-4 text-left transition-all',
                           activeType === 'GOLD'
@@ -354,7 +354,7 @@ return (
                               activeType === 'GOLD' ? 'bg-white/[0.05] text-white/40' : 'bg-[var(--vanta-gold)] text-black',
                             )}
                           >
-                            {activeType ? 'Already verified' : 'Buy now'}
+                            {activeType === 'GOLD' ? 'Already verified' : activeType === 'BLUE' ? 'Upgrade' : 'Buy now'}
                           </span>
                         </div>
                       </button>
@@ -368,7 +368,7 @@ return (
           {activeType && (
             <p className="flex items-center gap-1.5 text-xs text-white/40">
               <Check size={13} className="text-emerald-400" />
-              You already have an active {activeType} badge. Additional purchases are currently unavailable while a badge is active.
+              You already have an active {activeType} badge. {activeType === 'BLUE' ? 'Gold upgrade is available.' : 'Additional purchases are unavailable while your Gold badge is active.'}
             </p>
           )}
         </section>
