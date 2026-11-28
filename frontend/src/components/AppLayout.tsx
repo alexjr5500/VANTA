@@ -279,7 +279,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const handleScroll = (event: Event) => {
       // Reels is a full-screen, swipe-driven feed: keep the primary VANTA
       // navigation visible while users move between videos.
-      if (pathname?.startsWith('/reels')) {
+      if (pathname === '/chat/requests' || pathname?.startsWith('/reels')) {
         queueNavVisibility(false);
         return;
       }
@@ -410,7 +410,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const isChatPage = pathname?.startsWith('/chat');
   // Conversation view (direct, group, or channel) is immersive; keep the
   // bottom navigation only on the Chat inbox/list surface.
-  const isChatConversation = isChatPage && Boolean(searchParams.get('conversation'));
+  const isChatConversation = pathname === '/chat' && Boolean(searchParams.get('conversation'));
   const isPostDetailPage = Boolean(pathname && /^\/post\/[^/]+/.test(pathname));
   const isPostReplyPage = Boolean(pathname && /^\/post\/[^/]+\/reply$/.test(pathname));
   const isReelsPage = pathname?.startsWith('/reels');
@@ -633,10 +633,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           {(!isHomesTaskPage && !isEditProfilePage && !isPostDetailPage && (!isReelsPage || isReelsFeed) && !isLiveViewer && !isStoryPage && !isGoLivePage && !isChatConversation && !createHubOpen && !activeFlow && !isFloatingCreateOpen) && (
           <motion.nav
             initial={{ y: 64, opacity: 0 }}
-            animate={{ y: bottomNavHidden ? '100%' : 0, opacity: bottomNavHidden ? 0 : 1 }}
+            animate={{ y: bottomNavHidden && pathname !== '/chat/requests' ? '100%' : 0, opacity: bottomNavHidden && pathname !== '/chat/requests' ? 0 : 1 }}
             exit={{ y: '100%', opacity: 0 }}
             transition={{ duration: 0.22, ease: 'easeInOut' }}
-            style={{ pointerEvents: bottomNavHidden ? 'none' : 'auto' }}
+            style={{ pointerEvents: bottomNavHidden && pathname !== '/chat/requests' ? 'none' : 'auto' }}
             className="fixed inset-x-0 bottom-[var(--vanta-kb,0px)] z-40 w-full border-t border-white/[0.10] bg-[var(--nav-surface)] pb-[var(--vanta-native-safe-bottom,env(safe-area-inset-bottom))] shadow-none will-change-transform"
             aria-label="Mobile navigation"
           >
