@@ -102,6 +102,7 @@ jobs:
           src/__tests__/finance-provider-boundaries.test.ts
           src/__tests__/fireblocks-readonly.service.test.ts
           src/__tests__/shop-card.config.test.ts
+          src/__tests__/shop-custom-quantity.config.test.ts
           src/__tests__/shop-card.service.test.ts
           src/__tests__/shop-coin-badge.service.test.ts
           src/__tests__/shop-crypto.config.test.ts
