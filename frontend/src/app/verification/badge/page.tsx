@@ -93,7 +93,7 @@ export default function VerifiedBadgePage() {
   }
 
   const activeType = status?.badgeType === 'BLUE' || status?.badgeType === 'GOLD' ? status.badgeType : null;
-  const activeUntil = status?.verificationExpiryDate || status?.expiryDate;
+  const activeUntil = status?.verificationExpiryDate;
 return (
     <div className="min-h-screen bg-[var(--background)] pb-24">
       <div className="mx-auto w-full max-w-2xl px-4">
@@ -128,7 +128,7 @@ return (
                       <span className={activeType === 'BLUE' ? 'text-sky-400' : 'text-amber-400'}>{activeType} Verified</span>
                     </p>
                     <p className="flex items-center gap-1 text-xs text-gray-400">
-                      <Clock size={12} /> Active until {formatDate(activeUntil)}
+                      <Clock size={12} /> {activeUntil ? `Active until ${formatDate(activeUntil)}` : 'No scheduled expiry'}
                     </p>
                     {status?.plan && (
                       <p className="mt-0.5 text-[11px] text-gray-500">
@@ -146,8 +146,8 @@ return (
                     <ShieldCheck size={20} />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-white">No active Verified Badge</p>
-                    <p className="text-xs text-gray-400">Choose a plan below to get verified.</p>
+                    <p className="text-sm font-semibold text-white">{!status ? 'Verification status unavailable' : status.badgeStatus === 'EXPIRED' ? 'Badge expired' : status.badgeStatus === 'REVOKED' ? 'Badge revoked' : status.badgeStatus === 'SUSPENDED' ? 'Badge suspended' : 'No active Verified Badge'}</p>
+                    <p className="text-xs text-gray-400">{!status ? 'Refresh this page to check your status.' : status.lastBadgeExpiryDate && status.badgeStatus === 'EXPIRED' ? `Previous badge expired ${formatDate(status.lastBadgeExpiryDate)}.` : 'Choose a plan below to get verified.'}</p>
                   </div>
                 </div>
               )}
@@ -166,7 +166,7 @@ return (
                   <button
                     key={plan.id}
                     onClick={() => setSelectedPlan(plan)}
-                    disabled={Boolean(activeType)}
+                    disabled={!status || Boolean(activeType) || loading}
                     className={cn(
                       'rounded-2xl border p-4 text-left transition-all',
                       activeType
@@ -198,7 +198,7 @@ return (
                   <button
                     key={plan.id}
                     onClick={() => setSelectedPlan(plan)}
-                    disabled={Boolean(activeType)}
+                    disabled={!status || Boolean(activeType) || loading}
                     className={cn(
                       'flex items-center justify-between rounded-2xl border p-5 text-left transition-all',
                       activeType
@@ -224,7 +224,7 @@ return (
             {activeType && (
               <p className="mt-4 flex items-center gap-1.5 text-xs text-gray-400">
                 <Check size={13} className="text-emerald-400" />
-                You already have an active {activeType} badge. Purchasing again here will extend your period when it expires — or wait for it to expire to switch tiers.
+                You already have an active {activeType} badge. Additional purchases are currently unavailable while a badge is active.
               </p>
             )}
 {/* Purchase history */}
