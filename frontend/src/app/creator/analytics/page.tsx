@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { apiGet } from '@/lib/apiClient';
-import type { CreatorStats, CreatorContentItem } from '@/lib/creatorStudio';
+import { chartPercent, creatorContentPath, type CreatorStats, type CreatorContentItem } from '@/lib/creatorStudio';
 import MetricTile from '@/components/console/MetricTile';
 import ConsolePanel from '@/components/console/Panel';
 import { ConsoleErrorState, ConsoleEmptyState } from '@/components/console/States';
@@ -35,10 +35,11 @@ export default function AnalyticsPage() {
     setError(null);
     try {
       const [statsRes, contentRes] = await Promise.all([
-        apiGet<{ stats: CreatorStats }>('/api/creator/stats', token),
-        apiGet<{ content: CreatorContentItem[] }>('/api/creator/content?limit=50', token, { skipCache: true }).catch(() => ({ content: [] })),
+        apiGet<{ stats: CreatorStats }>('/api/creator/stats', token, { skipCache: true }),
+        apiGet<{ content: CreatorContentItem[] }>('/api/creator/content?limit=50', token, { skipCache: true }),
       ]);
-      setStats(statsRes?.stats ?? null);
+      if (!statsRes?.stats || !Array.isArray(contentRes?.content)) throw new Error('Creator analytics unavailable');
+      setStats(statsRes.stats);
       setContent(Array.isArray(contentRes?.content) ? contentRes.content : []);
     } catch (err: any) {
       setError(err?.message || 'Failed to load analytics.');
@@ -81,7 +82,7 @@ export default function AnalyticsPage() {
     );
   }
 
-  const hasAnyData = stats.totalViews > 0 || stats.totalLikes > 0 || stats.totalFollowers > 0;
+  const hasAnyData = stats.totalPosts + stats.totalReels + stats.totalLiveSessions + stats.totalFollowers + stats.totalViews + stats.totalLikes + stats.totalComments + stats.totalShares + stats.totalSaves + stats.giftsReceived > 0;
 
   // Content performance: top items by views (real per-item metrics).
   const topContent = [...content].sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 8);
@@ -93,13 +94,12 @@ export default function AnalyticsPage() {
       <section aria-label="Primary performance">
         <div className="grid grid-cols-2 gap-x-4 gap-y-5 min-[1200px]:grid-cols-4">
           <MetricTile label="Followers" value={fmtCompact(stats.totalFollowers)} icon={<Users size={13} />} hint={`${fmtCompact(stats.totalFollowing)} following`} accent />
-          <MetricTile label="Total views" value={fmtCompact(stats.totalViews)} icon={<Eye size={13} />} hint="All published content" />
+          <MetricTile label="Total views" value={fmtCompact(stats.totalViews)} icon={<Eye size={13} />} hint="Published posts and reels" />
           <MetricTile label="Content published" value={fmtCompact(stats.totalPosts + stats.totalReels)} icon={<FileText size={13} />} hint={`${fmtCompact(stats.totalPosts)} posts · ${fmtCompact(stats.totalReels)} reels`} />
-          <MetricTile label="Live sessions" value={fmtCompact(stats.totalLiveSessions)} icon={<Radio size={13} />} hint={`${fmtCompact(stats.giftsReceived)} gifts received`} />
+          <MetricTile label="Live sessions" value={fmtCompact(stats.totalLiveSessions)} icon={<Radio size={13} />} hint={`${fmtCompact(stats.liveGiftsReceived)} live gift units received`} />
         </div>
         <p className="mt-3 text-[11px] text-console-text-3">
-          Cumulative lifetime totals from the VANTA creator stats service. Time-range filters are not
-          available yet — the backend does not expose per-period creator series.
+          Current cumulative metrics for published, non-removed content. Historical daily trends are not available.
         </p>
       </section>
 
@@ -119,7 +119,7 @@ export default function AnalyticsPage() {
       {/* Content comparison — real per-item performance */}
       <ConsolePanel
         title="Content performance"
-        description="Your top published content by views"
+        description="Top by lifetime views among your latest 50 published posts and reels"
         actions={
           <Link href="/creator/content" className="vc-focus inline-flex items-center gap-1 rounded text-xs font-semibold text-console-gold hover:text-console-gold-hover">
             Manage content <ChevronRight size={13} aria-hidden />
@@ -136,10 +136,10 @@ export default function AnalyticsPage() {
         ) : (
           <ul className="divide-y divide-console-border">
             {topContent.map((item, idx) => {
-              const pct = maxViews > 0 ? Math.max(2, Math.round(((item.views || 0) / maxViews) * 100)) : 0;
+              const pct = chartPercent(item.views, maxViews);
               return (
                 <li key={item.id}>
-                  <Link href={`/post/${item.id}`} className="vc-focus block px-4 py-3 transition-colors hover:bg-white/[0.02] sm:px-5">
+                  <Link href={creatorContentPath(item)} className="vc-focus block px-4 py-3 transition-colors hover:bg-white/[0.02] sm:px-5">
                     <div className="flex items-center gap-3">
                       <span className="w-5 shrink-0 text-center text-[11px] font-semibold text-console-text-3">{idx + 1}</span>
                       <div className="min-w-0 flex-1">
