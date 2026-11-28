@@ -198,10 +198,10 @@ return (
                   <button
                     key={plan.id}
                     onClick={() => setSelectedPlan(plan)}
-                    disabled={!status || Boolean(activeType) || loading}
+                    disabled={!status || activeType === 'GOLD' || loading}
                     className={cn(
                       'flex items-center justify-between rounded-2xl border p-5 text-left transition-all',
-                      activeType
+                      activeType === 'GOLD'
                         ? 'cursor-not-allowed border-white/[0.04] bg-white/[0.02] opacity-60'
                         : 'border-amber-500/30 bg-gradient-to-b from-amber-500/[0.1] to-transparent hover:border-amber-400/60 hover:from-amber-500/[0.16]',
                     )}
@@ -212,8 +212,8 @@ return (
                     </div>
                     <div className="text-right">
                       <p className="text-2xl font-extrabold text-white">${plan.priceUSD.toFixed(2)}</p>
-                      <span className={cn('mt-1 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold', activeType ? 'bg-white/[0.05] text-gray-400' : 'bg-[var(--vanta-gold)] text-black')}>
-                        {activeType ? 'Already verified' : 'Buy now'}
+                      <span className={cn('mt-1 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold', activeType === 'GOLD' ? 'bg-white/[0.05] text-gray-400' : 'bg-[var(--vanta-gold)] text-black')}>
+                        {activeType === 'GOLD' ? 'Already verified' : activeType === 'BLUE' ? 'Upgrade' : 'Buy now'}
                       </span>
                     </div>
                   </button>
@@ -224,7 +224,7 @@ return (
             {activeType && (
               <p className="mt-4 flex items-center gap-1.5 text-xs text-gray-400">
                 <Check size={13} className="text-emerald-400" />
-                You already have an active {activeType} badge. Additional purchases are currently unavailable while a badge is active.
+                You already have an active {activeType} badge. {activeType === 'BLUE' ? 'Gold upgrade is available.' : 'Additional purchases are unavailable while your Gold badge is active.'}
               </p>
             )}
 {/* Purchase history */}
