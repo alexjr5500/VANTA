@@ -63,7 +63,7 @@ export default function Avatar({
   verificationType,
 }: AvatarProps) {
   const [error, setError] = useState(false);
-  const [resolvedSrc, setResolvedSrc] = useState(src);
+  const [resolvedSrc, setResolvedSrc] = useState(() => src ? resolveMediaUrl(src) : null);
 
   useEffect(() => {
     setResolvedSrc(src ? resolveMediaUrl(src) : src || null);
@@ -106,6 +106,7 @@ export default function Avatar({
             src={resolvedSrc}
             alt={alt}
             className="w-full h-full object-cover"
+            decoding="async"
             onError={() => setError(true)}
           />
         ) : fallback ? (
