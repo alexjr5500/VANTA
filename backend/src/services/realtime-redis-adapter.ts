@@ -26,6 +26,17 @@ export function realtimeRedisConfig(env: Record<string, string | undefined>): Re
   return { url, channelPrefix, transport };
 }
 
+/**
+ * Socket.IO's Redis adapter performs fire-and-forget publish calls. Observe
+ * rejected commands even when the caller discards the promise, but return the
+ * original promise so callers that await a publish still see its failure.
+ * Do not queue, retry, or claim delivery of a failed broadcast.
+ */
+export function observePublishFailure<T>(result: Promise<T>, report: () => void): Promise<T> {
+  void result.catch(() => { try { report(); } catch { /* diagnostics must not reject */ } });
+  return result;
+}
+
 /** Separate pub/sub clients: no application cache commands on the subscriber. */
 export class RealtimeRedisAdapter {
   private publisher?: Redis;
@@ -48,6 +59,20 @@ export class RealtimeRedisAdapter {
     };
     const publisher = new Redis(this.config.url, options);
     const subscriber = new Redis(this.config.url, options);
+    // Preserve ioredis's overloaded method contract and its original receiver.
+    // The adapter may discard the returned promise when broadcasting.
+    const publish = publisher.publish.bind(publisher);
+    let lastPublishWarning = 0;
+    publisher.publish = ((...args: Parameters<typeof publish>) => {
+      const result = Reflect.apply(publish, publisher, args) as Promise<number>;
+      return observePublishFailure(result, () => {
+        const now = Date.now();
+        if (now - lastPublishWarning >= 30_000) {
+          lastPublishWarning = now;
+          console.warn('[RealtimeRedis] Publish failed; realtime delivery not confirmed');
+        }
+      });
+    }) as typeof publisher.publish;
     this.publisher = publisher;
     this.subscriber = subscriber;
     publisher.on('error', () => console.warn('[RealtimeRedis] Publisher error'));

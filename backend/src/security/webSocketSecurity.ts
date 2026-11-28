@@ -66,7 +66,7 @@ export async function authenticateSocket(
     }
 
     if (session.expiresAt < new Date()) {
-      await prisma.session.delete({ where: { id: session.id } }).catch(() => {});
+      // Expired access credentials must not destroy a refreshable session.
       return next(new Error('Session expired'));
     }
 

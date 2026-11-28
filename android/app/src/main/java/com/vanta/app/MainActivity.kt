@@ -187,6 +187,13 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Refresh both the permission and the latest persisted FCM token when
+        // returning from Android notification settings or a token rotation.
+        if (::webView.isInitialized) publishNativeFcmToken()
+    }
+
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -455,12 +462,18 @@ class MainActivity : Activity() {
         if (isDestroyed || isFinishing || !::webView.isInitialized || webView.url.isNullOrBlank() || !isTrustedPage(webView.url)) return
         val token = tokenOverride ?: getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE)
             .getString(VantaFirebaseMessagingService.KEY_FCM_TOKEN, null)
-        if (token.isNullOrBlank()) return
-        val safeToken = org.json.JSONObject.quote(token)
         val target = webView
         target.post {
-            if (isDestroyed || isFinishing || target !== webView || !isTrustedPage(target.url)) return@post
-            target.evaluateJavascript("window.__VANTA_NATIVE_FCM_TOKEN__ = " + safeToken + "; window.dispatchEvent(new CustomEvent('vanta-native-fcm-token', { detail: { token: " + safeToken + " } }));", null)
+            if (isDestroyed || isFinishing || target !== webView || !galleryPageTrusted || !isTrustedPage(target.url)) return@post
+            val allowed = androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() &&
+                (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+            val payload = JSONObject().apply {
+                put("token", token ?: JSONObject.NULL)
+                put("permission", if (allowed) "granted" else "denied")
+            }
+            target.evaluateJavascript("window.__VANTA_NATIVE_PUSH_STATE__ = " + payload.toString() +
+                ";window.__VANTA_NATIVE_FCM_TOKEN__ = window.__VANTA_NATIVE_PUSH_STATE__.token;" +
+                "window.dispatchEvent(new CustomEvent('vanta-native-fcm-token',{detail:window.__VANTA_NATIVE_PUSH_STATE__}));", null)
         }
     }
 
@@ -471,6 +484,7 @@ class MainActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         when (requestCode) {
+            4111 -> publishNativeFcmToken()
             LOCATION_PERMISSION_REQUEST -> {
                 val granted = grantResults.indices.any { index ->
                     grantResults[index] == PackageManager.PERMISSION_GRANTED &&
@@ -892,6 +906,21 @@ class MainActivity : Activity() {
                 if (destroying || isFinishing || !galleryPageTrusted ||
                     !::webView.isInitialized || !isTrustedPage(webView.url)) return@runOnUiThread
                 applyShopSystemBars(active)
+            }
+        }
+
+        @JavascriptInterface
+        fun openNotificationSettings(nonce: String?) {
+            if (nonce != nativeSettingsNonce || !galleryPageTrusted) return
+            runOnUiThread {
+                if (destroying || isFinishing || !galleryPageTrusted || !::webView.isInitialized || !isTrustedPage(webView.url)) return@runOnUiThread
+                val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                } else {
+                    Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + packageName))
+                }
+                runCatching { startActivity(intent) }
             }
         }
 

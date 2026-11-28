@@ -82,6 +82,8 @@ jobs:
           src/__tests__/chunk-upload.service.test.ts
           src/__tests__/reel-media-finalization.test.ts
           src/__tests__/fcm-provider-modular.test.ts
+          src/__tests__/push-notification.service.test.ts
+          src/__tests__/security.auth-middleware.test.ts
           src/__tests__/wallet.transfer-security.test.ts src/__tests__/security.two-factor-replay.test.ts
           src/__tests__/wallet.withdrawal.test.ts
           src/__tests__/wallet.reconciliation.test.ts
@@ -417,6 +419,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build dedicated HTTP API image
         run: docker build -f backend/Dockerfile.api -t vanta-api-ci .
+      - name: Verify encrypted media recovery in the actual API image
+        run: |
+          docker run --rm --network none --entrypoint sh vanta-api-ci -ec 'cd backend/backup-runtime; node -e "require(\"@aws-sdk/client-s3\"); require(\"pg\")"; npm ls --omit=dev --depth=0'
+          docker run --rm --network none -e VANTA_CI_MEDIA_CAPTURE=yes --entrypoint node vanta-api-ci --test backend/scripts/backup-media-retention-alert.test.mjs
       - name: Verify API and migration entrypoints without production credentials
         run: |
           docker run --rm --entrypoint sh vanta-api-ci -ec 'test -s backend/dist/index.js; test -s backend/dist/deploy/migrate-deploy.js; node --version; ffprobe -version; age --version; cd backend; node -e "require(\"sharp\"); require(\"@prisma/client\")"'

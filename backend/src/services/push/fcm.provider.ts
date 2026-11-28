@@ -119,12 +119,14 @@ export const fcmProvider: PushProvider = {
 
     if (device.platform === "android") {
       message.android = {
-        priority: urgency,
-        ttl,
+        // Admin SDK accepts only lower-case high/normal and milliseconds.
+        priority: payload.priority === "high" ? "high" : "normal",
+        ttl: ttl * 1000,
         notification: {
           title: payload.title,
           body: payload.body,
-          ...(payload.icon ? { icon: payload.icon } : {}),
+          // Android icons are drawable resource names, not web asset URLs.
+          ...(payload.icon && /^[a-z][a-z0-9_]*$/.test(payload.icon) ? { icon: payload.icon } : {}),
           ...(payload.sound ? { sound: payload.sound } : {}),
         },
         ...(payload.data ? { data: stringifyData(payload.data) } : {}),
@@ -164,13 +166,13 @@ export const fcmProvider: PushProvider = {
       const error = response?.error as { code?: string; message?: string } | undefined;
       const code = String(error?.code || "");
       const text = error?.message || "FCM delivery failed";
-      if (/UNREGISTERED|NOT_FOUND|registration-token-not-registered|invalid-registration-token|invalid-argument/.test(code)) {
+      if (/registration-token-not-registered|invalid-registration-token|^UNREGISTERED$/.test(code)) {
         return { ok: false, invalid: true, error: `FCM token invalid (${code})` };
       }
       return { ok: false, invalid: false, error: `FCM: ${code} ${text}`.slice(0, 300) };
     } catch (error: any) {
       const code = String(error?.code || "");
-      if (/UNREGISTERED|NOT_FOUND|token-not-registered|invalid-argument/.test(code)) {
+      if (/registration-token-not-registered|invalid-registration-token|^UNREGISTERED$/.test(code)) {
         return { ok: false, invalid: true, error: code.slice(0, 120) };
       }
       return {

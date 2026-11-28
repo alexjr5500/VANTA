@@ -139,7 +139,7 @@ export const authPhoneVerifyOTP = async (payload: PhoneOTPVerifyPayload): Promis
  * Refresh access token using refresh token
  */
 export const authRefreshToken = async (payload: RefreshTokenPayload): Promise<AuthResponse> => {
-  return apiPost<AuthResponse>('/api/auth/refresh', payload);
+  return apiPost<AuthResponse>('/api/auth/refresh', payload, undefined, undefined, { noRetry: true });
 };
 
 /**

@@ -108,27 +108,29 @@ export class PushNotificationService {
       }
     }
 
-    const device = await prisma.pushDevice.upsert({
-      where: { token },
-      update: {
-        userId,
-        platform,
-        provider,
-        deviceModel: typeof input.deviceModel === "string" ? input.deviceModel.slice(0, 120) : existing?.deviceModel,
-        appVersion: typeof input.appVersion === "string" ? input.appVersion.slice(0, 40) : existing?.appVersion,
-        isActive: true,
-        lastSeenAt: new Date(),
-      },
-      create: {
-        userId,
-        token,
-        platform,
-        provider,
-        deviceModel: typeof input.deviceModel === "string" ? input.deviceModel.slice(0, 120) : undefined,
-        appVersion: typeof input.appVersion === "string" ? input.appVersion.slice(0, 40) : undefined,
-        lastSeenAt: new Date(),
-      },
-    });
+    const metadata = {
+      platform,
+      provider,
+      deviceModel: typeof input.deviceModel === "string" ? input.deviceModel.slice(0, 120) : existing?.deviceModel,
+      appVersion: typeof input.appVersion === "string" ? input.appVersion.slice(0, 40) : existing?.appVersion,
+      isActive: true,
+      lastSeenAt: new Date(),
+    };
+    // Do not upsert by token alone: another account may create the unique
+    // token between our lookup and write. A conflicting insert fails closed.
+    // Existing rows are updated only under the authenticated owner predicate.
+    let device;
+    if (existing) {
+      const updated = await prisma.pushDevice.updateMany({
+        where: { id: existing.id, token, userId },
+        data: metadata,
+      });
+      if (updated.count !== 1) throw new Error("Device registration changed; retry");
+      device = await prisma.pushDevice.findUnique({ where: { token } });
+      if (!device || device.userId !== userId) throw new Error("Device registration changed; retry");
+    } else {
+      device = await prisma.pushDevice.create({ data: { userId, token, ...metadata } });
+    }
 
     console.log(
       JSON.stringify({

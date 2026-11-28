@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { apiGet } from '@/lib/apiClient';
+import { rememberNotificationId } from '@/lib/notificationIdentity';
 import { createSocket } from '@/lib/socketClient';
 import { emitProfileMediaUpdate, ProfileMediaUpdate, versionMediaUrl } from '@/lib/profileMedia';
 import type { VerificationType } from '@/types/verification';
@@ -47,6 +48,18 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   const [unreadCount, setUnreadCount] = useState(0);
   const [latestNotification, setLatestNotification] = useState<VantaNotification | null>(null);
   const [notificationRevision, setNotificationRevision] = useState(0);
+  const seenNotifications = useRef<{ userId: string | undefined; ids: Set<string> }>({ userId, ids: new Set() });
+  const setAuthoritativeUnreadCount = useCallback((count: number) => setUnreadCount(safeCount(count)), []);
+  const decrementUnreadCount = useCallback(() => setUnreadCount(count => Math.max(0, count - 1)), []);
+  const clearUnreadCount = useCallback(() => setUnreadCount(0), []);
+  const dismissLatestNotification = useCallback(() => setLatestNotification(null), []);
+
+  useEffect(() => {
+    seenNotifications.current = { userId, ids: new Set() };
+    setLatestNotification(null);
+    setUnreadCount(0);
+    setNotificationRevision(0);
+  }, [userId]);
 
   const reconcileUnreadCount = useCallback(async () => {
     if (!token || !userId) { setUnreadCount(0); return; }
@@ -86,13 +99,18 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     const onNotification = (notification: VantaNotification) => {
       // Chat activity belongs exclusively to Chats. Ignore it before it can
       // affect the Notifications badge or trigger the feed refresh.
-      if (isChatNotification(notification)) return;
+      if (disposed || currentScope.current !== scope || !notification?.id || isChatNotification(notification)) return;
+      const seen = seenNotifications.current;
+      if (seen.userId !== userId || !rememberNotificationId(seen.ids, notification.id)) return;
       setLatestNotification(notification);
-      setUnreadCount(count => count + (notification.read ? 0 : 1));
+      // The server sends the authoritative unread count separately. Never
+      // increment locally on repeated socket deliveries or out-of-order counts.
+      setNotificationRevision(revision => revision + 1);
+      void refresh();
     };
-    const onCount = ({ count }: { count: number }) => setUnreadCount(safeCount(count));
-    const onRead = () => setNotificationRevision(revision => revision + 1);
-    const onDeleted = () => setNotificationRevision(revision => revision + 1);
+    const onCount = ({ count }: { count: number }) => { if (!disposed && currentScope.current === scope) setUnreadCount(safeCount(count)); };
+    const onRead = () => { if (!disposed && currentScope.current === scope) setNotificationRevision(revision => revision + 1); };
+    const onDeleted = onRead;
     const onProfileUpdated = (update: ProfileMediaUpdate) => {
       const version = Number(update.updatedAt) || Date.now();
       emitProfileMediaUpdate({
@@ -123,18 +141,18 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       socket.off('profile_updated', onProfileUpdated);
       socket.disconnect();
     };
-  }, [reconcileUnreadCount, token, userId]);
+  }, [reconcileUnreadCount, token, userId, scope]);
 
   const value = useMemo<NotificationContextValue>(() => ({
     unreadCount,
     latestNotification,
     notificationRevision,
     reconcileUnreadCount,
-    setAuthoritativeUnreadCount: count => setUnreadCount(safeCount(count)),
-    decrementUnreadCount: () => setUnreadCount(count => Math.max(0, count - 1)),
-    clearUnreadCount: () => setUnreadCount(0),
-    dismissLatestNotification: () => setLatestNotification(null),
-  }), [latestNotification, notificationRevision, reconcileUnreadCount, unreadCount]);
+    setAuthoritativeUnreadCount,
+    decrementUnreadCount,
+    clearUnreadCount,
+    dismissLatestNotification,
+  }), [latestNotification, notificationRevision, reconcileUnreadCount, unreadCount, setAuthoritativeUnreadCount, decrementUnreadCount, clearUnreadCount, dismissLatestNotification]);
 
   return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>;
 }

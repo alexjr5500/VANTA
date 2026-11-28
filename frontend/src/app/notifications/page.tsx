@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import {
@@ -24,6 +24,8 @@ import VerificationBadge from '@/components/ui/VerificationBadge';
 import { useAuth } from '@/context/AuthContext';
 import { useNotifications, type VantaNotification } from '@/context/NotificationContext';
 import { apiGet, apiPatch } from '@/lib/apiClient';
+import { ApiError } from '@/lib/api';
+import { mergeNotificationRows } from '@/lib/notificationIdentity';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { cn } from '@/lib/utils';
 import { notificationDestination } from '@/lib/notificationDestination';
@@ -147,7 +149,11 @@ function Skeletons() {
 
 export default function NotificationsPage() {
   const router = useRouter();
-  const { token, user } = useAuth();
+  const { token, user, isRefreshing, isLoading: authLoading, getAccessToken } = useAuth();
+  const requestVersion = useRef(0);
+  const activeRequest = useRef<AbortController | null>(null);
+  const currentUserId = useRef(user?.id);
+  currentUserId.current = user?.id;
   const { latestNotification, notificationRevision, setAuthoritativeUnreadCount, decrementUnreadCount, clearUnreadCount } = useNotifications();
   const [items, setItems] = useState<VantaNotification[]>([]);
   const [filterId, setFilterId] = useState('all');
@@ -158,6 +164,7 @@ export default function NotificationsPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
   const [error, setError] = useState(false);
+  const [authError, setAuthError] = useState(false);
 
   const activeFilter = useMemo(() => filters.find(item => item.id === filterId) ?? filters[0], [filterId]);
 
@@ -171,27 +178,52 @@ export default function NotificationsPage() {
   }, [activeFilter, activityTab, unreadOnly]);
 
   const load = useCallback(async (cursor?: string, quiet = false) => {
-    if (!token) return;
+    if (!token || !user?.id || authLoading || isRefreshing) return;
+    const version = ++requestVersion.current;
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
     cursor ? setLoadingMore(true) : !quiet && setLoading(true);
-    setError(false);
+    if (!quiet) setError(false);
+    setAuthError(false);
+    const current = () => version === requestVersion.current &&
+      !controller.signal.aborted && currentUserId.current === user.id && getAccessToken() === token;
     try {
-      const response = await apiGet<NotificationResponse>(requestPath(cursor), token, { skipCache: true });
-      // Direct and group chat messages belong in Chats, not the activity feed.
-      const received = Array.isArray(response.items) ? response.items.filter(item => !isChatNotification(item)) : [];
-      setItems(current => cursor ? [...current, ...received.filter(item => !current.some(existing => existing.id === item.id))] : received);
+      const response = await apiGet<NotificationResponse>(requestPath(cursor), token, { skipCache: true, signal: controller.signal });
+      if (!current()) return;
+      if (!Array.isArray(response.items) || !Number.isFinite(response.unreadCount)) throw new Error('Invalid notification response');
+      const received = response.items.filter(item => !isChatNotification(item));
+      setItems(previous => mergeNotificationRows(cursor ? previous : [], received));
       setNextCursor(response.nextCursor);
       setAuthoritativeUnreadCount(response.unreadCount);
-    } catch {
-      if (!quiet) setError(true);
+      setError(false);
+    } catch (err) {
+      if (!current()) return;
+      if (err instanceof ApiError && err.statusCode === 401) setAuthError(true);
+      setError(true);
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
+      if (current()) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
-  }, [requestPath, setAuthoritativeUnreadCount, token]);
+  }, [requestPath, setAuthoritativeUnreadCount, token, user?.id, authLoading, isRefreshing, getAccessToken]);
 
-  useEffect(() => { void load(); }, [load]);
-  useEffect(() => { if (latestNotification) void load(undefined, true); }, [latestNotification, load]);
-  useEffect(() => { if (notificationRevision) void load(undefined, true); }, [notificationRevision, load]);
+  useEffect(() => {
+    setItems([]);
+    setNextCursor(undefined);
+    setError(false);
+    setAuthError(false);
+    setLoading(true);
+  }, [user?.id, requestPath]);
+
+  // One feed refresh per revision, including reconnections and token rotation.
+  useEffect(() => {
+    if (authLoading || isRefreshing) return;
+    if (!token || !user?.id) { setLoading(false); setAuthError(true); setError(true); return; }
+    void load(undefined, true);
+    return () => { requestVersion.current++; activeRequest.current?.abort(); };
+  }, [load, notificationRevision, token, user?.id, authLoading, isRefreshing]);
 
   const markRead = async (notification: VantaNotification) => {
     if (!token || notification.read) return;
@@ -199,9 +231,11 @@ export default function NotificationsPage() {
     decrementUnreadCount();
     try {
       const response = await apiPatch<{ unreadCount: number }>(`/api/notifications/${notification.id}/read`, {}, token);
+      if (currentUserId.current !== user?.id || getAccessToken() !== token) return;
       setAuthoritativeUnreadCount(response.unreadCount);
       if (unreadOnly) setItems(current => current.filter(item => item.id !== notification.id));
     } catch {
+      if (currentUserId.current !== user?.id || getAccessToken() !== token) return;
       setItems(current => current.map(item => item.id === notification.id ? notification : item));
       void load(undefined, true);
     }
@@ -221,8 +255,10 @@ export default function NotificationsPage() {
     clearUnreadCount();
     try {
       const response = await apiPatch<{ unreadCount: number }>('/api/notifications/read-all', {}, token);
+      if (currentUserId.current !== user?.id || getAccessToken() !== token) return;
       setAuthoritativeUnreadCount(response.unreadCount);
     } catch {
+      if (currentUserId.current !== user?.id || getAccessToken() !== token) return;
       setItems(snapshot);
       void load(undefined, true);
     } finally { setMarkingAll(false); }
@@ -255,7 +291,7 @@ export default function NotificationsPage() {
       </header>
 
       <section className="bg-[var(--background)]" aria-live="polite">
-        {loading ? <Skeletons /> : error ? <div className="flex min-h-72 flex-col items-center justify-center px-6 text-center"><CircleAlert size={28} className="text-white/65" /><h2 className="mt-4 text-base font-semibold text-white">Couldn&apos;t load your notifications.</h2><button onClick={() => void load()} className="mt-5 inline-flex items-center gap-2 rounded-md border border-white/[0.12] bg-[var(--surface)] px-4 py-2.5 text-sm text-white focus-visible:ring-2 focus-visible:ring-white/50"><RefreshCw size={15} />Try Again</button></div> : <>
+        {loading || authLoading || isRefreshing ? <Skeletons /> : error || authError ? <div className="flex min-h-72 flex-col items-center justify-center px-6 text-center"><CircleAlert size={28} className="text-white/65" /><h2 className="mt-4 text-base font-semibold text-white">{authError ? 'Session could not be restored.' : 'Could not load notifications.'}</h2><button onClick={() => void load()} className="mt-5 inline-flex items-center gap-2 rounded-md border border-white/[0.12] bg-[var(--surface)] px-4 py-2.5 text-sm text-white focus-visible:ring-2 focus-visible:ring-white/50"><RefreshCw size={15} />Try Again</button></div> : <>
           {visibleItems.length === 0 && <div className="flex min-h-48 flex-col items-center justify-center px-6 text-center"><Bell size={26} className="text-white/45" /><h2 className="mt-3 text-base font-semibold text-white">{nextCursor ? 'No matching activity on this page' : 'You\u2019re all caught up'}</h2><p className="mt-1 text-sm text-white/50">{nextCursor ? 'Load more to check older notifications.' : 'No matching notifications right now.'}</p></div>}
           {visibleItems.map((notification, index) => {
             const normalizedType = normalizedTypeOf(notification);
