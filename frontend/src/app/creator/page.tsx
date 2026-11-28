@@ -8,7 +8,7 @@ import { useContentCreation } from '@/components/create/ContentCreationContext';
 import VerificationBadge from '@/components/ui/VerificationBadge';
 import { apiGet } from '@/lib/apiClient';
 import { GO_LIVE_ROUTE } from '@/lib/goLiveEntry';
-import type { CreatorStats, CreatorContentItem } from '@/lib/creatorStudio';
+import { chartPercent, creatorContentPath, type CreatorStats, type CreatorContentItem } from '@/lib/creatorStudio';
 import { ConsoleErrorState } from '@/components/console/States';
 import { fmtCompact, fmtCurrency, timeAgo } from '@/components/console/format';
 import { Eye, MessageCircle, Bookmark, Share2, Heart, Users, Radio, Gift, Coins, Video, FileText, ArrowUpRight, Plus, TrendingUp, Wallet, ChevronRight } from 'lucide-react';
@@ -38,10 +38,11 @@ export default function CreatorStudioPage() {
     setLoading(true); setError(null);
     try {
       const [statsRes, contentRes] = await Promise.all([
-        apiGet<{ stats: CreatorStats }>('/api/creator/stats', token),
-        apiGet<{ content: CreatorContentItem[] }>('/api/creator/content?limit=24', token, { skipCache: true }).catch(() => ({ content: [] as CreatorContentItem[] })),
+        apiGet<{ stats: CreatorStats }>('/api/creator/stats', token, { skipCache: true }),
+        apiGet<{ content: CreatorContentItem[] }>('/api/creator/content?limit=24', token, { skipCache: true }),
       ]);
-      setStats(statsRes?.stats ?? null);
+      if (!statsRes?.stats || !Array.isArray(contentRes?.content)) throw new Error('Creator analytics unavailable');
+      setStats(statsRes.stats);
       setContent(Array.isArray(contentRes?.content) ? contentRes.content : []);
     } catch (err: any) {
       setError(err?.message || 'Failed to load your studio overview.');
@@ -98,11 +99,11 @@ export default function CreatorStudioPage() {
 
     <section className="grid min-w-0 grid-cols-1 gap-4 min-[1200px]:grid-cols-[minmax(0,1.6fr)_minmax(280px,0.8fr)]">
       <div className={card}>
-        <div className="mb-4 flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-console-text">Views by recent content</h3><p className="mt-0.5 text-xs text-console-text-3">Your latest {chart.length || 0} posts and reels, oldest to newest</p></div><Link href="/creator/analytics" className="vc-focus inline-flex items-center gap-1 text-xs font-medium text-console-gold hover:text-console-gold-hover">Analytics <ArrowUpRight size={13} aria-hidden /></Link></div>
+        <div className="mb-4 flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-console-text">Views by recent content</h3><p className="mt-0.5 text-xs text-console-text-3">Lifetime views for your latest {chart.length} posts and reels, oldest to newest</p></div><Link href="/creator/analytics" className="vc-focus inline-flex items-center gap-1 text-xs font-medium text-console-gold hover:text-console-gold-hover">Analytics <ArrowUpRight size={13} aria-hidden /></Link></div>
         {chart.length === 0 ? <p className="py-10 text-center text-xs text-console-text-3">Publish a post or reel and its views will chart here.</p> :
-          <div className="flex h-44 items-end gap-2" role="img" aria-label="Views per recent content item">{chart.map(item => <div key={item.id} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${item.title}: ${item.views} views`}>
-            <span className="text-[10px] tabular-nums text-console-text-3">{fmtCompact(item.views)}</span>
-            <div className={`w-full rounded-t-md ${item.type === 'reel' ? 'bg-gradient-to-t from-cyan-500/30 to-cyan-300' : 'bg-gradient-to-t from-[#8a6a1c] to-[#f2c75c]'}`} style={{ height: `${Math.max(4, ((item.views || 0) / maxViews) * 100)}%` }} />
+          <div className="flex h-44 items-end gap-1" role="img" aria-label="Views per recent content item">{chart.map(item => <div key={item.id} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${item.title}: ${item.views} views`}>
+            <span className="max-w-full truncate text-[10px] tabular-nums text-console-text-3">{fmtCompact(item.views)}</span>
+            <div className={`w-full rounded-t-md ${item.type === 'reel' ? 'bg-gradient-to-t from-cyan-500/30 to-cyan-300' : 'bg-gradient-to-t from-[#8a6a1c] to-[#f2c75c]'}`} style={{ height: `${chartPercent(item.views, maxViews)}%` }} />
           </div>)}</div>}
         <div className="mt-3 flex gap-4 text-[11px] text-console-text-3"><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#f2c75c]" />Posts</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-cyan-300" />Reels</span></div>
       </div>
@@ -125,7 +126,7 @@ export default function CreatorStudioPage() {
       <div className="grid grid-cols-1 gap-3 min-[800px]:grid-cols-2">{columns.map(col => { const Icon = col.icon; return <div key={col.key} className="min-w-0 rounded-xl bg-white/[0.025] p-3" onDragOver={e => e.preventDefault()}>
         <div className="mb-2 flex items-center justify-between"><span className={`inline-flex items-center gap-2 text-xs font-semibold ${col.accent}`}><Icon size={14} />{col.label}</span><span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] tabular-nums text-console-text-3">{col.items.length}</span></div>
         <ul className="space-y-2">{col.items.length === 0 ? <li className="rounded-lg border border-dashed border-white/10 px-3 py-4 text-center text-[11px] text-console-text-3">Nothing here yet</li> : col.items.map(item => <li key={item.id} draggable onDragStart={() => setDragId(item.id)} onDragEnd={() => setDragId(null)} onDragOver={e => e.preventDefault()} onDrop={() => dropOn(item.id)} className={`cursor-grab rounded-lg border border-white/[0.08] bg-[#14151a] p-3 active:cursor-grabbing ${dragId === item.id ? 'opacity-40' : ''}`}>
-          <Link href={`/post/${item.id}`} draggable={false} className="vc-focus block truncate text-sm font-medium text-console-text hover:text-console-gold">{item.title}</Link>
+          <Link href={creatorContentPath(item)} draggable={false} className="vc-focus block truncate text-sm font-medium text-console-text hover:text-console-gold">{item.title}</Link>
           <p className="mt-1 text-[11px] text-console-text-3">{timeAgo(item.createdAt)}</p>
           <div className="mt-2 flex items-center gap-3 text-[11px] text-console-text-2"><span className="inline-flex items-center gap-1"><Eye size={12} className="text-cyan-300"/>{fmtCompact(item.views)}</span><span className="inline-flex items-center gap-1"><Heart size={12} className="text-[#f2c75c]"/>{fmtCompact(item.likes)}</span><span className="inline-flex items-center gap-1"><MessageCircle size={12}/>{fmtCompact(item.comments)}</span></div>
         </li>)}</ul></div>; })}</div>}
