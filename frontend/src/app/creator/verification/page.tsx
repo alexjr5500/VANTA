@@ -167,14 +167,14 @@ export default function CreatorVerificationPage() {
     );
   }
 
-  if (error) {
+  if (error || !status) {
     return (
       <div className="flex w-full flex-col items-center py-16 text-center">
         <div className="mb-4 grid h-14 w-14 place-items-center rounded-2xl border border-red-500/20 bg-red-500/10">
           <AlertCircle size={22} className="text-red-400" />
         </div>
         <h2 className="text-base font-semibold text-white/80">Couldn&apos;t load verification</h2>
-        <p className="mt-1 mb-5 max-w-sm text-sm text-white/40">{error}</p>
+        <p className="mt-1 mb-5 max-w-sm text-sm text-white/40">{error || 'Verification status is unavailable.'}</p>
         <button onClick={() => void loadData()} className="btn-primary text-sm">
           <RefreshCw size={14} className="mr-1.5 inline" /> Try again
         </button>
@@ -208,19 +208,19 @@ return (
                 </span>
               ) : (
                 <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white/40">
-                  Not verified
+                  {status.badgeStatus === 'EXPIRED' ? 'Badge expired' : status.badgeStatus === 'REVOKED' ? 'Badge revoked' : status.badgeStatus === 'SUSPENDED' ? 'Badge suspended' : 'Not verified'}
                 </span>
               )}
             </div>
             <p className="mt-1 text-sm text-white/50">
               {activeType
-                ? `Your ${activeType} badge is active across VANTA. Manage your plan or extend it below.`
+                ? `Your ${activeType} badge is active across VANTA. View your badge and plan details.`
                 : 'Verify your account to earn a trust badge and unlock creator tools.'}
             </p>
             <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-white/45">
               <span className="flex items-center gap-1.5 rounded-lg bg-white/[0.04] px-2.5 py-1">
                 <CalendarDays size={12} className="text-white/35" />
-                {activeType ? `Active until ${formatDate(status?.verificationExpiryDate || status?.expiryDate || status?.subscriptionEndDate)}` : 'No active badge period'}
+                {activeType ? status.verificationExpiryDate ? `Active until ${formatDate(status.verificationExpiryDate)}` : 'No scheduled expiry' : status.lastBadgeExpiryDate ? `Previous badge expiry: ${formatDate(status.lastBadgeExpiryDate)}` : 'No active badge period'}
               </span>
               {status?.membershipStatus === 'ACTIVE' && (
                 <span className="flex items-center gap-1.5 rounded-lg bg-[var(--active-soft)] px-2.5 py-1 text-[var(--active-bright)]">
@@ -235,10 +235,10 @@ return (
             </div>
           </div>
           <Link
-            href="/creator/upgrade"
+            href="/verification/badge"
             className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[var(--active-border)] bg-[var(--active-soft)] px-4 py-2.5 text-sm font-semibold text-[var(--active-bright)] transition-colors hover:bg-[var(--active-soft)]/60"
           >
-            {activeType === 'GOLD' ? 'Manage plan' : activeType === 'BLUE' ? 'Upgrade to Gold' : 'Get verified'} <ChevronRight size={14} />
+            {activeType ? 'View badge plans' : 'Get verified'} <ChevronRight size={14} />
           </Link>
         </div>
       </div>
@@ -264,17 +264,17 @@ return (
               <dd className="truncate font-medium text-white/80">{status?.membershipPlan || '—'}</dd>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <dt className="text-white/45">Renewal</dt>
-              <dd className="font-medium text-white/80">{formatDate(status?.renewalDate || status?.subscriptionEndDate)}</dd>
+              <dt className="text-white/45">Auto-renewal</dt>
+              <dd className="font-medium text-white/80">{status.autoRenew ? 'On' : 'Off'}</dd>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <dt className="text-white/45">Badge expiry</dt>
-              <dd className="font-medium text-white/80">{formatDate(status?.verificationExpiryDate)}</dd>
+              <dt className="text-white/45">Membership ends</dt>
+              <dd className="font-medium text-white/80">{formatDate(status.subscriptionEndDate)}</dd>
             </div>
           </dl>
           {status?.membershipPlan && status?.membershipStatus === 'ACTIVE' && (
             <p className="mt-3 rounded-xl bg-white/[0.03] px-3 py-2 text-[11px] leading-relaxed text-white/40">
-              Your membership renews through the platform&apos;s existing subscription flow. Your badge stays active while the membership is active.
+              {status.autoRenew ? 'Automatic renewal is enabled for this membership.' : 'This membership does not renew automatically.'}
             </p>
           )}
         </section>
@@ -284,7 +284,7 @@ return (
         <section className="space-y-4">
           <div>
             <h3 className="text-sm font-bold text-white">Available plans</h3>
-            <p className="mt-0.5 text-[11px] text-white/40">Select a plan to purchase or extend your Verified Badge.</p>
+            <p className="mt-0.5 text-[11px] text-white/40">View available Verified Badge plans.</p>
           </div>
 
           {(bluePlans.length > 0 || goldPlans.length > 0) && (
@@ -297,7 +297,7 @@ return (
                       <button
                         key={plan.id}
                         onClick={() => setSelectedPlan(plan)}
-                        disabled={activeType === 'BLUE'}
+                        disabled={Boolean(activeType)}
                         className={cn(
                           'group flex flex-col justify-between rounded-2xl border bg-white/[0.02] p-4 text-left transition-all',
                           activeType === 'BLUE'
@@ -317,7 +317,7 @@ return (
                               activeType === 'BLUE' ? 'bg-white/[0.05] text-white/40' : 'bg-sky-500 text-white',
                             )}
                           >
-                            {activeType === 'BLUE' ? 'Active' : 'Buy now'}
+                            {activeType ? 'Already verified' : 'Buy now'}
                           </span>
                         </div>
                       </button>
@@ -334,7 +334,7 @@ return (
                       <button
                         key={plan.id}
                         onClick={() => setSelectedPlan(plan)}
-                        disabled={activeType === 'GOLD'}
+                        disabled={Boolean(activeType)}
                         className={cn(
                           'group flex flex-col justify-between rounded-2xl border bg-white/[0.02] p-4 text-left transition-all',
                           activeType === 'GOLD'
@@ -354,7 +354,7 @@ return (
                               activeType === 'GOLD' ? 'bg-white/[0.05] text-white/40' : 'bg-[var(--vanta-gold)] text-black',
                             )}
                           >
-                            {activeType === 'GOLD' ? 'Active' : 'Buy now'}
+                            {activeType ? 'Already verified' : 'Buy now'}
                           </span>
                         </div>
                       </button>
@@ -368,7 +368,7 @@ return (
           {activeType && (
             <p className="flex items-center gap-1.5 text-xs text-white/40">
               <Check size={13} className="text-emerald-400" />
-              You already have an active {activeType} badge. Purchasing again extends your period when it expires.
+              You already have an active {activeType} badge. Additional purchases are currently unavailable while a badge is active.
             </p>
           )}
         </section>
@@ -392,6 +392,7 @@ return (
             <Clock size={15} className="text-white/40" />
             <h3 className="text-sm font-bold text-white">Verification history</h3>
           </div>
+          <p className="mb-3 text-xs text-white/50">Past events do not necessarily reflect your current badge status.</p>
           <div className="space-y-2">
             {history.slice(0, 6).map((item) => <HistoryRow key={item.id} item={item} />)}
           </div>
