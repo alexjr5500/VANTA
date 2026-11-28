@@ -39,6 +39,8 @@ describe('native notification state', () => {
     expect(provider).toContain('if (operation.current)');
     expect(provider).toContain('if (!device?.isActive)');
     expect(provider).toContain('getDevicePushDisabled(userId)');
+    expect(provider).not.toContain("previous.token === native.token && intent === 'passive'");
+    expect(provider).toContain("if (native.permission === 'denied')");
     expect(page).toContain("push.status === 'enabled' && push.permission === 'granted' && Boolean(push.deviceId)");
     expect(page).not.toContain("toast.success('Push enabled'");
     expect(page).toContain('result.preferences?.[key]');

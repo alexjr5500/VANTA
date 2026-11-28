@@ -86,6 +86,13 @@ export function PushProvider({ children }: { children: ReactNode }) {
       if (android) {
         setPermission(native.permission);
         if (native.permission !== 'granted') {
+          if (native.permission === 'denied') {
+            const tokens = new Set([native.token, registered.current?.userId === userId ? registered.current.token : null].filter((value): value is string => Boolean(value)));
+            let ok = true;
+            for (const value of tokens) if (!await unregisterDeviceByToken(value, token)) ok = false;
+            if (registered.current?.userId === userId) registered.current = null;
+            if (!ok) { publish('network-error'); return { ok: false, reason: 'unregister-failed' }; }
+          }
           publish(native.permission === 'denied' ? 'permission-denied' : 'permission-pending');
           if (intent === 'enable' && native.permission === 'denied') {
             const w = window as NativeWindow;
@@ -96,10 +103,6 @@ export function PushProvider({ children }: { children: ReactNode }) {
         }
         if (!native.token) { publish('permission-pending'); return { ok: false, reason: 'native-token-pending' }; }
         const previous = registered.current;
-        if (previous?.userId === userId && previous.token === native.token && intent === 'passive') {
-          publish('enabled', previous.id);
-          return { ok: true };
-        }
         if (previous?.userId === userId && previous.token !== native.token) {
           if (!await unregisterDeviceByToken(previous.token, token)) {
             publish('network-error'); return { ok: false, reason: 'unregister-failed' };

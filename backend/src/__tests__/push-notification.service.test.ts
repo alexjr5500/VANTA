@@ -23,6 +23,7 @@ jest.mock("../prisma", () => ({
       count: jest.fn(),
       update: jest.fn(),
       updateMany: jest.fn(),
+      create: jest.fn(),
       upsert: jest.fn(),
     },
     pushDelivery: {
@@ -81,7 +82,7 @@ describe("PushNotificationService — device registration", () => {
   test("registers an active device for an authenticated user", async () => {
     (prisma.pushDevice.findUnique as jest.Mock).mockResolvedValue(null);
     (prisma.pushDevice.count as jest.Mock).mockResolvedValue(0);
-    (prisma.pushDevice.upsert as jest.Mock).mockResolvedValue(deviceRow());
+    (prisma.pushDevice.create as jest.Mock).mockResolvedValue(deviceRow());
 
     const device = await pushService.registerDevice("user1", {
       token: validSubscription,
@@ -92,7 +93,7 @@ describe("PushNotificationService — device registration", () => {
     });
 
     expect(device).toBeTruthy();
-    expect(prisma.pushDevice.upsert).toHaveBeenCalled();
+    expect(prisma.pushDevice.create).toHaveBeenCalled();
   });
 
   test("rejects a malformed web push token", async () => {
@@ -101,7 +102,8 @@ describe("PushNotificationService — device registration", () => {
     await expect(
       pushService.registerDevice("user1", { token: malformed, provider: "webpush" })
     ).rejects.toThrow(/not a valid web push subscription/);
-    expect(prisma.pushDevice.upsert).not.toHaveBeenCalled();
+    expect(prisma.pushDevice.create).not.toHaveBeenCalled();
+    expect(prisma.pushDevice.updateMany).not.toHaveBeenCalled();
   });
 
   test("refuses to let one user take over another user's device token", async () => {
@@ -109,7 +111,8 @@ describe("PushNotificationService — device registration", () => {
     await expect(
       pushService.registerDevice("user1", { token: validSubscription })
     ).rejects.toThrow(/already registered to another account/);
-    expect(prisma.pushDevice.upsert).not.toHaveBeenCalled();
+    expect(prisma.pushDevice.create).not.toHaveBeenCalled();
+    expect(prisma.pushDevice.updateMany).not.toHaveBeenCalled();
   });
 
   test("caps the number of active devices per user", async () => {
@@ -120,13 +123,24 @@ describe("PushNotificationService — device registration", () => {
     ).rejects.toThrow(/Too many active devices/);
   });
 
-  test("re-registering the same token only updates metadata", async () => {
+  test("re-registering the same token only updates owned metadata", async () => {
     (prisma.pushDevice.findUnique as jest.Mock).mockResolvedValue(deviceRow());
-    (prisma.pushDevice.upsert as jest.Mock).mockResolvedValue(deviceRow());
+    (prisma.pushDevice.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
     await pushService.registerDevice("user1", { token: validSubscription, appVersion: "1.1.0" });
-    const options = (prisma.pushDevice.upsert as jest.Mock).mock.calls[0][0];
-    expect(options.update).toBeDefined();
-    expect(options.update.isActive).toBe(true);
+    expect(prisma.pushDevice.updateMany).toHaveBeenCalledWith({
+      where: { id: "device1", token: validSubscription, userId: "user1" },
+      data: expect.objectContaining({ isActive: true, appVersion: "1.1.0" }),
+    });
+    expect((prisma.pushDevice.updateMany as jest.Mock).mock.calls[0][0].data).not.toHaveProperty("userId");
+  });
+
+  test("fails closed when another account wins a concurrent unique token insert", async () => {
+    (prisma.pushDevice.findUnique as jest.Mock).mockResolvedValue(null);
+    (prisma.pushDevice.count as jest.Mock).mockResolvedValue(0);
+    (prisma.pushDevice.create as jest.Mock).mockRejectedValueOnce(Object.assign(new Error("Unique token"), { code: "P2002" }));
+    await expect(pushService.registerDevice("user1", { token: validSubscription })).rejects.toThrow("Unique token");
+    expect(prisma.pushDevice.updateMany).not.toHaveBeenCalled();
+    expect(prisma.pushDevice.upsert).not.toHaveBeenCalled();
   });
 });
 describe("PushNotificationService — device management", () => {
