@@ -76,6 +76,34 @@ describe("FCM modular SDK integration", () => {
     expect(getMessaging).toHaveBeenCalledWith(app);
   });
 
+  it.each([["high", "high"], ["normal", "normal"], ["low", "normal"]] as const)(
+    "maps Android %s priority and seconds to Admin SDK values",
+    async (priority, expected) => {
+      process.env.FIREBASE_PROJECT_ID = "synthetic-project";
+      process.env.FIREBASE_CREDENTIALS_JSON = "{}";
+      const provider = load();
+      expect(await provider.send({ ...device, platform: "android" }, {
+        ...payload, priority, ttlSeconds: 45, icon: "/branding/pwa-192.png",
+      })).toEqual({ ok: true });
+      expect(sendEachForMulticast).toHaveBeenCalledWith(expect.objectContaining({
+        android: expect.objectContaining({
+          priority: expected, ttl: 45000,
+          notification: { title: payload.title, body: payload.body },
+        }),
+      }));
+    }
+  );
+
+  it("does not deactivate a device on ambiguous invalid-argument responses", async () => {
+    process.env.FIREBASE_PROJECT_ID = "synthetic-project";
+    process.env.FIREBASE_CREDENTIALS_JSON = "{}";
+    const provider = load();
+    sendEachForMulticast.mockResolvedValue({ responses: [{ success: false, error: { code: "messaging/invalid-argument" } }] });
+    expect(await provider.send(device, payload)).toMatchObject({ ok: false, invalid: false });
+    sendEachForMulticast.mockRejectedValue({ code: "messaging/invalid-argument" });
+    expect(await provider.send(device, payload)).toMatchObject({ ok: false, invalid: false });
+  });
+
   it("retains invalid-token handling", async () => {
     process.env.FIREBASE_PROJECT_ID = "synthetic-project";
     process.env.FIREBASE_CREDENTIALS_JSON = "{}";
