@@ -24,6 +24,7 @@ import { apiDelete, apiGet, apiPost, apiPut } from '@/lib/apiClient';
 import { useToast } from '@/components/ui/Toast';
 import { SettingsGroup, SettingsLink } from '@/components/settings/SettingsUI';
 import { cn } from '@/lib/utils';
+import { describeDevice, displayNetwork, isLoginActivity, describeActivity, securityDate } from '@/lib/securityActivity';
 
 interface SessionItem {
   id: string;
@@ -46,52 +47,6 @@ interface TwoFactorSetup {
   qrCodeImage?: string;
   backupCodes: string[];
 }
-
-const describeDevice = (ua?: string | null): string => {
-  if (!ua) return 'Unknown device';
-  const browser = /Edg\//.test(ua) ? 'Microsoft Edge'
-    : /Firefox\//.test(ua) ? 'Firefox'
-    : /Chrome\//.test(ua) ? 'Chrome'
-    : /Safari\//.test(ua) && !/Chrome\//.test(ua) ? 'Safari'
-    : 'Browser';
-  const platform = /Android/i.test(ua) ? 'Android'
-    : /iPhone|iPad|iPod/i.test(ua) ? 'iPhone or iPad'
-    : /Windows/i.test(ua) ? 'Windows'
-    : /Mac OS X|Macintosh/i.test(ua) ? 'Mac'
-    : /Linux/i.test(ua) ? 'Linux'
-    : 'device';
-  return `${browser} on ${platform}`;
-};
-
-const displayNetwork = (ip?: string | null): string => {
-  if (!ip) return 'Network address unavailable';
-  // Hosting proxies commonly forward private/shared addresses rather than the
-  // visitor's public IP. Do not present those internal hops as a real location.
-  const normalized = ip.replace(/^::ffff:/i, '');
-  const privateV4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|127\.|169\.254\.)/.test(normalized);
-  if (privateV4 || normalized === '::1' || normalized === '::') return 'Network address unavailable';
-  return normalized;
-};
-
-const isLoginActivity = (action: string): boolean =>
-  /^(LOGIN|LOGOUT|SESSION_CREATED|SESSION_REVOKED|OAUTH_ACCOUNT_LINKED|TRUSTED_DEVICE_REMOVED|SESSION_REMOVED_OLDEST|LOGIN_FAILED|LOGIN_SUSPENDED_SESSION|PASSWORD_CHANGED|TWO_FACTOR_ENABLED|TWO_FACTOR_DISABLED|2FA_ENABLED|2FA_DISABLED)(_|$)/i.test(action);
-
-const describeActivity = (action: string): string => ({
-  LOGIN: 'Signed in',
-  SESSION_CREATED: 'New session started',
-  SESSION_REVOKED: 'Session ended',
-  SESSION_REVOKED_OTHERS: 'Other sessions ended',
-  OAUTH_ACCOUNT_LINKED: 'External sign-in account connected',
-  TRUSTED_DEVICE_REMOVED: 'Trusted device removed',
-  '2FA_ENABLED': 'Two-factor authentication enabled',
-  '2FA_DISABLED': 'Two-factor authentication disabled',
-  SESSION_REMOVED_OLDEST: 'Older session ended automatically',
-  LOGIN_FAILED: 'Failed sign-in attempt',
-  LOGIN_SUSPENDED_SESSION: 'Sign-in restricted',
-  PASSWORD_CHANGED: 'Password changed',
-  TWO_FACTOR_ENABLED: 'Two-factor authentication enabled',
-  TWO_FACTOR_DISABLED: 'Two-factor authentication disabled',
-} as Record<string, string>)[action] || 'Account security event';
 
 export default function SecuritySettingsPage() {
   const { token } = useAuth();
@@ -284,10 +239,11 @@ export default function SecuritySettingsPage() {
   };
 
   const revive = async (id: string) => {
-    if (!token) return;
+    if (!token || busy || !sessions.some(s => s.id === id && !s.isCurrent)) return;
+    if (!window.confirm('Sign out this session?')) return;
     setBusy(`session-${id}`);
     try {
-      await apiDelete(`/api/settings/sessions/${id}`, token);
+      await apiDelete(`/api/settings/sessions/${encodeURIComponent(id)}`, token);
       setSessions((prev) => prev.filter((s) => s.id !== id));
       toast.success('Session ended');
     } catch {
@@ -312,13 +268,7 @@ export default function SecuritySettingsPage() {
     }
   };
 
-  const formatDate = (iso: string) => {
-    try {
-      return new Date(iso).toLocaleString();
-    } catch {
-      return iso || '';
-    }
-  };
+  const formatDate = securityDate;
 
   return (
     <div className="space-y-8 pb-24">
