@@ -8,7 +8,9 @@ WORKDIR /app
 COPY backend/package.json backend/tsconfig.json backend/tsconfig.build.json ./backend/
 COPY backend/prisma/ ./backend/prisma/
 RUN npm --prefix backend install --include=dev --no-audit --no-fund
-COPY backend/backup-runtime/ ./backend/backup-runtime/
+# Media backup runs in this volume-owning API image, with its own locked dependencies.
+COPY backend/backup-runtime/package.json backend/backup-runtime/package-lock.json ./backend/backup-runtime/
+RUN npm --prefix backend/backup-runtime ci --omit=dev --ignore-scripts --no-audit --no-fund
 COPY backend/src/ ./backend/src/
 COPY backend/scripts/ ./backend/scripts/
 COPY backend/public/ ./backend/public/
