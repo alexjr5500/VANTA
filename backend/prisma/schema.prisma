@@ -62,6 +62,10 @@ model User {
   // [provider, providerAccountId] constraint below).
   providerAccounts ProviderAccount[]
 
+  delegationGrants AccountDelegation[] @relation("DelegationOwner")
+  delegatedAccess AccountDelegation[] @relation("DelegationRecipient")
+  sentChatRequests  ChatContactRequest[] @relation("ChatRequestSender")
+  receivedChatRequests ChatContactRequest[] @relation("ChatRequestRecipient")
   profile           Profile?
   photos            Photo[]
   notifications     Notification[]           @relation("UserNotifications")
@@ -263,6 +267,10 @@ model UploadedFile {
   deletedAt    DateTime?
   moderationOriginalPath String?
   moderationOriginalUrl  String?
+  // Cloudinary worker outputs; original url remains the safe MP4/image fallback.
+  optimizedUrl  String?
+  thumbnailUrl  String?
+  hlsUrl        String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -273,6 +281,7 @@ model UploadedFile {
   @@index([userId, createdAt])
   @@index([recordType, recordId])
   @@index([filename, category])
+  @@index([category, recordType, updatedAt])
   @@index([category, createdAt])
   @@index([deletedAt])
 }
@@ -295,7 +304,8 @@ model UploadSession {
   totalChunks    Int
   receivedChunks Int      @default(0)
   receivedBytes  Int      @default(0)
-  status         String   @default("ACTIVE") // ACTIVE | COMPLETE | FAILED | CANCELLED
+  status         String   @default("ACTIVE") // ACTIVE | FINALIZING | COMPLETE | FAILED | CANCELLED
+  completedFileId String? // Exact file identity; legacy COMPLETE sessions are not guessed.
   recordType     String? // e.g. Story, Video - bound at session creation
   recordId       String? // draft record the composed file will be linked to
   createdAt      DateTime @default(now())
@@ -659,6 +669,7 @@ model Video {
   // Publishing lifecycle, mirroring Story.publishStatus. Legacy rows default to
   // "PUBLISHED" so existing production data needs no migration value.
   publishStatus String         @default("PUBLISHED")
+  sensitiveContent Boolean @default(false)
   moderationRemovedAt DateTime?
   creatorId     String
   creator       User           @relation("CreatorVideos", fields: [creatorId], references: [id], onDelete: Cascade)
@@ -792,6 +803,7 @@ model Post {
   reposts    PostRepost[]
   shareCount Int           @default(0)
   views      Int           @default(0)
+  sensitiveContent Boolean @default(false)
   moderationRemovedAt DateTime?
   createdAt  DateTime      @default(now())
   updatedAt  DateTime      @updatedAt
@@ -876,6 +888,40 @@ model PostCommentLike {
   @@unique([userId, commentId])
   @@index([commentId, createdAt])
   @@index([userId, createdAt])
+}
+
+model AccountDelegation {
+  id String @id @default(cuid())
+  ownerId String
+  delegateId String
+  owner User @relation("DelegationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  delegate User @relation("DelegationRecipient", fields: [delegateId], references: [id], onDelete: Cascade)
+  scope String @default("CONTENT_ANALYTICS")
+  status String @default("PENDING")
+  createdAt DateTime @default(now())
+  invitationExpiresAt DateTime
+  acceptedAt DateTime?
+  expiresAt DateTime?
+  endedAt DateTime?
+
+  @@index([ownerId, status, createdAt])
+  @@index([delegateId, status, createdAt])
+  @@index([ownerId, delegateId, status])
+}
+
+model ChatContactRequest {
+  id          String   @id @default(cuid())
+  senderId    String
+  recipientId String
+  sender      User     @relation("ChatRequestSender", fields: [senderId], references: [id], onDelete: Cascade)
+  recipient   User     @relation("ChatRequestRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  status      String   @default("PENDING")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([senderId, recipientId])
+  @@index([recipientId, status, createdAt])
+  @@index([senderId, createdAt])
 }
 
 model Conversation {
@@ -1160,6 +1206,8 @@ model UserSettings {
   typingIndicators  Boolean  @default(true)
   messagePreviews   Boolean  @default(true)
   chatNotifications Boolean  @default(true)
+  requireChatRequest Boolean @default(false)
+  hideSensitiveContent Boolean @default(true)
   privacyProfile    String   @default("public")
   privacyMessages   String   @default("everyone")
   privacyFollows    String   @default("everyone")
@@ -1207,6 +1255,9 @@ model NotificationPreferences {
   groupAlerts            Boolean  @default(true)
   channelAlerts          Boolean  @default(true)
   liveInteractionsAlerts Boolean  @default(true)
+  followingOnlySocialAlerts Boolean @default(false)
+  chatRequestAlerts Boolean @default(true)
+  muteSocialAlerts Boolean @default(false)
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
 }
@@ -1385,6 +1436,9 @@ model OAuthState {
   redirect      String
   codeVerifier  String?
   linkingUserId String?
+  linkingSessionId String?
+  verifiedLinkIdentity String?
+  linkedAt DateTime?
   createdAt     DateTime  @default(now())
   expiresAt     DateTime
   consumedAt    DateTime?
@@ -3855,6 +3909,16 @@ model TwoFactorLoginChallenge {
 
   @@index([userId, expiresAt])
   @@index([expiresAt])
+}
+
+
+// Permanent, cross-product blockchain reference fence. No cascading user/order
+// foreign keys: deleting or refunding an order must not make a payment reusable.
+model BlockchainPaymentClaim {
+  txHash    String   @id
+  family    String
+  orderId   String
+  createdAt DateTime @default(now())
 }
 
  // One-time deposit address reservation. Never delete/recycle these records.

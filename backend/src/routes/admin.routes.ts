@@ -1,3 +1,4 @@
+import { setContentSensitivity } from '../controllers/sensitive-content.controller';
 import { Router } from 'express';
 import { getWiseSandboxPayoutQuote,wiseSandboxEnabled } from '../services/wise-payout-quote.service';
 import { financeLimits } from '../services/finance-admission.service';
@@ -17,6 +18,9 @@ import {
   restoreUser,
   getWithdrawals,
   approveWithdrawal,
+  reserveWithdrawalPayout,
+  recordWithdrawalRecovery,
+  getWithdrawalRecoveryHistory,
   rejectWithdrawal,
   getCreators,
   verifyCreator,
@@ -267,6 +271,9 @@ router.post('/appeals/:appealId/decision', requirePermission(Permission.MODERATE
 
 // Withdrawals
 router.get('/withdrawals', requirePermission(Permission.VIEW_WALLET), getWithdrawals);
+router.get('/withdrawals/:withdrawalId/recovery', requirePermission(Permission.PROCESS_WITHDRAWALS), getWithdrawalRecoveryHistory);
+router.post('/withdrawals/recovery', requirePermission(Permission.PROCESS_WITHDRAWALS), recordWithdrawalRecovery);
+router.post('/withdrawals/reserve-payout', requirePermission(Permission.PROCESS_WITHDRAWALS), reserveWithdrawalPayout);
 router.post('/withdrawals/approve', requirePermission(Permission.PROCESS_WITHDRAWALS), approveWithdrawal);
 router.post('/withdrawals/reject', requirePermission(Permission.PROCESS_WITHDRAWALS), rejectWithdrawal);
 
@@ -301,6 +308,7 @@ router.get('/infrastructure', requirePermission(Permission.VIEW_SYSTEM_HEALTH), 
 router.get('/finance/transactions', requirePermission(Permission.VIEW_TRANSACTIONS), getFinanceTransactions);
 
 // Content moderation
+router.post('/content/sensitivity', requirePermission(Permission.MODERATE_CONTENT), setContentSensitivity);
 router.get('/content', requirePermission(Permission.MODERATE_CONTENT), getContentItems);
 router.post('/content/:queueId/review', requirePermission(Permission.MODERATE_CONTENT), reviewContentItem);
 

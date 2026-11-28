@@ -1,4 +1,6 @@
+import { sensitiveFilter, hideSensitiveForViewer } from "./sensitive-content.service";
 import { prisma } from "../prisma";
+import { feedPageKey, finishCursorPage, runFeedQueries } from "./feed-read-optimization";
 import { appendAuditLog } from "../security/auditLog";
 import { cacheService, CACHE_KEYS, CACHE_TTL } from "./cache.service";
 import { dbPerformanceTracker } from "./monitoring.service";
@@ -108,7 +110,8 @@ const formatComment = (comment: any) => {
 
 export class FeedService {
   async getFeed(userId: string, cursor?: string, limit: number = 20) {
-    const cacheKey = CACHE_KEYS.FEED(userId, cursor);
+    const hide = await hideSensitiveForViewer(userId);
+    const cacheKey = feedPageKey(CACHE_KEYS.FEED(userId), cursor, limit) + ':sensitive-v1:' + hide;
     
     return cacheService.getOrSet(cacheKey, async () => {
       const queryStart = Date.now();
@@ -122,8 +125,8 @@ export class FeedService {
       const followingIds = [...followedUserIds, userId];
 
       const posts = await prisma.post.findMany({
-        where: { authorId: { in: followingIds }, moderationRemovedAt: null },
-        orderBy: { createdAt: "desc" },
+        where: { authorId: { in: followingIds }, moderationRemovedAt: null, ...sensitiveFilter(hide) },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: limit + 1,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
         include: {
@@ -138,7 +141,7 @@ export class FeedService {
 
       dbPerformanceTracker.trackQuery('Post', Date.now() - queryStart, 'findMany');
 
-      const nextCursor = posts.length > limit ? posts.pop()?.id : undefined;
+      const nextCursor = finishCursorPage(posts, limit);
 
       return {
         items: (await this.withAttachments(posts)).map(post => enrichItemAuthors({
@@ -191,7 +194,8 @@ export class FeedService {
   }
 
   private async getHomeFeedCached(userId: string, cursor?: string, limit: number = 15, seed?: string) {
-    const cacheKey = `${CACHE_KEYS.HOME_FEED(userId, cursor)}:${seed || 'default'}`;
+    const hide = await hideSensitiveForViewer(userId);
+    const cacheKey = feedPageKey(CACHE_KEYS.HOME_FEED(userId), cursor, limit, seed) + ':sensitive-v1:' + hide;
     
     return cacheService.getOrSet(cacheKey, async () => {
       const queryStart = Date.now();
@@ -205,7 +209,7 @@ export class FeedService {
       const followingIds = [...followedUserIds, userId];
 
       // 1. Live streams from followed creators (priority)
-      const followedStreams = followingIds.length > 1
+      const readFollowedStreams = async () => followingIds.length > 1
         ? await prisma.liveStream.findMany({
             where: {
               hostId: { in: followingIds.filter(id => id !== userId) },
@@ -236,8 +240,8 @@ export class FeedService {
       // present, the (already-capped) discovery bucket is deterministically
       // rotated so refreshes surface different eligible reels — no full-table
       // random sort.
-      const trendingVideos = seededShuffle(await prisma.video.findMany({
-        where: { moderationRemovedAt: null, publishStatus: 'PUBLISHED', videoUrl: { not: null } },
+      const readTrendingVideos = async () => seededShuffle(await prisma.video.findMany({
+        where: { moderationRemovedAt: null, publishStatus: 'PUBLISHED', videoUrl: { not: null }, ...sensitiveFilter(hide) },
         orderBy: [{ views: 'desc' }, { createdAt: 'desc' }],
         take: 12,
         include: {
@@ -258,8 +262,8 @@ export class FeedService {
       }), seed || '').slice(0, 8);
 
       // 3. Posts from followed creators (most recent)
-      const followedPosts = await prisma.post.findMany({
-        where: { authorId: { in: followingIds } },
+      const readFollowedPosts = () => prisma.post.findMany({
+        where: { authorId: { in: followingIds }, moderationRemovedAt: null, ...sensitiveFilter(hide) },
         orderBy: { createdAt: 'desc' },
         take: 8,
         include: {
@@ -271,8 +275,8 @@ export class FeedService {
       });
 
       // 4. Trending posts (global). Seed-rotated discovery bucket (capped).
-      const trendingPosts = seededShuffle(await prisma.post.findMany({
-        where: { authorId: { notIn: followingIds }, moderationRemovedAt: null },
+      const readTrendingPosts = async () => seededShuffle(await prisma.post.findMany({
+        where: { authorId: { notIn: followingIds }, moderationRemovedAt: null, ...sensitiveFilter(hide) },
         orderBy: [{ likes: { _count: 'desc' } }, { createdAt: 'desc' }],
         take: 10,
         include: {
@@ -284,7 +288,7 @@ export class FeedService {
       }), seed || '').slice(0, 5);
 
       // 5. Community posts. Seed-rotated discovery bucket (capped).
-      const communityPosts = seededShuffle(await prisma.communityPost.findMany({
+      const readCommunityPosts = async () => seededShuffle(await prisma.communityPost.findMany({
         orderBy: { createdAt: 'desc' },
         take: 8,
         include: {
@@ -303,7 +307,7 @@ export class FeedService {
       }), seed || '').slice(0, 4);
 
       // 6. Other live streams (worldwide). Seed-rotated discovery bucket.
-      const otherStreams = seededShuffle(await prisma.liveStream.findMany({
+      const readOtherStreams = async () => seededShuffle(await prisma.liveStream.findMany({
         where: {
           active: true,
           status: 'LIVE',
@@ -329,7 +333,7 @@ export class FeedService {
       }), seed || '').slice(0, 4);
 
       // 7. Suggested creators. Seed-rotated discovery bucket (capped).
-      const suggestedCreators = seededShuffle(await prisma.user.findMany({
+      const readSuggestedCreators = async () => seededShuffle(await prisma.user.findMany({
         where: {
           id: { notIn: followingIds },
           status: 'ACTIVE',
@@ -348,6 +352,14 @@ export class FeedService {
           _count: { select: { followers: true, posts: true } },
         },
       }), seed || '').slice(0, 3);
+
+      // Keep pool pressure bounded to three independent reads per feed request.
+      // Group order is preserved so ranking and the seeded mix stay unchanged.
+      const [followedStreams, trendingVideos, followedPosts, trendingPosts, communityPosts, otherStreams, suggestedCreators] =
+        await runFeedQueries([
+          readFollowedStreams, readTrendingVideos, readFollowedPosts,
+          readTrendingPosts, readCommunityPosts, readOtherStreams, readSuggestedCreators,
+        ] as const);
 
       dbPerformanceTracker.trackQuery('HomeFeed', Date.now() - queryStart, 'findMany');
 
@@ -639,15 +651,17 @@ export class FeedService {
     };
   }
 
-  async getTrendingFeed(cursor?: string, limit: number = 20) {
-    return cacheService.getOrSet(CACHE_KEYS.TRENDING, async () => {
+  async getTrendingFeed(cursor?: string, limit: number = 20, userId?: string) {
+    const hide = await hideSensitiveForViewer(userId);
+    const load = async () => {
       const queryStart = Date.now();
       
       const posts = await prisma.post.findMany({
-        where: { moderationRemovedAt: null },
+        where: { moderationRemovedAt: null, ...sensitiveFilter(hide) },
         orderBy: [
           { likes: { _count: "desc" } },
           { createdAt: "desc" },
+          { id: "desc" },
         ],
         take: limit + 1,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -659,18 +673,21 @@ export class FeedService {
 
       dbPerformanceTracker.trackQuery('Post', Date.now() - queryStart, 'findManyTrending');
 
-      const nextCursor = posts.length > limit ? posts.pop()?.id : undefined;
+      const nextCursor = finishCursorPage(posts, limit);
       return { items: posts, nextCursor };
-    }, CACHE_TTL.MEDIUM);
+    };
+    // Only the canonical first page uses the existing shared invalidation key.
+    return hide && !cursor && limit === 20 ? cacheService.getOrSet(CACHE_KEYS.TRENDING, load, CACHE_TTL.MEDIUM) : load();
   }
 
-  async getExploreFeed(cursor?: string, limit: number = 30) {
-    return cacheService.getOrSet(CACHE_KEYS.EXPLORE, async () => {
+  async getExploreFeed(cursor?: string, limit: number = 30, userId?: string) {
+    const hide = await hideSensitiveForViewer(userId);
+    const load = async () => {
       const queryStart = Date.now();
       
       const [posts, streams, videos] = await Promise.all([
         prisma.post.findMany({
-          where: { moderationRemovedAt: null },
+          where: { moderationRemovedAt: null, ...sensitiveFilter(hide) },
           orderBy: { createdAt: "desc" },
           take: limit,
           ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -689,7 +706,7 @@ export class FeedService {
           },
         }),
         prisma.video.findMany({
-          where: { moderationRemovedAt: null, publishStatus: "PUBLISHED", videoUrl: { not: null } },
+          where: { moderationRemovedAt: null, publishStatus: "PUBLISHED", videoUrl: { not: null }, ...sensitiveFilter(hide) },
           orderBy: { views: "desc" },
           take: limit,
           include: {
@@ -702,7 +719,9 @@ export class FeedService {
       dbPerformanceTracker.trackQuery('Explore', Date.now() - queryStart, 'findMany');
 
       return { posts, streams, videos };
-    }, CACHE_TTL.MEDIUM);
+    };
+    // Only the canonical first page uses the existing shared invalidation key.
+    return hide && !cursor && limit === 30 ? cacheService.getOrSet(CACHE_KEYS.EXPLORE, load, CACHE_TTL.MEDIUM) : load();
   }
 
   async createPost(authorId: string, content: string, mediaUrl?: string, replyAudience: ReplyAudience = "EVERYONE") {
@@ -715,7 +734,9 @@ export class FeedService {
     await cacheService.delPattern(`feed:${authorId}:*`);
     await cacheService.delPattern(`homefeed:*`);
     await cacheService.del(CACHE_KEYS.TRENDING);
+    await cacheService.delPattern('trending:sensitive-v1:*');
     await cacheService.del(CACHE_KEYS.EXPLORE);
+    await cacheService.delPattern('explore:sensitive-v1:*');
     
     return post;
   }
@@ -731,7 +752,9 @@ export class FeedService {
     await cacheService.delPattern(`feed:${userId}:*`);
     await cacheService.delPattern(`homefeed:*`);
     await cacheService.del(CACHE_KEYS.TRENDING);
+    await cacheService.delPattern('trending:sensitive-v1:*');
     await cacheService.del(CACHE_KEYS.EXPLORE);
+    await cacheService.delPattern('explore:sensitive-v1:*');
     
     return { success: true };
   }
@@ -754,6 +777,7 @@ export class FeedService {
     await cacheService.delPattern(`feed:*`);
     await cacheService.delPattern(`homefeed:*`);
     await cacheService.del(CACHE_KEYS.TRENDING);
+    await cacheService.delPattern('trending:sensitive-v1:*');
     
     emitSocialEvent("social:post-updated", { postId, likes: result.likeCount, likedBy: userId, liked: result.liked, authorId: result.authorId, authorLikes: result.authorLikes });
     if (result.liked && post.authorId !== userId) {

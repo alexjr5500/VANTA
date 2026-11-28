@@ -7,7 +7,7 @@ import { shopSandboxEnabled } from '../config/shop-sandbox.config';
 import { prisma } from '../prisma';
 import { resolveShopGiftRecipient } from './shop-gift.service';
 import { auditLog } from '../security/auditLog';
-import { CryptoUtils } from '../security/crypto';
+import { verifyPaymentWebhookSignature, paymentWebhookFieldsMatch } from '../security/payment-webhook-signature';
 import {
   COIN_PAYMENT_MODE,
   getCoinPaymentMode,
@@ -321,7 +321,15 @@ export class VerificationPaymentService {
     const mode = options.mode || existingAttempt.paymentMode || COIN_PAYMENT_MODE.LIVE;
     const recipientId = existingAttempt.recipientUserId || userId;
     if (existingAttempt.recipientUserId && !dedicated && (mode !== 'test' || existingAttempt.paymentMode !== 'test' || !shopSandboxEnabled())) throw new Error('Gift purchases require the isolated sandbox.');
-    const providerRef = (options.providerReference || existingAttempt.providerReference || '').trim();
+    const rawProviderRef = (options.providerReference || existingAttempt.providerReference || '').trim();
+    const providerRef = dedicated || paystack ? rawProviderRef : rawProviderRef.toLowerCase();
+    if (mode === COIN_PAYMENT_MODE.LIVE && (existingAttempt.paymentMode !== COIN_PAYMENT_MODE.LIVE ||
+        (!dedicated && !isValidTransactionHash(providerRef)) || !options.metadata?.onChain)) {
+      throw new Error('Verified live payment reference is required.');
+    }
+    if (mode !== COIN_PAYMENT_MODE.LIVE && mode !== COIN_PAYMENT_MODE.TEST) {
+      throw new Error('Unsupported purchase completion mode.');
+    }
     const providerOrderId = resolveProviderOrderId(mode, existingAttempt.id, providerRef);
     const now = new Date();
 
@@ -336,6 +344,12 @@ export class VerificationPaymentService {
         where: {
           id: existingAttempt.id,
           userId,
+          amount: existingAttempt.amount,
+          planId: existingAttempt.planId,
+          paymentMode: existingAttempt.paymentMode,
+          network: existingAttempt.network,
+          ...(!dedicated && !paystack ? { expiresAt: { gt: now } } : {}),
+          recipientUserId: existingAttempt.recipientUserId,
           status: { in: activable },
         },
         data: {
@@ -541,10 +555,16 @@ export class VerificationPaymentService {
     if (typeof input.signature !== 'string' || !input.signature) {
       throw new VerificationPaymentWebhookError(401, 'Missing webhook signature.');
     }
-    const expected = CryptoUtils.sha256(`${input.rawBody || ''}${secret}`);
-    if (expected.length !== input.signature.length || !CryptoUtils.constantTimeCompare(expected, input.signature)) {
+    if (!verifyPaymentWebhookSignature(input.rawBody, input.signature, secret)) {
       throw new VerificationPaymentWebhookError(401, 'Invalid webhook signature.');
     }
+    if (!paymentWebhookFieldsMatch(input.rawBody, input)) {
+      throw new VerificationPaymentWebhookError(400, 'Webhook fields do not match authenticated body.');
+    }
+    // The parsed signed body is authoritative even if an optional field was
+    // omitted by the caller. Do not allow omission to bypass recipient checks.
+    const signed = JSON.parse(input.rawBody);
+    input = { ...input, confirmations: signed.confirmations, confirmedAt: signed.confirmedAt, recipient: signed.recipient };
 
     const mode = getCoinPaymentMode();
     if (mode !== COIN_PAYMENT_MODE.LIVE) {

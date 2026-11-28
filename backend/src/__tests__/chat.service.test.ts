@@ -1,7 +1,8 @@
 jest.mock('../prisma', () => ({ prisma: {
   conversation: { findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), findMany: jest.fn() },
   participant: { findUnique: jest.fn(), findMany: jest.fn() },
-  message: { findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), findMany: jest.fn(), count: jest.fn() },
+  group: { findMany: jest.fn() }, channel: { findMany: jest.fn() },
+  message: { findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), findMany: jest.fn(), count: jest.fn(), groupBy: jest.fn() },
   uploadedFile: { findMany: jest.fn(), updateMany: jest.fn() },
   messageRead: { createMany: jest.fn() }, user: { count: jest.fn() },
   blockedUser: { findFirst: jest.fn() },
@@ -55,6 +56,15 @@ describe('ChatService security and persistence', () => {
     expect(result.messages[0].attachments[0].url).toBe('/api/media/private/private-file-1?token=test-token');
   });
 
+  it('omits expired replies and excludes old messages from history queries', async () => {
+    (db.conversation.findUnique as jest.Mock).mockResolvedValue({ id: 'conversation', permissions: JSON.stringify({autoDeleteSeconds: 3600}), participants: [{userId:'reader'}] });
+    (db.message.findMany as jest.Mock).mockResolvedValue([{id:'fresh',createdAt:new Date(),senderId:'sender',reads:[],attachments:[],replyTo:{id:'old',createdAt:new Date(Date.now()-7200000),content:'expired',attachments:[]}}]);
+    (db.uploadedFile.findMany as jest.Mock).mockResolvedValue([]);
+    const result=await service.getMessages('conversation','reader');
+    expect(result.messages[0].replyTo).toBeNull();
+    expect(db.message.findMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({createdAt:{gte:expect.any(Date)}})}));
+  });
+
   it('sanitizes content and persists attachment metadata', async () => {
     (db.conversation.findUnique as jest.Mock).mockResolvedValue({ id: 'conversation', participants: [{ userId: 'sender' }] });
     (db.uploadedFile.findMany as jest.Mock).mockResolvedValue([{
@@ -69,7 +79,7 @@ describe('ChatService security and persistence', () => {
       content: 'hello', type: 'IMAGE', attachments: { create: [{ url: 'https://cdn.test/photo.jpg', fileType: 'IMAGE', fileName: 'photo.jpg', fileSize: 42 }] },
     }) }));
     expect(db.uploadedFile.updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['file'] }, userId: 'sender' },
+      where: { id: { in: ['file'] }, userId: 'sender', category: 'message', recordType: 'Conversation', recordId: 'conversation', deletedAt: null },
       data: { recordType: 'Message', recordId: 'message' },
     });
   });
@@ -85,7 +95,7 @@ describe('ChatService security and persistence', () => {
     await service.sendMessage('conversation', 'sender', 'I will be there.', 'TEXT', [], 'other-message');
 
     expect(db.message.findFirst).toHaveBeenCalledWith({
-      where: { id: 'other-message', conversationId: 'conversation', moderationRemovedAt: null, deletedAt: null },
+      where: { id: 'other-message', conversationId: 'conversation', moderationRemovedAt: null, deletedAt: null, OR: [{ deletedFor: null }, { deletedFor: { not: 'sender' } }] },
       select: { id: true },
     });
     expect(db.message.create).toHaveBeenCalledWith(expect.objectContaining({
@@ -103,6 +113,7 @@ describe('ChatService security and persistence', () => {
       { id: 'f3', userId: 'sender', url: 'https://cdn/c.mp4', fileType: 'VIDEO', originalName: 'c.mp4', size: 33 },
     ];
     (db.uploadedFile.findMany as jest.Mock).mockResolvedValue(files);
+    (db.uploadedFile.updateMany as jest.Mock).mockResolvedValue({count: files.length});
     (db.message.create as jest.Mock).mockImplementation(({ data }: any) => Promise.resolve({ id: 'msg-1', ...data }));
     (db.conversation.update as jest.Mock).mockResolvedValue({});
 
@@ -127,6 +138,15 @@ describe('ChatService security and persistence', () => {
     expect(db.conversation.update).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'conversation' }, data: expect.objectContaining({ updatedAt: expect.any(Date) }) })
     );
+  });
+
+  it('rejects a message when a competing send has already bound its attachment', async () => {
+    (db.conversation.findUnique as jest.Mock).mockResolvedValue({id:'conversation',type:'GROUP',participants:[{userId:'sender',role:'MEMBER'}]});
+    (db.uploadedFile.findMany as jest.Mock).mockResolvedValue([{id:'file',userId:'sender',url:'https://cdn/a.jpg',fileType:'IMAGE',originalName:'a.jpg',size:11}]);
+    (db.message.create as jest.Mock).mockImplementation(({data}:any)=>Promise.resolve({id:'new-message',...data}));
+    (db.uploadedFile.updateMany as jest.Mock).mockResolvedValue({count:0});
+    await expect(service.sendMessage('conversation','sender','photo','IMAGE',[{fileId:'file'}])).rejects.toThrow('Attachment already used or no longer available');
+    expect(db.conversation.update).not.toHaveBeenCalled();
   });
 
   it('rejects a reply target from another conversation', async () => {
@@ -392,4 +412,50 @@ describe('ChatService security and persistence', () => {
     expect(db.conversation.create).not.toHaveBeenCalled();
   });
 
+});
+
+describe('ChatService conversation list batching', () => {
+  beforeEach(() => {
+    jest.resetAllMocks();
+    (db.group.findMany as jest.Mock).mockResolvedValue([]);
+    (db.channel.findMany as jest.Mock).mockResolvedValue([]);
+    (db.message.groupBy as jest.Mock).mockResolvedValue([{ conversationId: 'c1', _count: { _all: 3 } }]);
+    (db.follow.findMany as jest.Mock).mockResolvedValueOnce([{ followingId: 'allowed' }]);
+    (db.userSettings.findMany as jest.Mock).mockResolvedValue([
+      { userId: 'allowed', readReceipts: false },
+      { userId: 'hidden', readReceipts: true, privacyReadReceipts: 'everyone' },
+    ]);
+  });
+  it('batches counts and privacy lookups without exposing hidden presence or receipts', async () => {
+    const conv = (id: string, partner: string, senderId: string) => ({
+      id, type: 'DIRECT', participants: [
+        { userId: 'viewer', role: 'MEMBER', user: { id: 'viewer' } },
+        { userId: partner, role: 'MEMBER', user: { id: partner, userPresence: { isOnline: true, lastActive: new Date() },
+          userSettings: { onlineStatus: 'followers', lastSeen: 'nobody' } } },
+      ], messages: [{ id: 'm-' + id, senderId, reads: [{ userId: partner }, { userId: 'viewer' }] }],
+    });
+    (db.conversation.findMany as jest.Mock).mockResolvedValue([conv('c1', 'allowed', 'viewer'), conv('c2', 'hidden', 'hidden'), conv('lookahead', 'other', 'viewer')]);
+    const result = await service.getConversations('viewer', 2);
+    expect(result.nextCursor).toBe('c2');
+    expect(result.conversations.map(c => c.unreadCount)).toEqual([3, 0]);
+    expect(result.conversations[0].partner.isOnline).toBe(true);
+    expect(result.conversations[1].partner.isOnline).toBe(false);
+    expect(result.conversations[0].partner.lastActive).toBeUndefined();
+    expect(result.conversations[0].lastMessage.reads).toEqual([{ userId: 'viewer' }]);
+    expect(result.conversations[1].lastMessage.reads).toEqual([{ userId: 'viewer' }]);
+    expect(db.message.count).not.toHaveBeenCalled();
+    expect(db.message.groupBy).toHaveBeenCalledTimes(1);
+    expect(db.message.groupBy).toHaveBeenCalledWith(expect.objectContaining({
+      where: { conversationId: { in: ['c1', 'c2'] }, deletedAt: null, moderationRemovedAt: null,
+        OR: [{ deletedFor: null }, { deletedFor: { not: 'viewer' } }], senderId: { not: 'viewer' }, reads: { none: { userId: 'viewer' } } },
+    }));
+    expect(db.follow.findMany).toHaveBeenCalledTimes(1);
+    expect(db.userSettings.findMany).toHaveBeenCalledTimes(1);
+  });
+  it('does not query enrichment data for an empty page', async () => {
+    (db.conversation.findMany as jest.Mock).mockResolvedValue([]);
+    await expect(service.getConversations('viewer')).resolves.toEqual({ conversations: [], nextCursor: null });
+    expect(db.message.groupBy).not.toHaveBeenCalled();
+    expect(db.group.findMany).not.toHaveBeenCalled();
+  });
 });

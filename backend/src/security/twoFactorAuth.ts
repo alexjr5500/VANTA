@@ -27,6 +27,7 @@ try {
 export interface TwoFactorSetupResult {
   secret: string;
   qrCodeUrl: string;
+  qrCodeImage?: string;
   backupCodes: string[];
 }
 
@@ -48,7 +49,9 @@ export class TwoFactorAuth {
     token: string,
     requireEnabled: boolean
   ): Promise<boolean> {
+    const nowSeconds = Math.floor(Date.now() / 1000);
     const delta = speakeasy.totp.verifyDelta({
+      time: nowSeconds,
       secret,
       encoding: 'base32',
       token,
@@ -56,19 +59,19 @@ export class TwoFactorAuth {
     });
     if (!delta || !Number.isInteger(delta.delta)) return false;
 
-    const acceptedStep = Math.floor(Date.now() / 30_000) + delta.delta;
+    const acceptedStep = Math.floor(nowSeconds / 30) + delta.delta;
     const where: any = {
       id: userId,
+      twoFactorSecret: secret,
+      twoFactorEnabled: requireEnabled,
       OR: [
         { twoFactorLastUsedStep: null },
         { twoFactorLastUsedStep: { lt: acceptedStep } },
       ],
     };
-    if (requireEnabled) where.twoFactorEnabled = true;
-
     const consumed = await prisma.user.updateMany({
       where,
-      data: { twoFactorLastUsedStep: acceptedStep },
+      data: { twoFactorLastUsedStep: acceptedStep, ...(requireEnabled ? {} : { twoFactorEnabled: true }) },
     });
     return consumed.count === 1;
   }
@@ -91,8 +94,8 @@ export class TwoFactorAuth {
     }
 
     // Store secret and hashed backup codes
-    await prisma.user.update({
-      where: { id: userId },
+    const setup = await prisma.user.updateMany({
+      where: { id: userId, twoFactorEnabled: false },
       data: {
         twoFactorSecret: secret.base32,
         backupCodes: JSON.stringify(hashedBackupCodes),
@@ -100,6 +103,8 @@ export class TwoFactorAuth {
         twoFactorLastUsedStep: null,
       },
     });
+
+    if (setup.count !== 1) throw new Error('Cannot replace an active 2FA enrollment.');
 
     // Generate QR code URL
     const qrCodeUrl = secret.otpauth_url || 
@@ -115,6 +120,7 @@ export class TwoFactorAuth {
     return {
       secret: secret.base32,
       qrCodeUrl,
+      qrCodeImage: QRCode ? await QRCode.toDataURL(qrCodeUrl).catch(() => undefined) : undefined,
       backupCodes,
     };
   }
@@ -143,11 +149,7 @@ export class TwoFactorAuth {
       return { success: false, error: 'Invalid verification code' };
     }
 
-    // Enable 2FA
-    await prisma.user.update({
-      where: { id: userId },
-      data: { twoFactorEnabled: true },
-    });
+    // The time-step consumption and enablement were committed together.
 
     auditLog.log({
       userId,
@@ -162,15 +164,18 @@ export class TwoFactorAuth {
   /**
    * Verify a 2FA code during login
    */
-  async verifyLogin(userId: string, token: string): Promise<TwoFactorVerifyResult> {
+  async verifyLogin(userId: string, token: string, requireEnabled = false, expectedSecret?: string | null): Promise<TwoFactorVerifyResult> {
     const user = await prisma.user.findUnique({
       where: { id: userId },
       select: { twoFactorSecret: true, backupCodes: true, twoFactorEnabled: true },
     });
 
-    if (!user || !user.twoFactorEnabled) {
-      return { valid: true, isBackupCode: false }; // 2FA not enabled
+    if (!user) return { valid: false, isBackupCode: false };
+    if (expectedSecret !== undefined && user.twoFactorSecret !== expectedSecret) return { valid: false, isBackupCode: false };
+    if (!user.twoFactorEnabled) {
+      return { valid: !requireEnabled, isBackupCode: false };
     }
+    if (!user.twoFactorSecret) return { valid: false, isBackupCode: false };
     if (!speakeasy) throw new Error('TOTP provider is unavailable; refusing 2FA login.');
     const totpValid = await this.verifyAndConsumeTotp(userId, user.twoFactorSecret!, token, true);
 
@@ -192,7 +197,7 @@ export class TwoFactorAuth {
         // the same backup code from a stale copy of the stored list.
         backupCodes.splice(codeIndex, 1);
         const consumed = await prisma.user.updateMany({
-          where: { id: userId, twoFactorEnabled: true, backupCodes: user.backupCodes },
+          where: { id: userId, twoFactorEnabled: true, twoFactorSecret: user.twoFactorSecret, backupCodes: user.backupCodes },
           data: { backupCodes: JSON.stringify(backupCodes) },
         });
         if (consumed.count !== 1) {
@@ -260,7 +265,9 @@ export class TwoFactorAuth {
   /**
    * Generate new backup codes
    */
-  async regenerateBackupCodes(userId: string): Promise<string[]> {
+  async regenerateBackupCodes(userId: string, token?: string): Promise<string[]> {
+    const account = await prisma.user.findUnique({ where: { id: userId }, select: { twoFactorEnabled: true, twoFactorSecret: true } });
+    if (!account?.twoFactorEnabled || !account.twoFactorSecret || !speakeasy || typeof token !== 'string' || !/^\d{6}$/.test(token) || !await this.verifyAndConsumeTotp(userId, account.twoFactorSecret, token, true)) throw new Error('A fresh authenticator code is required.');
     const newCodes: string[] = [];
     const hashedCodes: string[] = [];
 
@@ -270,10 +277,11 @@ export class TwoFactorAuth {
       hashedCodes.push(CryptoUtils.sha256(code));
     }
 
-    await prisma.user.update({
-      where: { id: userId },
+    const updated = await prisma.user.updateMany({
+      where: { id: userId, twoFactorEnabled: true, twoFactorSecret: account.twoFactorSecret },
       data: { backupCodes: JSON.stringify(hashedCodes) },
     });
+    if (!updated.count) throw new Error('Two-factor configuration changed.');
 
     auditLog.log({
       userId,
