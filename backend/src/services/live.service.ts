@@ -1,3 +1,4 @@
+import { getReceivedGiftMetrics, hostedLiveWhere } from './creator.service';
 import { prisma } from "../prisma";
 import { cacheService, CACHE_KEYS, CACHE_TTL } from "./cache.service";
 import { dbPerformanceTracker } from "./monitoring.service";
@@ -729,18 +730,21 @@ export class LiveService {
   }
 
   async getHostStats(hostId: string) {
-    const [totalStreams, totalViewers, totalGifts, totalDuration] = await Promise.all([
-      prisma.liveStream.count({ where: { hostId } }),
-      prisma.liveStream.aggregate({ where: { hostId }, _sum: { totalViewers: true } }),
-      prisma.liveStream.aggregate({ where: { hostId }, _sum: { gifts: true } }),
-      prisma.liveStream.aggregate({ where: { hostId, status: 'ENDED' }, _sum: { duration: true } }),
+    const where = hostedLiveWhere(hostId);
+    const [totalStreams, totals, duration, gifts] = await Promise.all([
+      prisma.liveStream.count({ where }),
+      prisma.liveStream.aggregate({ where, _sum: { totalViewers: true } }),
+      prisma.liveStream.aggregate({ where: { ...where, status: 'ENDED' }, _sum: { duration: true } }),
+      getReceivedGiftMetrics(hostId),
     ]);
-
     return {
       totalStreams,
-      totalViewers: totalViewers._sum.totalViewers || 0,
-      totalGifts: totalGifts._sum.gifts || 0,
-      totalDuration: totalDuration._sum.duration || 0,
+      totalViewers: totals._sum.totalViewers ?? 0,
+      // Keep the legacy field's meaning (coin value) for existing clients.
+      totalGifts: gifts.liveGiftCoinValue,
+      liveGiftsReceived: gifts.liveGiftsReceived,
+      liveGiftCoinValue: gifts.liveGiftCoinValue,
+      totalDuration: duration._sum.duration ?? 0,
     };
   }
 
