@@ -56,8 +56,8 @@ export default function CreatorStudioPage() {
     return [...content].sort((a, b) => (rank.get(a.id) ?? 1e6) - (rank.get(b.id) ?? 1e6));
   }, [content, order]);
   if (loading) return <div className="w-full space-y-8 pb-10" aria-busy="true">
-    <div className="space-y-3"><div className="h-3 w-24 animate-pulse rounded bg-white/[0.06]" /><div className="h-8 w-56 animate-pulse rounded bg-white/[0.06]" /><div className="h-4 w-64 animate-pulse rounded bg-white/[0.04]" /></div>
-    <div className="grid grid-cols-2 gap-6 sm:grid-cols-4">{[1,2,3,4].map(i => <div key={i} className="h-20 animate-pulse rounded bg-white/[0.04]" />)}</div>
+    <div className="space-y-3"><div className="h-3 w-24 animate-pulse rounded bg-white/[0.06]" /><div className="h-8 w-56 animate-pulse rounded bg-white/[0.06]" /><div className="h-4 w-64 max-w-full animate-pulse rounded bg-white/[0.04]" /></div>
+    <div className="grid grid-cols-2 gap-6 min-[1200px]:grid-cols-4">{[1,2,3,4].map(i => <div key={i} className="h-20 animate-pulse rounded bg-white/[0.04]" />)}</div>
     <div className="h-40 animate-pulse rounded bg-white/[0.03]" />
   </div>;
   if (error) return <ConsoleErrorState title="Couldn't load your overview" message={error} onRetry={() => void fetchData()} />;
@@ -76,27 +76,27 @@ export default function CreatorStudioPage() {
     ids.splice(at, 0, dragId);
     setOrder(ids); setDragId(null);
   };
-  const card = 'rounded-2xl border border-white/[0.08] bg-[#0f1013] p-4 shadow-[0_0_0_1px_rgba(0,0,0,.4),0_18px_40px_-24px_rgba(34,211,238,.25)]';
+  const card = 'vc-panel p-4';
 
   return <div className="w-full min-w-0 space-y-6 pb-10">
     <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-cyan-300/80">{greeting()}</p>
         <h2 className="mt-1 flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight text-console-text sm:text-3xl"><span className="truncate">{displayName}</span>{stats?.verified ? <VerificationBadge /> : null}</h2>
-        <p className="mt-1 text-sm text-console-text-3">Your studio dashboard, live from your VANTA account.</p></div>
+        <p className="mt-1 text-sm text-console-text-3">Your content, audience and earnings.</p></div>
       <div className="flex w-full shrink-0 gap-2 sm:w-auto">
         <button type="button" onClick={() => openPostModal()} className="vc-focus inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-white/10 px-4 text-sm font-semibold text-console-text-2 hover:bg-white/[0.04] sm:flex-none"><Plus size={16} aria-hidden /> Create</button>
         <button type="button" onClick={() => router.push(GO_LIVE_ROUTE)} className="vc-focus inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-console-gold px-5 text-sm font-semibold text-console-gold-fg hover:bg-console-gold-hover sm:flex-none"><Radio size={16} aria-hidden /> Go live</button>
       </div>
     </section>
 
-    {stats ? <section aria-label="Your performance" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    {stats ? <section aria-label="Your performance" className="grid grid-cols-2 gap-3 min-[1200px]:grid-cols-4">
       <Metric icon={<Users size={15}/>} label="Followers" value={fmtCompact(stats.totalFollowers)} hint={`${fmtCompact(stats.totalFollowing)} following`} tone="gold" />
       <Metric icon={<Eye size={15}/>} label="Views" value={fmtCompact(stats.totalViews)} hint={`${fmtCompact(stats.totalPosts)} posts · ${fmtCompact(stats.totalReels)} reels`} tone="cyan" />
       <Metric icon={<Heart size={15}/>} label="Likes" value={fmtCompact(stats.totalLikes)} hint={`${fmtCompact(stats.totalComments)} comments · ${fmtCompact(stats.totalShares)} shares`} tone="gold" />
       <Metric icon={<Wallet size={15}/>} label="Earnings balance" value={fmtCurrency(stats.earningsBalance)} hint={`${fmtCompact(stats.giftsReceived)} gifts · ${fmtCompact(stats.coins)} coins`} tone="cyan" />
     </section> : null}
 
-    <section className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(280px,0.8fr)]">
+    <section className="grid min-w-0 grid-cols-1 gap-4 min-[1200px]:grid-cols-[minmax(0,1.6fr)_minmax(280px,0.8fr)]">
       <div className={card}>
         <div className="mb-4 flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-console-text">Views by recent content</h3><p className="mt-0.5 text-xs text-console-text-3">Your latest {chart.length || 0} posts and reels, oldest to newest</p></div><Link href="/creator/analytics" className="vc-focus inline-flex items-center gap-1 text-xs font-medium text-console-gold hover:text-console-gold-hover">Analytics <ArrowUpRight size={13} aria-hidden /></Link></div>
         {chart.length === 0 ? <p className="py-10 text-center text-xs text-console-text-3">Publish a post or reel and its views will chart here.</p> :
@@ -122,7 +122,7 @@ export default function CreatorStudioPage() {
     <section aria-label="Content board" className={card}>
       <div className="mb-4 flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-console-text">Content board</h3><p className="mt-0.5 text-xs text-console-text-3">Drag cards to rearrange your view. Ordering is local to this page and doesn't change your content.</p></div><Link href="/creator/content" className="vc-focus inline-flex shrink-0 items-center gap-1 text-xs font-medium text-console-gold hover:text-console-gold-hover">Manage <ChevronRight size={14} aria-hidden /></Link></div>
       {content.length === 0 ? <div className="flex min-h-32 flex-col items-center justify-center text-center"><FileText size={20} className="mb-2 text-console-text-3" aria-hidden /><p className="text-sm font-medium text-console-text">Your content starts here</p><button type="button" onClick={() => openPostModal()} className="vc-focus mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg bg-console-gold px-4 text-xs font-semibold text-console-gold-fg"><Plus size={14} aria-hidden /> Create a post</button></div> :
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">{columns.map(col => { const Icon = col.icon; return <div key={col.key} className="min-w-0 rounded-xl bg-white/[0.025] p-3" onDragOver={e => e.preventDefault()}>
+      <div className="grid grid-cols-1 gap-3 min-[800px]:grid-cols-2">{columns.map(col => { const Icon = col.icon; return <div key={col.key} className="min-w-0 rounded-xl bg-white/[0.025] p-3" onDragOver={e => e.preventDefault()}>
         <div className="mb-2 flex items-center justify-between"><span className={`inline-flex items-center gap-2 text-xs font-semibold ${col.accent}`}><Icon size={14} />{col.label}</span><span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] tabular-nums text-console-text-3">{col.items.length}</span></div>
         <ul className="space-y-2">{col.items.length === 0 ? <li className="rounded-lg border border-dashed border-white/10 px-3 py-4 text-center text-[11px] text-console-text-3">Nothing here yet</li> : col.items.map(item => <li key={item.id} draggable onDragStart={() => setDragId(item.id)} onDragEnd={() => setDragId(null)} onDragOver={e => e.preventDefault()} onDrop={() => dropOn(item.id)} className={`cursor-grab rounded-lg border border-white/[0.08] bg-[#14151a] p-3 active:cursor-grabbing ${dragId === item.id ? 'opacity-40' : ''}`}>
           <Link href={`/post/${item.id}`} draggable={false} className="vc-focus block truncate text-sm font-medium text-console-text hover:text-console-gold">{item.title}</Link>
