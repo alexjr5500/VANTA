@@ -1,6 +1,8 @@
 import { prisma } from '../prisma';
 import { v4 as uuidv4 } from 'uuid';
 import { verificationPaymentService } from './verification-payment.service';
+import { expireDueBadge, expireDueMembership, sweepDueBadges } from './verification-expiry.service';
+import { isBadgeRowActive } from './public-verification';
 
 // ============================================================================
 // ADMIN VERIFICATION PLANS
@@ -70,6 +72,9 @@ export interface VerificationStatus {
   membershipPlan: string | null;
   expiryDate: string | null;
   renewalDate: string | null;
+  autoRenew: boolean;
+  lastBadgeType: 'BLUE' | 'GOLD' | null;
+  lastBadgeExpiryDate: string | null;
   canAccessCreatorStudio: boolean;
   subscriptionEndDate: string | null;
   // --- Paid Verified Badge information (server-authoritative) ---
@@ -106,79 +111,57 @@ export class VerificationService {
    * Get a user's complete verification status
    */
   async getVerificationStatus(userId: string): Promise<VerificationStatus> {
-    const [badge, membership, purchase] = await Promise.all([
-      prisma.verificationBadge.findUnique({ where: { userId } }),
-      prisma.creatorMembership.findUnique({ where: { userId } }),
-      // The most recent completed/refunded purchase that relates to the active
-      // badge entitlement (source of truth for the payment reference).
-      prisma.verificationPurchase.findFirst({
-        where: { userId, status: { in: ['COMPLETED', 'REFUNDED'] } },
-        orderBy: { confirmedAt: 'desc' },
-        select: { id: true, providerReference: true, planId: true },
-      }),
-    ]);
-
-    const hasBlueBadge = badge?.badgeType === 'BLUE' && badge?.status === 'ACTIVE';
-    const hasGoldBadge = badge?.badgeType === 'GOLD' && badge?.status === 'ACTIVE';
-    const membershipActive = membership?.status === 'ACTIVE';
     const now = new Date();
+    // The same expiry transitions are used by both status reads and cron.
+    await expireDueBadge(userId, now);
+    await expireDueMembership(userId, now);
+    const [badge, membership, user] = await Promise.all([
+      prisma.verificationBadge.findUnique({ where: { userId } }),
+      prisma.creatorMembership.findUnique({ where: { userId }, include: { plan: true } }),
+      prisma.user.findUnique({ where: { id: userId }, select: { verified: true, role: true } }),
+    ]);
+    const active = isBadgeRowActive(badge);
+    const legacyVerified = !badge && Boolean(user?.verified);
+    const hasBlueBadge = active && badge?.badgeType === 'BLUE';
+    const hasGoldBadge = (active && badge?.badgeType === 'GOLD') || legacyVerified;
+    const membershipActive = membership?.status === 'ACTIVE' && membership.endDate > new Date();
+    const autoRenew = Boolean(membershipActive && membership?.autoRenew);
+    const privilegedRole = ['ADMIN', 'SUPER_ADMIN', 'MODERATOR'].includes((user?.role || '').toUpperCase());
+    const canAccessCreatorStudio = Boolean((hasGoldBadge && membershipActive) ||
+      (user?.verified && (!badge || active)) || privilegedRole);
 
-    // Auto-expire expired memberships
-    if (membership && membership.status === 'ACTIVE' && new Date(membership.endDate) < now) {
-      await this.expireMembership(userId);
-    }
-
-    // Auto-expire expired badges
-    if (badge && badge.status === 'ACTIVE' && badge.expiresAt && new Date(badge.expiresAt) < now) {
-      await prisma.verificationBadge.update({
-        where: { userId },
-        data: { status: 'EXPIRED', updatedAt: new Date() },
-      });
-    }
-
-    const refreshedBadge = await prisma.verificationBadge.findUnique({ where: { userId } });
-    const refreshedMembership = await prisma.creatorMembership.findUnique({ where: { userId } });
-    const refreshedPurchase =
-      purchase && purchase.planId && refreshedBadge?.planId === purchase.planId
-        ? purchase
-        : await prisma.verificationPurchase.findFirst({
-            where: { userId, status: { in: ['COMPLETED', 'REFUNDED'] } },
-            orderBy: { confirmedAt: 'desc' },
-            select: { id: true, providerReference: true, planId: true },
-          });
-
-    const finalHasGold = refreshedBadge?.badgeType === 'GOLD' && refreshedBadge?.status === 'ACTIVE';
-    const finalHasBlue = refreshedBadge?.badgeType === 'BLUE' && refreshedBadge?.status === 'ACTIVE';
-    const finalMembershipActive = refreshedMembership?.status === 'ACTIVE';
-
-    let plan: VerificationStatus['plan'] = null;
-    if (refreshedBadge?.planId) {
-      const planRow = await prisma.subscriptionPlan.findUnique({
-        where: { id: refreshedBadge.planId },
-        select: { id: true, name: true, badgeType: true, durationMonths: true, price: true },
-      });
-      if (planRow) plan = planRow;
-    }
-
-    const badgeExpiry =
-      refreshedBadge?.expiresAt?.toISOString() ||
-      refreshedMembership?.endDate?.toISOString() ||
-      null;
+    const plan = active && badge?.planId ? await prisma.subscriptionPlan.findUnique({
+      where: { id: badge.planId },
+      select: { id: true, name: true, badgeType: true, durationMonths: true, price: true },
+    }) : null;
+    // Only the exact completed purchase that supplied this entitlement may
+    // provide its reference; never select a historical/refunded order or
+    // expose a gift payer's private payment reference to the recipient.
+    const purchase = active && badge?.sourcePurchaseId && badge.planId
+      ? await prisma.verificationPurchase.findFirst({
+          where: { id: badge.sourcePurchaseId, userId, planId: badge.planId,
+            status: 'COMPLETED', OR: [{ recipientUserId: null }, { recipientUserId: userId }] },
+          select: { id: true, providerReference: true },
+        })
+      : null;
 
     return {
-      hasBlueBadge: finalHasBlue,
-      hasGoldBadge: finalHasGold,
-      badgeType: finalHasGold ? 'GOLD' : finalHasBlue ? 'BLUE' : 'NONE',
-      badgeStatus: (refreshedBadge?.status as VerificationStatus['badgeStatus']) || null,
-      membershipStatus: (refreshedMembership?.status as VerificationStatus['membershipStatus']) || null,
-      membershipPlan: refreshedMembership?.planId || null,
-      expiryDate: refreshedMembership?.endDate?.toISOString() || null,
-      renewalDate: refreshedMembership?.renewalDate?.toISOString() || null,
-      canAccessCreatorStudio: finalHasGold && finalMembershipActive,
-      subscriptionEndDate: refreshedMembership?.endDate?.toISOString() || null,
-      verificationExpiryDate: (finalHasBlue || finalHasGold) ? badgeExpiry : null,
+      hasBlueBadge,
+      hasGoldBadge,
+      badgeType: hasGoldBadge ? 'GOLD' : hasBlueBadge ? 'BLUE' : 'NONE',
+      badgeStatus: legacyVerified ? 'ACTIVE' : badge?.status === 'ACTIVE' && !active ? 'EXPIRED' : (badge?.status as VerificationStatus['badgeStatus']) || null,
+      membershipStatus: membership?.status === 'ACTIVE' && !membershipActive ? 'EXPIRED' : (membership?.status as VerificationStatus['membershipStatus']) || null,
+      membershipPlan: membership?.plan?.name || null,
+      expiryDate: membership?.endDate?.toISOString() || null,
+      renewalDate: autoRenew ? membership?.renewalDate?.toISOString() || null : null,
+      autoRenew,
+      canAccessCreatorStudio,
+      subscriptionEndDate: membership?.endDate?.toISOString() || null,
+      verificationExpiryDate: active ? badge?.expiresAt?.toISOString() || null : null,
+      lastBadgeType: badge?.badgeType === 'BLUE' || badge?.badgeType === 'GOLD' ? badge.badgeType : null,
+      lastBadgeExpiryDate: badge?.expiresAt?.toISOString() || null,
       plan,
-      purchaseReference: refreshedPurchase?.providerReference || refreshedPurchase?.id || null,
+      purchaseReference: purchase?.providerReference || purchase?.id || null,
     };
   }
 
@@ -437,20 +420,7 @@ export class VerificationService {
    * Expire a membership (called by cron or on check)
    */
   async expireMembership(userId: string): Promise<void> {
-    await prisma.creatorMembership.update({
-      where: { userId },
-      data: { status: 'EXPIRED', updatedAt: new Date() },
-    });
-
-    await this.revokeBadge(userId, undefined, 'Membership expired');
-
-    await prisma.verificationHistory.create({
-      data: {
-        userId,
-        action: 'CREATOR_MEMBERSHIP_EXPIRED',
-        details: JSON.stringify({ expiredAt: new Date().toISOString() }),
-      },
-    });
+    await expireDueMembership(userId, new Date());
   }
 
   /**
@@ -463,12 +433,13 @@ export class VerificationService {
     const expired = await prisma.creatorMembership.findMany({
       where: {
         status: 'ACTIVE',
-        endDate: { lt: now },
+        endDate: { lte: now },
       },
     });
 
+    let count = 0;
     for (const membership of expired) {
-      await this.expireMembership(membership.userId);
+      if (await expireDueMembership(membership.userId, now)) count++;
     }
 
     // Paid badge entitlements + stale purchase orders expire server-side too.
@@ -483,7 +454,7 @@ export class VerificationService {
       // Non-fatal for the membership cron.
     }
 
-    return expired.length;
+    return count;
   }
 
   /**
@@ -820,26 +791,7 @@ export class VerificationService {
    * consistent for admin listings and analytics.
    */
   async sweepExpiredBadges(): Promise<number> {
-    const now = new Date();
-    const overdue = await prisma.verificationBadge.findMany({
-      where: { status: 'ACTIVE', expiresAt: { not: null, lte: now } },
-      select: { id: true, userId: true },
-    });
-    if (overdue.length === 0) return 0;
-
-    await prisma.verificationBadge.updateMany({
-      where: { id: { in: overdue.map((b) => b.id) } },
-      data: { status: 'EXPIRED', updatedAt: now },
-    });
-
-    // The legacy verified flag must not keep an expired badge alive for
-    // clients that only read `user.verified`.
-    await prisma.user.updateMany({
-      where: { id: { in: overdue.map((b) => b.userId) }, verified: true },
-      data: { verified: false },
-    });
-
-    return overdue.length;
+    return sweepDueBadges();
   }
 
   /**
@@ -857,20 +809,7 @@ export class VerificationService {
    */
   async checkCreatorStudioAccess(userId: string): Promise<{ allowed: boolean; status: VerificationStatus }> {
     const status = await this.getVerificationStatus(userId);
-
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { verified: true, role: true },
-    });
-
-    const role = (user?.role || '').toUpperCase();
-    const privilegedRole = ['ADMIN', 'SUPER_ADMIN', 'MODERATOR'].includes(role);
-    const allowed = status.canAccessCreatorStudio || Boolean(user?.verified) || privilegedRole;
-
-    return {
-      allowed,
-      status,
-    };
+    return { allowed: status.canAccessCreatorStudio, status };
   }
 
 }

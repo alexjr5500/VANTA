@@ -1,3 +1,4 @@
+import { sweepDueBadges } from './verification-expiry.service';
 import { requirePaystackTestProof } from './shop-paystack-proof.service';
 import { requireShopPaymentProof } from './shop-payment-proof.service';
 import { shopCoinBadgeEnabled, badgeCoinCost } from '../config/shop-coin-badge.config';
@@ -822,35 +823,7 @@ export class VerificationPaymentService {
 
   /** Server-side expiry of any over-due ACTIVE badge. */
   async expireOverdueBadges(): Promise<number> {
-    const now = new Date();
-    const overdue = await prisma.verificationBadge.findMany({
-      where: { status: 'ACTIVE', expiresAt: { lt: now } },
-      select: { id: true, userId: true, badgeType: true },
-    });
-
-    if (overdue.length > 0) {
-      await prisma.verificationBadge.updateMany({
-        where: { id: { in: overdue.map((b) => b.id) } },
-        data: { status: 'EXPIRED', updatedAt: now },
-      });
-    }
-
-    for (const badge of overdue) {
-      // When a GOLD badge expires the creator membership expires too, keeping
-      // the two linked entitlements consistent server-side.
-      await prisma.creatorMembership.updateMany({
-        where: { userId: badge.userId, status: 'ACTIVE' },
-        data: { status: 'EXPIRED', updatedAt: now },
-      });
-      await prisma.verificationHistory.create({
-        data: {
-          userId: badge.userId,
-          action: 'BADGE_EXPIRED',
-          details: JSON.stringify({ badgeType: badge.badgeType, expiredAt: now.toISOString() }),
-        },
-      });
-    }
-    return overdue.length;
+    return sweepDueBadges();
   }
 
   // ============================================================
