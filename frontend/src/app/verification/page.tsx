@@ -30,6 +30,8 @@ export default function VerificationPage() {
   const loadData = async () => {
     if (!token) return;
     setLoading(true);
+    setError(null);
+    setStatus(null);
     try {
       const [statusData, historyData] = await Promise.all([
         getVerificationStatus(token),
@@ -139,6 +141,8 @@ export default function VerificationPage() {
             <div className="skeleton h-48 rounded-3xl" />
             <div className="skeleton h-32 rounded-3xl" />
           </div>
+        ) : !status ? (
+          <button type="button" onClick={loadData} className="min-h-11 px-4 text-sm text-[var(--vanta-gold)]">Retry verification status</button>
         ) : (
           <>
             {/* Current Status */}
@@ -173,10 +177,10 @@ export default function VerificationPage() {
                   {status?.hasBlueBadge ? (
                     <div className="flex items-center gap-1.5 text-emerald-400 text-xs">
                       <Check size={12} />
-                      Active
+                      Active{status.verificationExpiryDate ? ` until ${new Date(status.verificationExpiryDate).toLocaleDateString()}` : ' · No scheduled expiry'}
                     </div>
                   ) : (
-                    <p className="text-xs text-gray-500">Not verified</p>
+                    <p className="text-xs text-gray-500">{status?.lastBadgeType === 'BLUE' && status.badgeStatus === 'EXPIRED' ? 'Expired' : 'Not active'}</p>
                   )}
                 </div>
 
@@ -206,7 +210,7 @@ export default function VerificationPage() {
                         <Check size={12} />
                         Active
                       </div>
-                      {status.expiryDate && (
+                      {status.verificationExpiryDate && (
                         <p className="text-[10px] text-gray-500 mt-1">
                           Expires: {new Date(status.expiryDate).toLocaleDateString()}
                         </p>
