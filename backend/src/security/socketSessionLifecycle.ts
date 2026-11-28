@@ -57,7 +57,7 @@ export async function bindSocketSession(socket: Socket, userId: string, sessionI
         if (stopped) return false;
         if (!session || session.id !== sessionId || session.userId !== userId) { invalidate('revoked'); return false; }
         if (session.user?.status !== 'ACTIVE') { invalidate('restricted'); return false; }
-        deadline = session.expiresAt.getTime();
+        deadline = Math.min(deadline, session.expiresAt.getTime());
         if (Date.now() >= deadline) { invalidate('expired'); return false; }
         checkedAt = Date.now();
         return true;
@@ -75,7 +75,7 @@ export async function bindSocketSession(socket: Socket, userId: string, sessionI
   // after an expired/revoked credential or account restriction.
   const schedule = () => {
     if (stopped) return;
-    timer = setTimeout(async () => { if (await check(true)) schedule(); }, 25000 + Math.floor(Math.random() * 5000));
+    timer = setTimeout(async () => { if (await check(true)) schedule(); }, Math.max(0, Math.min(deadline - Date.now(), 25000 + Math.floor(Math.random() * 5000))));
     timer.unref?.();
   };
   socket.use((packet, next) => {
