@@ -76,6 +76,8 @@ export default function NotificationSettingsPage() {
   const [backend, setBackend] = useState<BackendPrefs>(BACKEND_DEFAULTS);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const deviceActionLock = useRef(false);
   const [savedKey, setSavedKey] = useState<string | null>(null);
 
   const pendingKeys = useRef(new Set<BackendKey>());
@@ -97,7 +99,7 @@ export default function NotificationSettingsPage() {
 
   useEffect(() => {
     setLoading(true); setLoadError(false); setBackend(BACKEND_DEFAULTS);
-    if (!token) return;
+    if (!token) { setLoading(false); return; }
     let cancel = false;
     const controller = new AbortController();
     apiGet<BackendPrefs>('/api/settings/notifications', token, { skipCache: true, signal: controller.signal })
@@ -114,7 +116,7 @@ export default function NotificationSettingsPage() {
     return () => {
       cancel = true; controller.abort();
     };
-  }, [token]);
+  }, [token, revision]);
 
   /* Toggle a backend-persisted channel (immediate update + debounced PUT) */
   const toggleBackend = async (key: BackendKey, value: boolean) => {
@@ -136,40 +138,39 @@ export default function NotificationSettingsPage() {
   const paused = !backend.pushAlerts;
 // OS-level push for THIS device (Web Push subscription registration).
   const push = usePush();
-  const pushOnThisDevice = push.status === 'enabled' || push.status === 'granted';
+  const pushOnThisDevice = push.status === 'enabled' && push.permission === 'granted' && Boolean(push.deviceId);
+  const nativeAndroid = typeof navigator !== 'undefined' && /VANTAAndroid/i.test(navigator.userAgent);
   const pushDescription =
-    push.status === 'unsupported' || !push.supported
+    push.busy ? 'Checking this device…' : push.status === 'disabled' ? 'Notifications are turned off on this device.' : push.status === 'unsupported' || !push.supported
       ? (typeof navigator !== 'undefined' && /VANTAAndroid/i.test(navigator.userAgent)
           ? "Native notification registration is not available in this session. Check Android notification permission and reopen the app."
           : "OS notifications aren't available in this browser context. Try a supported browser or the VANTA Android app.")
       : push.status === 'unconfigured'
-        ? "Push notifications aren't set up on the VANTA server yet. Your browser and app are working — this just needs the server's push keys configured once."
+        ? (nativeAndroid ? 'Android push is not configured on the VANTA server yet.' : 'Web push is not configured on the VANTA server yet.')
         : push.status === 'network-error'
           ? "We couldn't reach the VANTA server to check notifications. Check your connection and try again."
           : push.status === 'permission-denied'
-            ? 'Notifications are blocked in your browser settings. Enable them (site settings → Notifications), then tap to retry.'
+            ? (nativeAndroid ? 'Android notifications are blocked. Tap to open Android notification settings.' : 'Notifications are blocked in your browser settings. Enable them, then tap to retry.')
             : push.status === 'permission-pending'
-              ? 'Tap to allow notifications even when VANTA is fully closed — this is what makes incoming calls and messages reach you.'
+              ? (nativeAndroid ? 'Waiting for Android notification permission and device registration. If this persists, update or reopen VANTA.' : 'Tap to allow notifications on this browser.')
               : push.status === 'enabled'
                 ? 'This device receives notifications even when VANTA is closed or locked.'
                 : 'Push status unknown — tap to re-check.';
-  const enableDevicePush = () => {
-    void push.enablePush().then((result) => {
-      if (result.ok) {
-        toast.success('Push enabled', 'This device will notify you when the app is closed.');
-      } else if (push.permission === 'denied') {
-        toast.error('Notifications blocked', 'Allow notifications for VANTA in your browser settings, then try again.');
-      } else if (result.reason === 'network-error') {
-        toast.error('Connection issue', "We couldn't reach the server. Check your connection and try again.");
+  const changeDevicePush = async (action: 'enable' | 'disable' | 'refresh') => {
+    if (deviceActionLock.current || push.busy) return;
+    deviceActionLock.current = true;
+    try {
+      const result = await (action === 'enable' ? push.enablePush() : action === 'disable' ? push.disablePush() : push.refresh());
+      if (!result.ok && !['permission-denied', 'permission-pending', 'native-state-pending', 'native-token-pending', 'in-flight', 'state-changed'].includes(result.reason || '')) {
+        toast.error('Could not update device notifications', 'Check your connection and try again.');
       }
-    });
+      // The persisted toggle and inline description are the sole success
+      // confirmation. Passive refreshes never produce a second success toast.
+    } finally {
+      deviceActionLock.current = false;
+    }
   };
-  const retryDevicePush = () => {
-    void push.refresh().then((result) => {
-      if (result.ok) toast.success('Push enabled', 'This device will notify you when the app is closed.');
-    });
-  };
-  const showPushRetry = push.status === 'network-error' || push.status === 'permission-denied';
+  const showPushRetry = push.status === 'network-error' || push.status === 'permission-denied' || push.status === 'error';
 
   return (
     <div className="space-y-8 pb-24">
@@ -223,17 +224,17 @@ export default function NotificationSettingsPage() {
               title="This device"
               description={pushDescription}
               checked={pushOnThisDevice}
-              disabled={push.status === 'unconfigured' || push.status === 'unsupported'}
+              disabled={push.busy || push.status === 'unconfigured' || push.status === 'unsupported'}
               onChange={(enabled) => {
-                if (enabled) enableDevicePush();
-                else void push.disablePush();
+                void changeDevicePush(enabled ? 'enable' : 'disable');
               }}
             />
             {showPushRetry && (
               <div className="px-4 pb-3">
                 <button
                   type="button"
-                  onClick={retryDevicePush}
+                  disabled={push.busy}
+                  onClick={() => void changeDevicePush(push.status === 'permission-denied' ? 'enable' : 'refresh')}
                   className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-white/[0.12] px-3 text-xs font-medium text-white transition hover:bg-white/[0.05]"
                 >
                   <RefreshCw size={13} aria-hidden="true" /> Try again
@@ -365,7 +366,7 @@ export default function NotificationSettingsPage() {
 
       {loadError && (
         <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">
-          Could not load your notification settings. Please try again.
+          Could not load your notification settings. <button type="button" onClick={() => setRevision(value => value + 1)} className="ml-1 font-semibold underline">Try again</button>
         </div>
       )}
     </div>
