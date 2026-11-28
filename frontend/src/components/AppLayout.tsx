@@ -655,7 +655,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               'z-40 w-full border-t border-white/[0.10] bg-[var(--nav-surface)] pb-[var(--vanta-native-safe-bottom,env(safe-area-inset-bottom,0px))] shadow-none',
               // In Settings the navigation owns its real height as a flex sibling
               // of main. The scroll viewport ends above it without a guessed spacer.
-              persistentBottomNav ? 'relative shrink-0' : 'fixed inset-x-0 bottom-[var(--vanta-kb,0px)] will-change-transform'
+              persistentSettingsNav ? 'relative shrink-0 vanta-settings-nav' : isCreatorStudio ? 'relative shrink-0 vanta-creator-bottom-nav' : 'fixed inset-x-0 bottom-[var(--vanta-kb,0px)] will-change-transform'
             )}
             aria-label="Mobile navigation"
           >
