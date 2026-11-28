@@ -1,3 +1,4 @@
+import { assertWiseCreatorSandbox } from './sandbox-finance-provider.service';
 import { requirePaystackTestProof } from './shop-paystack-proof.service';
 import { requireShopPaymentProof } from './shop-payment-proof.service';
 import { shopCardEnabled } from '../config/shop-card.config';
@@ -1622,6 +1623,20 @@ export class WalletService {
   // WITHDRAWALS (10% Platform Fee)
   // ============================================================
 
+  async withSandboxPayoutAuthorization<T>(userId:string,pinCode:unknown,twoFactorCode:unknown,action:(tx:Prisma.TransactionClient)=>Promise<T>):Promise<T>{
+    assertWiseCreatorSandbox();
+    if(typeof pinCode!=='string'||!/^\d{4,6}$/.test(pinCode))throw new Error('Wallet PIN required');
+    const pin=await this.verifyPinProof(userId,pinCode);
+    const factor=await this.readWalletTwoFactorState(userId);
+    await this.verifyWalletTwoFactor(userId,typeof twoFactorCode==='string'?twoFactorCode:undefined,'sandbox_fiat',factor);
+    return prisma.$transaction(async tx=>{
+      assertWiseCreatorSandbox();
+      await this.fenceWalletAuthorization(tx,userId,pin,factor);
+      await tx.$queryRaw`SELECT "id" FROM "Wallet" WHERE "userId"=${userId} FOR UPDATE`;
+      return action(tx);
+    });
+  }
+
   async requestWithdrawal(userId: string, amount: number, walletAddress: string, pinCode: string, twoFactorCode?: string) {
     // Validate untrusted request values before any database access or balance mutation.
     // This remains a request-only/manual settlement flow; it does not initiate a payout.
@@ -1682,7 +1697,7 @@ export class WalletService {
       const existingPending = await tx.withdrawal.count({
         where: { userId, status: { in: ["PENDING", "PROCESSING", "APPROVED", "PAYOUT_RESERVED"] } },
       });
-      if (existingPending > 0) {
+      if (existingPending > 0 || (process.env.VANTA_WISE_CREATOR_SANDBOX_ENABLED==='true' && await tx.sandboxFinanceOperation.findFirst({where:{kind:'WISE_PAYOUT',ownerId:userId,state:{in:['RESERVED','DISPATCHING','SUBMITTED','RECONCILIATION','SIMULATED_SENT']}}}))) {
         throw new Error("You already have a pending withdrawal request. Please wait for it to be processed.");
       }
 

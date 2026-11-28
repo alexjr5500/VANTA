@@ -1,3 +1,5 @@
+import { wiseCreatorSandboxEnabled } from '../services/sandbox-finance-provider.service';
+import { registerCreatorSandboxBank,creatorSandboxQuote,reserveCreatorSandboxPayout,trackCreatorSandboxPayout,cancelCreatorSandboxReservation,listCreatorSandboxPayouts } from '../services/wise-creator-sandbox.service';
 import { startRecurringSandbox,getRecurringSandbox,stopRecurringSandbox } from '../services/sandbox-finance-workflow.service';
 import { financeSandboxEnabled } from '../services/sandbox-finance-provider.service';
 import { paystackTestCheckoutEnabled } from '../services/shop-paystack-proof.service';
@@ -76,7 +78,7 @@ router.post('/address', saveWalletAddress);
 
 // Coin packages (Buy Coins flow)
 router.get('/packages', getCoinPackages);
-router.get('/shop-capabilities', (_req, res) => res.json({ sandbox: shopSandboxEnabled(), liveCrypto: shopLiveCryptoEnabled(), liveGifts:shopLiveGiftsEnabled(), cryptoNetworks: shopLiveCryptoEnabled() ? shopCryptoNetworks() : [], cardTest: shopCardEnabled()||paystackTestCheckoutEnabled(),cardProvider:paystackTestCheckoutEnabled()?'paystack':'stripe', coinBadge: shopCoinBadgeEnabled(), recurringSandbox: financeSandboxEnabled()&&paystackTestCheckoutEnabled() }));
+router.get('/shop-capabilities', (_req, res) => res.json({ sandbox: shopSandboxEnabled(), liveCrypto: shopLiveCryptoEnabled(), liveGifts:shopLiveGiftsEnabled(), cryptoNetworks: shopLiveCryptoEnabled() ? shopCryptoNetworks() : [], cardTest: shopCardEnabled()||paystackTestCheckoutEnabled(),cardProvider:paystackTestCheckoutEnabled()?'paystack':'stripe', coinBadge: shopCoinBadgeEnabled(), recurringSandbox: financeSandboxEnabled()&&paystackTestCheckoutEnabled(), wiseCreatorSandbox:wiseCreatorSandboxEnabled() }));
 router.post('/payment-address', rateLimiter.otp, (req, res) => shopSandboxEnabled() ? getPaymentAddress(req, res) : purchasesUnderMaintenance(req, res));
 router.post('/verify-payment', rateLimiter.otp, (req, res) => shopSandboxEnabled() ? verifyPayment(req, res) : purchasesUnderMaintenance(req, res));
 router.post('/shop/badges/coins', rateLimiter.otp, async (req: import('../middleware/auth.middleware').AuthRequest, res) => {
@@ -172,4 +174,17 @@ router.post('/shop/recurring/cancel',rateLimiter.otp,async(req:import('../middle
  try{res.setHeader('Cache-Control','no-store');res.json(await stopRecurringSandbox(req.user.userId));}catch{res.status(503).json({error:'Cancellation requires reconciliation'});}
 });
 
+
+const creatorPayoutRoute=(fn:(userId:string,req:import('../middleware/auth.middleware').AuthRequest)=>Promise<unknown>)=>async(req:import('../middleware/auth.middleware').AuthRequest,res:import('express').Response)=>{
+ if(!wiseCreatorSandboxEnabled()){res.status(503).json({error:'Creator payout sandbox disabled'});return;}
+ if(!req.user?.userId){res.status(401).json({error:'Unauthorized'});return;}
+ try{res.setHeader('Cache-Control','no-store');res.json(await fn(req.user.userId,req));}
+ catch{res.status(400).json({error:'Sandbox payout operation unavailable; refresh status before retrying'});}
+};
+router.get('/sandbox-fiat',creatorPayoutRoute(userId=>listCreatorSandboxPayouts(userId)));
+router.post('/sandbox-fiat/beneficiary',rateLimiter.otp,creatorPayoutRoute((userId,req)=>registerCreatorSandboxBank(userId,req.body||{})));
+router.post('/sandbox-fiat/quote',rateLimiter.otp,creatorPayoutRoute((userId,req)=>creatorSandboxQuote(userId,req.body||{})));
+router.post('/sandbox-fiat/:id/reserve',rateLimiter.otp,creatorPayoutRoute((userId,req)=>reserveCreatorSandboxPayout(userId,req.params.id,req.body||{})));
+router.post('/sandbox-fiat/:id/track',rateLimiter.otp,creatorPayoutRoute((userId,req)=>trackCreatorSandboxPayout(req.params.id,userId)));
+router.post('/sandbox-fiat/:id/cancel',rateLimiter.otp,creatorPayoutRoute((userId,req)=>cancelCreatorSandboxReservation(userId,req.params.id)));
 export default router;

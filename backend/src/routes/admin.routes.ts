@@ -1,3 +1,4 @@
+import { dispatchCreatorSandboxPayout,recoverCreatorSandboxPayout,simulateCreatorSandboxPayout } from '../services/wise-creator-sandbox.service';
 import { resolveRecordedSandboxDispute,listSandboxFinance,refundSandboxCard,reconcileSandboxRefund,recordSandboxDispute,quoteSandboxFiat,submitSandboxFiat,trackSandboxFiat } from '../services/sandbox-finance-workflow.service';
 import { setContentSensitivity } from '../controllers/sensitive-content.controller';
 import { Router } from 'express';
@@ -123,6 +124,15 @@ router.post('/finance/sandbox-fiat/:id/submit',treasuryRole,requirePermission(Pe
 });
 router.post('/finance/sandbox-fiat/:id/track',treasuryRole,requirePermission(Permission.PROCESS_WITHDRAWALS),rateLimiter.otp,async(req,res)=>{
  try{res.json(await trackSandboxFiat(req.params.id));}catch{res.status(400).json({error:'Sandbox transfer not verified'});}
+});
+router.post('/finance/sandbox-creator-payout/:id/dispatch',treasuryRole,requirePermission(Permission.PROCESS_WITHDRAWALS),rateLimiter.otp,async(req,res)=>{
+ try{res.json(await dispatchCreatorSandboxPayout(req.params.id));}catch{res.status(400).json({error:'Sandbox draft unavailable; reconcile before retrying'});}
+});
+router.post('/finance/sandbox-creator-payout/:id/recover',treasuryRole,requirePermission(Permission.PROCESS_WITHDRAWALS),rateLimiter.otp,async(req,res)=>{
+ try{res.json(await recoverCreatorSandboxPayout(req.params.id));}catch{res.status(400).json({error:'Sandbox recovery unavailable'});}
+});
+router.post('/finance/sandbox-creator-payout/:id/simulate',treasuryRole,requirePermission(Permission.PROCESS_WITHDRAWALS),rateLimiter.otp,async(req,res)=>{
+ try{res.json(await simulateCreatorSandboxPayout(req.params.id,req.body?.status));}catch{res.status(400).json({error:'Sandbox simulation unavailable'});}
 });
 router.get('/finance/provider-readiness',treasuryRole,requirePermission(Permission.MANAGE_PAYMENTS),(_req,res)=>{
  res.setHeader('Cache-Control','no-store');res.json({cryptoAdmission:!!financeLimits(),paystackMode:paystackMode(),wiseSandbox:wiseSandboxEnabled(),cardFulfillmentConnected:paystackTestCheckoutEnabled(),fiatPayoutsEnabled:false});

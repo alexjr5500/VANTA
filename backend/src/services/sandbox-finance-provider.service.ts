@@ -206,3 +206,43 @@ export async function resolveSandboxDispute(id:string,paymentId:string,amountCen
   await paystack('/dispute/'+positiveId(id)+'/resolve','PUT',{resolution:input.resolution,message:reason,refund_amount:refundAmount,uploaded_filename:filename});
   return inspectSandboxDispute(id,paymentId);
 }
+
+export function wiseCreatorSandboxEnabled(){
+  return financeSandboxEnabled()&&wiseSandboxEnabled()&&process.env.VANTA_WISE_CREATOR_SANDBOX_ENABLED==='true'&&process.env.VANTA_FINANCE_SANDBOX_DATABASE_CONFIRMED==='true';
+}
+export function assertWiseCreatorSandbox(){
+  if(!wiseCreatorSandboxEnabled())throw new Error('Creator payout sandbox unavailable');
+}
+export function validateSandboxRecipientFixture(input:unknown,target:string){
+  if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('Missing sandbox recipient fixture');
+  const x=input as Record<string,any>;
+  const details=x.details;
+  if(x.currency!==target||typeof x.accountHolderName!=='string'||!/^Test [A-Za-z ]{2,60}$/.test(x.accountHolderName)||
+     !details||details.legalType!=='PRIVATE')throw new Error('Only configured synthetic test recipients are supported');
+  if(target==='GBP'&&x.type==='sort_code'&&/^\d{6}$/.test(details.sortCode)&&/^\d{8}$/.test(details.accountNumber))
+    return {currency:target,type:'sort_code',accountHolderName:x.accountHolderName,details:{legalType:'PRIVATE',sortCode:details.sortCode,accountNumber:details.accountNumber}};
+  if(target==='EUR'&&x.type==='iban'&&/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/.test(details.iban))
+    return {currency:target,type:'iban',accountHolderName:x.accountHolderName,details:{legalType:'PRIVATE',iban:details.iban}};
+  throw new Error('Unsupported sandbox fixture');
+}
+export async function createWiseSandboxBeneficiary(target:string){
+  assertWiseCreatorSandbox();
+  if(!['GBP','EUR'].includes(target))throw new Error('Unsupported sandbox corridor');
+  const profile=positiveId(process.env.VANTA_WISE_SANDBOX_PROFILE_ID);
+  const fixture=validateSandboxRecipientFixture(JSON.parse(process.env['VANTA_WISE_TEST_RECIPIENT_'+target]||'null'),target);
+  const data=await wise('/accounts','POST',{...fixture,profile,ownedByCustomer:false});
+  const recipientId=positiveId(data.id);
+  return validateWiseRecipient(data,recipientId,target,profile);
+}
+export function allowedWiseSimulationTransition(current:string,next:unknown){
+  const transitions:Record<string,string[]>={incoming_payment_waiting:['processing','cancelled'],processing:['funds_converted','cancelled'],funds_converted:['outgoing_payment_sent'],outgoing_payment_sent:['bounced_back'],bounced_back:['funds_refunded']};
+  return typeof next==='string'&&(transitions[current]||[]).includes(next);
+}
+export async function simulateWiseCreatorTransfer(id:string,expected:{recipientId:number;quoteId:string;operationId:string;target:string},next:unknown){
+  assertWiseCreatorSandbox();
+  if(process.env.VANTA_WISE_SANDBOX_SIMULATION_ENABLED!=='true')throw new Error('Wise simulation disabled');
+  const current=await inspectWiseDraft(id,expected);
+  if(!allowedWiseSimulationTransition(current.status,next))throw new Error('Invalid simulation transition');
+  await wise('/simulation/transfers/'+positiveId(id)+'/'+String(next));
+  return inspectWiseDraft(id,expected);
+}
