@@ -219,6 +219,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isFloatingCreateOpen, setIsFloatingCreateOpen] = useState(false);
   const [bottomNavHidden, setBottomNavHidden] = useState(false);
+  const persistentSettingsNav = isSettingsPage(pathname || '');
+  // Settings must not inherit the previous feed's hidden navigation state.
+  const hideBottomNav = !persistentSettingsNav && bottomNavHidden;
 
   // Let the frontmost visible overlay consume Android Back before WebView
   // history changes. Chat's capture-phase handler gets the first chance to
@@ -264,6 +267,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // the document capture phase. This catches the shell scroller and page-owned
   // nested scrollers (Home, Discover, Profile, Chat, and standard pages) alike.
   useEffect(() => {
+    // Settings are task-oriented: scrolling and restored offsets never hide
+    // the navigation. Keep the existing feed scroll behavior elsewhere.
+    if (persistentSettingsNav) return;
     const lastPositions = new WeakMap<Element, number>();
     let frame = 0;
     let pendingHidden = false;
@@ -323,7 +329,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       document.removeEventListener('scroll', handleScroll, true);
       if (frame) window.cancelAnimationFrame(frame);
     };
-  }, [pathname]);
+  }, [pathname, persistentSettingsNav]);
 
   useEffect(() => {
     setBottomNavHidden(false);
@@ -450,7 +456,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // shared container, so we only zero the container's top inset below — this
   // lets the sticky header sit flush against the shell's top edge (like Home /
   // Discover) while the Settings content scrolls beneath it.
-  const isSettingsRoute = isSettingsPage(pathname || '') || pathname === '/profile/editprofile';
+  const isSettingsRoute = persistentSettingsNav || pathname === '/profile/editprofile';
   // Homes and +Property own their page-specific sticky headers and need the
   // same flush-to-top, full-bleed scroll surface as Discover without importing
   // any Discover header content.
@@ -477,6 +483,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const isProfilePage = pathname === '/profile' || (pathname?.startsWith('/profile/') && pathname !== '/profile/settings');
   const isImmersiveSurface = isHomesTaskPage || isChatPage || isHomePage || isDiscoverPage || isStoryPage || isReelsFeed || isReelViewerPage || isGoLivePage || isProfilePage || isPostReplyPage;
   const isScrollPage = !isImmersiveSurface;
+  const showBottomNav = !isHomesTaskPage && !isEditProfilePage && !isPostDetailPage &&
+    (!isReelsPage || isReelsFeed) && !isLiveViewer && !isStoryPage && !isGoLivePage &&
+    !isChatConversation && !createHubOpen && !activeFlow && !isFloatingCreateOpen;
 
   const handleLogout = useCallback(() => {
     logout();
@@ -493,7 +502,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       // breakpoint. No phone-frame max-width, no desktop letterboxing. All pages
       // scroll inside the shell's [data-vanta-scroll] region; immersive surfaces
       // (chat, home, discover, reels, stories, go-live) own their own scrolling.
-      'vanta-app-shell relative h-[100dvh] w-full max-w-none overflow-hidden bg-[var(--background)] text-[var(--text-primary)]'
+      'vanta-app-shell relative h-[100dvh] w-full max-w-none overflow-hidden bg-[var(--background)] text-[var(--text-primary)]',
+      persistentSettingsNav && 'vanta-settings-viewport'
     )}>
       {!isChatPage && <BackgroundEffects />}
 
@@ -560,12 +570,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               isScrollPage &&
                 !isLiveViewer &&
                 !isConsolePage &&
-                !isReelsPage && cn(isHomesHeaderRoute || isPostDetailPage ? 'px-0 pb-0' : 'px-4 pb-5', isSettingsRoute || isFlushHeaderRoute || isHomesHeaderRoute || isPostDetailPage ? 'pt-0' : 'pt-5'),
-              isScrollPage && isConsolePage && 'px-4 pt-5 pb-24'
+                !isReelsPage && cn(isHomesHeaderRoute || isPostDetailPage ? 'px-0 pb-0' : persistentSettingsNav ? 'px-4' : 'px-4 pb-5', isSettingsRoute || isFlushHeaderRoute || isHomesHeaderRoute || isPostDetailPage ? 'pt-0' : 'pt-5'),
+              isScrollPage && isConsolePage && 'px-4 pt-5 pb-24',
+              persistentSettingsNav && (showBottomNav ? 'pb-4' : 'pb-[max(1rem,var(--vanta-native-safe-bottom,env(safe-area-inset-bottom,0px)))]')
             )}>
             <div
               key={pathname}
-              className={cn(isSettingsRoute && 'vanta-settings-shell', (isHomesTaskPage || isHomePage || isDiscoverPage || isStoryPage || isReelsFeed || isReelViewerPage || isGoLivePage || isChatPage || isProfilePage || isPostReplyPage) && 'h-full min-h-0')}
+              className={cn(isSettingsRoute && 'vanta-settings-shell', persistentSettingsNav && 'vanta-settings-content', (isHomesTaskPage || isHomePage || isDiscoverPage || isStoryPage || isReelsFeed || isReelViewerPage || isGoLivePage || isChatPage || isProfilePage || isPostReplyPage) && 'h-full min-h-0')}
             >
               {children}
             </div>
@@ -624,20 +635,25 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           user={user}
         />
 
-        {(isHomePage || isDiscoverPage || pathname === '/profile' || (pathname?.startsWith('/profile/') && !isEditProfilePage)) && (
+        {(isHomePage || isDiscoverPage || pathname === '/profile' || (pathname?.startsWith('/profile/') && !isEditProfilePage && !persistentSettingsNav)) && (
           <button type="button" onClick={openCreateHub} aria-label="Create" style={{ bottom: 'calc(5.25rem + var(--vanta-native-safe-bottom, env(safe-area-inset-bottom)))' }} className="vanta-floating-action fixed right-4 z-40 grid h-[52px] w-[52px] place-items-center">
             <Plus size={25} strokeWidth={2.5} />
           </button>
         )}
         <AnimatePresence initial={false}>
-          {(!isHomesTaskPage && !isEditProfilePage && !isPostDetailPage && (!isReelsPage || isReelsFeed) && !isLiveViewer && !isStoryPage && !isGoLivePage && !isChatConversation && !createHubOpen && !activeFlow && !isFloatingCreateOpen) && (
+          {showBottomNav && (
           <motion.nav
-            initial={{ y: 64, opacity: 0 }}
-            animate={{ y: bottomNavHidden ? '100%' : 0, opacity: bottomNavHidden ? 0 : 1 }}
-            exit={{ y: '100%', opacity: 0 }}
-            transition={{ duration: 0.22, ease: 'easeInOut' }}
-            style={{ pointerEvents: bottomNavHidden ? 'none' : 'auto' }}
-            className="fixed inset-x-0 bottom-[var(--vanta-kb,0px)] z-40 w-full border-t border-white/[0.10] bg-[var(--nav-surface)] pb-[var(--vanta-native-safe-bottom,env(safe-area-inset-bottom))] shadow-none will-change-transform"
+            initial={persistentSettingsNav ? false : { y: 64, opacity: 0 }}
+            animate={{ y: hideBottomNav ? '100%' : 0, opacity: hideBottomNav ? 0 : 1 }}
+            exit={persistentSettingsNav ? { opacity: 0 } : { y: '100%', opacity: 0 }}
+            transition={{ duration: persistentSettingsNav ? 0 : 0.22, ease: 'easeInOut' }}
+            style={{ pointerEvents: hideBottomNav ? 'none' : 'auto' }}
+            className={cn(
+              'z-40 w-full border-t border-white/[0.10] bg-[var(--nav-surface)] pb-[var(--vanta-native-safe-bottom,env(safe-area-inset-bottom,0px))] shadow-none',
+              // In Settings the navigation owns its real height as a flex sibling
+              // of main. The scroll viewport ends above it without a guessed spacer.
+              persistentSettingsNav ? 'relative shrink-0 vanta-settings-nav' : 'fixed inset-x-0 bottom-[var(--vanta-kb,0px)] will-change-transform'
+            )}
             aria-label="Mobile navigation"
           >
             <div className="mx-auto grid min-h-16 w-full max-w-5xl grid-cols-5 items-center px-2 pt-1">
