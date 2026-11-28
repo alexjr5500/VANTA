@@ -86,7 +86,7 @@ export default function SettingsPage() {
   const rows = searching ? index.filter(item => terms.every(term => item.searchText.includes(term))) : index.slice(0, categories.length);
 
   return (
-    <div className="min-h-[70vh] pb-[calc(5rem+env(safe-area-inset-bottom))] bg-[var(--background)]">
+    <div className="bg-[var(--background)]">
       <header className="sticky top-0 z-30 -mx-4 flex h-14 items-center gap-2 bg-[var(--header-surface)] px-3">
         <button type="button" aria-label={tr('Go back')} onClick={() => router.push('/profile')}
           className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--vanta-gold)] focus-visible:ring-2 focus-visible:ring-[var(--vanta-gold)]">
