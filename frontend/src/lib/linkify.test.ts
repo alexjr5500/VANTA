@@ -2,7 +2,11 @@
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('@/components/social/LinkPreviewContent', () => ({ default: () => null }));
-import { safeUrlHref, renderTextWithLinks, linkPreviewLabel } from './linkify';
+vi.mock('next/navigation', () => ({ useRouter: vi.fn() }));
+vi.mock('@/context/AuthContext', () => ({ useAuth: vi.fn() }));
+vi.mock('@/components/ui/Toast', () => ({ useToast: vi.fn() }));
+vi.mock('@/lib/apiClient', () => ({ apiGet: vi.fn() }));
+import { safeUrlHref, renderTextWithLinks, linkPreviewLabel, ValidatedMention } from './linkify';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function stripReact(reactNodes: any[]): string {
@@ -11,8 +15,8 @@ function stripReact(reactNodes: any[]): string {
     if (node && typeof node === 'object') {
       const child = node.props?.children ?? '';
       const text = typeof child === 'object' && !Array.isArray(child) ? [child] : child;
-      const tag = node.type === 'a' ? 'A' : '';
-      const href = node.type === 'a' ? `[${node.props.href}]` : '';
+      const tag = node.type === 'a' ? 'A' : node.type === ValidatedMention ? 'M' : '';
+      const href = node.type === 'a' ? `[${node.props.href}]` : node.type === ValidatedMention ? `[${node.props.username}]` : '';
       if (typeof text === 'string') return `${tag}${href}${text}`;
       return `${tag}${href}${stripReact(text)}`;
     }
@@ -69,22 +73,22 @@ describe('renderTextWithLinks — @username mentions', () => {
     expect(stripReact(renderTextWithLinks('Hey @alex!'))).toBe('Hey @alex!');
   });
 
-  it('links a mention at the start of the text when enabled', () => {
+  it('renders a guarded mention at the start of the text when enabled', () => {
     const output = stripReact(renderTextWithLinks('@alex great post', 'linkify', { mentions: true }));
-    expect(output).toContain('A[/profile/alex]@alex');
+    expect(output).toContain('M[alex]@alex');
     expect(output).toContain(' great post');
   });
 
   it('links an embedded mention and keeps surrounding text intact', () => {
     const output = stripReact(renderTextWithLinks('Let me tag @alex here', 'linkify', { mentions: true }));
-    expect(output).toBe('Let me tag A[/profile/alex]@alex here');
+    expect(output).toBe('Let me tag M[alex]@alex here');
   });
 
   it('preserves the visible @ and links the canonical lowercase profile', () => {
     // VANTA stores usernames lowercase and mention lookup lowercases, so
     // @Alex navigates to /profile/alex while the visible text keeps @Alex.
     const output = stripReact(renderTextWithLinks('@Alex', 'linkify', { mentions: true }));
-    expect(output).toContain('A[/profile/alex]@Alex');
+    expect(output).toContain('M[alex]@Alex');
   });
 
   it('does not turn email-style @ or non-username @ text into mentions', () => {
@@ -94,7 +98,7 @@ describe('renderTextWithLinks — @username mentions', () => {
 
   it('links URLs and mentions together without corrupting either', () => {
     const output = stripReact(renderTextWithLinks('@alex check https://t.me/alphidrop now', 'linkify', { mentions: true }));
-    expect(output).toContain('A[/profile/alex]@alex');
+    expect(output).toContain('M[alex]@alex');
     expect(output).toContain('A[https://t.me/alphidrop]↗ t.me');
     expect(output).toContain(' now');
   });
@@ -106,7 +110,7 @@ describe('renderTextWithLinks — @username mentions', () => {
 
   it('links mentions and hashtags together in chat text', () => {
     const output = stripReact(renderTextWithLinks('@alex check #VANTA', 'linkify', { mentions: true, hashtags: true }));
-    expect(output).toBe('A[/profile/alex]@alex check A[/discover?q=%23VANTA]#VANTA');
+    expect(output).toBe('M[alex]@alex check A[/discover?q=%23VANTA]#VANTA');
   });
 });
 
@@ -114,7 +118,8 @@ describe('VANTA shared link appearance', () => {
   it('keeps mentions and hashtags gold after publishing without the blue URL class', () => {
     const nodes = renderTextWithLinks('@alex #VANTA', 'linkify', { mentions: true, hashtags: true });
     const anchors = nodes.filter(node => typeof node === 'object' && node !== null && 'type' in node && node.type === 'a');
-    expect(anchors).toHaveLength(2);
+    expect(anchors).toHaveLength(1);
+    expect(nodes[0]).toMatchObject({ type: ValidatedMention, props: { username: 'alex', children: '@alex' } });
     for (const anchor of anchors) expect(anchor).toMatchObject({ props: { className: 'vanta-inline-tag', style: { color: '#dfbd55' } } });
   });
   it('supports a hostname-only mode for sensitive text surfaces', () => {
