@@ -168,10 +168,11 @@ export default function CreatorLayout({ children }: { children: React.ReactNode 
       return;
     }
 
+    let active = true;
     const verifyAccess = async () => {
       try {
         const access = await checkStudioAccess(token);
-        if (!access.allowed) {
+        if (active && !access.allowed) {
           router.push('/creator/upgrade');
         }
       } catch {
@@ -179,7 +180,8 @@ export default function CreatorLayout({ children }: { children: React.ReactNode 
       }
     };
 
-    verifyAccess();
+    void verifyAccess();
+    return () => { active = false; };
   }, [token, pathname, router]);
 
   // Show a loading state while auth is being restored
@@ -219,7 +221,7 @@ export default function CreatorLayout({ children }: { children: React.ReactNode 
         <div className="absolute inset-0 z-50 min-[1024px]:hidden">
           <button type="button" tabIndex={-1} aria-label="Dismiss studio navigation" className="absolute inset-0 bg-black/70" onClick={() => setDrawerOpen(false)} />
           <aside ref={drawerRef} id="studio-drawer" role="dialog" aria-modal="true" aria-label="Creator Studio navigation"
-            className="absolute inset-y-0 left-0 flex w-[min(300px,calc(100%-40px))] max-w-full flex-col border-r border-console-border bg-console-bg2">
+            className="absolute inset-y-0 left-0 flex w-[min(300px,calc(100%_-_40px))] max-w-full flex-col border-r border-console-border bg-console-bg2">
             <div className="vanta-creator-header flex shrink-0 items-center justify-between border-b border-console-border px-4">
               <Link href="/creator" onClick={() => setDrawerOpen(false)} className="vc-focus flex items-center gap-2.5 rounded">
                 <VantaLogo size={24} /><span className="text-sm font-semibold text-console-text">Creator Studio</span>
@@ -256,9 +258,9 @@ export default function CreatorLayout({ children }: { children: React.ReactNode 
           <Link href="/creator/notifications" aria-label="Studio notifications" aria-current={pathname === '/creator/notifications' ? 'page' : undefined} className={cn('vc-focus grid h-11 w-11 shrink-0 place-items-center rounded-lg hover:bg-white/[0.05]', pathname === '/creator/notifications' ? 'text-console-gold' : 'text-console-text-2')}><BellRing size={19} aria-hidden /></Link>
         </header>
         <div ref={scrollRef} data-vanta-creator-scroll className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain" aria-label={title + ' content'}>
-          <main data-vanta-console-workspace="creator" className="vanta-creator-workspace">
+          <section data-vanta-console-workspace="creator" className="vanta-creator-workspace">
             <div className="vanta-creator-page w-full min-w-0">{children}</div>
-          </main>
+          </section>
         </div>
       </div>
     </div>
