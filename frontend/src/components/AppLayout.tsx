@@ -220,8 +220,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [isFloatingCreateOpen, setIsFloatingCreateOpen] = useState(false);
   const [bottomNavHidden, setBottomNavHidden] = useState(false);
   const persistentSettingsNav = isSettingsPage(pathname || '');
+  const isCreatorStudio = pathname === '/creator' || Boolean(pathname?.startsWith('/creator/'));
+  const persistentBottomNav = persistentSettingsNav || isCreatorStudio;
   // Settings must not inherit the previous feed's hidden navigation state.
-  const hideBottomNav = !persistentSettingsNav && bottomNavHidden;
+  const hideBottomNav = !persistentBottomNav && bottomNavHidden;
 
   // Let the frontmost visible overlay consume Android Back before WebView
   // history changes. Chat's capture-phase handler gets the first chance to
@@ -269,7 +271,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // Settings are task-oriented: scrolling and restored offsets never hide
     // the navigation. Keep the existing feed scroll behavior elsewhere.
-    if (persistentSettingsNav) return;
+    if (persistentBottomNav) return;
     const lastPositions = new WeakMap<Element, number>();
     let frame = 0;
     let pendingHidden = false;
@@ -329,7 +331,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       document.removeEventListener('scroll', handleScroll, true);
       if (frame) window.cancelAnimationFrame(frame);
     };
-  }, [pathname, persistentSettingsNav]);
+  }, [pathname, persistentBottomNav]);
 
   useEffect(() => {
     setBottomNavHidden(false);
@@ -481,7 +483,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     pathname === '/community-guidelines';
 
   const isProfilePage = pathname === '/profile' || (pathname?.startsWith('/profile/') && pathname !== '/profile/settings');
-  const isImmersiveSurface = isHomesTaskPage || isChatPage || isHomePage || isDiscoverPage || isStoryPage || isReelsFeed || isReelViewerPage || isGoLivePage || isProfilePage || isPostReplyPage;
+  const isImmersiveSurface = isCreatorStudio || isHomesTaskPage || isChatPage || isHomePage || isDiscoverPage || isStoryPage || isReelsFeed || isReelViewerPage || isGoLivePage || isProfilePage || isPostReplyPage;
   const isScrollPage = !isImmersiveSurface;
   const showBottomNav = !isHomesTaskPage && !isEditProfilePage && !isPostDetailPage &&
     (!isReelsPage || isReelsFeed) && !isLiveViewer && !isStoryPage && !isGoLivePage &&
@@ -572,11 +574,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 !isConsolePage &&
                 !isReelsPage && cn(isHomesHeaderRoute || isPostDetailPage ? 'px-0 pb-0' : persistentSettingsNav ? 'px-4' : 'px-4 pb-5', isSettingsRoute || isFlushHeaderRoute || isHomesHeaderRoute || isPostDetailPage ? 'pt-0' : 'pt-5'),
               isScrollPage && isConsolePage && 'px-4 pt-5 pb-24',
+              isCreatorStudio && 'px-0 py-0',
               persistentSettingsNav && (showBottomNav ? 'pb-4' : 'pb-[max(1rem,var(--vanta-native-safe-bottom,env(safe-area-inset-bottom,0px)))]')
             )}>
             <div
-              key={pathname}
-              className={cn(isSettingsRoute && 'vanta-settings-shell', persistentSettingsNav && 'vanta-settings-content', (isHomesTaskPage || isHomePage || isDiscoverPage || isStoryPage || isReelsFeed || isReelViewerPage || isGoLivePage || isChatPage || isProfilePage || isPostReplyPage) && 'h-full min-h-0')}
+              key={isCreatorStudio ? '/creator' : pathname}
+              className={cn(isCreatorStudio && 'h-full min-h-0', isSettingsRoute && 'vanta-settings-shell', persistentSettingsNav && 'vanta-settings-content', (isHomesTaskPage || isHomePage || isDiscoverPage || isStoryPage || isReelsFeed || isReelViewerPage || isGoLivePage || isChatPage || isProfilePage || isPostReplyPage) && 'h-full min-h-0')}
             >
               {children}
             </div>
@@ -643,16 +646,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <AnimatePresence initial={false}>
           {showBottomNav && (
           <motion.nav
-            initial={persistentSettingsNav ? false : { y: 64, opacity: 0 }}
+            initial={persistentBottomNav ? false : { y: 64, opacity: 0 }}
             animate={{ y: hideBottomNav ? '100%' : 0, opacity: hideBottomNav ? 0 : 1 }}
-            exit={persistentSettingsNav ? { opacity: 0 } : { y: '100%', opacity: 0 }}
-            transition={{ duration: persistentSettingsNav ? 0 : 0.22, ease: 'easeInOut' }}
+            exit={persistentBottomNav ? { opacity: 0 } : { y: '100%', opacity: 0 }}
+            transition={{ duration: persistentBottomNav ? 0 : 0.22, ease: 'easeInOut' }}
             style={{ pointerEvents: hideBottomNav ? 'none' : 'auto' }}
             className={cn(
               'z-40 w-full border-t border-white/[0.10] bg-[var(--nav-surface)] pb-[var(--vanta-native-safe-bottom,env(safe-area-inset-bottom,0px))] shadow-none',
               // In Settings the navigation owns its real height as a flex sibling
               // of main. The scroll viewport ends above it without a guessed spacer.
-              persistentSettingsNav ? 'relative shrink-0 vanta-settings-nav' : 'fixed inset-x-0 bottom-[var(--vanta-kb,0px)] will-change-transform'
+              persistentBottomNav ? 'relative shrink-0' : 'fixed inset-x-0 bottom-[var(--vanta-kb,0px)] will-change-transform'
             )}
             aria-label="Mobile navigation"
           >
