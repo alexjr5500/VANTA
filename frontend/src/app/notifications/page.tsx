@@ -25,6 +25,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useNotifications, type VantaNotification } from '@/context/NotificationContext';
 import { apiGet, apiPatch } from '@/lib/apiClient';
 import { ApiError } from '@/lib/api';
+import { mergeNotificationRows } from '@/lib/notificationIdentity';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { cn } from '@/lib/utils';
 import { notificationDestination } from '@/lib/notificationDestination';
@@ -192,11 +193,7 @@ export default function NotificationsPage() {
       if (!current()) return;
       if (!Array.isArray(response.items) || !Number.isFinite(response.unreadCount)) throw new Error('Invalid notification response');
       const received = response.items.filter(item => !isChatNotification(item));
-      setItems(previous => {
-        const byId = new Map<string, VantaNotification>();
-        for (const item of [...(cursor ? previous : []), ...received]) if (item.id) byId.set(item.id, item);
-        return [...byId.values()];
-      });
+      setItems(previous => mergeNotificationRows(cursor ? previous : [], received));
       setNextCursor(response.nextCursor);
       setAuthoritativeUnreadCount(response.unreadCount);
       setError(false);
