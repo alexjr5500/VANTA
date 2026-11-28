@@ -3701,3 +3701,63 @@ html:not(.light) .gift-reference-theme-blend {
   display: none !important;
   -webkit-appearance: none;
 }
+
+
+/* Creator Studio owns its viewport; the global nav is a flex sibling, not
+   an overlay. Keep these rules local to Studio, not Admin or feed pages. */
+.vanta-creator-shell {
+  --vc-text-3: #a1a8b3;
+  --vc-text-2: #c0c5ce;
+  --studio-gutter: 16px;
+  --studio-safe-top: env(safe-area-inset-top, 0px);
+}
+.vanta-creator-header {
+  min-height: calc(var(--vc-header-h) + var(--studio-safe-top));
+  padding-top: var(--studio-safe-top);
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
+}
+html.vanta-native-android .vanta-creator-shell { --studio-safe-top: 0px; }
+html.vanta-native-android .vanta-creator-bottom-nav { padding-bottom: 0; }
+[data-vanta-creator-scroll] { scrollbar-gutter: stable; }
+[data-vanta-console-workspace="creator"].vanta-creator-workspace {
+  width: 100%;
+  min-width: 0;
+  max-width: var(--vc-content-max);
+  margin-inline: auto;
+  padding: 16px max(var(--studio-gutter), env(safe-area-inset-right, 0px)) 20px max(var(--studio-gutter), env(safe-area-inset-left, 0px));
+}
+.vanta-creator-page > :where(div, section, article) {
+  min-width: 0;
+  max-width: 100%;
+  margin-inline: 0;
+  padding-bottom: 0;
+}
+.vanta-creator-page > :where(div, section, article).min-h-screen,
+.vanta-creator-page > :where(div, section, article).min-h-dvh { min-height: 0; }
+.vanta-creator-page :where(.vc-panel, .vc-console-section) { min-width: 0; }
+.vanta-creator-page .vc-console-section {
+  border: 1px solid var(--vc-border);
+  border-radius: var(--vc-radius-lg);
+  background: var(--vc-surface);
+}
+.vanta-creator-page .vc-console-section > header { padding-inline: 14px; }
+.vanta-creator-page .vc-console-section > div:not(.p-0) { padding-inline: 14px; }
+.vanta-creator-page .vc-console-section > header > div { min-width: 0; }
+.vanta-creator-page .vc-console-section > header h2 { white-space: normal; overflow-wrap: anywhere; }
+.vanta-creator-page :where(.skeleton, [aria-busy="true"] .animate-pulse) {
+  border-radius: var(--vc-radius);
+  background-color: var(--vc-surface);
+}
+.vanta-creator-page :where(.grid > *, dl > *) { min-width: 0; }
+.vanta-creator-page :where(p, dd, h2, h3) { overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .vanta-creator-shell { --studio-gutter: 12px; }
+  [data-vanta-creator-scroll] { scrollbar-gutter: auto; }
+  [data-vanta-console-workspace="creator"].vanta-creator-workspace { padding-top: 12px; padding-bottom: 16px; }
+  .vanta-creator-page > :where(.space-y-8, .space-y-6) > :not([hidden]) ~ :not([hidden]) { margin-top: 16px; }
+  .vanta-creator-page > .min-h-screen > section:first-child { padding-top: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vanta-creator-shell :where(.animate-spin, .animate-pulse, .skeleton) { animation: none !important; }
+}
