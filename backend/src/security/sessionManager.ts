@@ -8,6 +8,9 @@ import { config } from './config';
 import { CryptoUtils } from './crypto';
 import { auditLog } from './auditLog';
 import jwt from 'jsonwebtoken';
+import { randomUUID } from 'node:crypto';
+
+export class InvalidRefreshSessionError extends Error {}
 
 export interface TokenPair {
   accessToken: string;
@@ -23,7 +26,7 @@ export class SessionManager {
     return jwt.sign(
       { userId, role, sessionId, type: 'access' },
       config.jwt.accessToken.secret(),
-      { expiresIn: config.jwt.accessToken.expiresIn as any }
+      { expiresIn: config.jwt.accessToken.expiresIn as any, jwtid: randomUUID() }
     );
   }
 
@@ -34,7 +37,7 @@ export class SessionManager {
     return jwt.sign(
       { userId, sessionId, type: 'refresh' },
       config.jwt.refreshToken.secret(),
-      { expiresIn: config.jwt.refreshToken.expiresIn as any }
+      { expiresIn: config.jwt.refreshToken.expiresIn as any, jwtid: randomUUID() }
     );
   }
 
@@ -154,10 +157,16 @@ export class SessionManager {
    */
   async refreshTokens(refreshToken: string): Promise<TokenPair & { userId: string }> {
     // Verify the refresh token
-    const decoded = jwt.verify(refreshToken, config.jwt.refreshToken.secret()) as any;
+    const secret = config.jwt.refreshToken.secret();
+    let decoded: any;
+    try { decoded = jwt.verify(refreshToken, secret); }
+    catch (error) {
+      if (error instanceof jwt.JsonWebTokenError) throw new InvalidRefreshSessionError('Invalid refresh token');
+      throw error;
+    }
     
     if (!decoded || decoded.type !== 'refresh') {
-      throw new Error('Invalid refresh token');
+      throw new InvalidRefreshSessionError('Invalid refresh token');
     }
 
     // Find the session
@@ -186,19 +195,19 @@ export class SessionManager {
         metadata: { sessionId: decoded.sessionId || null, rotation: true },
         severity: 'CRITICAL',
       });
-      throw new Error('Invalid refresh token');
+      throw new InvalidRefreshSessionError('Invalid refresh token');
     }
 
     if (session.refreshExpiresAt && session.refreshExpiresAt < new Date()) {
       await prisma.session.delete({ where: { id: session.id } });
-      throw new Error('Refresh token expired');
+      throw new InvalidRefreshSessionError('Refresh token expired');
     }
 
     // A SUSPENDED account may refresh its restricted session (the suspended
     // screen and appeal flow keep working across token expiry); every other
     // non-ACTIVE status keeps the fail-closed behaviour.
     if (session.user.status !== 'ACTIVE' && session.user.status !== 'SUSPENDED') {
-      throw new Error('Account restricted');
+      throw new InvalidRefreshSessionError('Account restricted');
     }
 
     // Generate new token pair (rotation)
@@ -261,7 +270,7 @@ export class SessionManager {
         metadata: { sessionId: session.id, rotation: true, concurrentReplay: true },
         severity: 'CRITICAL',
       });
-      throw new Error('Invalid refresh token');
+      throw new InvalidRefreshSessionError('Invalid refresh token');
     }
 
     auditLog.log({
