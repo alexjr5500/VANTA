@@ -1,4 +1,11 @@
+import { requirePaystackTestProof } from './shop-paystack-proof.service';
+import { requireShopPaymentProof } from './shop-payment-proof.service';
+import { shopCoinBadgeEnabled, badgeCoinCost } from '../config/shop-coin-badge.config';
+import { shopCryptoNetworks, shopLiveCryptoEnabled } from '../config/shop-crypto.config';
+import { shopCardEnabled } from '../config/shop-card.config';
+import { shopSandboxEnabled } from '../config/shop-sandbox.config';
 import { prisma } from '../prisma';
+import { resolveShopGiftRecipient } from './shop-gift.service';
 import { auditLog } from '../security/auditLog';
 import { verifyPaymentWebhookSignature, paymentWebhookFieldsMatch } from '../security/payment-webhook-signature';
 import {
@@ -120,16 +127,19 @@ export class VerificationPaymentService {
     userId: string,
     planId: unknown,
     network: unknown,
-    ipAddress?: string
+    ipAddress?: string,
+    recipientId?: unknown,
+    dedicatedInvoice = false
   ): Promise<Record<string, unknown>> {
     if (!userId) throw new Error('Unauthorized');
     if (typeof planId !== 'string' || !planId.trim()) {
       throw new Error('planId is required');
     }
-    if (typeof network !== 'string' || !SUPPORTED_COIN_PAYMENT_NETWORKS.includes(network)) {
-      throw new Error('Unsupported payment network. Choose USDT (BEP-20) or USDC (Base).');
+    if (typeof network !== 'string' || !SUPPORTED_COIN_PAYMENT_NETWORKS.includes(network) && !(dedicatedInvoice && shopLiveCryptoEnabled() && shopCryptoNetworks().includes(network))) {
+      throw new Error('Unsupported payment network.');
     }
 
+    const recipientUserId = await resolveShopGiftRecipient(userId, recipientId, dedicatedInvoice);
     const catalogPlan = BADGE_PLAN_BY_ID.get(planId);
     if (!catalogPlan) throw new Error('Invalid verification plan');
 
@@ -187,6 +197,7 @@ export class VerificationPaymentService {
     const order = await prisma.verificationPurchase.create({
       data: {
         userId,
+        ...(recipientUserId ? { recipientUserId } : {}),
         planId: catalogPlan.id,
         amount,
         currency: 'USD',
@@ -200,6 +211,7 @@ export class VerificationPaymentService {
     const payload: Record<string, unknown> = {
       address,
       orderId: order.id,
+      recipientUserId,
       network,
       amount,
       currency: 'USD',
@@ -272,7 +284,7 @@ export class VerificationPaymentService {
   async activateEntitlementFromOrder(
     userId: string,
     order: any,
-    options: { mode?: string; providerReference?: string; ipAddress?: string; metadata?: Record<string, unknown> | null } = {}
+    options: { mode?: string; providerReference?: string; ipAddress?: string; metadata?: Record<string, unknown> | null; dedicatedInvoiceId?: string } = {}
   ): Promise<any> {
     const existingAttempt = await prisma.verificationPurchase.findUnique({ where: { id: order.id } });
     if (!existingAttempt || existingAttempt.userId !== userId) {
@@ -285,13 +297,21 @@ export class VerificationPaymentService {
     if (existingAttempt.status === VERIFICATION_PURCHASE_STATUS.REFUNDED) {
       throw new Error('This purchase was refunded and cannot be completed again.');
     }
-    if (!VERIFICATION_PURCHASE_ACTIVABLE_STATUSES.includes(existingAttempt.status)) {
+    const dedicated = options.mode === 'live' && options.dedicatedInvoiceId ? await requireShopPaymentProof('badge',existingAttempt,options.dedicatedInvoiceId,options.providerReference) : null;
+    const paystack=existingAttempt.network==='paystack-card'?await requirePaystackTestProof('badge',existingAttempt,options.mode,options.providerReference):null;
+    const activable = dedicated || paystack ? [...VERIFICATION_PURCHASE_ACTIVABLE_STATUSES,'EXPIRED'] : [...VERIFICATION_PURCHASE_ACTIVABLE_STATUSES];
+    if (!activable.includes(existingAttempt.status)) {
       throw new Error(`This purchase cannot be completed (status: ${existingAttempt.status}).`);
     }
-    if (new Date(existingAttempt.expiresAt).getTime() < Date.now()) {
+    if (!dedicated && !paystack && new Date(existingAttempt.expiresAt).getTime() < Date.now()) {
       throw new Error('This payment session has expired. Please start a new purchase.');
     }
 
+    if (existingAttempt.network === 'vanta-coins') throw new Error('Coin-funded badge activation requires atomic wallet checkout.');
+    if (existingAttempt.network === 'stripe-card') {
+      const paid = await prisma.shopCardCheckout.findFirst({ where: { orderId: existingAttempt.id, payerId: userId, product: 'badge', paidAt: { not: null }, paymentIntentId: { not: null } } });
+      if (!shopCardEnabled() || options.mode !== 'test' || !paid || paid.amountCents !== Math.round(existingAttempt.amount * 100)) throw new Error('Card payment has not been verified.');
+    }
     const plan = await prisma.subscriptionPlan.findUnique({ where: { id: existingAttempt.planId } });
     if (!plan || !plan.isActive) {
       throw new Error('The purchased verification plan is no longer available.');
@@ -299,9 +319,12 @@ export class VerificationPaymentService {
     const badgeType: 'BLUE' | 'GOLD' = plan.badgeType === 'BLUE' ? 'BLUE' : 'GOLD';
 
     const mode = options.mode || existingAttempt.paymentMode || COIN_PAYMENT_MODE.LIVE;
-    const providerRef = (options.providerReference || existingAttempt.providerReference || '').trim().toLowerCase();
+    const recipientId = existingAttempt.recipientUserId || userId;
+    if (existingAttempt.recipientUserId && !dedicated && (mode !== 'test' || existingAttempt.paymentMode !== 'test' || !shopSandboxEnabled())) throw new Error('Gift purchases require the isolated sandbox.');
+    const rawProviderRef = (options.providerReference || existingAttempt.providerReference || '').trim();
+    const providerRef = dedicated || paystack ? rawProviderRef : rawProviderRef.toLowerCase();
     if (mode === COIN_PAYMENT_MODE.LIVE && (existingAttempt.paymentMode !== COIN_PAYMENT_MODE.LIVE ||
-        !isValidTransactionHash(providerRef) || !options.metadata?.onChain)) {
+        (!dedicated && !isValidTransactionHash(providerRef)) || !options.metadata?.onChain)) {
       throw new Error('Verified live payment reference is required.');
     }
     if (mode !== COIN_PAYMENT_MODE.LIVE && mode !== COIN_PAYMENT_MODE.TEST) {
@@ -311,6 +334,11 @@ export class VerificationPaymentService {
     const now = new Date();
 
     const result = await prisma.$transaction(async (tx) => {
+      if(paystack)await requirePaystackTestProof('badge',existingAttempt,options.mode,options.providerReference,tx);
+      if (dedicated) {
+        await tx.$queryRaw`SELECT "id" FROM "ShopCryptoInvoice" WHERE "id" = ${dedicated.id} FOR UPDATE`;
+        await requireShopPaymentProof('badge',existingAttempt,dedicated.id,options.providerReference,tx);
+      }
       // ---- atomic idempotency claim ----
       const claimed = await tx.verificationPurchase.updateMany({
         where: {
@@ -320,8 +348,9 @@ export class VerificationPaymentService {
           planId: existingAttempt.planId,
           paymentMode: existingAttempt.paymentMode,
           network: existingAttempt.network,
-          expiresAt: { gt: now },
-          status: { in: [...VERIFICATION_PURCHASE_ACTIVABLE_STATUSES] },
+          ...(!dedicated && !paystack ? { expiresAt: { gt: now } } : {}),
+          recipientUserId: existingAttempt.recipientUserId,
+          status: { in: activable },
         },
         data: {
           status: VERIFICATION_PURCHASE_STATUS.COMPLETED,
@@ -345,20 +374,26 @@ export class VerificationPaymentService {
         throw new Error('This purchase was already processed.');
       }
 
+      if (existingAttempt.recipientUserId || dedicated) {
+        // Serialize gift activation for the target and fail closed if the account is no longer active.
+        const active = await tx.user.updateMany({ where: { id: recipientId, status: 'ACTIVE' }, data: { status: 'ACTIVE' } });
+        if (active.count !== 1) throw new Error('Gift recipient unavailable.');
+      }
       // ---- entitlement date computation (renewal-aware, never shortening) ----
-      const existingBadge = await tx.verificationBadge.findUnique({ where: { userId } });
+      const existingBadge = await tx.verificationBadge.findUnique({ where: { userId: recipientId } });
       const hasActiveBadge =
         existingBadge?.status === 'ACTIVE' &&
         existingBadge.expiresAt &&
         new Date(existingBadge.expiresAt).getTime() > now.getTime();
 
+      if (existingAttempt.recipientUserId && existingBadge && ['ACTIVE','SUSPENDED'].includes(existingBadge.status)) throw new Error('Recipient already has an active badge. Choose another recipient.');
       const startDate = hasActiveBadge && existingBadge?.expiresAt ? new Date(existingBadge.expiresAt) : now;
       const endDate = addMonths(startDate, plan.durationMonths);
 
       let badge;
       if (existingBadge) {
         badge = await tx.verificationBadge.update({
-          where: { userId },
+          where: { userId: recipientId },
           data: {
             badgeType,
             status: 'ACTIVE',
@@ -376,7 +411,7 @@ export class VerificationPaymentService {
       } else {
         badge = await tx.verificationBadge.create({
           data: {
-            userId,
+            userId: recipientId,
             badgeType,
             status: 'ACTIVE',
             grantedAt: startDate,
@@ -391,7 +426,7 @@ export class VerificationPaymentService {
       // BLUE badges never touch the membership record.
       let membership: any = null;
       if (badgeType === 'GOLD') {
-        const existingMembership = await tx.creatorMembership.findUnique({ where: { userId } });
+        const existingMembership = await tx.creatorMembership.findUnique({ where: { userId: recipientId } });
         const membershipActive =
           existingMembership?.status === 'ACTIVE' &&
           existingMembership.endDate &&
@@ -403,7 +438,7 @@ export class VerificationPaymentService {
 
         if (existingMembership) {
           membership = await tx.creatorMembership.update({
-            where: { userId },
+            where: { userId: recipientId },
             data: {
               planId: plan.id,
               status: 'ACTIVE',
@@ -420,7 +455,7 @@ export class VerificationPaymentService {
         } else {
           membership = await tx.creatorMembership.create({
             data: {
-              userId,
+              userId: recipientId,
               planId: plan.id,
               status: 'ACTIVE',
               startDate: membershipStart,
@@ -436,9 +471,10 @@ export class VerificationPaymentService {
 
       await tx.verificationHistory.create({
         data: {
-          userId,
+          userId: recipientId,
           action: 'BADGE_ACTIVATED',
           details: JSON.stringify({
+            ...(existingAttempt.recipientUserId ? { payerId: userId } : {}),
             badgeType,
             planId: plan.id,
             planName: plan.name,
@@ -456,8 +492,7 @@ export class VerificationPaymentService {
       return {
         alreadyCompleted: false,
         order: { ...existingAttempt, status: VERIFICATION_PURCHASE_STATUS.COMPLETED },
-        badge,
-        membership,
+        ...(existingAttempt.recipientUserId ? {} : { badge, membership }),
       };
     });
 
@@ -910,10 +945,12 @@ export class VerificationPaymentService {
   async refundPurchase(adminId: string, purchaseId: string, reason: string, ipAddress?: string): Promise<any> {
     const order = await prisma.verificationPurchase.findUnique({ where: { id: purchaseId } });
     if (!order) throw new Error('Purchase not found');
+    if(order.paymentMode==='live' && await prisma.shopCryptoInvoice.findUnique({where:{orderId:purchaseId}}))throw new Error('Dedicated crypto purchases require payment case reconciliation.');
     if (order.status !== VERIFICATION_PURCHASE_STATUS.COMPLETED) {
       throw new Error('Only completed purchases can be refunded');
     }
 
+    const recipientId = order.recipientUserId || order.userId;
     await prisma.$transaction(async (tx) => {
       const claimed = await tx.verificationPurchase.updateMany({
         where: { id: purchaseId, status: VERIFICATION_PURCHASE_STATUS.COMPLETED },
@@ -933,12 +970,30 @@ export class VerificationPaymentService {
         throw new Error('This purchase cannot be refunded');
       }
 
+      if (order.network === 'vanta-coins') {
+        if (!shopCoinBadgeEnabled() || order.paymentMode !== 'test') throw new Error('Coin badge refund unavailable');
+        const badge = await tx.verificationBadge.findUnique({ where: { userId: recipientId } });
+        if (!badge || badge.status !== 'ACTIVE' || badge.sourcePurchaseId !== purchaseId || !badge.expiresAt || badge.expiresAt <= new Date()) throw new Error('Badge changed or expired; manual reconciliation required');
+        const locked = await tx.user.updateMany({ where: { id: recipientId, status: 'ACTIVE' }, data: { status: 'ACTIVE' } });
+        if (locked.count !== 1) throw new Error('Recipient unavailable');
+        const current = await tx.verificationBadge.findUnique({ where: { userId: recipientId } });
+        if (current?.sourcePurchaseId !== purchaseId || current.status !== 'ACTIVE') throw new Error('Badge changed; manual reconciliation required');
+        if (badge.badgeType === 'GOLD') {
+          const member = await tx.creatorMembership.findUnique({ where: { userId: recipientId } });
+          if (!member || member.paymentMethod !== 'vanta-coins' || member.paymentTxHash !== purchaseId) throw new Error('Membership changed; manual reconciliation required');
+        }
+        const debit = await tx.walletTransaction.findFirst({ where: { userId: order.userId, reference: purchaseId, type: 'SUBSCRIPTION', currency: 'VANTA', status: 'COMPLETED' } });
+        if (!debit || !Number.isSafeInteger(debit.amount) || debit.amount <= 0 || debit.amount !== badgeCoinCost(order.amount)) throw new Error('Original wallet debit not found');
+        const wallet = await tx.wallet.update({ where: { userId: order.userId }, data: { coinBalance: { increment: debit.amount } } });
+        await tx.walletTransaction.create({ data: { walletId: wallet.id, userId: order.userId, type: 'REFUND', currency: 'VANTA', amount: debit.amount, fee: 0, balanceBefore: wallet.coinBalance - debit.amount, balance: wallet.coinBalance, reference: purchaseId, status: 'COMPLETED', description: 'Verification badge purchase refund', metadata: JSON.stringify({ adminId, recipientId, reason }) } });
+        await tx.walletAuditLog.create({ data: { userId: order.userId, action: 'COIN_BADGE_REFUND', details: JSON.stringify({ purchaseId, adminId, coins: debit.amount, recipientId, reason }) } });
+      }
       // Reverse the entitlement if and only if the current active badge was
       // activated by this exact purchase.
-      const activeBadge = await tx.verificationBadge.findUnique({ where: { userId: order.userId } });
+      const activeBadge = await tx.verificationBadge.findUnique({ where: { userId: recipientId } });
       if (activeBadge?.status === 'ACTIVE' && activeBadge.sourcePurchaseId === purchaseId) {
         await tx.verificationBadge.update({
-          where: { userId: order.userId },
+          where: { userId: recipientId },
           data: {
             status: 'REVOKED',
             revokedAt: new Date(),
@@ -949,13 +1004,13 @@ export class VerificationPaymentService {
         });
         if (activeBadge.badgeType === 'GOLD') {
           await tx.creatorMembership.updateMany({
-            where: { userId: order.userId, status: 'ACTIVE' },
+            where: { userId: recipientId, status: 'ACTIVE' },
             data: { status: 'CANCELLED', cancelledAt: new Date(), updatedAt: new Date() },
           });
         }
         await tx.verificationHistory.create({
           data: {
-            userId: order.userId,
+            userId: recipientId,
             action: 'BADGE_REVOKED_REFUND',
             performedBy: adminId,
             details: JSON.stringify({ purchaseId, reason: reason || 'Purchase refunded' }),

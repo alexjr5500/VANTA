@@ -907,6 +907,12 @@ async function startServer() {
     // Install distributed room delivery before accepting any connection.
     if (traffic.draining) return;
     await realtimeAdapter.start(io);
+    // The new monitor only scans unique invoices when explicitly configured.
+    const { startShopCryptoMonitor } = await import('./services/shop-crypto.service');
+    startShopCryptoMonitor();
+    const { startTreasurySettlementWorker } = await import('./services/shop-treasury-auto.service');
+    startTreasurySettlementWorker();
+
     // Start HTTP server
     if (traffic.draining) { realtimeAdapter.close(); return; }
     httpServer.listen(PORT, () => {

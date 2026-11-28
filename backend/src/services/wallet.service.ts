@@ -1,3 +1,7 @@
+import { requirePaystackTestProof } from './shop-paystack-proof.service';
+import { requireShopPaymentProof } from './shop-payment-proof.service';
+import { shopCardEnabled } from '../config/shop-card.config';
+import { shopSandboxEnabled } from '../config/shop-sandbox.config';
 import { prisma } from "../prisma";
 import type { Prisma } from "@prisma/client";
 
@@ -496,6 +500,7 @@ export class WalletService {
       providerOrderId?: string;
       /** Optional verified-provider details stored for auditability. */
       verification?: Record<string, unknown>;
+      dedicatedInvoiceId?: string;
       ipAddress?: string;
     } = { mode: "live" }
   ) {
@@ -511,10 +516,16 @@ export class WalletService {
     if (order.status === COIN_PAYMENT_STATUS.REFUNDED) {
       throw new Error("This purchase was refunded and cannot be completed again.");
     }
-    if (!COIN_PAYMENT_CREDITABLE_STATUSES.includes(order.status)) {
+    const dedicated = options.mode === 'live' && options.dedicatedInvoiceId ? await requireShopPaymentProof('coins',order,options.dedicatedInvoiceId,options.providerOrderId) : null;
+    const paystack = order.paymentMethod==='paystack-card' ? await requirePaystackTestProof('coins',order,options.mode,options.providerOrderId):null;
+    const creditable = dedicated || paystack ? [...COIN_PAYMENT_CREDITABLE_STATUSES, 'EXPIRED'] : [...COIN_PAYMENT_CREDITABLE_STATUSES];
+    if (!creditable.includes(order.status)) {
       throw new Error(`This purchase order cannot be completed (status: ${order.status}).`);
     }
-    if (COIN_PAYMENT_ORDER_TTL_SECONDS > 0) {
+    if (order.paymentMethod === "stripe-card") {
+      const paid = await prisma.shopCardCheckout.findFirst({ where: { orderId, payerId: userId, product: "coins", paidAt: { not: null }, paymentIntentId: { not: null } } });
+      if (!shopCardEnabled() || options.mode !== "test" || !paid || paid.amountCents !== Math.round(order.amount * 100) || options.providerOrderId !== paid.paymentIntentId || !order.expiresAt || order.expiresAt.getTime() <= Date.now()) throw new Error("Card payment is not verified or expired.");
+    } else if (!dedicated && !paystack && COIN_PAYMENT_ORDER_TTL_SECONDS > 0) {
       const createdAt = new Date(order.createdAt).getTime();
       if (Date.now() - createdAt > COIN_PAYMENT_ORDER_TTL_SECONDS * 1000) {
         throw new Error("This payment session has expired. Please start a new purchase.");
@@ -527,7 +538,7 @@ export class WalletService {
     }
     if (options.mode === "live" && (order.paymentMode !== "live" ||
         typeof options.providerOrderId !== "string" ||
-        !/^0x[a-fA-F0-9]{64}$/.test(options.providerOrderId.trim()) ||
+        (!dedicated && !/^0x[a-fA-F0-9]{64}$/.test(options.providerOrderId.trim())) ||
         !options.verification || typeof options.verification !== "object")) {
       throw new Error("Verified live payment reference is required.");
     }
@@ -543,7 +554,11 @@ export class WalletService {
       }
     }
 
-    const wallet = await this.ensureWallet(userId);
+    const recipientId = order.recipientUserId || userId;
+    if (order.recipientUserId && !dedicated && (options.mode !== "test" || order.paymentMode !== "test" || !shopSandboxEnabled())) {
+      throw new Error("Gift purchase is only available in the isolated sandbox.");
+    }
+    const wallet = await this.ensureWallet(recipientId);
     if (wallet.isFrozen) {
       throw new Error("Wallet is frozen. Contact support.");
     }
@@ -551,7 +566,7 @@ export class WalletService {
     // The providerOrderId is the strongest duplicate guard: in live mode it is
     // the blockchain transaction hash, and PurchaseOrder.providerOrderId has a
     // UNIQUE constraint at the database level.
-    const providerReference = options.mode === "live" ? options.providerOrderId!.trim().toLowerCase() : "";
+    const providerReference = dedicated || paystack ? options.providerOrderId!.trim() : options.mode === "live" ? options.providerOrderId!.trim().toLowerCase() : "";
     const providerOrderId = options.mode === "test"
       ? `test:${orderId}`
       : `live:${providerReference}`;
@@ -559,10 +574,20 @@ export class WalletService {
     // Conditional status flip makes the completion idempotent under concurrency:
     // a second request finds 0 rows updated and cannot credit twice.
     const result = await prisma.$transaction(async (tx) => {
+      if(paystack) await requirePaystackTestProof('coins',order,options.mode,options.providerOrderId,tx);
+      if (dedicated) {
+        await tx.$queryRaw`SELECT "id" FROM "ShopCryptoInvoice" WHERE "id" = ${dedicated.id} FOR UPDATE`;
+        await requireShopPaymentProof("coins",order,dedicated.id,options.providerOrderId,tx);
+        const active = await tx.user.updateMany({ where: { id: recipientId, status: "ACTIVE" }, data: { status: "ACTIVE" } });
+        if (active.count !== 1) throw new Error("Recipient unavailable");
+      } else if (order.recipientUserId) {
+        const active = await tx.user.findFirst({ where: { id: recipientId, status: "ACTIVE" }, select: { id: true } });
+        if (!active) throw new Error("Gift recipient unavailable.");
+      }
       const claimed = await tx.purchaseOrder.updateMany({
         where: { id: orderId, userId, coins: order.coins, amount: order.amount,
           paymentMode: order.paymentMode, paymentMethod: order.paymentMethod,
-          status: { in: [...COIN_PAYMENT_CREDITABLE_STATUSES] } },
+          recipientUserId: order.recipientUserId, status: { in: creditable } },
         data: {
           status: COIN_PAYMENT_STATUS.COMPLETED,
           providerOrderId,
@@ -579,7 +604,16 @@ export class WalletService {
         throw new Error("This purchase order was already processed.");
       }
 
-      const updatedWallet = await tx.wallet.update({
+      if (order.recipientUserId || dedicated) {
+        const credit = await tx.wallet.updateMany({
+          where: { userId: recipientId, isFrozen: false },
+          data: { coinBalance: { increment: order.coins }, totalCoinsPurchased: { increment: order.coins } },
+        });
+        if (credit.count !== 1) throw new Error("Gift recipient wallet unavailable.");
+      }
+      const updatedWallet = order.recipientUserId || dedicated
+        ? await tx.wallet.findUniqueOrThrow({ where: { userId: recipientId } })
+        : await tx.wallet.update({
         where: { userId, isFrozen: false },
         data: {
           coinBalance: { increment: order.coins },
@@ -590,7 +624,7 @@ export class WalletService {
       await tx.walletTransaction.create({
         data: {
           walletId: wallet.id,
-          userId,
+          userId: recipientId,
           type: TX_TYPES.PURCHASE,
           amount: order.coins,
           fee: 0,
@@ -600,6 +634,7 @@ export class WalletService {
           description: `Purchased ${order.coins.toLocaleString()} VANTA Coins for $${order.amount.toFixed(2)}`,
           reference: orderId,
           metadata: JSON.stringify({
+            ...(order.recipientUserId ? { payerId: userId } : {}),
             paymentMethod: order.paymentMethod,
             provider: order.provider,
             mode: options.mode,
@@ -615,6 +650,7 @@ export class WalletService {
           action: "COIN_PURCHASE_COMPLETED",
           details: JSON.stringify({
             orderId,
+            ...(order.recipientUserId ? { recipientId } : {}),
             amount: order.amount,
             coins: order.coins,
             mode: options.mode,
@@ -636,7 +672,7 @@ export class WalletService {
     // never roll back a successful, idempotently-completed purchase.
     try {
       await notificationService.createNotification(
-        userId,
+        recipientId,
         "WALLET_DEPOSIT",
         "Deposit Successful",
         `${order.coins.toLocaleString()} VANTA Coins have been added to your Balance.`,
@@ -645,7 +681,7 @@ export class WalletService {
     } catch {
       // Ignore: the purchase itself already succeeded.
     }
-    return { order: result.order, coins: order.coins, wallet: result.updatedWallet, alreadyCompleted: false };
+    return { order: result.order, coins: order.coins, wallet: order.recipientUserId ? undefined : result.updatedWallet, alreadyCompleted: false };
   }
 
   // COIN PURCHASE REFUNDS (auditable, immutable original)
@@ -680,6 +716,8 @@ export class WalletService {
       );
     }
 
+    const recipientId = order.recipientUserId || order.userId;
+    if (order.paymentMode === "live" && await prisma.shopCryptoInvoice.findUnique({where:{orderId}})) throw new Error("Dedicated crypto purchases require payment case reconciliation; a ledger reversal is not a crypto refund.");
     const refundReason = (reason || "").trim().slice(0, 500) || null;
 
     const result = await prisma.$transaction(async (tx) => {
@@ -699,26 +737,26 @@ export class WalletService {
         throw new Error("This purchase cannot be refunded.");
       }
 
-      const walletBefore = await tx.wallet.findUnique({ where: { userId: order.userId } });
+      const walletBefore = await tx.wallet.findUnique({ where: { userId: recipientId } });
       if (!walletBefore) throw new Error("Wallet not found");
 
       // Claim the refund only if the current spendable balance still covers
       // the debit. This is checked atomically with the balance update so a
       // concurrent purchase/gift/transfer cannot make the wallet negative.
       const balanceClaim = await tx.wallet.updateMany({
-        where: { userId: order.userId, coinBalance: { gte: order.coins } },
+        where: { userId: recipientId, lockedCoins: walletBefore.lockedCoins, coinBalance: { gte: order.coins + walletBefore.lockedCoins } },
         data: { coinBalance: { decrement: order.coins } },
       });
       if (balanceClaim.count !== 1) {
         throw new Error("Refund deferred: the current wallet balance is below the refundable coin amount");
       }
-      const updatedWallet = await tx.wallet.findUniqueOrThrow({ where: { userId: order.userId } });
+      const updatedWallet = await tx.wallet.findUniqueOrThrow({ where: { userId: recipientId } });
 
       // Negative ledger entry: the original PURCHASE entry stays intact.
       await tx.walletTransaction.create({
         data: {
           walletId: walletBefore.id,
-          userId: order.userId,
+          userId: recipientId,
           type: "REFUND",
           amount: -order.coins,
           fee: 0,
@@ -738,7 +776,7 @@ export class WalletService {
 
       await tx.walletAuditLog.create({
         data: {
-          userId: order.userId,
+          userId: recipientId,
           action: "COIN_PURCHASE_REFUNDED",
           details: JSON.stringify({
             orderId,
@@ -760,10 +798,10 @@ export class WalletService {
 
     try {
       await notificationService.createNotification(
-        order.userId,
+        recipientId,
         "WALLET_REFUND",
         "Refund Processed",
-        `${order.coins.toLocaleString()} VANTA Coins were returned to your Balance.${refundReason ? ` Reason: ${refundReason}` : ""}`
+        `${order.coins.toLocaleString()} VANTA Coins were reversed from the recipient balance. This is a ledger reversal, not confirmation of an external refund.${refundReason ? ` Reason: ${refundReason}` : ""}`
       );
     } catch {
       // Notification failure must not roll back a completed refund.
