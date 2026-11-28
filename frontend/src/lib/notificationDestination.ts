@@ -11,6 +11,7 @@ export function notificationDestination(notification: Target): string | null {
   const type = notification.type?.trim().toLowerCase() || '';
   // Repair legacy verification notifications which used a user ID in a username route.
   if (data.milestone === 'verification') return '/verification/badge';
+  if (['moderation_warning', 'account_banned', 'account_suspended'].includes(type)) return null;
   if (type === 'delegation_invite' || entity === 'account_delegation') return '/settings/security/delegation';
   if (type === 'chat_request' || entity === 'chat_request') return '/chat/requests';
   const reel = id(data.reelId) || id(data.videoId) || (entity === 'reel' || entity === 'video' ? id(notification.entityId) : null);
@@ -31,6 +32,6 @@ export function notificationDestination(notification: Target): string | null {
     if (oldReel) return '/reels/' + oldReel;
     if (url.pathname !== '/home' && url.pathname !== '/') return data.destination;
   }
-  const actor = id(notification.actor?.username) || id(data.followerUsername) || id(notification.actorId) || id(data.actorId) || id(data.followerId) || (entity === 'profile' ? id(notification.entityId) : null);
+  const actor = id(notification.actor?.username) || id(data.followerUsername);
   return actor ? '/profile/' + actor : null;
 }
