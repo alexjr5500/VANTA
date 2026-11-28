@@ -335,13 +335,13 @@ export default function CreatorUpgradePage() {
 
                       <button
                         onClick={() => {
-                          if (verificationStatus?.canAccessCreatorStudio) {
+                          if (verificationStatus?.hasGoldBadge) {
                             router.push('/creator');
                             return;
                           }
                           handleSubscribe(plan.id);
                         }}
-                        disabled={subscribing === plan.id || (verificationStatus?.canAccessCreatorStudio && !subscribing)}
+                        disabled={statusLoading || !verificationStatus || subscribing === plan.id || (verificationStatus?.hasGoldBadge && !subscribing)}
                         className={cn(
                           'w-full py-3 rounded-md text-sm font-semibold transition-colors duration-150 flex items-center justify-center gap-2',
                           isPopular
@@ -354,7 +354,7 @@ export default function CreatorUpgradePage() {
                             <Loader2 size={14} className="animate-spin" />
                             Processing...
                           </>
-                        ) : verificationStatus?.canAccessCreatorStudio ? (
+                        ) : verificationStatus?.hasGoldBadge ? (
                           <>
                             Open Creator Studio
                             <ChevronRight size={14} />
@@ -504,7 +504,7 @@ export default function CreatorUpgradePage() {
           </p>
           <button
             onClick={() => {
-              if (verificationStatus?.canAccessCreatorStudio) {
+              if (verificationStatus?.hasGoldBadge) {
                 router.push('/creator');
                 return;
               }
@@ -512,10 +512,10 @@ export default function CreatorUpgradePage() {
                 handleSubscribe(plans[0].id);
               }
             }}
-            disabled={subscribing !== null || (!verificationStatus?.canAccessCreatorStudio && plans.length === 0)}
+            disabled={statusLoading || !verificationStatus || subscribing !== null || (!verificationStatus?.hasGoldBadge && plans.length === 0)}
             className="px-8 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-500 text-white font-bold shadow-lg shadow-amber-500/20 hover:shadow-amber-500/30 transition-all"
           >
-            {subscribing ? 'Processing...' : verificationStatus?.canAccessCreatorStudio ? 'Open Creator Studio' : 'Get Started'}
+            {subscribing ? 'Processing...' : verificationStatus?.hasGoldBadge ? 'Open Creator Studio' : 'Get Started'}
           </button>
         </motion.div>
       </section>
