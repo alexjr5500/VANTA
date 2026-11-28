@@ -212,7 +212,7 @@ export default function VerificationPage() {
                       </div>
                       {status.verificationExpiryDate && (
                         <p className="text-[10px] text-gray-500 mt-1">
-                          Expires: {new Date(status.expiryDate).toLocaleDateString()}
+                          Expires: {new Date(status.verificationExpiryDate).toLocaleDateString()}
                         </p>
                       )}
                     </div>
