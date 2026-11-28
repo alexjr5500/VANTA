@@ -6,6 +6,6 @@ export function paystackTestCheckoutEnabled(){return shopSandboxEnabled()&&payst
 export async function requirePaystackTestProof(product:'coins'|'badge',order:{id:string;userId:string;amount:number;paymentMode:string|null},mode:unknown,reference:unknown,db:Prisma.TransactionClient=prisma){
  if(!paystackTestCheckoutEnabled()||mode!=='test'||order.paymentMode!=='test')throw new Error('Paystack sandbox unavailable');
  const proof=await db.shopPaystackCheckout.findFirst({where:{orderId:order.id,payerId:order.userId,product,providerPaymentId:{not:null},paidAt:{not:null}}});
- if(!proof?.providerPaymentId||!proof.paidAt||proof.paidAt>proof.expiresAt||proof.paidAt<proof.createdAt||proof.amountCents!==Math.round(order.amount*100)||reference!=='paystack:'+proof.providerPaymentId)throw new Error('Verified Paystack payment required');
+ if(!proof?.providerPaymentId||!proof.paidAt||proof.paidAt>proof.expiresAt||proof.paidAt.getTime()<Math.floor(proof.createdAt.getTime()/1000)*1000||proof.amountCents!==Math.round(order.amount*100)||reference!=='paystack:'+proof.providerPaymentId)throw new Error('Verified Paystack payment required');
  return proof;
 }

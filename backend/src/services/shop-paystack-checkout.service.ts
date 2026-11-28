@@ -68,7 +68,7 @@ export async function checkPaystackTestCheckout(payerId:string,orderId:string){
  if(order.status==='COMPLETED'){await prisma.shopPaystackCheckout.updateMany({where:{id:c.id,settledAt:null},data:{settledAt:new Date()}});return {success:true,status:'COMPLETED',...('coins'in order?{coins:order.coins}:{})};}
  if(!['PENDING','PROCESSING','PAID','EXPIRED'].includes(order.status))return {success:false,status:'RECONCILIATION'};
  const proof=await verifyPaystackCheckout(intent(c));
- if(proof.paidAt<c.createdAt||proof.paidAt>c.expiresAt)return {success:false,status:'RECONCILIATION'};
+ if(proof.paidAt.getTime()<Math.floor(c.createdAt.getTime()/1000)*1000||proof.paidAt>c.expiresAt)return {success:false,status:'RECONCILIATION'};
  const claim=await prisma.shopPaystackCheckout.updateMany({where:{id:c.id,OR:[{providerPaymentId:null},{providerPaymentId:proof.providerPaymentId}]},data:{providerPaymentId:proof.providerPaymentId,paidAt:proof.paidAt}});
  if(claim.count!==1)throw new Error('Payment already attached');
  const ref='paystack:'+proof.providerPaymentId;

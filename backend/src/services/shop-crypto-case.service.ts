@@ -40,7 +40,7 @@ export async function openShopCryptoCase(payerId:string,orderId:string,input:Rec
 }
 export async function listShopCryptoCases(cursor?:string){
  const rows=await prisma.shopCryptoCase.findMany({orderBy:{id:'asc'},take:51,...(cursor?{cursor:{id:cursor},skip:1}:{}),include:{invoice:{select:{orderId:true,payerId:true,product:true,network:true,address:true,amountAtomic:true,transactionHash:true,paymentSender:true,verifiedAt:true,settledAt:true,treasuryTransfer:{select:{status:true}}}}}});
- return {cases:rows.slice(0,50),nextCursor:rows.length>50?rows[49].id:null};
+ return {cases:rows.slice(0,50).map(c=>({...c,invoice:{...c.invoice,paymentSender:refundSender(c.invoice.network,c.invoice.paymentSender)}})),nextCursor:rows.length>50?rows[49].id:null};
 }
 async function stepUp(actor:string,code:unknown){
  if(typeof code!=='string'||!/^\d{6}$/.test(code))throw new Error('Fresh authenticator code required');
