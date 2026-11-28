@@ -4,6 +4,7 @@ import { AuthenticatedRequest, CryptoUtils, SecurityValidator, sessionManager, t
 import { accountStatusError, signAppealToken, isDeactivatedAccountStatus } from '../security/accountStatus';
 import { prisma } from '../prisma';
 import { authService } from '../services/auth.service';
+import { InvalidRefreshSessionError } from '../security/sessionManager';
 
 // ============================================================================
 // REGISTRATION
@@ -432,7 +433,7 @@ export const logout = async (req: AuthenticatedRequest, res: Response): Promise<
 export const refreshToken = async (req: Request, res: Response): Promise<void> => {
   try {
     const { refreshToken: token } = req.body;
-    if (!token) {
+    if (typeof token !== 'string' || !token) {
       res.status(400).json({ error: 'Refresh token is required' });
       return;
     }
@@ -445,7 +446,12 @@ export const refreshToken = async (req: Request, res: Response): Promise<void> =
       expiresIn: result.expiresIn,
     });
   } catch (error) {
-    res.status(401).json({ error: 'Invalid refresh token' });
+    if (error instanceof InvalidRefreshSessionError) {
+      res.status(401).json({ error: 'Invalid refresh token' });
+    } else {
+      // An infrastructure outage is not proof that a session is invalid.
+      res.status(503).json({ error: 'Session refresh temporarily unavailable' });
+    }
   }
 };
 
