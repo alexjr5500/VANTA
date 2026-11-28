@@ -130,7 +130,7 @@ export default function CreatorContentPage() {
       ) : (
         <>
           {/* Desktop: dense table */}
-          <ConsolePanel className="hidden md:block" bodyClassName="p-0">
+          <ConsolePanel className="hidden min-[1200px]:block" bodyClassName="p-0 overflow-x-auto">
             <table className="vc-table">
               <caption className="sr-only">Your published content with performance metrics</caption>
               <thead>
@@ -179,7 +179,7 @@ export default function CreatorContentPage() {
           </ConsolePanel>
 
           {/* Mobile: compact record list — no forced horizontal scrolling */}
-          <div className="vc-panel divide-y divide-console-border md:hidden">
+          <div className="vc-panel divide-y divide-console-border min-[1200px]:hidden">
             {filtered.map((item) => (
               <Link
                 key={item.id}
