@@ -174,3 +174,21 @@ export async function inspectWiseDraft(id:string,expected:{recipientId:number;qu
   if(result.providerId!==id)throw new Error('Transfer ID mismatch');
   return result;
 }
+
+export async function verifySandboxRenewal(event:any, expected:{subscriptionCode:string;planCode:string;email:string;amountCents:number}) {
+  assertPaystackSandbox();
+  const invoice=event?.data;
+  if(event?.event!=='invoice.update'||invoice?.domain!=='test'||invoice.paid!==true||
+     invoice.status!=='success'||invoice.amount!==expected.amountCents||
+     invoice.subscription?.subscription_code!==expected.subscriptionCode||
+     typeof invoice.invoice_code!=='string'||!/^INV_[A-Za-z0-9]+$/.test(invoice.invoice_code)||
+     typeof invoice.transaction?.reference!=='string'||! /^[A-Za-z0-9.=-]{12,100}$/.test(invoice.transaction.reference)) throw new Error('Unverified renewal invoice');
+  await inspectSandboxSubscription(expected.subscriptionCode,expected.planCode,expected.email,expected.amountCents);
+  const data=await paystack('/transaction/verify/'+encodeURIComponent(invoice.transaction.reference));
+  if(data?.domain!=='test'||data.status!=='success'||data.currency!=='USD'||data.amount!==expected.amountCents||
+    data.channel!=='card'||data.reference!==invoice.transaction.reference||
+    positiveId(data.id)!==positiveId(invoice.transaction.id)||
+    data.customer?.email?.toLowerCase()!==expected.email.toLowerCase()||
+    !Number.isFinite(Date.parse(data.paid_at||'')))throw new Error('Renewal transaction mismatch');
+  return {providerPaymentId:String(data.id),reference:data.reference as string,invoiceCode:invoice.invoice_code as string,paidAt:new Date(data.paid_at)};
+}

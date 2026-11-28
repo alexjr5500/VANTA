@@ -4029,3 +4029,21 @@ model ShopPaystackCheckout {
  createdAt DateTime @default(now())
  @@index([payerId, createdAt])
 }
+
+model SandboxFinanceOperation {
+  id String @id
+  kind String
+  subjectId String
+  ownerId String
+  actorId String
+  amountCents Int
+  currency String
+  state String @default("RESERVED")
+  providerId String?
+  evidence Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([kind, providerId])
+  @@index([kind, subjectId, state])
+  @@index([ownerId, createdAt])
+}
