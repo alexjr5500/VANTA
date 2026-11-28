@@ -60,14 +60,14 @@ export default function SubscriptionsPage() {
     );
   }
 
-  if (error) {
+  if (error || !status) {
     return (
       <div className="flex w-full flex-col items-center py-14 text-center">
         <div className="mb-4 grid h-14 w-14 place-items-center rounded-2xl border border-red-500/20 bg-red-500/10">
           <AlertCircle size={22} className="text-red-400" />
         </div>
         <h2 className="text-base font-semibold text-white/80">Couldn&apos;t load subscriptions</h2>
-        <p className="mt-1 mb-5 max-w-sm text-sm text-white/40">{error}</p>
+        <p className="mt-1 mb-5 max-w-sm text-sm text-white/40">{error || 'Subscription status is unavailable.'}</p>
         <button onClick={() => void fetchData()} className="btn-primary text-sm"><RefreshCw size={14} className="mr-1.5 inline" /> Try again</button>
       </div>
     );
@@ -98,20 +98,20 @@ return (
                 : 'You don&apos;t have an active creator subscription yet.'}
             </p>
           </div>
-          <Link href="/creator/upgrade" className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--active-border)] bg-[var(--active-soft)] px-4 py-2.5 text-sm font-semibold text-[var(--active-bright)]">
-            {active ? 'Manage plan' : 'View plans'} <ChevronRight size={14} />
+          <Link href="/verification/badge" className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--active-border)] bg-[var(--active-soft)] px-4 py-2.5 text-sm font-semibold text-[var(--active-bright)]">
+            View badge plans <ChevronRight size={14} />
           </Link>
         </div>
 
         {active && (
           <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-white/[0.06] pt-5 sm:grid-cols-4">
             <div>
-              <dt className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-white/35"><CalendarDays size={11} /> Started</dt>
+              <dt className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-white/35"><CalendarDays size={11} /> Membership ends</dt>
               <dd className="mt-1 text-sm font-medium text-white">{formatDate(status?.expiryDate)}</dd>
             </div>
             <div>
-              <dt className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-white/35"><CalendarDays size={11} /> Renewal</dt>
-              <dd className="mt-1 text-sm font-medium text-white">{formatDate(status?.renewalDate || status?.subscriptionEndDate)}</dd>
+              <dt className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-white/35"><CalendarDays size={11} /> Auto-renewal</dt>
+              <dd className="mt-1 text-sm font-medium text-white">{status.autoRenew ? 'On' : 'Off'}</dd>
             </div>
             <div>
               <dt className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-white/35"><BadgeCheck size={11} /> Badge</dt>
@@ -136,7 +136,7 @@ return (
                   <p className="truncate text-sm font-bold text-white">{plan.name}</p>
                   <p className="mt-0.5 text-[11px] text-white/40">{plan.durationMonths} month{plan.durationMonths === 1 ? '' : 's'} · {plan.badgeType} badge</p>
                 </div>
-                <Link href="/creator/upgrade" className="shrink-0 rounded-md bg-[var(--active)] px-3.5 py-2 text-xs font-semibold text-black hover:opacity-90">
+                <Link href="/verification/badge" className="shrink-0 rounded-md bg-[var(--active)] px-3.5 py-2 text-xs font-semibold text-black hover:opacity-90">
                   View
                 </Link>
               </div>
@@ -150,7 +150,7 @@ return (
           <Crown size={26} className="mx-auto mb-3 text-white/15" />
           <p className="text-sm text-white/50">No subscriptions yet</p>
           <p className="mx-auto mt-1 max-w-xs text-xs text-white/30">Subscriptions, memberships and badge plans you join will be listed here.</p>
-          <Link href="/creator/upgrade" className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-[var(--active)] px-4 py-2 text-xs font-semibold text-black hover:opacity-90">
+          <Link href="/verification/badge" className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-[var(--active)] px-4 py-2 text-xs font-semibold text-black hover:opacity-90">
             Explore plans <ChevronRight size={13} />
           </Link>
         </section>

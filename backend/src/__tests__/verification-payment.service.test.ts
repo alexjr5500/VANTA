@@ -398,14 +398,37 @@ describe('maintenance & refunds', () => {
     expect(count).toBe(2);
   });
 
-  test('expireOverdueBadges expires ACTIVE badges past their expiry and their gold membership', async () => {
-    (prisma.verificationBadge.findMany as jest.Mock).mockResolvedValue([{ id: 'b1', userId: 'u1', badgeType: 'GOLD' }]);
+  test('expiry claims an overdue Gold badge and only an overdue membership', async () => {
+    const expired = new Date(Date.now() - 1000);
+    (prisma.verificationBadge.findMany as jest.Mock).mockResolvedValue([{ userId: 'u1', badgeType: 'GOLD' }]);
+    (prisma.verificationBadge.findUnique as jest.Mock).mockResolvedValue({ id: 'b1', userId: 'u1', badgeType: 'GOLD', status: 'ACTIVE', expiresAt: expired });
     (prisma.verificationBadge.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
     (prisma.creatorMembership.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
     (prisma.verificationHistory.create as jest.Mock).mockResolvedValue({});
-    const count = await verificationPaymentService.expireOverdueBadges();
-    expect(count).toBe(1);
-    expect(prisma.creatorMembership.updateMany).toHaveBeenCalled();
+    expect(await verificationPaymentService.expireOverdueBadges()).toBe(1);
+    expect(prisma.verificationBadge.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'b1', status: 'ACTIVE', expiresAt: { lte: expect.any(Date) } } }));
+    expect(prisma.creatorMembership.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'u1', status: 'ACTIVE', endDate: { lte: expect.any(Date) } } }));
+    expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { id: 'u1', verified: true }, data: { verified: false } });
+  });
+
+  test('expiry never changes a renewed badge or expires membership for a Blue badge', async () => {
+    (prisma.verificationBadge.findMany as jest.Mock).mockResolvedValue([{ userId: 'u1', badgeType: 'BLUE' }]);
+    (prisma.verificationBadge.findUnique as jest.Mock).mockResolvedValue({ id: 'b1', userId: 'u1', badgeType: 'BLUE', status: 'ACTIVE', expiresAt: new Date(Date.now() + 60000) });
+    expect(await verificationPaymentService.expireOverdueBadges()).toBe(0);
+    expect(prisma.verificationBadge.updateMany).not.toHaveBeenCalled();
+    (prisma.verificationBadge.findUnique as jest.Mock).mockResolvedValue({ id: 'b1', userId: 'u1', badgeType: 'BLUE', status: 'ACTIVE', expiresAt: new Date(Date.now() - 1000) });
+    (prisma.verificationBadge.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    expect(await verificationPaymentService.expireOverdueBadges()).toBe(1);
+    expect(prisma.creatorMembership.updateMany).not.toHaveBeenCalled();
+  });
+
+  test('a competing renewal prevents expiry history and flag changes', async () => {
+    (prisma.verificationBadge.findMany as jest.Mock).mockResolvedValue([{ userId: 'u1', badgeType: 'GOLD' }]);
+    (prisma.verificationBadge.findUnique as jest.Mock).mockResolvedValue({ id: 'b1', userId: 'u1', badgeType: 'GOLD', status: 'ACTIVE', expiresAt: new Date(Date.now() - 1000) });
+    (prisma.verificationBadge.updateMany as jest.Mock).mockResolvedValue({ count: 0 });
+    expect(await verificationPaymentService.expireOverdueBadges()).toBe(0);
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
+    expect(prisma.verificationHistory.create).not.toHaveBeenCalled();
   });
 
   test('a refund reverses the entitlement only when it sourced the active badge', async () => {
@@ -419,6 +442,38 @@ describe('maintenance & refunds', () => {
     const result = await verificationPaymentService.refundPurchase('admin1', 'order_1', 'double charge');
     expect(result.success).toBe(true);
     expect(prisma.verificationBadge.update).toHaveBeenCalled();
+  });
+});
+describe('verification status consistency', () => {
+  const { verificationService } = require('../services/verification.service');
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (prisma.creatorMembership.updateMany as jest.Mock).mockResolvedValue({ count: 0 });
+    (prisma.creatorMembership.findUnique as jest.Mock).mockResolvedValue(null);
+    (prisma.user.findUnique as jest.Mock).mockResolvedValue({ verified: false, role: 'USER' });
+    (prisma.subscriptionPlan.findUnique as jest.Mock).mockResolvedValue(null);
+    (prisma.verificationPurchase.findFirst as jest.Mock).mockResolvedValue(null);
+  });
+  test('legacy verified identity matches public Gold without inventing a subscription', async () => {
+    (prisma.verificationBadge.findUnique as jest.Mock).mockResolvedValue(null);
+    (prisma.user.findUnique as jest.Mock).mockResolvedValue({ verified: true, role: 'USER' });
+    const status = await verificationService.getVerificationStatus('u1');
+    expect(status).toMatchObject({ badgeType: 'GOLD', badgeStatus: 'ACTIVE', membershipStatus: null, autoRenew: false, verificationExpiryDate: null, purchaseReference: null });
+  });
+  test('expired badge cannot use a stale legacy verified flag to obtain access', async () => {
+    (prisma.verificationBadge.findUnique as jest.Mock).mockResolvedValue({ id: 'b1', badgeType: 'BLUE', status: 'EXPIRED', expiresAt: new Date('2025-01-01') });
+    (prisma.user.findUnique as jest.Mock).mockResolvedValue({ verified: true, role: 'USER' });
+    const status = await verificationService.getVerificationStatus('u1');
+    expect(status).toMatchObject({ badgeType: 'NONE', badgeStatus: 'EXPIRED', lastBadgeType: 'BLUE', canAccessCreatorStudio: false, verificationExpiryDate: null, purchaseReference: null });
+  });
+  test('active badge uses only its own completed purchase and does not imply renewal', async () => {
+    const expiry = new Date(Date.now() + 60000);
+    (prisma.verificationBadge.findUnique as jest.Mock).mockResolvedValue({ id: 'b1', badgeType: 'GOLD', status: 'ACTIVE', expiresAt: expiry, sourcePurchaseId: 'p1', planId: 'plan1' });
+    (prisma.creatorMembership.findUnique as jest.Mock).mockResolvedValue({ status: 'ACTIVE', endDate: expiry, renewalDate: expiry, autoRenew: false, plan: { name: 'Gold' } });
+    (prisma.verificationPurchase.findFirst as jest.Mock).mockResolvedValue({ id: 'p1', providerReference: 'ref1' });
+    const status = await verificationService.getVerificationStatus('u1');
+    expect(status).toMatchObject({ badgeType: 'GOLD', membershipPlan: 'Gold', autoRenew: false, renewalDate: null, canAccessCreatorStudio: true, purchaseReference: 'ref1', verificationExpiryDate: expiry.toISOString() });
+    expect(prisma.verificationPurchase.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 'p1', userId: 'u1', planId: 'plan1', status: 'COMPLETED' }) }));
   });
 });
 describe('sandbox badge gift fulfillment', () => {
