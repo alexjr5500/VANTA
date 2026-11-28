@@ -398,14 +398,37 @@ describe('maintenance & refunds', () => {
     expect(count).toBe(2);
   });
 
-  test('expireOverdueBadges expires ACTIVE badges past their expiry and their gold membership', async () => {
-    (prisma.verificationBadge.findMany as jest.Mock).mockResolvedValue([{ id: 'b1', userId: 'u1', badgeType: 'GOLD' }]);
+  test('expiry claims an overdue Gold badge and only an overdue membership', async () => {
+    const expired = new Date(Date.now() - 1000);
+    (prisma.verificationBadge.findMany as jest.Mock).mockResolvedValue([{ userId: 'u1', badgeType: 'GOLD' }]);
+    (prisma.verificationBadge.findUnique as jest.Mock).mockResolvedValue({ id: 'b1', userId: 'u1', badgeType: 'GOLD', status: 'ACTIVE', expiresAt: expired });
     (prisma.verificationBadge.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
     (prisma.creatorMembership.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
     (prisma.verificationHistory.create as jest.Mock).mockResolvedValue({});
-    const count = await verificationPaymentService.expireOverdueBadges();
-    expect(count).toBe(1);
-    expect(prisma.creatorMembership.updateMany).toHaveBeenCalled();
+    expect(await verificationPaymentService.expireOverdueBadges()).toBe(1);
+    expect(prisma.verificationBadge.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'b1', status: 'ACTIVE', expiresAt: { lte: expect.any(Date) } } }));
+    expect(prisma.creatorMembership.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'u1', status: 'ACTIVE', endDate: { lte: expect.any(Date) } } }));
+    expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { id: 'u1', verified: true }, data: { verified: false } });
+  });
+
+  test('expiry never changes a renewed badge or expires membership for a Blue badge', async () => {
+    (prisma.verificationBadge.findMany as jest.Mock).mockResolvedValue([{ userId: 'u1', badgeType: 'BLUE' }]);
+    (prisma.verificationBadge.findUnique as jest.Mock).mockResolvedValue({ id: 'b1', userId: 'u1', badgeType: 'BLUE', status: 'ACTIVE', expiresAt: new Date(Date.now() + 60000) });
+    expect(await verificationPaymentService.expireOverdueBadges()).toBe(0);
+    expect(prisma.verificationBadge.updateMany).not.toHaveBeenCalled();
+    (prisma.verificationBadge.findUnique as jest.Mock).mockResolvedValue({ id: 'b1', userId: 'u1', badgeType: 'BLUE', status: 'ACTIVE', expiresAt: new Date(Date.now() - 1000) });
+    (prisma.verificationBadge.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    expect(await verificationPaymentService.expireOverdueBadges()).toBe(1);
+    expect(prisma.creatorMembership.updateMany).not.toHaveBeenCalled();
+  });
+
+  test('a competing renewal prevents expiry history and flag changes', async () => {
+    (prisma.verificationBadge.findMany as jest.Mock).mockResolvedValue([{ userId: 'u1', badgeType: 'GOLD' }]);
+    (prisma.verificationBadge.findUnique as jest.Mock).mockResolvedValue({ id: 'b1', userId: 'u1', badgeType: 'GOLD', status: 'ACTIVE', expiresAt: new Date(Date.now() - 1000) });
+    (prisma.verificationBadge.updateMany as jest.Mock).mockResolvedValue({ count: 0 });
+    expect(await verificationPaymentService.expireOverdueBadges()).toBe(0);
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
+    expect(prisma.verificationHistory.create).not.toHaveBeenCalled();
   });
 
   test('a refund reverses the entitlement only when it sourced the active badge', async () => {
