@@ -52,10 +52,10 @@ export default function AnalyticsPage() {
   if (loading) {
     return (
       <div className="space-y-6 pb-8" aria-busy="true">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-5 min-[1200px]:grid-cols-4">
           {[1, 2, 3, 4].map((i) => <div key={i} className="h-16 animate-pulse rounded bg-white/[0.04]" />)}
         </div>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-5 min-[800px]:grid-cols-3 min-[1440px]:grid-cols-6">
           {[1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="h-14 animate-pulse rounded bg-white/[0.04]" />)}
         </div>
         <div className="vc-panel h-64 animate-pulse" />
@@ -91,7 +91,7 @@ export default function AnalyticsPage() {
     <div className="space-y-8 pb-10">
       {/* Primary performance band */}
       <section aria-label="Primary performance">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-5 min-[1200px]:grid-cols-4">
           <MetricTile label="Followers" value={fmtCompact(stats.totalFollowers)} icon={<Users size={13} />} hint={`${fmtCompact(stats.totalFollowing)} following`} accent />
           <MetricTile label="Total views" value={fmtCompact(stats.totalViews)} icon={<Eye size={13} />} hint="All published content" />
           <MetricTile label="Content published" value={fmtCompact(stats.totalPosts + stats.totalReels)} icon={<FileText size={13} />} hint={`${fmtCompact(stats.totalPosts)} posts · ${fmtCompact(stats.totalReels)} reels`} />
@@ -106,7 +106,7 @@ export default function AnalyticsPage() {
       {/* Supporting engagement metrics */}
       <section aria-label="Engagement metrics">
         <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-console-text-3">Engagement</h3>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-5 min-[800px]:grid-cols-3 min-[1440px]:grid-cols-6">
           <MetricTile label="Likes" value={fmtCompact(stats.totalLikes)} icon={<Heart size={13} />} />
           <MetricTile label="Comments" value={fmtCompact(stats.totalComments)} icon={<MessageCircle size={13} />} />
           <MetricTile label="Shares" value={fmtCompact(stats.totalShares)} icon={<Share2 size={13} />} />
