@@ -864,6 +864,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   requestedConversationRef.current = requestedConversationId;
   const [deepLinkIssue, setDeepLinkIssue] = useState<string | null>(null);
   const conversationListRequestRef = useRef(0);
+  const loadedConversationSession = useRef<string | null>(null);
   const fetchConversations = useCallback(async (refresh?: unknown) => {
     // Pull-to-refresh passes an explicit `true`; legacy callers (e.g. the
     // error screen's onClick handler) pass other values and keep the default
@@ -874,7 +875,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     const request = ++conversationListRequestRef.current;
     const requested = requestedConversationRef.current;
     try {
-      const data = await apiGet<any>('/api/messages', token, { skipCache: true });
+      const data = await apiGet<any>('/api/messages', token, background ? { skipCache: true } : { cacheTTL: 1000 });
       const convList = [...(Array.isArray(data) ? data : data?.conversations ?? data?.data ?? [])];
       let cursor = data?.nextCursor ?? null;
       // An existing Homes enquiry can refer to a conversation beyond page one.
@@ -928,6 +929,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         const bTime = new Date(b.lastMessage?.timestamp || b.updatedAt || 0).getTime();
         return bTime - aTime;
       });
+      loadedConversationSession.current = token;
       setConversations(normalizedConversations);
       setConversationCursor(cursor);
     } catch (err: any) {
@@ -2849,7 +2851,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     );
   }
 
-  if (error) {
+  if (error && loadedConversationSession.current !== token) {
     return (
       <div className="flex h-[var(--chat-viewport-height,100dvh)] w-screen flex-col items-center justify-center overflow-hidden bg-[#050505] px-5 text-center">
         <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center mb-4">
@@ -2916,6 +2918,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         )}
 
         {deepLinkIssue && deepLinkIssue === requestedConversationId && !conversations.some(conversation => conversation.id === deepLinkIssue) && <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[.08] px-4 py-3 text-xs text-white/65"><span>Could not find the requested conversation. Refresh or load more chats.</span><button type="button" className="shrink-0 text-[#dfbd55]" onClick={() => void fetchConversations(true).catch(() => undefined)}>Retry</button></div>}
+        {error && loadedConversationSession.current === token && <div role="status" className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[.08] px-4 py-3 text-xs text-white/65"><span>Could not refresh chats. Your loaded conversations are still available.</span><button type="button" className="shrink-0 text-[#dfbd55]" onClick={() => void fetchConversations()}>Retry</button></div>}
         {/* Conversation List */}
         <PullToRefresh onRefresh={() => fetchConversations(true)} className="min-h-0 w-full flex-1 touch-pan-y" ariaLabel="Your conversations">
           {filteredConversations.length === 0 ? (
