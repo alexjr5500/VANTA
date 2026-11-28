@@ -19,6 +19,10 @@ export interface CreatorStats {
   totalShares: number;
   totalSaves: number;
   giftsReceived: number;
+  giftTransactions: number;
+  giftCoinValue: number;
+  liveGiftsReceived: number;
+  liveGiftCoinValue: number;
   coins: number;
   earnings: number;
   earningsBalance: number;
@@ -36,3 +40,9 @@ export interface CreatorContentItem {
   shares: number;
   createdAt: string;
 }
+
+export const creatorContentPath = (item: Pick<CreatorContentItem, 'type' | 'id'>) =>
+  (item.type === 'reel' ? '/reels/' : '/post/') + encodeURIComponent(item.id);
+
+export const chartPercent = (value: number, max: number) =>
+  max > 0 && Number.isFinite(value) && Number.isFinite(max) ? Math.min(100, Math.max(0, value / max * 100)) : 0;
