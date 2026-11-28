@@ -63,7 +63,7 @@ const ON_CHAIN_VERIFIED: Record<string, unknown> = {
   chainName: 'BNB Smart Chain (BEP-20)',
   asset: 'USDT',
   tokenContract: '0x55d398326f99059ff775485246999027b3197955',
-  recipient: '0x7fa9677c65272d80b06cb0c3a9bbeeba8f95db56',
+  recipient: '0x6a6251f0732730e1bfe0051a54b2cd2c6412910b',
   sender: '0x' + 'c'.repeat(40),
   amount: 1.99,
   confirmations: 12,
@@ -295,7 +295,7 @@ describe('processPaymentWebhook (LIVE payments)', () => {
     expect(blockchainTxVerifier.verifyTransaction).toHaveBeenCalledTimes(1);
     const verifyArgs = (blockchainTxVerifier.verifyTransaction as jest.Mock).mock.calls[0][0];
     expect(verifyArgs.txHash).toBe('0x' + 'b'.repeat(64));
-    expect(verifyArgs.expectedRecipient.toLowerCase()).toBe('0x7fa9677c65272d80b06cb0c3a9bbeeba8f95db56');
+    expect(verifyArgs.expectedRecipient.toLowerCase()).toBe('0x6a6251f0732730e1bfe0051a54b2cd2c6412910b');
     expect(prisma.verificationBadge.create).toHaveBeenCalled();
   });
 
@@ -351,7 +351,7 @@ describe('processPaymentWebhook (LIVE payments)', () => {
 
   test('a re-played transaction hash is never double-activated (P2002)', async () => {
     const body = { ...eventBody(), orderId: 'order_2', eventId: 'evt-replay' };
-    (prisma.verificationPurchase.findUnique as jest.Mock).mockResolvedValue({ ...PENDING_ORDER, id: 'order_2', status: 'PENDING' });
+    (prisma.verificationPurchase.findUnique as jest.Mock).mockResolvedValue({ ...PENDING_ORDER, id: 'order_2', status: 'PENDING', paymentMode: 'live' });
     (prisma.verificationPurchase.updateMany as jest.Mock).mockImplementation(() => {
       const err: any = new Error('Unique constraint failed');
       err.code = 'P2002';
