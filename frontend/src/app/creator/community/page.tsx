@@ -64,7 +64,7 @@ export default function CommunityPage() {
   if (loading) {
     return (
       <div className="w-full space-y-3">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 min-[800px]:grid-cols-3">
           {[1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="skeleton h-28 rounded-lg" />)}
         </div>
       </div>
@@ -99,7 +99,7 @@ export default function CommunityPage() {
             View profile <ArrowUpRight size={11} />
           </Link>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 min-[1200px]:grid-cols-4">
           <StatTile icon={UserCheck} label="Followers" value={Number(s.totalFollowers || 0).toLocaleString()} accent="text-emerald-300" />
           <StatTile icon={Users} label="Following" value={Number(s.totalFollowing || 0).toLocaleString()} accent="text-white/60" />
           <StatTile icon={Eye} label="Total views" value={Number(s.totalViews || 0).toLocaleString()} accent="text-white/60" />
@@ -110,7 +110,7 @@ export default function CommunityPage() {
       {/* Engagement */}
       <section>
         <h3 className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/30">Engagement</h3>
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 min-[1200px]:grid-cols-4">
           <StatTile icon={MessageCircle} label="Comments" value={Number(s.totalComments || 0).toLocaleString()} accent="text-sky-300" />
           <StatTile icon={UserCheck} label="Posts" value={Number(s.totalPosts || 0).toLocaleString()} accent="text-white/60" />
           <StatTile icon={Hash} label="Live sessions" value={Number(s.totalLiveSessions || 0).toLocaleString()} accent="text-red-300" />
