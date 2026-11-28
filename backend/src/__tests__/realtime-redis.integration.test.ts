@@ -1,6 +1,7 @@
 import { createServer } from 'http';
 import type { AddressInfo } from 'net';
 import { randomUUID } from 'crypto';
+import type Redis from 'ioredis';
 import { Server } from 'socket.io';
 import { io as connect, Socket } from 'socket.io-client';
 import { RealtimeRedisAdapter, realtimeRedisConfig, observePublishFailure } from '../services/realtime-redis-adapter';
@@ -106,6 +107,41 @@ suite('two independent Socket.IO servers over isolated Redis', () => {
     expect(unwanted).not.toHaveBeenCalled();
     expect(adapters.every(adapter => adapter.ready)).toBe(true);
   }, 12000);
+  it('survives a disconnected publisher, reports degraded readiness and resumes remote broadcasts after reconnect', async () => {
+    // This suite uses the disposable CI Redis instance, not production.
+    const remote = await client(1, 'carol');
+    const publisher = (adapters[0] as unknown as { publisher: Redis }).publisher;
+    const dropped = jest.fn();
+    remote.on('outage-event', dropped);
+    const warning = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('publisher disconnect timeout')), 4000);
+        publisher.once('end', () => { clearTimeout(timer); resolve(); });
+        publisher.disconnect();
+      });
+      expect(adapters[0].ready).toBe(false);
+      await expect(observeRoomPresence(servers[0], 'carol', () => adapters[0].ready, () => 0)).resolves.toBe('unknown');
+      // Socket.IO deliberately discards the publish promise. A rejected
+      // command here must not terminate the process or report delivery.
+      servers[0].to('user_carol').emit('outage-event', { messageId: 'not-delivered' });
+      await new Promise<void>(resolve => setImmediate(resolve));
+      expect(warning).toHaveBeenCalledWith('[RealtimeRedis] Publish failed; realtime delivery not confirmed');
+      expect(dropped).not.toHaveBeenCalled();
+      await publisher.connect();
+      expect(adapters[0].ready).toBe(true);
+      const delivered = new Promise<unknown>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('recovery broadcast timeout')), 4000);
+        remote.once('recovered-event', payload => { clearTimeout(timer); resolve(payload); });
+      });
+      servers[0].to('user_carol').emit('recovered-event', { messageId: 'after-reconnect' });
+      await expect(delivered).resolves.toEqual({ messageId: 'after-reconnect' });
+      expect(dropped).not.toHaveBeenCalled();
+    } finally {
+      warning.mockRestore();
+      remote.disconnect();
+    }
+  }, 15000);
   it('keeps a user online when a second server still holds their socket', async () => {
     const first = await client(0, 'carol');
     const second = await client(1, 'carol');
