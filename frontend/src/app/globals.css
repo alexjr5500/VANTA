@@ -2728,6 +2728,23 @@ html[data-density="compact"] .space-y-1 > :not([hidden]) ~ :not([hidden]) { marg
   margin-left: auto;
   margin-right: auto;
 }
+
+/* Settings use an in-flow navigation footer and the usable visual viewport.
+   The shared scroller supplies the only content-end gutter; legacy settings
+   page roots still carry pb-24 for the old fixed navigation. Do not remove
+   padding from nested controls or from other app surfaces. */
+.vanta-settings-viewport {
+  height: var(--vanta-vh, 100dvh);
+}
+.vanta-settings-content > .pb-24 {
+  padding-bottom: 0;
+}
+/* Native Android's host already reserves system bars. Browser/PWA navigation
+   retains the CSS environment inset when no native host is present. */
+html.vanta-native-android .vanta-settings-nav {
+  padding-bottom: 0;
+}
+
 /* ═══ LIGHT THEME — FINAL COMPONENT OVERRIDES ═══════════════ */
 
 /* Scrollbars become dark-on-gray so they stay visible in Light mode. */
