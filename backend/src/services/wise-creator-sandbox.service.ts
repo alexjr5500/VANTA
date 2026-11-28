@@ -64,7 +64,7 @@ export async function reserveCreatorSandboxPayout(userId:string,id:string,input:
    const bank=await tx.sandboxFinanceOperation.findFirst({where:{id:op.subjectId,ownerId:userId,kind:'WISE_BENEFICIARY',state:'COMPLETED',providerId:String(evidence(op).recipientId)}});
    if(!bank)throw new Error('Beneficiary changed');
    if(await tx.withdrawal.findFirst({where:{userId,status:{in:['PENDING','PROCESSING','APPROVED','PAYOUT_RESERVED']}}})||
-      await tx.sandboxFinanceOperation.findFirst({where:{ownerId:userId,kind:'WISE_PAYOUT',state:{in:['RESERVED','DISPATCHING','SUBMITTED','RECONCILIATION','SIMULATED_SENT']}}}))throw new Error('Pending payout exists');
+      await tx.sandboxFinanceOperation.findFirst({where:{ownerId:userId,kind:'WISE_PAYOUT',state:{in:['RESERVED','DISPATCHING','SUBMITTED','RECONCILIATION']}}}))throw new Error('Pending payout exists');
    const wallet=await tx.wallet.findUniqueOrThrow({where:{userId}});
    const amount=op.amountCents/100;
    if(wallet.isFrozen||wallet.earningsBalance<amount)throw new Error('Insufficient eligible earnings');

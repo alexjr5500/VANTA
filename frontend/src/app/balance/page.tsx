@@ -21,6 +21,7 @@ import BuyCoinsModal from '@/components/wallet/BuyCoinsModal';
 
 import SendCoinsModal from '@/components/wallet/SendCoinsModal';
 import WithdrawModal from '@/components/wallet/WithdrawModal';
+import SandboxFiatPanel from '@/components/wallet/SandboxFiatPanel';
 import ReceiveCoinsModal from '@/components/wallet/ReceiveCoinsModal';
 import WalletActivity from '@/components/wallet/WalletActivity';
 import { readWalletReceipt, downloadWalletReceipt } from '@/lib/walletReceipt';
@@ -936,6 +937,7 @@ export default function BalancePage() {
       )}
 
       {/* ============ WITHDRAWALS TAB ============ */}
+      {activeTab === 'withdrawals' && isCreator && <SandboxFiatPanel onChanged={handleSuccess}/>}
       {activeTab === 'withdrawals' && isCreator && (
         <motion.div
           initial={{ opacity: 0, y: 20 }}

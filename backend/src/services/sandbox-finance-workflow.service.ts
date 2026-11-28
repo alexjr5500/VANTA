@@ -97,7 +97,8 @@ export async function handleSandboxPaystackEvent(raw:string,signature:unknown){
     const paymentId=String(positiveId(data.transaction?.id));
     const c=await prisma.shopPaystackCheckout.findUnique({where:{providerPaymentId:paymentId}});
     if(!c)return {ignored:true};
-    await recordSandboxDispute(c.payerId,c.orderId,data.id);
+    const recorded=await recordSandboxDispute(c.payerId,c.orderId,data.id);
+    if(event.event==='charge.dispute.resolve')await resolveRecordedSandboxDispute(c.payerId,recorded.id,{});
     return {received:true};
   }
   if(!['invoice.update','invoice.payment_failed','subscription.not_renew','subscription.disable'].includes(event.event))return {ignored:true};
@@ -280,6 +281,7 @@ export async function resolveRecordedSandboxDispute(adminId:string,id:string,inp
   const current=await inspectSandboxDispute(op.providerId,p.providerPaymentId);
   let result=current;
   if(current.status!=='resolved'){
+    if(input.resolution!=='merchant-accepted'&&input.resolution!=='declined')return {...display(op),providerStatus:current.status,ledgerReconciled:false};
     await prisma.$transaction(async tx=>{
       await lock(tx,'sandbox-refund:'+c.orderId);
       if(await tx.sandboxFinanceOperation.findFirst({where:{kind:'REFUND',subjectId:c.orderId}}))throw new Error('Existing refund requires review');
