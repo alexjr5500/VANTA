@@ -450,7 +450,7 @@ export class NotificationService {
       "system",
       "You're verified on VANTA!",
       "Your account has officially been verified. Your verified badge is now visible on your profile.",
-      { destination: `/profile/${userId}`, milestone: "verification", badgeType, referenceKey: `verification-granted:${badgeType}:${Date.now()}` }
+      { destination: "/verification/badge", milestone: "verification", badgeType, referenceKey: `verification-granted:${badgeType}:${Date.now()}` }
     );
   }
 
