@@ -136,6 +136,7 @@ jobs:
           src/__tests__/account-access.service.test.ts
           src/__tests__/live.service.test.ts
           src/__tests__/creator.service.test.ts
+          src/__tests__/security.gift-socket-auth.test.ts
           src/__tests__/compliance.active-schema.test.ts
           src/__tests__/content-removal.service.test.ts
           src/__tests__/privacy-permissions.test.ts
