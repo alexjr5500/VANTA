@@ -3858,3 +3858,38 @@ html.light .vanta-direct-chat .vanta-bubble-own :is(.text-white,.text-white\\/75
   .vanta-direct-input-row { gap: 1px; }
   .vanta-direct-input-row > button { width: 44px !important; }
 }
+
+/* Native opt-in supplies CSS-pixel insets only for a normal direct chat.
+   Older APKs never receive this class and keep their original layout. */
+html.vanta-native-chat-edge .vanta-direct-chat {
+  --chat-header-overlap: calc(74px + var(--vanta-chat-safe-top, 0px));
+  --chat-composer-overlap: calc(54px + var(--vanta-chat-safe-bottom, 0px));
+}
+html.vanta-native-chat-edge .vanta-direct-chat .vanta-direct-header {
+  height: var(--chat-header-overlap) !important;
+  min-height: var(--chat-header-overlap) !important;
+  padding-top: calc(8px + var(--vanta-chat-safe-top, 0px)) !important;
+}
+html.vanta-native-android.vanta-native-chat-edge .vanta-direct-chat .vanta-direct-composer {
+  padding-bottom: calc(6px + var(--vanta-chat-safe-bottom, 0px)) !important;
+}
+/* Use a non-interactive glass backing so fixed call-menu dismiss layers
+   and mention popovers do not acquire a filtered containing block. */
+.vanta-direct-header > div:last-child, .vanta-direct-input-row {
+  position: relative;
+  isolation: isolate;
+  background: transparent !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.vanta-direct-header > div:last-child::before, .vanta-direct-input-row::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--chat-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}

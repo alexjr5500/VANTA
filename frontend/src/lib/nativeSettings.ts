@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 export type NativeSettings={nonce:string;linkMode:'browser'|'custom_tab';pinSupported:boolean;version:string;versionCode:number};
-type NativeBridge={setShopSystemBars?:(nonce:string,active:boolean)=>void;setExternalLinkMode:(nonce:string,mode:'browser'|'custom_tab',id:string)=>void;requestChatWidget:(nonce:string,id:string)=>void};
+type NativeBridge={setChatSystemBars?:(nonce:string,active:boolean,light:boolean)=>void;setShopSystemBars?:(nonce:string,active:boolean)=>void;setExternalLinkMode:(nonce:string,mode:'browser'|'custom_tab',id:string)=>void;requestChatWidget:(nonce:string,id:string)=>void};
 type NativeWindow=Window & {__VANTA_NATIVE_SETTINGS__?:NativeSettings;VantaNativeSettings?:NativeBridge};
 const nativeWindow=()=>window as NativeWindow;
 export function useNativeSettings(){
@@ -40,5 +40,27 @@ export function useShopSystemBars(open: boolean) {
     apply(true);
     window.addEventListener('vanta-native-settings-ready', ready);
     return () => { window.removeEventListener('vanta-native-settings-ready', ready); apply(false); };
+  }, [open]);
+}
+
+/** Only an unobstructed direct conversation opts into native edge-to-edge. */
+export function useChatSystemBars(open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    const apply = (active: boolean) => {
+      const w = nativeWindow();
+      const nonce = w.__VANTA_NATIVE_SETTINGS__?.nonce;
+      if (nonce) { try { w.VantaNativeSettings?.setChatSystemBars?.(nonce, active, document.documentElement.classList.contains('light')); } catch { /* Older APKs retain their native insets. */ } }
+    };
+    const ready = () => apply(true);
+    let light = document.documentElement.classList.contains('light');
+    const observer = new MutationObserver(() => {
+      const next = document.documentElement.classList.contains('light');
+      if (next !== light) { light = next; ready(); }
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    apply(true);
+    window.addEventListener('vanta-native-settings-ready', ready);
+    return () => { observer.disconnect(); window.removeEventListener('vanta-native-settings-ready', ready); apply(false); };
   }, [open]);
 }

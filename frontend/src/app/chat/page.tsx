@@ -3,6 +3,7 @@
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { useChatSystemBars } from '@/lib/nativeSettings';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
@@ -2553,6 +2554,12 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   // the in-call UI work on every page. This page only tells the provider which
   // conversation is open so outgoing calls know their target.
   const { chatCalls, setCallTarget } = useCalls();
+  useChatSystemBars(Boolean(activeConversation && activeConv?.type === 'direct' && !showMobileList &&
+    selectedMessageIds.size === 0 && !messageSearchOpen && !searchingMessages && messageSearchResults.length === 0 &&
+    !detailsOpen && !directMenuOpen && !callMenuOpen && !mediaViewer && !showAttachmentSheet && !contactPickerOpen &&
+    !pollDraft && !deleteConfirmMessage && !deleteSelectedConfirmOpen && !blockConfirmOpen && !leaveDialog &&
+    !createModalOpen && !editEntityOpen && chatCalls.status === 'idle'));
+
 
   useEffect(() => {
     setCallTarget({
