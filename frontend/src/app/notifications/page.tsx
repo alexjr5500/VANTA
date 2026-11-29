@@ -292,8 +292,8 @@ export default function NotificationsPage() {
         </div>
       </header>
 
-      <section className="bg-[var(--background)]" aria-live="polite">
-        {loading || authLoading || isRefreshing ? <Skeletons /> : error || authError ? <div className="flex min-h-72 flex-col items-center justify-center px-6 text-center"><CircleAlert size={28} className="text-white/65" /><h2 className="mt-4 text-base font-semibold text-white">{authError ? 'Session could not be restored.' : 'Could not load notifications.'}</h2><button onClick={() => void load()} className="mt-5 inline-flex items-center gap-2 rounded-md border border-white/[0.12] bg-[var(--surface)] px-4 py-2.5 text-sm text-white focus-visible:ring-2 focus-visible:ring-white/50"><RefreshCw size={15} />Try Again</button></div> : <>
+      <section className="bg-[var(--background)]" aria-live="polite" aria-busy={loading || authLoading || isRefreshing}>
+        {loading || authLoading || isRefreshing ? <Skeletons /> : error || authError ? <div role="alert" className="flex min-h-72 flex-col items-center justify-center px-6 text-center"><CircleAlert size={28} className="text-white/65" /><h2 className="mt-4 text-base font-semibold text-white">{authError ? 'Session could not be restored.' : 'Could not load notifications.'}</h2><button type="button" onClick={() => void load()} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-md border border-white/[0.12] bg-[var(--surface)] px-4 py-2.5 text-sm text-white focus-visible:ring-2 focus-visible:ring-white/50"><RefreshCw size={15} />Try Again</button></div> : <>
           {visibleItems.length === 0 && <div className="flex min-h-48 flex-col items-center justify-center px-6 text-center"><Bell size={26} className="text-white/45" /><h2 className="mt-3 text-base font-semibold text-white">{nextCursor ? 'No matching activity on this page' : 'You\u2019re all caught up'}</h2><p className="mt-1 text-sm text-white/50">{nextCursor ? 'Load more to check older notifications.' : 'No matching notifications right now.'}</p></div>}
           {visibleItems.map((notification, index) => {
             const normalizedType = normalizedTypeOf(notification);

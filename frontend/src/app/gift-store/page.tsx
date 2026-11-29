@@ -142,10 +142,10 @@ export default function GiftStorePage() {
             </button>
           </div>
         </header>
-        <div className="mt-4 flex min-h-[55dvh] w-full min-w-0 flex-col items-center justify-center px-5 text-center">
+        <div role={loading ? "status" : "alert"} aria-busy={loading} className="mt-4 flex min-h-[55dvh] w-full min-w-0 flex-col items-center justify-center px-5 text-center">
           {loading ? (
             <>
-              <Loader2 size={32} className="mx-auto animate-spin text-[var(--text-secondary)]" />
+              <Loader2 size={32} aria-hidden="true" className="mx-auto motion-safe:animate-spin text-[var(--text-secondary)]" />
               <p className="mt-3 text-sm text-[var(--text-secondary)]">Loading gift store...</p>
             </>
           ) : (
