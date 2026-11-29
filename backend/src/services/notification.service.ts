@@ -119,7 +119,7 @@ export class NotificationService {
     const actors = actorIds.length
       ? await prisma.user.findMany({
           where: { id: { in: actorIds } },
-          select: { id: true, username: true, fullName: true, avatar: true, verified: true, ...BADGE_USER_SELECT },
+          select: { id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT },
         })
       : [];
     const actorById = new Map(actors.map(actor => [actor.id, enrichPublicUser(actor)]));
@@ -289,7 +289,7 @@ export class NotificationService {
     const actor = actorId && prisma.user?.findUnique
       ? await prisma.user.findUnique({
           where: { id: actorId },
-          select: { id: true, username: true, fullName: true, avatar: true, verified: true, ...BADGE_USER_SELECT },
+          select: { id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT },
         })
       : null;
     emitToUser(userId, "new_notification", {
