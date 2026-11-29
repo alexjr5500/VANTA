@@ -1,6 +1,7 @@
 /** Shared settings for group/channel engagement, stored in the existing
  * Conversation permissions JSON so no production schema migration is needed. */
-export const COMMUNITY_REACTIONS = ["❤️", "😂", "🔥", "👏", "👍"] as const;
+// Append only: persisted reaction_N keys depend on stable indices.
+export const COMMUNITY_REACTIONS = ["❤️","😂","🔥","👏","👍","👎","🥰","🎉","😍","🤩","😱","😢","😡","💯","🤔","🙏","⚡","💎","🚀","🏆","👀","💔","🤣","🫶","🤝","💪","😭","😎","🤯","🫡","🕊️","🤗"] as const;
 const REACTION_KEYS = COMMUNITY_REACTIONS.map((_, index) => `reaction_${index}`);
 
 export function readCommunitySettings(raw: string | null | undefined): Record<string, unknown> {
@@ -12,7 +13,9 @@ export function readCommunitySettings(raw: string | null | undefined): Record<st
 
 export function allowedCommunityReactions(raw: string | null | undefined): string[] {
   const settings = readCommunitySettings(raw);
-  return settings.reactionsEnabled === false ? [] : COMMUNITY_REACTIONS.filter((_, index) => settings[REACTION_KEYS[index]] !== false);
+  const restricted = REACTION_KEYS.slice(0, 5).some(key => settings[key] === false);
+  return settings.reactionsEnabled === false ? [] : COMMUNITY_REACTIONS.filter((_, index) =>
+    typeof settings[REACTION_KEYS[index]] === "boolean" ? settings[REACTION_KEYS[index]] === true : index < 5 || !restricted);
 }
 
 export function mergeCommunitySettings(raw: string | null | undefined, input: Record<string, unknown>, allowedPermissions: string[], now = new Date()): string {

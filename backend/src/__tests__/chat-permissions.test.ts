@@ -82,6 +82,22 @@ describe('ChatService channel permission enforcement', () => {
     await expect(service.editMessage('msg-1', 'admin-1', 'nope')).rejects.toThrow('Message not found or unauthorized');
   });
 
+  it.each([false, true])('blocks subscriber deletion of another channel post (everyone=%s)', async (everyone) => {
+    (db.message.findUnique as jest.Mock).mockResolvedValue({ id: 'msg-1', senderId: 'owner-1', conversation: makeChannelConversation('{"deleteMessages":true}') });
+    await expect(service.deleteMessage('msg-1', 'user-1', everyone)).rejects.toThrow('Message not found or unauthorized');
+    expect(db.message.update).not.toHaveBeenCalled();
+  });
+  it('requires an explicit global channel delete even for an owner', async () => {
+    (db.message.findUnique as jest.Mock).mockResolvedValue({ id: 'msg-1', senderId: 'other-user', conversation: makeChannelConversation('{}', 'OWNER') });
+    await expect(service.deleteMessage('msg-1', 'user-1', false)).rejects.toThrow('Message not found or unauthorized');
+    expect(db.message.update).not.toHaveBeenCalled();
+  });
+  it('permits authorized global channel moderation', async () => {
+    (db.message.findUnique as jest.Mock).mockResolvedValue({ id: 'msg-1', senderId: 'other-user', conversation: makeChannelConversation('{"deleteMessages":true}', 'ADMIN') });
+    (db.message.update as jest.Mock).mockResolvedValue({ id: 'msg-1' });
+    await service.deleteMessage('msg-1', 'user-1', true);
+    expect(db.message.update).toHaveBeenCalledWith(expect.objectContaining({ data: { content: '', deletedAt: expect.any(Date) } }));
+  });
   it('prevents admins from force-deleting posts when deleteMessages is disabled', async () => {
     (db.message.findUnique as jest.Mock).mockResolvedValue({
       id: 'msg-1',

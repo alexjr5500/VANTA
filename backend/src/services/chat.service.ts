@@ -352,6 +352,10 @@ export class ChatService {
               ? channelByConversation.get(conversation.id)
               : undefined,
           currentRole: conversation.participants.find((p: any) => p.userId === userId)?.role || "MEMBER",
+          ...(type === "CHANNEL" ? {
+            channelCanModerateDelete: conversation.participants.some((p: any) => p.userId === userId && (p.role === "OWNER" || (["ADMIN", "MODERATOR"].includes(p.role) && conversationPermissions(conversation.permissions).deleteMessages !== false))),
+            channelCanPublish: conversationPermissions(conversation.permissions).postMessages === true || conversation.participants.some((p: any) => p.userId === userId && ["OWNER", "ADMIN", "MODERATOR"].includes(p.role)),
+          } : {}),
           mutedAt: conversation.participants.find((p: any) => p.userId === userId)?.mutedAt || null,
           memberCount: conversation.participants.length,
           partner: visiblePartner,
@@ -622,9 +626,9 @@ export class ChatService {
     const forceDeleteAllowed = !isChannel || isChannelOwner || permissions.deleteMessages !== false;
     if (!message || !participant) throw new Error("Message not found or unauthorized");
 
-    // Every participant may hide any message from their own view. Removing a
-    // message for everyone remains restricted to its sender or an authorized
-    // group/channel moderator.
+    // Broadcast history is shared: channel deletion must be explicitly global.
+    // Direct/group local deletion retains its existing behavior.
+    if (isChannel && !everyone) throw new Error("Message not found or unauthorized");
     if (everyone) {
       if (message.senderId !== userId && !canModerate) throw new Error("Message not found or unauthorized");
       if (isChannel && message.senderId !== userId && !forceDeleteAllowed) throw new Error("Message not found or unauthorized");

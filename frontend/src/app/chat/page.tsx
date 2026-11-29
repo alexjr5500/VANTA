@@ -99,7 +99,14 @@ function PublicCommunityShare({ entityId }: { entityId: string }) {
   </div>;
 }
 
-const COMMUNITY_REACTIONS = ['❤️', '😂', '🔥', '👏', '👍'] as const;
+const COMMUNITY_REACTIONS = ["❤️","😂","🔥","👏","👍","👎","🥰","🎉","😍","🤩","😱","😢","😡","💯","🤔","🙏","⚡","💎","🚀","🏆","👀","💔","🤣","🫶","🤝","💪","😭","😎","🤯","🫡","🕊️","🤗"] as const;
+function reactionEnabled(permissions: Record<string, unknown>, index: number): boolean {
+  const value = permissions[`reaction_${index}`];
+  return typeof value === 'boolean' ? value : index < 5 || !COMMUNITY_REACTIONS.slice(0, 5).some((_, i) => permissions[`reaction_${i}`] === false);
+}
+function withReactionSelection(permissions: Record<string, unknown>, change: (index: number) => boolean): Record<string, unknown> {
+  return { ...permissions, ...Object.fromEntries(COMMUNITY_REACTIONS.map((_, index) => [`reaction_${index}`, change(index)])) };
+}
 type CommunityChatSettings = { conversationId: string; allowedReactions: string[]; welcome: { text: string; membershipId: string } | null };
 
 function MemberWelcomeNotice({ text, membershipId, userId }: { text: string; membershipId: string; userId: string }) {
@@ -189,6 +196,8 @@ interface Conversation {
   memberCount?: number;
   onlineMemberCount?: number;
   currentRole?: string;
+  channelCanModerateDelete?: boolean;
+  channelCanPublish?: boolean;
   entityId?: string;
   description?: string;
   handle?: string;
@@ -920,6 +929,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         partnerId: conv.partner?.id,
         memberCount: conv.memberCount,
         currentRole: conv.currentRole,
+        channelCanModerateDelete: conv.channelCanModerateDelete,
+        channelCanPublish: conv.channelCanPublish,
         entityId: conv.entityId ?? conv.group?.id ?? conv.channel?.id,
         muted: Boolean(conv.mutedAt),
         description: conv.description,
@@ -952,7 +963,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       const next = (data?.conversations ?? []).map((conv: any) => ({
         id: conv.id, type: (conv.type || (conv.isGroup ? 'GROUP' : 'DIRECT')).toLowerCase(), name: conv.name || conv.partner?.fullName || conv.partner?.username || 'Conversation', avatar: conv.partner?.avatar || conv.avatar,
         lastMessage: conv.lastMessage ? { text: conversationPreviewText(conv.lastMessage.content ?? conv.lastMessage.text ?? '', conv.lastMessage.type), sender: conv.lastMessage.sender?.username ?? 'Unknown', senderId: conv.lastMessage.senderId ?? conv.lastMessage.sender?.id, isOwn: (conv.lastMessage.senderId ?? conv.lastMessage.sender?.id) === user?.id, timestamp: conv.lastMessage.createdAt ?? conv.lastMessage.timestamp, read: Boolean(conv.lastMessage.read), type: conv.lastMessage.type ?? 'TEXT', hasAttachments: Array.isArray(conv.lastMessage.attachments) && conv.lastMessage.attachments.length > 0 } : undefined,
-        unread: conv.unreadCount ?? 0, description: conv.description, handle: conv.handle, participants: conv.participants ?? [], online: (conv.type || (conv.isGroup ? 'GROUP' : 'DIRECT')).toUpperCase() === 'DIRECT' ? Boolean(conv.partner?.userPresence?.isOnline ?? conv.partner?.isOnline ?? conv.online) : false, onlineMemberCount: typeof conv.onlineMemberCount === 'number' ? conv.onlineMemberCount : undefined, username: conv.partner?.username, verified: Boolean(conv.partner?.verified), verificationType: conv.partner?.verificationType || undefined, lastSeen: conv.partner?.userPresence?.lastActive, partnerId: conv.partner?.id, memberCount: conv.memberCount, currentRole: conv.currentRole, entityId: conv.entityId,
+        unread: conv.unreadCount ?? 0, description: conv.description, handle: conv.handle, participants: conv.participants ?? [], online: (conv.type || (conv.isGroup ? 'GROUP' : 'DIRECT')).toUpperCase() === 'DIRECT' ? Boolean(conv.partner?.userPresence?.isOnline ?? conv.partner?.isOnline ?? conv.online) : false, onlineMemberCount: typeof conv.onlineMemberCount === 'number' ? conv.onlineMemberCount : undefined, username: conv.partner?.username, verified: Boolean(conv.partner?.verified), verificationType: conv.partner?.verificationType || undefined, lastSeen: conv.partner?.userPresence?.lastActive, partnerId: conv.partner?.id, memberCount: conv.memberCount, currentRole: conv.currentRole, channelCanModerateDelete: conv.channelCanModerateDelete, channelCanPublish: conv.channelCanPublish, entityId: conv.entityId,
       }));
       setConversations(previous => [...previous, ...next.filter((item: Conversation) => !previous.some(existing => existing.id === item.id))]);
       setConversationCursor(data?.nextCursor ?? null);
@@ -1194,7 +1205,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     setSwipeOffset(null);
     if (start.offset < 56) return;
     const target = messages.find(message => message.id === start.id);
-    if (!target || target.pending) return;
+    if (!target || target.pending || !canPublish) return;
     setReplyingTo(createReply(activeConversation as string, target));
     if ('vibrate' in navigator) navigator.vibrate(14);
   };
@@ -2119,18 +2130,18 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const deleteExistingMessage = (message: Message) => {
-    if (!token) return;
+    if (!token || !canDeleteMessage(message)) return;
     setDeleteForEveryone(false);
     setDeleteConfirmMessage(message);
   };
 
   const confirmDeleteMessage = async () => {
     const message = deleteConfirmMessage;
-    if (!token || !message) return;
+    if (!token || !message || !canDeleteMessage(message)) return;
     setDeleteConfirmMessage(null);
     setDeleteForEveryone(false);
     try {
-      const result = await apiDelete<any>(`/api/messages/message/${message.id}?forEveryone=${deleteForEveryone && message.isOwn}`, token);
+      const result = await apiDelete<any>(`/api/messages/message/${message.id}?forEveryone=${activeConv?.type === 'channel' || (deleteForEveryone && message.isOwn)}`, token);
       const deleted = normalizeMessage(result.data ?? result);
       // A deleted message is wiped from the conversation — never shown as a
       // placeholder or tombstone. Removing it from local state immediately
@@ -2143,7 +2154,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
   const requestDeleteSelectedMessages = () => {
     const selected = messages.filter(message => selectedMessageIds.has(message.id));
-    if (!selected.length) return;
+    if (!selected.length || !selected.every(canDeleteMessage)) return;
     setDeleteForEveryone(false);
     setDeleteSelectedConfirmOpen(true);
   };
@@ -2151,7 +2162,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const confirmDeleteSelectedMessages = async () => {
     if (!token) return;
     const selected = messages.filter(message => selectedMessageIds.has(message.id));
-    const deletable = selected;
+    const deletable = selected.every(canDeleteMessage) ? selected : [];
     if (!deletable.length) {
       setDeleteSelectedConfirmOpen(false);
       closeMessageSelection();
@@ -2161,7 +2172,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     const results: Array<PromiseSettledResult<any>> = [];
     for (let index = 0; index < deletable.length; index += 10) {
       const batch = await Promise.allSettled(deletable.slice(index, index + 10).map(message =>
-        apiDelete<any>(`/api/messages/message/${message.id}?forEveryone=${deleteForEveryone && message.isOwn}`, token)
+        apiDelete<any>(`/api/messages/message/${message.id}?forEveryone=${activeConv?.type === 'channel' || (deleteForEveryone && message.isOwn)}`, token)
       ));
       results.push(...batch);
     }
@@ -2216,6 +2227,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     swipeOffsetRef.current = 0;
     setSwipeOffset(null);
     setDeleteSelectedConfirmOpen(false);
+    setReactionPickerMessageId(null);
     setSelectedMessageIds(new Set());
   };
 
@@ -2547,7 +2559,12 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const activeConv = conversations.find(c => c.id === activeConversation);
   const activeCommunitySettings = communityChatSettings?.conversationId === activeConversation ? communityChatSettings : null;
   const visibleReactions = activeConv?.type === 'direct' ? [...COMMUNITY_REACTIONS] : activeCommunitySettings?.allowedReactions ?? [];
-  const canPublish = activeConv?.type !== 'channel' || ['OWNER', 'ADMIN', 'MODERATOR'].includes(activeConv.currentRole || '');
+  const canPublish = activeConv?.type !== 'channel' || activeConv.channelCanPublish === true || ['OWNER', 'ADMIN', 'MODERATOR'].includes(activeConv.currentRole || '');
+  const canDeleteMessage = (message: Message) => !message.pending && !message.deletedAt && (activeConv?.type !== 'channel' || message.isOwn || activeConv.currentRole === 'OWNER' || (['ADMIN', 'MODERATOR'].includes(activeConv.currentRole || '') && activeConv.channelCanModerateDelete === true));
+  const selectedMessages = messages.filter(message => selectedMessageIds.has(message.id));
+  const selectedReactionMessage = selectedMessages.length === 1 && !selectedMessages[0].pending && !selectedMessages[0].deletedAt ? selectedMessages[0] : null;
+  const canDeleteSelection = selectedMessages.length > 0 && selectedMessages.every(canDeleteMessage);
+  const canEditSelection = selectedMessages.length === 1 && selectedMessages[0].isOwn && !selectedMessages[0].deletedAt && canPublish;
 
   // Private 1-to-1 voice/video calling (WebRTC + Socket.IO signaling). The call
   // session itself is owned by the global CallProvider so incoming calls and
@@ -2811,7 +2828,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       setManagedEntity(updated);
       setPermissionDraft(updated.permissions || {});
       const permissions = updated.permissions || {};
-      setCommunityChatSettings(previous => ({ conversationId, allowedReactions: permissions.reactionsEnabled === false ? [] : COMMUNITY_REACTIONS.filter((_, index) => permissions[`reaction_${index}`] !== false), welcome: previous?.conversationId === conversationId ? previous.welcome : null }));
+      void fetchConversations();
+      setCommunityChatSettings(previous => ({ conversationId, allowedReactions: permissions.reactionsEnabled === false ? [] : COMMUNITY_REACTIONS.filter((_, index) => reactionEnabled(permissions, index)), welcome: previous?.conversationId === conversationId ? previous.welcome : null }));
       showToast?.({ type: 'success', title: 'Community settings saved', message: 'Your changes are active.' });
     } catch (err: any) {
       if (entityInfoRequestRef.current === requestId && activeConversationRef.current === conversationId) showToast?.({ type: 'error', title: 'Settings not saved', message: err?.message || 'Please try again.' });
@@ -3168,7 +3186,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   return <div key={msg.id} className={inSameRun ? 'mt-[3px]' : ''}>{showDate && <div className="my-4 flex justify-center"><span className="rounded-full bg-[#243646]/95 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-sm">{dateLabel}</span></div>}{msg.id === firstUnreadId && <div className="my-4 flex items-center gap-3"><span className="h-px flex-1 bg-[#d6a83f]/25"/><span className="rounded-full border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#f2c75c]">New messages</span><span className="h-px flex-1 bg-[#d6a83f]/25"/></div>}
                   <div
                     id={`message-${msg.id}`}
-                    className={cn('flex relative scroll-mt-24 transition-shadow touch-pan-y will-change-transform', msg.isOwn ? 'justify-end' : 'justify-start', selectedMessageIds.size > 0 && 'cursor-pointer -mx-3 w-[calc(100%+1.5rem)] py-1.5 pl-[3.25rem] pr-3 transition-colors duration-150 [&_*]:pointer-events-none select-none', selectedMessageIds.has(msg.id) && 'bg-[#d6a83f]/[0.14] shadow-[inset_3px_0_0_#d6a83f]')}
+                    className={cn('flex relative scroll-mt-24 transition-shadow touch-pan-y select-none will-change-transform', msg.isOwn ? 'justify-end' : 'justify-start', selectedMessageIds.size > 0 && 'cursor-pointer -mx-3 w-[calc(100%+1.5rem)] py-1.5 pl-[3.25rem] pr-3 transition-colors duration-150 [&_*]:pointer-events-none select-none', selectedMessageIds.has(msg.id) && 'bg-[#d6a83f]/[0.14] shadow-[inset_3px_0_0_#d6a83f]')}
                     style={swipeOffset?.id === msg.id ? { transform: `translateX(${swipeOffset.offset}px)` } : undefined}
                     role={selectedMessageIds.size > 0 ? "checkbox" : undefined}
                     aria-checked={selectedMessageIds.size > 0 ? selectedMessageIds.has(msg.id) : undefined}
@@ -3354,10 +3372,6 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       <div className={cn('flex items-center gap-1 mt-0.5', msg.isOwn ? 'justify-end mr-1' : 'justify-start ml-1')}>
                         {msg.pinnedAt && <Pin size={9} className="text-white/40" />}
                       </div>
-                      {!msg.pending && !msg.deletedAt && visibleReactions.length > 0 && selectedMessageIds.size === 0 && <div className={cn('flex flex-wrap items-center gap-1', msg.isOwn && 'justify-end')}>
-                        <button type="button" aria-label="Add reaction" aria-expanded={reactionPickerMessageId === msg.id} onClick={() => setReactionPickerMessageId(previous => previous === msg.id ? null : msg.id)} className="flex h-8 w-8 items-center justify-center rounded-full text-white/40 hover:text-[#f2c75c]"><Smile size={15}/></button>
-                        {reactionPickerMessageId === msg.id && visibleReactions.map(reaction => <button key={reaction} type="button" aria-label={`React with ${reaction}`} onClick={() => { setReactionPickerMessageId(null); void reactToMessage(msg, reaction); }} className="grid h-9 w-9 place-items-center rounded-full bg-white/[0.06] text-lg hover:bg-[#d6a83f]/15">{reaction}</button>)}
-                      </div>}
                       {msg.reactions && msg.reactions.length > 0 && <div className={cn('mt-1 flex flex-wrap gap-1', msg.isOwn && 'justify-end')}>{Array.from(new Set(msg.reactions.map(item => item.reaction))).map(reaction => <button key={reaction} onClick={() => reactToMessage(msg, reaction)} disabled={!visibleReactions.includes(reaction as typeof COMMUNITY_REACTIONS[number]) && !msg.reactions?.some(item => item.reaction === reaction && item.userId === user?.id)} className="rounded-full border border-white/10 bg-[#161616] px-2 py-0.5 text-xs disabled:opacity-60">{reaction} {msg.reactions?.filter(item => item.reaction === reaction).length}</button>)}</div>}
                     </div>
                     </div>
@@ -3386,12 +3400,16 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
             {/* Message Input */}
             {selectedMessageIds.size > 0 ? (
               <div className="sticky bottom-0 z-30 shrink-0 border-t border-white/[0.08] bg-[#1F2630] px-3 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">
-                <div className="grid grid-cols-5 gap-1.5">
-                  <button type="button" disabled={selectedMessageIds.size !== 1} onClick={() => { const selected = messages.find(message => selectedMessageIds.has(message.id)); if (selected) { setReplyingTo(createReply(activeConversation as string, selected)); closeMessageSelection(); } }} className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl bg-[#293441] text-[10px] font-semibold text-white/85 transition hover:bg-[#354252] disabled:opacity-35"><MessageCircle size={17}/>Reply</button>
+                {selectedReactionMessage && visibleReactions.length > 0 && <div className="mb-2 flex flex-wrap items-center justify-center gap-1 rounded-xl border border-white/10 bg-[#151c25] p-2">
+                  {(reactionPickerMessageId === selectedReactionMessage.id ? visibleReactions : visibleReactions.slice(0, 6)).map(reaction => <button key={reaction} type="button" aria-label={`React with ${reaction}`} onClick={() => { void reactToMessage(selectedReactionMessage, reaction); closeMessageSelection(); }} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/[0.06] text-xl hover:bg-[#d6a83f]/15">{reaction}</button>)}
+                  {visibleReactions.length > 6 && <button type="button" aria-label={reactionPickerMessageId === selectedReactionMessage.id ? 'Collapse reactions' : 'More reactions'} aria-expanded={reactionPickerMessageId === selectedReactionMessage.id} onClick={() => setReactionPickerMessageId(previous => previous === selectedReactionMessage.id ? null : selectedReactionMessage.id)} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#f2c75c]">{reactionPickerMessageId === selectedReactionMessage.id ? '⌃' : '⌄'}</button>}
+                </div>}
+                <div className="flex gap-1.5 [&>button]:flex-1">
+                  {canPublish && <button type="button" disabled={selectedMessageIds.size !== 1} onClick={() => { const selected = messages.find(message => selectedMessageIds.has(message.id)); if (selected) { setReplyingTo(createReply(activeConversation as string, selected)); closeMessageSelection(); } }} className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl bg-[#293441] text-[10px] font-semibold text-white/85 transition hover:bg-[#354252] disabled:opacity-35"><MessageCircle size={17}/>Reply</button>}
                   <button type="button" onClick={() => void forwardSelectedMessages()} className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl bg-[#293441] text-[10px] font-semibold text-white/85 transition hover:bg-[#354252]"><Forward size={17}/>Forward</button>
                   <button type="button" onClick={() => void copySelectedMessages()} className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl bg-[#293441] text-[10px] font-semibold text-white/85 transition hover:bg-[#354252]"><Copy size={17}/>Copy</button>
-                  <button type="button" disabled={selectedMessageIds.size !== 1 || !messages.find(message => selectedMessageIds.has(message.id))?.isOwn} onClick={() => { const selected = messages.find(message => selectedMessageIds.has(message.id)); if (selected) { closeMessageSelection(); editExistingMessage(selected); } }} className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl bg-[#293441] text-[10px] font-semibold text-white/85 transition hover:bg-[#354252] disabled:opacity-35"><Pencil size={17}/>Edit</button>
-                  <button type="button" onClick={requestDeleteSelectedMessages} className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl bg-[#4a2c32] text-[10px] font-semibold text-[#ffb9bd] transition hover:bg-[#5a343b]"><Trash2 size={17}/>Delete</button>
+                  {canEditSelection && <button type="button" onClick={() => { const selected = messages.find(message => selectedMessageIds.has(message.id)); if (selected) { closeMessageSelection(); editExistingMessage(selected); } }} className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl bg-[#293441] text-[10px] font-semibold text-white/85 transition hover:bg-[#354252] disabled:opacity-35"><Pencil size={17}/>Edit</button>}
+                  {canDeleteSelection && <button type="button" onClick={requestDeleteSelectedMessages} className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl bg-[#4a2c32] text-[10px] font-semibold text-[#ffb9bd] transition hover:bg-[#5a343b]"><Trash2 size={17}/>Delete</button>}
                 </div>
               </div>
             ) : canPublish ? <div className={cn("vanta-chat-composer sticky bottom-0 z-30 shrink-0 bg-transparent px-2.5 pb-[max(8px,env(safe-area-inset-bottom))] pt-2", activeConv.type === 'direct' && 'vanta-direct-composer')}>
@@ -3867,8 +3885,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           </motion.div>
         ))}
 
-        {deleteConfirmMessage && <DeleteConfirmDialog title="Delete message" description="Are you sure you want to delete this message?" confirmLabel="Delete" checkboxLabel={deleteConfirmMessage.isOwn ? (activeConv?.type === "direct" ? "Also delete for @" + (activeConv.username || activeConv.name) : "Also delete for everyone") : undefined} checkboxChecked={deleteForEveryone} onCheckboxChange={setDeleteForEveryone} onCancel={() => { setDeleteConfirmMessage(null); setDeleteForEveryone(false); }} onConfirm={() => void confirmDeleteMessage()} />}
-        {deleteSelectedConfirmOpen && <DeleteConfirmDialog title="Delete selected messages" description="Are you sure you want to delete the selected messages?" confirmLabel="Delete" checkboxLabel={messages.some(message => selectedMessageIds.has(message.id) && message.isOwn) ? (activeConv?.type === "direct" ? "Also delete for @" + (activeConv.username || activeConv.name) : "Also delete for everyone") : undefined} checkboxChecked={deleteForEveryone} onCheckboxChange={setDeleteForEveryone} onCancel={() => { setDeleteSelectedConfirmOpen(false); setDeleteForEveryone(false); }} onConfirm={() => void confirmDeleteSelectedMessages()} />}
+        {deleteConfirmMessage && <DeleteConfirmDialog title="Delete message" description={activeConv?.type === 'channel' ? 'This post will be removed for everyone in the channel.' : 'By default this removes the message only for you.'} confirmLabel={activeConv?.type === 'channel' ? 'Delete for everyone' : 'Delete'} checkboxLabel={activeConv?.type !== 'channel' && deleteConfirmMessage.isOwn ? (activeConv?.type === "direct" ? "Also delete for @" + (activeConv.username || activeConv.name) : "Also delete for everyone") : undefined} checkboxChecked={deleteForEveryone} onCheckboxChange={setDeleteForEveryone} onCancel={() => { setDeleteConfirmMessage(null); setDeleteForEveryone(false); }} onConfirm={() => void confirmDeleteMessage()} />}
+        {deleteSelectedConfirmOpen && <DeleteConfirmDialog title="Delete selected messages" description={activeConv?.type === 'channel' ? 'These posts will be removed for everyone in the channel.' : 'By default this removes the selected messages only for you.'} confirmLabel={activeConv?.type === 'channel' ? 'Delete for everyone' : 'Delete'} checkboxLabel={activeConv?.type !== 'channel' && messages.some(message => selectedMessageIds.has(message.id) && message.isOwn) ? (activeConv?.type === "direct" ? "Also delete for @" + (activeConv.username || activeConv.name) : "Also delete for everyone") : undefined} checkboxChecked={deleteForEveryone} onCheckboxChange={setDeleteForEveryone} onCancel={() => { setDeleteSelectedConfirmOpen(false); setDeleteForEveryone(false); }} onConfirm={() => void confirmDeleteSelectedMessages()} />}
         {editEntityOpen && activeConv && activeConv.type !== 'direct' && (<>
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => closeChatSubview(() => setEditEntityOpen(false))} className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm" aria-label="Close management" />
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] pointer-events-none"><motion.div initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', damping: 30, stiffness: 320 }} className="vanta-entity-settings pointer-events-auto ml-auto h-[var(--chat-viewport-height,100dvh)] w-full max-w-none overflow-y-auto overscroll-contain border-0 bg-[#1F2630] pb-[max(16px,env(safe-area-inset-bottom))]">
@@ -3962,7 +3980,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
             {entitySettingsTab === 'engagement' && canManageEntityPermissions && <div className="space-y-4 pb-4">
               <div className="rounded-xl border border-white/[0.08] bg-[#151517] p-4">
                 <div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-[#f2c75c]">Reactions</h3><p className="mt-1 text-xs text-white/50">Choose which reactions members can add.</p></div><button type="button" role="switch" aria-label="Enable reactions" aria-checked={permissionDraft.reactionsEnabled !== false} onClick={() => setPermissionDraft(previous => ({ ...previous, reactionsEnabled: previous.reactionsEnabled === false }))} className={cn('relative h-7 w-12 shrink-0 rounded-full border', permissionDraft.reactionsEnabled !== false ? 'border-[#d6a83f]/60 bg-[#d6a83f]/25' : 'border-white/15 bg-[#202023]')}><span className={cn('absolute top-1 h-5 w-5 rounded-full transition-all', permissionDraft.reactionsEnabled !== false ? 'left-6 bg-[#f2c75c]' : 'left-1 bg-white/50')}/></button></div>
-                {permissionDraft.reactionsEnabled !== false && <div className="mt-4 grid grid-cols-5 gap-2">{COMMUNITY_REACTIONS.map((reaction, index) => <button key={reaction} type="button" aria-label={`Allow ${reaction} reaction`} aria-pressed={permissionDraft[`reaction_${index}`] !== false} onClick={() => setPermissionDraft(previous => ({ ...previous, [`reaction_${index}`]: previous[`reaction_${index}`] === false }))} className={cn('min-h-12 rounded-lg border text-xl', permissionDraft[`reaction_${index}`] !== false ? 'border-[#d6a83f]/45 bg-[#d6a83f]/10' : 'border-white/10 opacity-40')}>{reaction}</button>)}</div>}
+                {permissionDraft.reactionsEnabled !== false && <div className="mt-4 grid grid-cols-5 gap-2"><div className="col-span-5 flex justify-between text-xs text-[#f2c75c]"><button type="button" className="min-h-10" onClick={() => setPermissionDraft(previous => withReactionSelection(previous, () => true))}>Select all</button><button type="button" className="min-h-10" onClick={() => setPermissionDraft(previous => withReactionSelection(previous, () => false))}>Deselect all</button></div>{COMMUNITY_REACTIONS.map((reaction, index) => <button key={reaction} type="button" aria-label={`Allow ${reaction} reaction`} aria-pressed={reactionEnabled(permissionDraft, index)} onClick={() => setPermissionDraft(previous => withReactionSelection(previous, i => i === index ? !reactionEnabled(previous, i) : reactionEnabled(previous, i)))} className={cn('min-h-12 rounded-lg border text-xl', reactionEnabled(permissionDraft, index) ? 'border-[#d6a83f]/45 bg-[#d6a83f]/10' : 'border-white/10 opacity-40')}>{reaction}</button>)}</div>}
               </div>
               <div className="rounded-xl border border-white/[0.08] bg-[#151517] p-4">
                 <h3 className="text-sm font-semibold text-[#f2c75c]">Welcome message</h3><p className="mt-1 text-xs leading-relaxed text-white/50">New members see this personal greeting when they open the chat. Leave it empty to turn it off.</p>

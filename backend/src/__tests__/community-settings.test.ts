@@ -12,6 +12,11 @@ describe('Community engagement settings', () => {
     expect(allowedCommunityReactions(selected)).toContain('❤️');
     expect(allowedCommunityReactions(mergeCommunitySettings(selected, { reactionsEnabled: false }, [], enabled))).toEqual([]);
   });
+  it('preserves existing indices and restricted legacy settings', () => {
+    expect(COMMUNITY_REACTIONS.slice(0, 5)).toEqual(['❤️', '😂', '🔥', '👏', '👍']);
+    expect(allowedCommunityReactions('{"reaction_1":false}')).toEqual(['❤️', '🔥', '👏', '👍']);
+    expect(allowedCommunityReactions(mergeCommunitySettings('{"reaction_1":false}', { reaction_5: true }, [], enabled))).toContain('👎');
+  });
   it('preserves retention and unrelated settings and rejects untrusted keys or types', () => {
     const merged = mergeCommunitySettings('{"autoDeleteSeconds":3600,"sendMessages":false}', { sendMessages: 'true', postMessages: true, autoDeleteSeconds: 0, welcomeEnabledAt: '2000-01-01', reaction_0: false }, ['sendMessages'], enabled);
     expect(readCommunitySettings(merged)).toEqual({ autoDeleteSeconds: 3600, sendMessages: false, reaction_0: false });
