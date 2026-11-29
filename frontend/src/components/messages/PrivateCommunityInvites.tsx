@@ -38,7 +38,7 @@ export default function PrivateCommunityInvites({ kind, entityId }: { kind: 'gro
     setBusy(true);
     setCreated(null);
     try {
-      const result = await apiPost<{ id: string; shareUrl: string }>(endpoint, { username: username.trim().replace(/^@/, ''), hours }, token);
+      const result = await apiPost<{ id: string; shareUrl: string }>(endpoint, { username: username.trim().replace(/^@/, ''), hours }, token, undefined, { noRetry: true });
       setCreated(result);
       setUsername('');
       setAttempt(n => n + 1);
