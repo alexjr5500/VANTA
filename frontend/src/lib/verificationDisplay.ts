@@ -12,3 +12,11 @@ export function membershipLabel(status: VerificationStatus): string {
 export function verificationHistoryLabel(value: string): string {
   return /^PLAN_ASSIGNED_/i.test(value) ? 'Badge plan assigned: ' + verificationWords(value.replace(/^PLAN_ASSIGNED_/i, '')) : verificationWords(value);
 }
+
+/** UI eligibility only. The checkout backend remains authoritative. */
+export function canSelectBadgePlan(status: VerificationStatus | null, tier: 'BLUE' | 'GOLD', gift = false): boolean {
+  if (gift) return true;
+  if (!status || status.badgeStatus === 'SUSPENDED') return false;
+  const active = activeBadgeType(status);
+  return !active || (active === 'BLUE' && tier === 'GOLD');
+}
