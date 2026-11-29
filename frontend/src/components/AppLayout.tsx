@@ -113,23 +113,24 @@ const MobileMenu = memo(function MobileMenu({
             onClick={onClose}
           />
           <motion.aside
-            className="vanta-edge-menu fixed left-3 right-3 top-[3.75rem] z-50 mx-auto flex max-h-[calc(var(--vanta-vh,100dvh)-5rem)] w-auto max-w-[480px] flex-col overflow-hidden rounded-2xl border border-white/[0.10] bg-[#1F2630]/[0.99] shadow-[0_20px_70px_rgba(0,0,0,0.72)] backdrop-blur-2xl"
+            className="vanta-edge-menu fixed left-3 right-3 top-[3.75rem] z-50 mx-auto flex max-h-[calc(var(--vanta-vh,100dvh)-5rem)] w-auto max-w-[480px] flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] shadow-[0_20px_70px_rgba(0,0,0,0.72)] backdrop-blur-2xl"
             initial={{ opacity: 0, y: -8, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.16, ease: 'easeOut' }}
           >
             
-            <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#1F2630] px-4">
+            <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--header-surface)] px-4">
               <div className="flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.10] bg-[#27313d]">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-secondary)]">
                   <VantaLogo size={16} className="text-[#c9a227]" />
                 </div>
                 <span className="text-base font-semibold tracking-[.18em] text-[#c9a227]">VANTA</span>
               </div>
               <button
+                type="button"
                 onClick={onClose}
-                className="rounded-xl p-2 text-gray-400 hover:bg-white/[0.05] transition"
+                className="grid h-11 w-11 place-items-center rounded-xl text-[var(--text-primary)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] transition-colors"
                 aria-label="Close menu"
               >
                 <X size={18} />
@@ -138,7 +139,7 @@ const MobileMenu = memo(function MobileMenu({
 
             {/* User card */}
             {user && (
-              <div className="px-4 py-3 border-b border-white/[0.04]">
+              <div className="px-4 py-3 border-b border-[var(--border)]">
                 <div className="flex items-center gap-3">
                   <Avatar
                     src={user.profile?.avatarUrl || user.avatarUrl || user.avatar}
@@ -148,8 +149,8 @@ const MobileMenu = memo(function MobileMenu({
                     status="online"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-white truncate">{user.fullName || user.username || 'Guest'}</p>
-                    <p className="text-[10px] text-gray-400">@{user.username || 'user'}</p>
+                    <p className="text-sm font-semibold text-[var(--text-primary)] truncate">{user.fullName || user.username || 'Guest'}</p>
+                    <p className="text-xs text-[var(--text-secondary)]">@{user.username || 'user'}</p>
                   </div>
                 </div>
               </div>
@@ -165,17 +166,18 @@ const MobileMenu = memo(function MobileMenu({
                       key={item.href}
                       href={item.href}
                       onClick={onClose}
+                      aria-current={isActive ? 'page' : undefined}
                       className={cn(
-                        'flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-2.5 transition-all',
+                        'flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]',
                         isActive
-                          ? 'border-[#c9a227]/25 bg-white/[0.035] text-[#c9a227]'
-                          : 'border-transparent bg-transparent text-white/70 hover:border-white/[0.08] hover:bg-white/[0.045]'
+                          ? 'border-[var(--active-border)] bg-[var(--active-soft)] text-[var(--text-primary)] font-semibold'
+                          : 'border-transparent bg-transparent text-[var(--text-secondary)] hover:border-[var(--border)] hover:bg-[var(--surface-hover)]'
                       )}
                     >
                       <span className="relative">
-                        <Icon size={17} className="text-[var(--vanta-gold-bright)]" />
+                        <Icon size={17} aria-hidden="true" className={isActive ? "text-[var(--active)]" : "text-[var(--text-secondary)]"} />
                         {navBadgeFor(item.href) > 0 && (
-                          <span className="absolute -right-2 -top-2 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#c9a227] px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[#0d0d0f]">
+                          <span className="absolute -right-2 -top-2 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#c9a227] px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[var(--surface)]">
                             {navBadgeFor(item.href) > 99 ? '99+' : navBadgeFor(item.href)}
                           </span>
                         )}
@@ -189,10 +191,11 @@ const MobileMenu = memo(function MobileMenu({
             </nav>
 
             {/* Bottom actions */}
-            <div className="shrink-0 border-t border-white/[0.06] px-3 py-2">
+            <div className="shrink-0 border-t border-[var(--border)] px-3 py-2">
               <button
+                type="button"
                 onClick={onLogout}
-                className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 w-full text-sm text-red-400 hover:bg-white/[0.04] transition mt-1"
+                className="flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 w-full text-sm text-[var(--error)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] transition-colors mt-1"
                 aria-label="Logout"
               >
                 <LogOut size={16} />

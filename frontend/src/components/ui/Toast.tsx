@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useCallback, type ReactNode } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { X, CheckCircle, AlertCircle, Info, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -33,20 +33,21 @@ const icons = {
 };
 
 const colors = {
-  success: 'border-emerald-500/20 bg-emerald-500/10',
-  error: 'border-red-500/20 bg-red-500/10',
-  info: 'border-[#151517]0/20 bg-[#c8c8cc]/10',
-  warning: 'border-amber-500/20 bg-amber-500/10',
+  success: 'border-[var(--success-border)]',
+  error: 'border-[var(--error-border)]',
+  info: 'border-[var(--border-strong)]',
+  warning: 'border-[var(--warning-border)]',
 };
 
 const iconColors = {
   success: 'text-emerald-400',
   error: 'text-red-400',
-  info: 'text-[#c8c8cc]',
+  info: 'text-[var(--text-secondary)]',
   warning: 'text-amber-400',
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const reduceMotion = useReducedMotion();
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const removeToast = useCallback((id: string) => {
@@ -70,32 +71,35 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ showToast, success, error, info, warning }}>
       {children}
-      <div className="fixed bottom-4 right-4 left-4  z-[200] flex flex-col gap-2   pointer-events-none">
+      <div className="pointer-events-none fixed bottom-[calc(1rem+var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom,0px)))] left-4 right-4 z-[200] mx-auto flex max-w-md flex-col gap-2">
         <AnimatePresence>
           {toasts.map((toast) => {
             const Icon = icons[toast.type];
             return (
               <motion.div
                 key={toast.id}
-                initial={{ opacity: 0, y: 20, scale: 0.95 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 20, scale: 0.95 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -20, scale: 0.95 }}
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -20, scale: 0.95 }}
+                transition={reduceMotion ? { duration: 0 } : undefined}
                 className={cn(
-                  'pointer-events-auto rounded-2xl border p-4 backdrop-blur-xl shadow-xl',
+                  'pointer-events-auto rounded-2xl border bg-[var(--surface)] p-3 shadow-xl',
                   colors[toast.type]
                 )}
               >
                 <div className="flex items-start gap-3">
-                  <Icon size={18} className={cn('shrink-0 mt-0.5', iconColors[toast.type])} />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-white">{toast.title}</p>
+                  <Icon size={18} aria-hidden="true" className={cn('shrink-0 mt-0.5', iconColors[toast.type])} />
+                  <div role={toast.type === 'error' ? 'alert' : 'status'} aria-atomic="true" className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-[var(--text-primary)]">{toast.title}</p>
                     {toast.message && (
-                      <p className="text-xs text-white/60 mt-0.5">{toast.message}</p>
+                      <p className="text-xs text-[var(--text-secondary)] mt-0.5">{toast.message}</p>
                     )}
                   </div>
                   <button
+                    type="button"
+                    aria-label="Dismiss notification"
                     onClick={() => removeToast(toast.id)}
-                    className="shrink-0 rounded-lg p-1 text-white/30 hover:text-white/60 transition"
+                    className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] transition-colors"
                   >
                     <X size={14} />
                   </button>
