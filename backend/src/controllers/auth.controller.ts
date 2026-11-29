@@ -29,9 +29,9 @@ export const register = async (req: Request, res: Response): Promise<void> => {
     }
     if (parsedDateOfBirth) {
       const today = new Date();
-      const minimumBirthDate = new Date(today.getFullYear() - 13, today.getMonth(), today.getDate());
+      const minimumBirthDate = new Date(Date.UTC(today.getUTCFullYear() - 18, today.getUTCMonth(), today.getUTCDate()));
       if (parsedDateOfBirth > minimumBirthDate) {
-        res.status(400).json({ error: 'You must be at least 13 years old to create a VANTA account' });
+        res.status(400).json({ error: 'You must be at least 18 years old to create a VANTA account' });
         return;
       }
     }
