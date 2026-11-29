@@ -1,3 +1,4 @@
+import { ageEligibility, isAgeRecoveryRequest } from './ageEligibility';
 /**
  * Enterprise authentication and authorization middleware for VANTA.
  * Replaces the existing basic auth middleware with comprehensive security checks.
@@ -71,7 +72,7 @@ export async function authenticate(req: AuthenticatedRequest, res: Response, nex
     }
 
     // Check if user is still active
-    const accountSelect = { id: true, status: true, role: true, suspendedAt: true, suspendedUntil: true } as const;
+    const accountSelect = { id: true, status: true, role: true, suspendedAt: true, suspendedUntil: true, dateOfBirth: true } as const;
     let user = await prisma.user.findUnique({
       where: { id: decoded.userId },
       select: accountSelect,
@@ -154,6 +155,12 @@ export async function authenticate(req: AuthenticatedRequest, res: Response, nex
         code: statusError.code,
         accountStatus: user.status,
       });
+      return;
+    }
+
+    const eligibility = ageEligibility(user.dateOfBirth);
+    if (eligibility !== 'adult' && !isAgeRecoveryRequest(req.method || 'GET', req.originalUrl || req.url || req.path, eligibility)) {
+      res.status(403).json({ error: 'VANTA is restricted to adults aged 18 or older.', code: eligibility === 'required' ? 'AGE_DECLARATION_REQUIRED' : 'AGE_RESTRICTED' });
       return;
     }
 
