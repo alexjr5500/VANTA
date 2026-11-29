@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { API_BASE_URL } from "@/lib/api";
@@ -9,12 +10,39 @@ import { useAuth } from "@/context/AuthContext";
 const ANALYTICS_KEY = "vanta_cookie_analytics_consent";
 const MARKETING_KEY = "vanta_cookie_marketing_consent";
 
-function normalizeConsent(value: string | null | undefined): string | null {
-  return !value || value === "not_set" ? null : value;
+// Device-level prompt choice is independent of the authenticated consent cache.
+// Never erase it because a restricted account or a network outage cannot load consent.
+const PROMPT_KEY = "vanta_cookie_prompt_choice";
+type Choice = "granted" | "denied";
+function normalizeConsent(value: string | null | undefined): Choice | null {
+  return value === "granted" || value === "denied" ? value : null;
+}
+function readPromptChoice(): Choice | null {
+  try {
+    const saved = normalizeConsent(localStorage.getItem(PROMPT_KEY));
+    if (saved) return saved;
+    // Migrate existing explicit decisions (mixed preferences are not a blanket grant).
+    const a = normalizeConsent(localStorage.getItem(ANALYTICS_KEY));
+    const m = normalizeConsent(localStorage.getItem(MARKETING_KEY));
+    if (!a && !m) return null;
+    const choice = a === "granted" && m === "granted" ? "granted" : "denied";
+    localStorage.setItem(PROMPT_KEY, choice);
+    return choice;
+  } catch { return null; }
 }
 
 export default function AnalyticsWrapper() {
   const { token, isLoading: authLoading } = useAuth();
+  const pathname = usePathname();
+  const [promptChoice, setPromptChoice] = useState<Choice | null>(null);
+  const [promptReady, setPromptReady] = useState(false);
+  useEffect(() => {
+    const read = () => { setPromptChoice(readPromptChoice()); setPromptReady(true); };
+    read();
+    window.addEventListener("storage", read);
+    window.addEventListener("vanta-consent-updated", read);
+    return () => { window.removeEventListener("storage", read); window.removeEventListener("vanta-consent-updated", read); };
+  }, []);
   const [analyticsConsent, setAnalyticsConsent] = useState<string | null>(null);
   const [marketingConsent, setMarketingConsent] = useState<string | null>(null);
   const [consentLoading, setConsentLoading] = useState(true);
@@ -30,8 +58,12 @@ export default function AnalyticsWrapper() {
     }
 
     const applyLocalConsent = () => {
-      setAnalyticsConsent(normalizeConsent(localStorage.getItem(ANALYTICS_KEY)));
-      setMarketingConsent(normalizeConsent(localStorage.getItem(MARKETING_KEY)));
+      const choice = readPromptChoice();
+      setAnalyticsConsent(choice);
+      setMarketingConsent(choice);
+      try {
+        if (choice) { localStorage.setItem(ANALYTICS_KEY, choice); localStorage.setItem(MARKETING_KEY, choice); }
+      } catch { /* unavailable storage */ }
     };
 
     if (!token) {
@@ -39,6 +71,7 @@ export default function AnalyticsWrapper() {
       setConsentFor("anonymous");
       setConsentLoading(false);
     } else {
+      setConsentLoading(true);
       // A signed-in user's server-side consent record is authoritative. Do not
       // mount third-party analytics from a stale localStorage grant while it is
       // being checked.
@@ -51,7 +84,20 @@ export default function AnalyticsWrapper() {
           if (!response.ok) throw new Error("Unable to verify consent preferences");
           return response.json();
         })
-        .then((preferences) => {
+        .then(async (preferences) => {
+          if (cancelled) return;
+          const choice = readPromptChoice();
+          // Apply an explicit login choice only to preferences that have never
+          // been set on this account. Existing account decisions take precedence.
+          if (choice && preferences?.analytics === "not_set" && preferences?.marketing === "not_set") {
+            const saved = await fetch(`${API_BASE_URL}/api/compliance/consent`, {
+              method: "PUT", credentials: "include",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ analytics: choice, marketing: choice }),
+            });
+            if (!saved.ok) throw new Error("Unable to save consent preferences");
+            preferences = await saved.json();
+          }
           if (cancelled) return;
           const analytics = normalizeConsent(preferences?.analytics);
           const marketing = normalizeConsent(preferences?.marketing);
@@ -78,7 +124,12 @@ export default function AnalyticsWrapper() {
         });
     }
 
-    const sync = () => applyLocalConsent();
+    const sync = () => {
+      if (token) {
+        setAnalyticsConsent(normalizeConsent(localStorage.getItem(ANALYTICS_KEY)));
+        setMarketingConsent(normalizeConsent(localStorage.getItem(MARKETING_KEY)));
+      } else applyLocalConsent();
+    };
     window.addEventListener("vanta-consent-updated", sync);
     return () => {
       cancelled = true;
@@ -110,19 +161,24 @@ export default function AnalyticsWrapper() {
         return;
       }
     }
-    localStorage.setItem(ANALYTICS_KEY, analytics ? "granted" : "denied");
-    localStorage.setItem(MARKETING_KEY, marketing ? "granted" : "denied");
+    const choice = analytics && marketing ? "granted" : "denied";
+    setPromptChoice(choice);
+    try {
+      localStorage.setItem(PROMPT_KEY, choice);
+      localStorage.setItem(ANALYTICS_KEY, analytics ? "granted" : "denied");
+      localStorage.setItem(MARKETING_KEY, marketing ? "granted" : "denied");
+    } catch { /* Storage disabled: preserve the choice for this mounted session. */ }
     setAnalyticsConsent(analytics ? "granted" : "denied");
     setMarketingConsent(marketing ? "granted" : "denied");
     setConsentFor(token || "anonymous");
-    window.dispatchEvent(new Event("vanta-consent-updated"));
+    // The anonymous choice has already been applied above.
   };
 
   return (
     <>
       {consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <Analytics />}
       {consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <SpeedInsights />}
-      {consentIsCurrent && !consentLoading && analyticsConsent === null && (
+      {pathname === "/login" && !token && promptReady && !authLoading && !promptChoice && (
         <aside
           role="dialog"
           aria-label="Cookie preferences"
@@ -130,21 +186,21 @@ export default function AnalyticsWrapper() {
         >
           <p className="text-sm font-semibold text-white">Your privacy matters</p>
           <p className="mt-1 text-xs leading-5 text-gray-300">
-            VANTA uses optional analytics to understand platform usage and improve the experience.
+            VANTA uses optional analytics and marketing cookies to improve the experience and measure referrals.
             Essential functionality remains enabled. You can change this choice later in Privacy Center.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => saveConsent(true, true)}
-              className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-[#1F2630]"
+              className="flex-1 rounded-lg border border-white/20 px-3 py-2.5 text-xs font-semibold text-white"
             >
               Accept optional cookies
             </button>
             <button
               type="button"
               onClick={() => saveConsent(false, false)}
-              className="rounded-lg border border-white/20 px-3 py-2 text-xs font-medium text-white"
+              className="flex-1 rounded-lg border border-white/20 px-3 py-2.5 text-xs font-semibold text-white"
             >
               Reject optional cookies
             </button>
