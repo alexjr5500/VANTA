@@ -50,6 +50,7 @@ export default function StoryCard({
           >
             <StoryCircle
               src={user.avatar}
+              userId={user.id}
               alt="Your Story"
               active={hasUnviewed}
               showDot
@@ -92,6 +93,7 @@ export default function StoryCard({
       <span className={cn('relative block rounded-full transition-all duration-300', collapsed ? 'h-11 w-11' : compact ? 'h-[52px] w-[52px]' : 'h-[66px] w-[66px]')}>
         <StoryCircle
           src={user.avatar}
+              userId={user.id}
           alt={user.username || 'Story'}
           active={hasUnviewed}
           showDot

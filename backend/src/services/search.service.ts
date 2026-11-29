@@ -55,6 +55,7 @@ export class SearchService {
             username: true,
             fullName: true,
             avatar: true,
+            profile: { select: { avatarUrl: true } },
             bio: true,
             verified: true,
             premium: true,
@@ -76,6 +77,7 @@ export class SearchService {
                 id: true,
                 username: true,
                 avatar: true,
+                profile: { select: { avatarUrl: true } },
                 verified: true,
                 ...BADGE_USER_SELECT,
               },
@@ -129,7 +131,7 @@ export class SearchService {
           },
           take: type === "streams" ? limit : SEARCH_LIMIT_ALL,
           include: {
-            host: { select: { id: true, username: true, avatar: true } },
+            host: { select: { id: true, username: true, avatar: true, profile: { select: { avatarUrl: true } } } },
             category: { select: { name: true } },
           },
         });
@@ -149,7 +151,7 @@ export class SearchService {
           orderBy: { views: "desc" },
           take: type === "videos" ? limit : SEARCH_LIMIT_ALL,
           include: {
-            creator: { select: { id: true, username: true, avatar: true } },
+            creator: { select: { id: true, username: true, avatar: true, profile: { select: { avatarUrl: true } } } },
             _count: { select: { likes: true, comments: true } },
           },
         });
@@ -159,6 +161,8 @@ export class SearchService {
         ...results,
         users: Array.isArray(results.users) ? results.users.map(enrichPublicUser) : results.users,
         posts: Array.isArray(results.posts) ? results.posts.map(enrichItemAuthors) : results.posts,
+        streams: Array.isArray(results.streams) ? results.streams.map(enrichItemAuthors) : results.streams,
+        videos: Array.isArray(results.videos) ? results.videos.map(enrichItemAuthors) : results.videos,
       };
     }, SEARCH_RESULTS_CACHE_TTL);
   }
@@ -175,6 +179,7 @@ export class SearchService {
             username: true,
             fullName: true,
             avatar: true,
+            profile: { select: { avatarUrl: true } },
             verified: true,
             ...BADGE_USER_SELECT,
             _count: { select: { followers: true } },
@@ -185,7 +190,7 @@ export class SearchService {
           orderBy: { viewerCount: "desc" },
           take: limit,
           include: {
-            host: { select: { id: true, username: true, avatar: true } },
+            host: { select: { id: true, username: true, avatar: true, profile: { select: { avatarUrl: true } } } },
             category: { select: { name: true } },
           },
         }),
@@ -198,7 +203,7 @@ export class SearchService {
         }),
       ]);
 
-      return { users: users.map(enrichPublicUser), streams, communities };
+      return { users: users.map(enrichPublicUser), streams: streams.map(enrichItemAuthors), communities };
     }, CACHE_TTL.MEDIUM);
   }
 
@@ -210,7 +215,7 @@ export class SearchService {
           orderBy: { createdAt: "desc" },
           take: limit,
           include: {
-            author: { select: { id: true, username: true, avatar: true } },
+            author: { select: { id: true, username: true, avatar: true, profile: { select: { avatarUrl: true } } } },
             _count: { select: { likes: true, comments: true } },
           },
         }),
@@ -219,7 +224,7 @@ export class SearchService {
           orderBy: { views: "desc" },
           take: limit,
           include: {
-            creator: { select: { id: true, username: true, avatar: true } },
+            creator: { select: { id: true, username: true, avatar: true, profile: { select: { avatarUrl: true } } } },
             _count: { select: { likes: true } },
           },
         }),
@@ -228,12 +233,12 @@ export class SearchService {
           orderBy: { viewerCount: "desc" },
           take: limit,
           include: {
-            host: { select: { id: true, username: true, avatar: true } },
+            host: { select: { id: true, username: true, avatar: true, profile: { select: { avatarUrl: true } } } },
           },
         }),
       ]);
 
-      return { posts: trendingPosts, videos: trendingVideos, liveStreams };
+      return { posts: trendingPosts.map(enrichItemAuthors), videos: trendingVideos.map(enrichItemAuthors), liveStreams: liveStreams.map(enrichItemAuthors) };
     }, CACHE_TTL.MEDIUM);
   }
 }

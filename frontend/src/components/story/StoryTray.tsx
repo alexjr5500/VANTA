@@ -44,29 +44,35 @@ export default function StoryTray({
 }: StoryTrayProps) {
   const { token, user } = useAuth();
   const router = useRouter();
-  const [groups, setGroups] = useState<StoryGroup[]>([]);
+  const [snapshot, setSnapshot] = useState<{ token: string; groups: StoryGroup[] } | null>(null);
+  const groups = snapshot?.token === token ? snapshot?.groups || [] : [];
+  const requestId = useRef(0);
+  const onStoriesChangeRef = useRef(onStoriesChange);
+  onStoriesChangeRef.current = onStoriesChange;
   const [loading, setLoading] = useState(true);
   const [statusCollapsed, setStatusCollapsed] = useState(false);
   const mountedRef = useRef(true);
 
   const load = useCallback(async () => {
+    const current = ++requestId.current;
     if (!token) {
+      setSnapshot(null);
       setLoading(false);
       return;
     }
     setLoading(true);
     try {
       const storyGroups = await fetchStoryGroups(token);
-      if (!mountedRef.current) return;
-      setGroups(storyGroups);
-      onStoriesChange?.(storyGroups);
+      if (!mountedRef.current || current !== requestId.current) return;
+      setSnapshot({ token, groups: storyGroups });
+      onStoriesChangeRef.current?.(storyGroups);
     } catch {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || current !== requestId.current) return;
       // Retain the last successfully loaded stories during transient failures.
     } finally {
-      if (mountedRef.current) setLoading(false);
+      if (mountedRef.current && current === requestId.current) setLoading(false);
     }
-  }, [token, onStoriesChange]);
+  }, [token]);
 
   useEffect(() => {
     const scroller = scrollRef?.current;
@@ -83,6 +89,7 @@ export default function StoryTray({
     const unsubscribe = onStoryFeedChanged(() => void load());
     return () => {
       mountedRef.current = false;
+      requestId.current += 1;
       unsubscribe();
     };
   }, [load, refreshKey]);
@@ -132,7 +139,7 @@ export default function StoryTray({
               fullName: user?.fullName,
               // Auth sessions can expose the Profile table's avatarUrl
               // separately from the legacy User.avatar field.
-              avatar: (typeof user?.avatar === 'string' ? user.avatar : null) || (typeof user?.avatarUrl === 'string' ? user.avatarUrl : null) || (typeof user?.profile?.avatarUrl === 'string' ? user.profile.avatarUrl : null) || (typeof user?.profile?.avatar === 'string' ? user.profile.avatar : null),
+              avatar: (typeof user?.profile?.avatarUrl === 'string' ? user.profile.avatarUrl : null) || (typeof user?.avatarUrl === 'string' ? user.avatarUrl : null) || (typeof user?.avatar === 'string' ? user.avatar : null) || (typeof user?.profile?.avatar === 'string' ? user.profile.avatar : null),
               verified: Boolean(user?.verified),
             }}
             stories={ownGroup?.stories || []}
@@ -147,7 +154,7 @@ export default function StoryTray({
             collapsed={statusCollapsed}
           />}
 
-          {loading ? (
+          {loading && !groups.length ? (
             SKELETON.map(index => (
               <div key={index} className={cn("flex shrink-0 flex-col items-center transition-all duration-300", statusCollapsed ? "w-14 gap-0.5" : "w-[74px] gap-1.5")}>
                 <span className={cn('block animate-pulse rounded-full bg-white/[0.05]', statusCollapsed ? 'h-11 w-11' : compact ? 'h-[55px] w-[55px]' : 'h-[66px] w-[66px]')} />

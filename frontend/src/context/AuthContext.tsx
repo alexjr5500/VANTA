@@ -64,7 +64,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const currentUser = userRef.current || user;
     if (!currentUser) return null;
     const version = Date.now();
-    const incomingAvatar = userData.avatar ?? userData.avatarUrl;
+    const nestedAvatar = userData.profile?.avatarUrl;
+    const incomingAvatar = userData.avatarUrl !== undefined ? userData.avatarUrl : userData.avatar !== undefined ? userData.avatar : typeof nestedAvatar === 'string' || nestedAvatar === null ? nestedAvatar : undefined;
     const incomingBanner = userData.bannerUrl;
     const avatar = options.versionMedia && incomingAvatar !== undefined
       ? versionMediaUrl(incomingAvatar, version)
@@ -75,7 +76,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const nextUser: AuthUser = {
       ...currentUser,
       ...userData,
-      ...(incomingAvatar !== undefined ? { avatar, avatarUrl: avatar } : {}),
+      ...(incomingAvatar !== undefined ? { avatar, avatarUrl: avatar, profile: { ...currentUser.profile, ...userData.profile, avatarUrl: avatar, avatar } } : {}),
       ...(incomingBanner !== undefined ? { bannerUrl } : {}),
     };
     const mediaUpdate = {

@@ -64,7 +64,7 @@ export class LiveService {
         take: limit + 1,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
         include: {
-          host: { select: { id: true, username: true, fullName: true, avatar: true, verified: true, ...BADGE_USER_SELECT } },
+          host: { select: { id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT } },
           category: { select: { name: true } },
           _count: { select: { viewers: true, giftEvents: true } },
         },
@@ -86,9 +86,9 @@ export class LiveService {
       const stream = await prisma.liveStream.findUnique({
         where: { id: streamId, moderationRemovedAt: null },
         include: {
-          host: { select: { id: true, username: true, fullName: true, avatar: true, verified: true, ...BADGE_USER_SELECT, bio: true } },
+          host: { select: { id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT, bio: true } },
           category: { select: { name: true } },
-          coHost: { select: { id: true, username: true, fullName: true, avatar: true, verified: true, ...BADGE_USER_SELECT } },
+          coHost: { select: { id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT } },
           _count: { select: { viewers: true, giftEvents: true, reactions: true } },
         },
       });
@@ -198,7 +198,7 @@ export class LiveService {
               totalViewers: 0,
             },
             include: {
-              host: { select: { id: true, username: true, fullName: true, avatar: true, verified: true, ...BADGE_USER_SELECT } },
+              host: { select: { id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT } },
               category: { select: { name: true } },
             },
           });
@@ -229,7 +229,7 @@ export class LiveService {
                 totalViewers: 0,
               },
               include: {
-                host: { select: { id: true, username: true, fullName: true, avatar: true, verified: true, ...BADGE_USER_SELECT } },
+                host: { select: { id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT } },
                 category: { select: { name: true } },
               },
             });
@@ -518,7 +518,7 @@ export class LiveService {
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       include: {
-        user: { select: { id: true, username: true, avatar: true, verified: true, ...BADGE_USER_SELECT } },
+        user: { select: { id: true, username: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT } },
       },
     });
 
@@ -568,7 +568,7 @@ export class LiveService {
     const chatMessage = await prisma.liveChatMessage.create({
       data: { streamId, userId, message: normalizedMessage },
       include: {
-        user: { select: { id: true, username: true, avatar: true, verified: true, ...BADGE_USER_SELECT } },
+        user: { select: { id: true, username: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT } },
       },
     });
 
@@ -654,7 +654,7 @@ export class LiveService {
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       include: {
-        host: { select: { id: true, username: true, fullName: true, avatar: true, verified: true, ...BADGE_USER_SELECT } },
+        host: { select: { id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT } },
         category: { select: { name: true } },
         _count: { select: { viewers: true, giftEvents: true } },
       },
@@ -711,7 +711,7 @@ export class LiveService {
       },
       orderBy: { viewerCount: 'desc' },
       include: {
-        host: { select: { id: true, username: true, fullName: true, avatar: true, verified: true, ...BADGE_USER_SELECT } },
+        host: { select: { id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT } },
         category: { select: { name: true } },
         _count: { select: { viewers: true } },
       },
@@ -933,7 +933,7 @@ export class LiveService {
       ],
       take: limit,
       include: {
-        host: { select: { id: true, username: true, fullName: true, avatar: true, verified: true, ...BADGE_USER_SELECT } },
+        host: { select: { id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT } },
         category: { select: { name: true } },
         _count: { select: { viewers: true, giftEvents: true } },
       },
@@ -969,7 +969,7 @@ export class LiveService {
       orderBy: { endedAt: 'desc' },
       take: limit,
       include: {
-        host: { select: { id: true, username: true, fullName: true, avatar: true, verified: true, ...BADGE_USER_SELECT } },
+        host: { select: { id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT } },
         category: { select: { name: true } },
         _count: { select: { viewers: true, giftEvents: true } },
       },
@@ -987,6 +987,7 @@ export class LiveService {
         username: true,
         fullName: true,
         avatar: true,
+        profile: { select: { avatarUrl: true } },
         verified: true,
         ...BADGE_USER_SELECT,
         _count: { select: { streamerFollowers: true, liveStreams: true } },
@@ -1001,7 +1002,7 @@ export class LiveService {
     const stream = await prisma.liveStream.findUnique({
       where: { id: streamId, moderationRemovedAt: null },
       include: {
-        host: { select: { id: true, username: true, fullName: true, avatar: true, verified: true, ...BADGE_USER_SELECT } },
+        host: { select: { id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT } },
         category: { select: { name: true } },
         _count: { select: { viewers: true, giftEvents: true, chatMessages: true, reactions: true } },
       },
@@ -1170,7 +1171,7 @@ export class LiveService {
     await this.assertHost(streamId, hostId);
     const message = await prisma.liveChatMessage.findFirst({
       where: { id: messageId, streamId },
-      include: { user: { select: { id: true, username: true, avatar: true } } },
+      include: { user: { select: { id: true, username: true, avatar: true, profile: { select: { avatarUrl: true } } } } },
     });
     if (!message) throw new Error('Message not found');
     const pinned = {
@@ -1178,7 +1179,7 @@ export class LiveService {
       streamId,
       userId: message.userId,
       username: message.user.username,
-      avatar: message.user.avatar,
+      avatar: message.user.profile?.avatarUrl || message.user.avatar,
       message: message.message,
       createdAt: message.createdAt.toISOString(),
     };
@@ -1324,8 +1325,8 @@ export class LiveService {
     const approvedIds = this.parseJsonList(stream.approvedGuests);
 
     const [pendingUsers, approvedUsers] = await Promise.all([
-      prisma.user.findMany({ where: { id: { in: pendingIds } }, select: { id: true, username: true, fullName: true, avatar: true, verified: true, ...BADGE_USER_SELECT } }),
-      prisma.user.findMany({ where: { id: { in: approvedIds } }, select: { id: true, username: true, fullName: true, avatar: true, verified: true, ...BADGE_USER_SELECT } }),
+      prisma.user.findMany({ where: { id: { in: pendingIds } }, select: { id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT } }),
+      prisma.user.findMany({ where: { id: { in: approvedIds } }, select: { id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT } }),
     ]);
 
     const order = (ids: string[], users: Array<{ id: string }>) => ids.map((id) => users.find((u) => u.id === id)).filter(Boolean);

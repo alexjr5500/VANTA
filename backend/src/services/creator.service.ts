@@ -83,7 +83,7 @@ export class CreatorService {
     const user = await prisma.user.findUnique({
       where: { id: userId },
       select: {
-        username: true, fullName: true, avatar: true, verified: true, role: true,
+        username: true, fullName: true, avatar: true, verified: true, role: true, profile: { select: { avatarUrl: true } },
         ...BADGE_USER_SELECT, coins: true, earnings: true,
         wallet: { select: { coinBalance: true, earningsBalance: true, lifetimeEarnings: true } },
         _count: { select: { followers: true, following: true } },
@@ -105,7 +105,7 @@ export class CreatorService {
       getReceivedGiftMetrics(userId),
     ]);
     return {
-      username: user.username, fullName: user.fullName, avatar: user.avatar,
+      username: user.username, fullName: user.fullName, avatar: user.profile?.avatarUrl || user.avatar,
       verified: enrichPublicUser(user).verified, role: user.role,
       totalFollowers: user._count.followers, totalFollowing: user._count.following,
       totalPosts: posts._count._all, totalReels: reels._count._all, totalLiveSessions,

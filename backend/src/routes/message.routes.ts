@@ -8,7 +8,9 @@ const router = Router();
 
 router.use(authenticateJWT);
 // Authenticate first so messaging rate limits are keyed to the real user, not a shared 'unknown' key.
-router.use(rateLimiter.messaging);
+router.use((req, res, next) => (req.method === 'GET' || req.method === 'HEAD'
+  ? rateLimiter.messagingRead(req, res, next)
+  : rateLimiter.messaging(req, res, next)));
 
 router.use(chatContactRoutes);
 router.get('/', getConversations);

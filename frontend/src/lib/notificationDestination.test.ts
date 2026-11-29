@@ -2,6 +2,15 @@ import { describe, it, expect } from 'vitest';
 import { notificationDestination } from './notificationDestination';
 
 describe('notification destinations', () => {
+  it('repairs existing and new verification notifications', () => {
+    expect(notificationDestination({ type: 'system', data: { milestone: 'verification', destination: '/profile/account-id' } })).toBe('/verification/badge');
+    expect(notificationDestination({ type: 'system', data: '{"milestone":"verification","destination":"/verification/badge"}' })).toBe('/verification/badge');
+  });
+  it('does not turn internal account IDs into username routes', () => {
+    expect(notificationDestination({ type: 'follow', actorId: 'account-id' })).toBeNull();
+    expect(notificationDestination({ type: 'follow', entityType: 'profile', entityId: 'account-id' })).toBeNull();
+    expect(notificationDestination({ type: 'ACCOUNT_SUSPENDED', actorId: 'admin-id', data: { destination: '/profile/admin-id' } })).toBeNull();
+  });
   it('opens the protected message request inbox', () => {
     expect(notificationDestination({ type: 'chat_request' })).toBe('/chat/requests');
   });

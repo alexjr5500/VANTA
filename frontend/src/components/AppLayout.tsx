@@ -140,7 +140,8 @@ const MobileMenu = memo(function MobileMenu({
               <div className="px-4 py-3 border-b border-white/[0.04]">
                 <div className="flex items-center gap-3">
                   <Avatar
-                    src={user.avatar}
+                    src={user.profile?.avatarUrl || user.avatarUrl || user.avatar}
+                    userId={user.id}
                     alt={user.username || 'User'}
                     size="md"
                     status="online"
@@ -210,6 +211,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { user, logout } = useAuth();
+  const warmedRoutes = useRef(false);
+  useEffect(() => {
+    if (!user?.id) { warmedRoutes.current = false; return; }
+    if (warmedRoutes.current || pathname !== '/home') return;
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || '') || !navigator.onLine) return;
+    // Do not compete with the first feed paint. Warm just two common route bundles.
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState !== 'visible') return;
+      warmedRoutes.current = true;
+      router.prefetch('/profile'); router.prefetch('/notifications');
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [user?.id, pathname, router]);
   const tr = useLocalizedUiText();
   const { unreadCount: notificationUnread } = useNotifications();
   const { chatUnreadCount: chatUnread } = useChatUnread();

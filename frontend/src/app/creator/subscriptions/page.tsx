@@ -3,23 +3,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
-import { Crown, BadgeCheck, CalendarDays, AlertCircle, RefreshCw, ChevronRight } from 'lucide-react';
+import { Crown, AlertCircle, RefreshCw, ChevronRight } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { getVerificationStatus, getSubscriptionPlans, type VerificationStatus, type SubscriptionPlan } from '@/lib/verificationApi';
-import VerificationBadge from '@/components/ui/VerificationBadge';
-import { cn } from '@/lib/utils';
+import { VerificationSummary } from '@/components/verification/VerificationCenter';
 
 // ============================================================================
 // CREATOR SUBSCRIPTIONS — the creator's real membership/plan status sourced
 // from the existing verification subscription backend.
 // ============================================================================
 
-const formatDate = (iso?: string | null) => {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-};
 
 export default function SubscriptionsPage() {
   const { token } = useAuth();
@@ -76,54 +69,8 @@ export default function SubscriptionsPage() {
   const active = status?.membershipStatus === 'ACTIVE';
 return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="w-full space-y-5 pb-8">
-      {/* Current membership */}
-      <section className={cn(
-        'relative overflow-hidden rounded-lg border p-4',
-        active ? 'border-[var(--active-border)] bg-[var(--active-soft)]' : 'border-white/[0.08] bg-[#1F2630]',
-      )}>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-          <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border border-white/[0.08] bg-white/[0.04]">
-            {status?.hasGoldBadge ? <VerificationBadge type="GOLD" size="lg" /> : status?.hasBlueBadge ? <VerificationBadge type="BLUE" size="lg" /> : <Crown size={22} className="text-white/30" />}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-bold text-white">{status?.membershipPlan || 'No active plan'}</h2>
-              {active && <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-400">Active</span>}
-            </div>
-            <p className="mt-1 text-sm text-white/45">
-              {active
-                ? 'Your creator subscription is active.'
-                : status?.membershipPlan
-                ? 'This subscription is not currently active.'
-                : 'You don&apos;t have an active creator subscription yet.'}
-            </p>
-          </div>
-          <Link href="/verification/badge" className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--active-border)] bg-[var(--active-soft)] px-4 py-2.5 text-sm font-semibold text-[var(--active-bright)]">
-            View badge plans <ChevronRight size={14} />
-          </Link>
-        </div>
-
-        {active && (
-          <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-white/[0.06] pt-5 sm:grid-cols-4">
-            <div>
-              <dt className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-white/35"><CalendarDays size={11} /> Membership ends</dt>
-              <dd className="mt-1 text-sm font-medium text-white">{formatDate(status?.expiryDate)}</dd>
-            </div>
-            <div>
-              <dt className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-white/35"><CalendarDays size={11} /> Auto-renewal</dt>
-              <dd className="mt-1 text-sm font-medium text-white">{status.autoRenew ? 'On' : 'Off'}</dd>
-            </div>
-            <div>
-              <dt className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-white/35"><BadgeCheck size={11} /> Badge</dt>
-              <dd className="mt-1 text-sm font-medium text-white">{status?.badgeType || 'NONE'}</dd>
-            </div>
-            <div>
-              <dt className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-white/35"><BadgeCheck size={11} /> Badge status</dt>
-              <dd className="mt-1 text-sm font-medium text-white">{status?.badgeStatus || '—'}</dd>
-            </div>
-          </dl>
-        )}
-      </section>
+      <VerificationSummary status={status}/>
+      <Link href="/verification/badge" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/10 px-4 text-sm font-medium text-white">Manage verification <ChevronRight size={15}/></Link>
 
       {/* Available subscription plans */}
       {plans.length > 0 && (

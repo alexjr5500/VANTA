@@ -22,7 +22,7 @@ type Props = {
 };
 
 export default function ProfileHeader({ profile, own, onFollow, onMessage, onGift, onCopy, onPeople, followPending = false }: Props) {
-  const avatar = resolveMediaUrl(profile.avatarUrl || profile.profile?.avatarUrl || profile.avatar || '');
+  const avatar = resolveMediaUrl(profile.profile?.avatarUrl || profile.avatarUrl || profile.avatar || '');
   const cover = resolveMediaUrl(profile.bannerUrl || profile.profile?.bannerUrl || '' ) || '';
   const stats = {
     following: finite(profile.stats?.following ?? profile.stats?.totalFollowing ?? profile.counts?.following ?? profile._count?.following),
@@ -61,7 +61,7 @@ export default function ProfileHeader({ profile, own, onFollow, onMessage, onGif
           disabled={!avatar}
           className="block cursor-zoom-in rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-default"
         >
-          <Avatar src={avatar} alt={`${displayName}'s profile photo`} size="xl" fallback={displayName} verified={Boolean(profile.verified && profile.verificationType)} verificationType={profile.verificationType} />
+          <Avatar userId={profile.id} src={avatar} alt={`${displayName}'s profile photo`} size="xl" fallback={displayName} verified={Boolean(profile.verified && profile.verificationType)} verificationType={profile.verificationType} />
         </button>
       </div>
 

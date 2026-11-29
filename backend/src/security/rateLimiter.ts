@@ -179,6 +179,15 @@ class RateLimiter {
     },
   });
 
+  // Reads retain the same bounded per-user quota as messaging writes, but
+  // never present a misleading send-message error when loading a conversation.
+  messagingRead = this.createLimiter({
+    windowMs: config.rateLimit.messaging.windowMs,
+    max: config.rateLimit.messaging.max,
+    message: 'Too many chat refresh requests. Please try again shortly.',
+    keyGenerator: (req) => `messaging:${(req as any).user?.userId || 'unknown'}`,
+  });
+
   upload = this.createLimiter({
     windowMs: config.rateLimit.upload.windowMs,
     max: config.rateLimit.upload.max,

@@ -115,7 +115,7 @@ function viewerEventLine(d: any): string | null {
 
 function toChatMessage(raw: any): ChatMessage {
   const user = raw?.user
-    ? { id: raw.user.id || String(raw.user._id), username: raw.user.username || 'user', avatar: raw.user.avatar, verified: !!raw.user.verified }
+    ? { id: raw.user.id || String(raw.user._id), username: raw.user.username || 'user', avatar: raw.user.profile?.avatarUrl || raw.user.avatarUrl || raw.user.avatar, verified: !!raw.user.verified }
     : { id: raw?.userId || 'user', username: raw?.username || 'user', avatar: raw?.avatar, verified: false };
   return {
     id: raw?.id || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -1121,7 +1121,7 @@ const sendComment = useCallback(() => {
         className="live-glass-strong absolute left-2.5 top-[calc(env(safe-area-inset-top)+60px)] z-20 flex max-w-[46vw] items-center gap-2 rounded-full p-1.5 pr-3 text-left transition hover:bg-black/70 active:scale-95"
       >
         <span className="relative shrink-0">
-          <Avatar src={stream.host.avatar} alt={stream.host.username} size="sm" />
+          <Avatar userId={stream.host.id} src={stream.host.avatar} alt={stream.host.username} size="sm" />
         </span>
         <span className="min-w-0">
           <span className="flex items-center gap-1.5">
@@ -1309,7 +1309,7 @@ const sendComment = useCallback(() => {
                       </div>
                     ) : (
                       <div key={m.id} className="group mb-1.5 flex items-start gap-2 text-[12px] leading-snug">
-                        <Avatar src={m.user?.avatar} alt={m.user?.username || 'u'} size="xs" />
+                        <Avatar userId={m.user?.id} src={m.user?.avatar} alt={m.user?.username || 'u'} size="xs" />
                         <div className="min-w-0 flex-1">
                           <span className="inline-flex items-center gap-1 font-semibold text-[#D6A83F]">
                             {m.user?.username || 'user'}

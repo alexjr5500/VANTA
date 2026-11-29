@@ -214,3 +214,21 @@ describe('sweepExpiredBadges', () => {
     expect(prisma.verificationBadge.updateMany).not.toHaveBeenCalled();
   });
 });
+
+
+describe('public avatar normalization', () => {
+  test('prefers profile avatar and aligns both public aliases', () => {
+    const row: any = enrichPublicUser({ id: 'u1', avatar: '/uploads/old.png', profile: { avatarUrl: '/uploads/current.png' }, verified: false });
+    expect(row.avatar).toBe('/uploads/current.png');
+    expect(row.avatarUrl).toBe('/uploads/current.png');
+    expect(row.verified).toBe(false);
+  });
+  test('supports legacy avatars and does not invent a missing photo', () => {
+    expect(enrichPublicUser({ avatar: '/uploads/legacy.png', profile: null })).toMatchObject({ avatar: '/uploads/legacy.png', avatarUrl: '/uploads/legacy.png' });
+    expect(enrichPublicUser({ avatar: null, profile: null })).toMatchObject({ avatar: null });
+  });
+  test('avatar normalization never restores an expired badge', () => {
+    const row = enrichPublicUser({ avatar: '/uploads/old.png', profile: { avatarUrl: '/uploads/new.png' }, verified: true, verificationBadge: { status: 'ACTIVE', badgeType: 'GOLD', expiresAt: new Date(0) } });
+    expect(row).toMatchObject({ avatar: '/uploads/new.png', verified: false, verificationType: null });
+  });
+});
