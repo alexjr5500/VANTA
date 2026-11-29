@@ -362,7 +362,7 @@ export class StoryService {
     return prisma.storyComment.create({
       data: { storyId: story.id, userId, content: text },
       include: {
-        user: { select: { id: true, username: true, fullName: true, avatar: true, verified: true, ...BADGE_USER_SELECT } },
+        user: { select: { id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT } },
       },
     });
   }
@@ -373,7 +373,7 @@ export class StoryService {
       where: { storyId },
       orderBy: { createdAt: "asc" },
       include: {
-        user: { select: { id: true, username: true, fullName: true, avatar: true, verified: true, ...BADGE_USER_SELECT } },
+        user: { select: { id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT } },
       },
     });
   }
@@ -384,7 +384,7 @@ export class StoryService {
       where: { expiresAt: { gt: now }, publishStatus: "PUBLISHED", moderationRemovedAt: null },
       orderBy: { createdAt: "desc" },
       include: {
-        user: { select: { id: true, username: true, avatar: true, verified: true, ...BADGE_USER_SELECT } },
+        user: { select: { id: true, username: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT } },
       },
     });
 
