@@ -96,9 +96,9 @@ export default function SettingsPage() {
           <Search size={18} className="shrink-0 text-[var(--vanta-gold)]" aria-hidden="true" />
           <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
             aria-label={tr('Search settings')} placeholder={tr('Search settings')}
-            className="min-w-0 flex-1 bg-transparent text-sm text-[var(--foreground)] placeholder:text-white/45 outline-none [&::-webkit-search-cancel-button]:hidden" />
+            className="min-w-0 flex-1 bg-transparent text-sm text-[var(--foreground)] placeholder:text-[var(--text-secondary)] outline-none [&::-webkit-search-cancel-button]:hidden" />
           {query && <button type="button" aria-label={tr('Clear search')} onClick={() => setQuery('')}
-            className="grid h-9 w-9 shrink-0 place-items-center text-[var(--vanta-gold)]"><X size={17} /></button>}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--vanta-gold)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]"><X size={17} /></button>}
         </div>
       </header>
       <h1 className="sr-only">{tr('Settings')}</h1>

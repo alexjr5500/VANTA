@@ -131,7 +131,7 @@ export default function LivePage() {
       </div>
 
       {loading && (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div role="status" aria-label="Loading live streams" aria-busy="true" className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="animate-pulse">
               <div className="aspect-video rounded-xl bg-[var(--surface-active)]" />
@@ -143,28 +143,28 @@ export default function LivePage() {
       )}
 
       {!loading && loadError && (
-        <section className="flex min-h-[240px] flex-col items-center justify-center rounded-xl border border-white/[.08] bg-[var(--surface)] px-5 text-center">
+        <section role="alert" className="flex min-h-[240px] flex-col items-center justify-center rounded-xl border border-white/[.08] bg-[var(--surface)] px-5 text-center">
           <WifiOff size={22} className="text-white/35" />
           <h2 className="mt-4 text-base font-semibold text-white">Live isn’t available right now</h2>
-          <p className="mt-1.5 max-w-xs text-sm text-white/45">Check your connection and try again.</p>
-          <button type="button" onClick={() => void load(tab)} className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-xs font-bold text-black transition hover:bg-white/90">
+          <p className="mt-1.5 max-w-xs text-sm text-[var(--text-secondary)]">Check your connection and try again.</p>
+          <button type="button" onClick={() => void load(tab)} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 py-2.5 text-xs font-bold text-black transition hover:bg-white/90">
             <RefreshCw size={13} /> Try again
           </button>
         </section>
       )}
 
       {!loading && !loadError && streams.length === 0 && (
-        <section className="flex min-h-[260px] flex-col items-center justify-center rounded-xl border border-white/[.08] bg-[var(--surface)] px-5 text-center">
+        <section role="status" className="flex min-h-[260px] flex-col items-center justify-center rounded-xl border border-white/[.08] bg-[var(--surface)] px-5 text-center">
           <span className="grid h-12 w-12 place-items-center rounded-full bg-white/[.05] text-white/50">
             {tab === 'following' ? <Heart size={20} /> : <Users size={20} />}
           </span>
           <h2 className="mt-4 text-base font-semibold text-white">
             {tab === 'following' ? 'No one you follow is live' : tab === 'popular' ? 'Nothing popular right now' : 'No one is live right now'}
           </h2>
-          <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-white/45">
+          <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-[var(--text-secondary)]">
             {tab === 'following' ? 'When creators you follow start streaming, you’ll find them here.' : 'Start a stream and be the first to show up here.'}
           </p>
-          <button type="button" onClick={() => router.push('/live/go-live')} className="mt-5 inline-flex h-10 items-center gap-2 rounded-full bg-[#D6A83F] px-5 text-xs font-bold text-black transition hover:bg-[#E7B94F]">
+          <button type="button" onClick={() => router.push('/live/go-live')} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-[#D6A83F] px-5 text-xs font-bold text-black transition hover:bg-[#E7B94F]">
             <Radio size={14} /> Go live
           </button>
         </section>

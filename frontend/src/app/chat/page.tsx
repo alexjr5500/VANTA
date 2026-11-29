@@ -2904,7 +2904,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
   if (loading) {
     return (
-      <div className="grid h-[var(--chat-viewport-height,100dvh)] w-screen grid-cols-1 overflow-hidden bg-[#050505] md:grid-cols-[minmax(300px,360px)_1fr]">
+      <div role="status" aria-label="Loading chats" aria-busy="true" className="grid h-[var(--chat-viewport-height,100dvh)] w-screen grid-cols-1 overflow-hidden bg-[var(--background)] md:grid-cols-[minmax(300px,360px)_1fr]">
         <div className="border-r border-white/[0.08] bg-[#0d0d0f] p-4"><div className="h-8 w-24 animate-pulse bg-white/[0.08]" /><div className="mt-5 h-10 animate-pulse bg-white/[0.05]" />{[1,2,3,4,5].map(item => <div key={item} className="mt-4 flex gap-3"><div className="h-11 w-11 animate-pulse rounded-full bg-white/[0.06]"/><div className="flex-1"><div className="h-3 w-2/3 animate-pulse bg-white/[0.06]"/><div className="mt-2 h-3 animate-pulse bg-white/[0.04]"/></div></div>)}</div>
         <div className="hidden place-items-center md:grid"><Loader2 size={22} className="animate-spin text-white/30" /></div>
       </div>
@@ -2913,13 +2913,13 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
   if (error && loadedConversationSession.current !== token) {
     return (
-      <div className="flex h-[var(--chat-viewport-height,100dvh)] w-screen flex-col items-center justify-center overflow-hidden bg-[#050505] px-5 text-center">
+      <div role="alert" className="flex h-[var(--chat-viewport-height,100dvh)] w-screen flex-col items-center justify-center overflow-hidden bg-[var(--background)] px-5 text-center">
         <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center mb-4">
           <Loader2 size={24} className="text-red-400" />
         </div>
-        <h3 className="text-white/70 font-medium text-lg mb-1">Couldn&apos;t load your chats.</h3>
-        <p className="text-white/30 text-sm mb-4">{error}</p>
-        <button onClick={fetchConversations} className="btn-primary text-sm">Try Again</button>
+        <h3 className="text-[var(--text-primary)] font-medium text-lg mb-1">Couldn&apos;t load your chats.</h3>
+        <p className="text-[var(--text-secondary)] text-sm mb-4">{error}</p>
+        <button type="button" onClick={fetchConversations} className="btn-primary min-h-11 text-sm">Try again</button>
       </div>
     );
   }
@@ -2978,7 +2978,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         )}
 
         {deepLinkIssue && deepLinkIssue === requestedConversationId && !conversations.some(conversation => conversation.id === deepLinkIssue) && <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[.08] px-4 py-3 text-xs text-white/65"><span>Could not open the requested conversation. Your other chats are still available.</span><button type="button" className="shrink-0 text-[#dfbd55]" onClick={() => void fetchConversations(true).catch(() => undefined)}>Retry</button></div>}
-        {error && loadedConversationSession.current === token && <div role="status" className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[.08] px-4 py-3 text-xs text-white/65"><span>Could not refresh chats. Your loaded conversations are still available.</span><button type="button" className="shrink-0 text-[#dfbd55]" onClick={() => void fetchConversations()}>Retry</button></div>}
+        {error && loadedConversationSession.current === token && <div role="status" className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[.08] px-4 py-3 text-xs text-white/65"><span>Could not refresh chats. Your loaded conversations are still available.</span><button type="button" className="shrink-0 min-h-11 px-3 text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]" onClick={() => void fetchConversations()}>Retry</button></div>}
         {/* Conversation List */}
         <PullToRefresh onRefresh={() => fetchConversations(true)} className="min-h-0 w-full flex-1 touch-pan-y" ariaLabel="Your conversations">
           {filteredConversations.length === 0 ? (
