@@ -14,7 +14,15 @@ export const accountAccessRoutes = Router();
 accountAccessRoutes.get('/connected-accounts', async (req: AuthRequest, res) => {
   const userId = req.user?.userId;
   if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
-  try { res.set('Cache-Control', 'private, no-store'); res.json({ items: await connectedIdentities(userId) }); }
+  try {
+    const [items, user] = await Promise.all([
+      connectedIdentities(userId),
+      prisma.user.findUnique({where:{id:userId},select:{emailVerified:true,passwordHash:true}}),
+    ]);
+    if (!user) { res.status(401).json({error:'Unauthorized'}); return; }
+    res.set('Cache-Control', 'private, no-store');
+    res.json({items, prerequisites:{emailVerified:user.emailVerified,hasPassword:Boolean(user.passwordHash)}});
+  }
   catch { res.status(500).json({ error: 'Could not load connected accounts' }); }
 });
 accountAccessRoutes.get('/trusted-devices', async (req: AuthRequest, res) => {
