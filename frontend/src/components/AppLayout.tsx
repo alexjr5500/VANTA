@@ -443,6 +443,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // edge-to-edge sticky header (VANTA wordmark) and grabs the whole shell,
   // so it must not be inset by the default `px-4 py-5` page padding.
   const isDiscoverPage = pathname === '/discover';
+  const isCommunityInvite = Boolean(pathname && /^\/communities\/[^/]+\/?$/.test(pathname));
   const isLiveViewer = /^\/live\/[^/]+$/.test(pathname || '');
   // Go-Live is a full-screen immersive capture surface — it owns the whole
   // viewport (camera fills the screen) and must not show the app navigation.
@@ -500,7 +501,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const isProfilePage = pathname === '/profile' || (pathname?.startsWith('/profile/') && pathname !== '/profile/settings');
   const isImmersiveSurface = isCreatorStudio || isHomesTaskPage || isChatPage || isHomePage || isDiscoverPage || isStoryPage || isReelsFeed || isReelViewerPage || isGoLivePage || isProfilePage || isPostReplyPage;
   const isScrollPage = !isImmersiveSurface;
-  const showBottomNav = !isHomesTaskPage && !isEditProfilePage && !isPostDetailPage &&
+  const showBottomNav = !isCommunityInvite && !isHomesTaskPage && !isEditProfilePage && !isPostDetailPage &&
     (!isReelsPage || isReelsFeed) && !isLiveViewer && !isStoryPage && !isGoLivePage &&
     !isChatConversation && !createHubOpen && !activeFlow && !isFloatingCreateOpen;
 
@@ -587,14 +588,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               isScrollPage &&
                 !isLiveViewer &&
                 !isConsolePage &&
-                !isReelsPage && cn(isHomesHeaderRoute || isPostDetailPage ? 'px-0 pb-0' : persistentSettingsNav ? 'px-4' : 'px-4 pb-5', isSettingsRoute || isFlushHeaderRoute || isHomesHeaderRoute || isPostDetailPage ? 'pt-0' : 'pt-5'),
+                !isReelsPage && !isCommunityInvite && cn(isHomesHeaderRoute || isPostDetailPage ? 'px-0 pb-0' : persistentSettingsNav ? 'px-4' : 'px-4 pb-5', isSettingsRoute || isFlushHeaderRoute || isHomesHeaderRoute || isPostDetailPage ? 'pt-0' : 'pt-5'),
               isScrollPage && isConsolePage && 'px-4 pt-5 pb-24',
+              isCommunityInvite && 'px-0 py-0',
               isCreatorStudio && 'px-0 py-0',
               persistentSettingsNav && (showBottomNav ? 'pb-4' : 'pb-[max(1rem,var(--vanta-native-safe-bottom,env(safe-area-inset-bottom,0px)))]')
             )}>
             <div
               key={isCreatorStudio ? '/creator' : pathname}
-              className={cn(isCreatorStudio && 'h-full min-h-0', isSettingsRoute && 'vanta-settings-shell', persistentSettingsNav && 'vanta-settings-content', (isHomesTaskPage || isHomePage || isDiscoverPage || isStoryPage || isReelsFeed || isReelViewerPage || isGoLivePage || isChatPage || isProfilePage || isPostReplyPage) && 'h-full min-h-0')}
+              className={cn(isCreatorStudio && 'h-full min-h-0', isCommunityInvite && 'min-h-full flex flex-col', isSettingsRoute && 'vanta-settings-shell', persistentSettingsNav && 'vanta-settings-content', (isHomesTaskPage || isHomePage || isDiscoverPage || isStoryPage || isReelsFeed || isReelViewerPage || isGoLivePage || isChatPage || isProfilePage || isPostReplyPage) && 'h-full min-h-0')}
             >
               {children}
             </div>
