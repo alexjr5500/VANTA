@@ -18,6 +18,7 @@ const date = (value?: string | null) => {
   return Number.isFinite(d.getTime()) ? d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : null;
 };
 const words = (value: string) => value.toLowerCase().replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+const historyLabel = (value: string) => /^PLAN_ASSIGNED_/i.test(value) ? 'Badge plan assigned: ' + words(value.replace(/^PLAN_ASSIGNED_/i, '')) : words(value);
 const label = (type: 'BLUE' | 'GOLD') => type === 'BLUE' ? 'Blue Verified' : 'Gold Verified';
 const panel = 'rounded-xl border border-white/10 bg-[var(--surface)] p-4';
 const action = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#dfbd55]';
@@ -47,7 +48,7 @@ export function VerificationSummary({ status }: { status: VerificationStatus }) 
       </div>
     </div>
     {status.plan && <p className="mt-3 text-sm text-white/70">Badge plan: {status.plan.name}</p>}
-    {activeType && !member && <p className="mt-3 text-sm leading-relaxed text-white/70">Your badge is active independently of a recurring creator subscription. No automatic renewal is scheduled.</p>}
+    {activeType && !member && <p className="mt-3 text-sm leading-relaxed text-white/70">Your badge is active even though you do not have an active creator subscription.</p>}
     <dl className="mt-4 divide-y divide-white/10 border-t border-white/10 text-sm">
       {rows.map(([name, value]) => <div key={name} className="flex items-start justify-between gap-3 py-2.5"><dt className="text-white/65">{name}</dt><dd className="max-w-[60%] break-words text-right font-medium text-white">{value}</dd></div>)}
     </dl>
@@ -131,7 +132,7 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
       {requestError && <p role="alert" className="text-sm text-red-300">{requestError}</p>}
     </section>}
     <details className={panel}><summary className="min-h-11 cursor-pointer font-semibold text-white">Verification history <span className="ml-1 text-sm font-normal text-white/60">({history.length})</span></summary>
-      {history.length ? <ul className="divide-y divide-white/10">{history.map(item => <li key={item.id} className="flex justify-between gap-3 py-3 text-sm"><span>{words(item.action)}</span><time className="shrink-0 text-white/60">{date(item.createdAt) || 'Date unavailable'}</time></li>)}</ul> : <p className="text-sm text-white/65">No verification history yet.</p>}
+      {history.length ? <ul className="divide-y divide-white/10">{history.map(item => <li key={item.id} className="flex justify-between gap-3 py-3 text-sm"><span>{historyLabel(item.action)}</span><time className="shrink-0 text-white/60">{date(item.createdAt) || 'Date unavailable'}</time></li>)}</ul> : <p className="text-sm text-white/65">No verification history yet.</p>}
     </details>
     <details className={panel}><summary className="min-h-11 cursor-pointer font-semibold text-white">Purchase history <span className="ml-1 text-sm font-normal text-white/60">({purchases.length})</span></summary>
       {purchases.length ? <ul className="divide-y divide-white/10">{purchases.map(p => <li key={p.id} className="flex justify-between gap-3 py-3 text-sm"><div className="min-w-0"><p>{p.plan?.name || 'Verified Badge'}</p><p className="text-xs text-white/60">{date(p.createdAt) || 'Date unavailable'} · {words(p.status)}</p></div><span className="shrink-0 font-medium">{p.amount.toFixed(2)} {p.currency}</span></li>)}</ul> : <p className="text-sm text-white/65">No badge purchases yet.</p>}
@@ -141,9 +142,9 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
 }
 
 export default function VerificationCenter({ allowRequest = false }: { allowRequest?: boolean }) {
-  const { token, isLoading, user } = useAuth();
+  const { token, isLoading } = useAuth();
   if (isLoading) return <div className="skeleton h-40 rounded-xl" aria-label="Loading verification"/>;
   if (!token) return <section className={panel}><h2 className="font-semibold">Sign in to manage verification</h2><Link href="/login" className={action + ' mt-3 bg-[#dfbd55] text-black'}>Sign in</Link></section>;
   // A new authenticated session cannot inherit another account's status or modal.
-  return <CenterSession key={user?.id || token} token={token} allowRequest={allowRequest}/>;
+  return <CenterSession key={token} token={token} allowRequest={allowRequest}/>;
 }
