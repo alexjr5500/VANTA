@@ -202,6 +202,35 @@ describe("PushNotificationService — delivery", () => {
     }
   });
 
+  test("sends a fixed-content test to an owned active Android device only", async () => {
+    const android = deviceRow({ id: "android-device", platform: "android", provider: "fcm" });
+    (prisma.notificationPreferences.findUnique as jest.Mock).mockResolvedValue({ pushAlerts: true });
+    (prisma.pushDevice.findFirst as jest.Mock).mockResolvedValue(android);
+    (prisma.pushDelivery.findUnique as jest.Mock).mockResolvedValue(null);
+    (prisma.pushDelivery.upsert as jest.Mock).mockResolvedValue({});
+    expect(await pushService.sendAndroidTest("user1", "android-device")).toBe("sent");
+    expect(prisma.pushDevice.findFirst).toHaveBeenCalledWith({
+      where: { id: "android-device", userId: "user1", isActive: true, platform: "android", provider: "fcm" },
+    });
+    expect(fcmProvider.send).toHaveBeenCalledWith(android, expect.objectContaining({
+      title: "VANTA notifications", ttlSeconds: 60,
+    }));
+  });
+
+  test("refuses a test for a device not owned by the authenticated user", async () => {
+    (prisma.notificationPreferences.findUnique as jest.Mock).mockResolvedValue({ pushAlerts: true });
+    (prisma.pushDevice.findFirst as jest.Mock).mockResolvedValue(null);
+    expect(await pushService.sendAndroidTest("user1", "other-device")).toBe("not-found");
+    expect(fcmProvider.send).not.toHaveBeenCalled();
+  });
+
+  test("respects the account push pause even for a manual device test", async () => {
+    (prisma.notificationPreferences.findUnique as jest.Mock).mockResolvedValueOnce({ pushAlerts: false });
+    expect(await pushService.sendAndroidTest("user1", "android-device")).toBe("paused");
+    expect(prisma.pushDevice.findFirst).not.toHaveBeenCalled();
+    expect(fcmProvider.send).not.toHaveBeenCalled();
+  });
+
   test("returns SKIPPED when no provider is configured (no crash, no retry loop)", async () => {
     (webPushProvider.isConfigured as jest.Mock).mockReturnValue(false);
     (prisma.pushDevice.findMany as jest.Mock).mockResolvedValue([deviceRow()]);
