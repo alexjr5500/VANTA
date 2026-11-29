@@ -12,6 +12,10 @@ describe('chat retention policy',()=>{
  test('private and moderated deletions apply independently of expiry',()=>{
    expect(messageIsVisible({deletedFor:'a'},'a')).toBe(false);
    expect(messageIsVisible({deletedFor:'b'},'a')).toBe(true);
+   expect(messageIsVisible({hiddenBy:[{userId:'a'},{userId:'b'}]},'a')).toBe(false);
+   expect(messageIsVisible({hiddenBy:[{userId:'a'},{userId:'b'}]},'b')).toBe(false);
+   expect(messageIsVisible({hiddenBy:[{userId:'a'},{userId:'b'}]},'c')).toBe(true);
+   expect(visibleMessageWhere('a')).toMatchObject({hiddenBy:{none:{userId:'a'}}});
    expect(messageIsVisible({moderationRemovedAt:new Date()},'a')).toBe(false);
    expect(visibleMessageWhere('a',cutoff)).toMatchObject({createdAt:{gte:cutoff},deletedAt:null,moderationRemovedAt:null});
  });

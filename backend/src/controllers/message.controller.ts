@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { chatService, notificationService } from '../services';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { getParamString } from '../utils/params';
-import { broadcastMessageEvent, emitChatUnreadCounts } from '../sockets/chat.socket';
+import { broadcastMessageEvent, emitChatUnreadCounts, emitLocalMessageHidden } from '../sockets/chat.socket';
 
 const statusFor = (message: string) => message.includes('unauthorized') ? 403 : message.includes('not found') ? 404 : 400;
 
@@ -203,7 +203,9 @@ export const deleteMessage = async (req: AuthRequest, res: Response): Promise<vo
     const message = await chatService.deleteMessage(getParamString(req.params.messageId), req.user.userId, forEveryone);
     // A "delete for me" operation must not remove the message for the other
     // participant's open conversation.
+    if (!message) { res.status(404).json({ error: 'Message not found' }); return; }
     if (forEveryone) await broadcastMessageEvent(message.conversationId, 'message:deleted', message);
+    else await emitLocalMessageHidden(message.conversationId, message.id, req.user.userId);
     res.json({ data: message });
   } catch (error) { const message = error instanceof Error ? error.message : 'Request failed'; res.status(statusFor(message)).json({ error: message }); }
 };

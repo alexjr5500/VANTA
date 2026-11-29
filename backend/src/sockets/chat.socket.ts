@@ -87,11 +87,32 @@ async function getDirectCallPeer(conversationId: string, userId: string): Promis
 
 export async function broadcastMessageEvent(conversationId: string, event: string, payload: unknown) {
   if (!chatIO) return;
-  for (const participantId of await chatService.getParticipantIds(conversationId)) {
-    chatIO.to(`user_${participantId}`).emit(event, payload);
+  const participants = await chatService.getParticipantIds(conversationId);
+  const raw = payload && typeof payload === 'object' ? payload as { id?: string; replyTo?: { id?: string } } : null;
+  const post = raw?.id && ['message:new', 'message:updated'].includes(event)
+    ? await prisma.message.findUnique({ where: { id: raw.id }, select: { deletedFor: true, hiddenBy: { select: { userId: true } }, replyTo: { select: { deletedFor: true, hiddenBy: { select: { userId: true } }, deletedAt: true, moderationRemovedAt: true } } } }) : null;
+  const hidden = new Set(post?.hiddenBy.map(hide => hide.userId) || []);
+  const hiddenReply = new Set(post?.replyTo?.hiddenBy.map(hide => hide.userId) || []);
+  for (const participantId of participants) {
+    if (!hidden.has(participantId) && post?.deletedFor !== participantId) {
+      const hideReply = post?.replyTo && (post.replyTo.deletedAt || post.replyTo.moderationRemovedAt || post.replyTo.deletedFor === participantId || hiddenReply.has(participantId));
+      const safePayload = raw ? { ...raw, ...(hideReply ? { replyTo: null } : {}) } as Record<string, unknown> : payload;
+      if (safePayload && typeof safePayload === 'object') {
+        delete (safePayload as Record<string, unknown>).deletedFor;
+        delete (safePayload as Record<string, unknown>).hiddenBy;
+      }
+      chatIO.to(`user_${participantId}`).emit(event, safePayload);
+    }
     chatIO.to(`user_${participantId}`).emit('conversations:refresh', { conversationId });
   }
   // Keep every participant's Chat unread badge authoritative and realtime.
+  await emitChatUnreadCounts(conversationId);
+}
+
+export async function emitLocalMessageHidden(conversationId: string, messageId: string, userId: string) {
+  if (!chatIO) return;
+  chatIO.to(`user_${userId}`).emit('message:deleted', { id: messageId, conversationId, deletedAt: new Date().toISOString() });
+  chatIO.to(`user_${userId}`).emit('conversations:refresh', { conversationId });
   await emitChatUnreadCounts(conversationId);
 }
 

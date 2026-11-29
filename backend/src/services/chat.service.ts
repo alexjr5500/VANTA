@@ -4,7 +4,7 @@ import { assertChatContactApproved } from "./chat-contact.service";
 import { notificationService } from "./notification.service";
 import { BADGE_USER_SELECT, enrichPublicUser } from "./public-verification";
 import { createPrivateMediaUrl } from "./private-media.service";
-import { COMMUNITY_REACTIONS, allowedCommunityReactions, memberWelcome } from "./community-settings";
+import { COMMUNITY_REACTIONS, allowedCommunityReactions, memberWelcome, channelReactionLimit, withinReactionLimit, readCommunitySettings } from "./community-settings";
 
 const userSelect = {
   id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true,
@@ -160,6 +160,9 @@ const messageInclude = {
 const formatMessage = (message: any): any => {
   if (!message || typeof message !== "object") return message;
   const out = { ...message };
+  delete out.hiddenBy;
+  delete out.deletedFor;
+  if (out.replyTo) { out.replyTo = { ...out.replyTo }; delete out.replyTo.hiddenBy; delete out.replyTo.deletedFor; }
   if (out.sender) out.sender = enrichPublicUser(out.sender);
   if (out.replyTo && out.replyTo.sender) {
     out.replyTo = { ...out.replyTo, sender: enrichPublicUser(out.replyTo.sender) };
@@ -352,6 +355,11 @@ export class ChatService {
               ? channelByConversation.get(conversation.id)
               : undefined,
           currentRole: conversation.participants.find((p: any) => p.userId === userId)?.role || "MEMBER",
+          ...(type === "CHANNEL" ? {
+            channelCanModerateDelete: conversation.participants.some((p: any) => p.userId === userId && (p.role === "OWNER" || (["ADMIN", "MODERATOR"].includes(p.role) && conversationPermissions(conversation.permissions).deleteMessages !== false))),
+            channelCommentsEnabled: readCommunitySettings(conversation.permissions).channelCommentsEnabled === true,
+            channelCanPublish: conversationPermissions(conversation.permissions).postMessages === true || conversation.participants.some((p: any) => p.userId === userId && ["OWNER", "ADMIN", "MODERATOR"].includes(p.role)),
+          } : {}),
           mutedAt: conversation.participants.find((p: any) => p.userId === userId)?.mutedAt || null,
           memberCount: conversation.participants.length,
           partner: visiblePartner,
@@ -364,7 +372,7 @@ export class ChatService {
 
     // Apply the same per-message privacy rules using one batched lookup.
     const previews = enriched.flatMap(conversation => conversation.lastMessage ? [conversation.lastMessage] : []);
-    const sanitized = await sanitizeReadReceipts(previews, userId);
+    const sanitized = await sanitizeReadReceipts(previews.map(formatMessage), userId);
     let previewIndex = 0;
     for (const conversation of enriched) {
       if (conversation.lastMessage) conversation.lastMessage = sanitized[previewIndex++] || null;
@@ -399,8 +407,9 @@ export class ChatService {
         },
         reads: true,
         attachments: true,
+        ...(conversation.type === "CHANNEL" ? { _count: { select: { channelViews: true, channelComments: true } } } : {}),
         reactions: { include: { user: { select: { id: true, username: true } } } },
-        replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true } },
+        replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true, hiddenBy: { where: { userId: userId }, select: { userId: true } } } },
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: pageSize + 1,
@@ -523,7 +532,7 @@ export class ChatService {
         reads: true,
         attachments: true,
         reactions: { include: { user: { select: { id: true, username: true } } } },
-        replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true } },
+        replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true, hiddenBy: { where: { userId: senderId }, select: { userId: true } } } },
       } });
       if (safeAttachments.length) {
         const ids = [...new Set(safeAttachments.map(item => item.fileId))];
@@ -548,7 +557,7 @@ export class ChatService {
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const message = await prisma.message.findFirst({
         where: { id: messageId, type: "POLL", deletedAt: null, moderationRemovedAt: null },
-        include: { conversation: { include: { participants: { select: { userId: true } } } } },
+        include: { hiddenBy: { where: { userId }, select: { userId: true } }, conversation: { include: { participants: { select: { userId: true } } } } },
       });
       if (!message || !messageIsVisible(message, userId, retentionCutoff(message.conversation.permissions)) || !message.conversation.participants.some((participant: any) => participant.userId === userId)) {
         throw new Error("Poll not found or unauthorized");
@@ -593,7 +602,7 @@ export class ChatService {
   }
 
   async editMessage(messageId: string, userId: string, content: string) {
-    const message: any = await prisma.message.findUnique({ where: { id: messageId, moderationRemovedAt: null }, include: { conversation: { include: { participants: true } } } });
+    const message: any = await prisma.message.findUnique({ where: { id: messageId, moderationRemovedAt: null }, include: { hiddenBy: { where: { userId }, select: { userId: true } }, conversation: { include: { participants: true } } } });
     if (!message || !messageIsVisible(message, userId, retentionCutoff(message.conversation.permissions))) throw new Error("Message not found or unauthorized");
     const participant = message.conversation.participants.find((p: any) => p.userId === userId);
     // A sender who has been removed from the conversation no longer has
@@ -608,11 +617,11 @@ export class ChatService {
     if (message.senderId !== userId && !canModerateEdit) throw new Error("Message not found or unauthorized");
     const safeContent = cleanContent(content);
     if (!safeContent) throw new Error("Message content is required");
-    return protectPersistedMessage(await prisma.message.update({ where: { id: messageId, moderationRemovedAt: null }, data: { content: safeContent, editedAt: new Date() }, include: { sender: { select: userSelect }, reads: true, attachments: true, reactions: { include: { user: { select: { id: true, username: true } } } }, replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true } } } }), userId, retentionCutoff(message.conversation?.permissions));
+    return protectPersistedMessage(await prisma.message.update({ where: { id: messageId, moderationRemovedAt: null }, data: { content: safeContent, editedAt: new Date() }, include: { sender: { select: userSelect }, reads: true, attachments: true, reactions: { include: { user: { select: { id: true, username: true } } } }, replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true, hiddenBy: { where: { userId: userId }, select: { userId: true } } } } } }), userId, retentionCutoff(message.conversation?.permissions));
   }
 
   async deleteMessage(messageId: string, userId: string, everyone = false) {
-    const message = await prisma.message.findUnique({ where: { id: messageId, moderationRemovedAt: null }, include: { conversation: { include: { participants: true } } } });
+    const message = await prisma.message.findUnique({ where: { id: messageId, moderationRemovedAt: null }, include: { hiddenBy: { where: { userId }, select: { userId: true } }, conversation: { include: { participants: true } } } });
     const participant = message?.conversation.participants.find((p: any) => p.userId === userId);
     const isGroupOrChannel = message?.conversation.type === "GROUP" || message?.conversation.type === "CHANNEL";
     const canModerate = Boolean(isGroupOrChannel && participant && ["OWNER", "ADMIN", "MODERATOR"].includes(participant.role));
@@ -622,48 +631,69 @@ export class ChatService {
     const forceDeleteAllowed = !isChannel || isChannelOwner || permissions.deleteMessages !== false;
     if (!message || !participant) throw new Error("Message not found or unauthorized");
 
-    // Every participant may hide any message from their own view. Removing a
-    // message for everyone remains restricted to its sender or an authorized
-    // group/channel moderator.
+    // Broadcast history is shared: channel deletion must be explicitly global.
+    // Direct/group local deletion retains its existing behavior.
+    if (isChannel && !everyone) throw new Error("Message not found or unauthorized");
     if (everyone) {
       if (message.senderId !== userId && !canModerate) throw new Error("Message not found or unauthorized");
       if (isChannel && message.senderId !== userId && !forceDeleteAllowed) throw new Error("Message not found or unauthorized");
       return protectPersistedMessage(await prisma.message.update({
         where: { id: messageId, moderationRemovedAt: null },
         data: { content: "", deletedAt: new Date() },
-        include: { sender: { select: userSelect }, reads: true, attachments: true, reactions: { include: { user: { select: { id: true, username: true } } } }, replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true } } },
+        include: { sender: { select: userSelect }, reads: true, attachments: true, reactions: { include: { user: { select: { id: true, username: true } } } }, replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true, hiddenBy: { where: { userId: userId }, select: { userId: true } } } } },
       }), userId);
     }
 
-    const deletedFor = userId;
-    return protectPersistedMessage(await prisma.message.update({
+    await prisma.messageHide.upsert({
+      where: { messageId_userId: { messageId, userId } },
+      create: { messageId, userId },
+      update: {},
+    });
+    return protectPersistedMessage(await prisma.message.findUnique({
       where: { id: messageId, moderationRemovedAt: null },
-      data: { deletedFor },
-      include: { sender: { select: userSelect }, reads: true, attachments: true, reactions: { include: { user: { select: { id: true, username: true } } } }, replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true } } },
+      include: { sender: { select: userSelect }, reads: true, attachments: true, reactions: { include: { user: { select: { id: true, username: true } } } }, replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true, hiddenBy: { where: { userId: userId }, select: { userId: true } } } } },
     }), userId);
   }
 
   async reactToMessage(messageId: string, userId: string, reaction: string) {
     const allowed = new Set<string>(COMMUNITY_REACTIONS);
     if (!allowed.has(reaction)) throw new Error("Unsupported reaction");
-    const message = await prisma.message.findUnique({ where: { id: messageId, moderationRemovedAt: null, deletedAt: null }, select: { conversationId: true, createdAt: true, deletedFor: true, conversation: { select: { type: true, permissions: true } } } });
+    const message = await prisma.message.findUnique({ where: { id: messageId, moderationRemovedAt: null, deletedAt: null }, select: { conversationId: true, createdAt: true, deletedFor: true, hiddenBy: { where: { userId }, select: { userId: true } }, conversation: { select: { type: true, permissions: true } } } });
     if (!message || !messageIsVisible(message, userId, retentionCutoff(message.conversation?.permissions)) || !(await this.isParticipant(message.conversationId, userId))) throw new Error("Message not found or unauthorized");
-    const existing = await prisma.messageReaction.findUnique({ where: { messageId_userId: { messageId, userId } } });
-    if (existing?.reaction !== reaction && ["GROUP", "CHANNEL"].includes(message.conversation?.type || "") && !allowedCommunityReactions(message.conversation.permissions).includes(reaction)) throw new Error("This reaction is disabled by community settings");
-    if (existing?.reaction === reaction) await prisma.messageReaction.delete({ where: { id: existing.id } });
-    else await prisma.messageReaction.upsert({ where: { messageId_userId: { messageId, userId } }, update: { reaction }, create: { messageId, userId, reaction } });
-    return protectPersistedMessage(await prisma.message.findUnique({ where: { id: messageId, moderationRemovedAt: null }, include: { sender: { select: userSelect }, reads: true, attachments: true, reactions: { include: { user: { select: { id: true, username: true } } } }, replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true } } } }), userId, retentionCutoff(message.conversation?.permissions));
+    // Serializable transaction prevents concurrent users adding distinct new
+    // reaction types from exceeding the per-post limit.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await prisma.$transaction(async tx => {
+          const current = await tx.message.findUnique({ where: { id: messageId, ...visibleMessageWhere(userId) }, select: { conversation: { select: { type: true, permissions: true, participants: { where: { userId }, select: { userId: true } } } } } });
+          if (!current?.conversation.participants.length) throw new Error("Message not found or unauthorized");
+          const existing = await tx.messageReaction.findUnique({ where: { messageId_userId: { messageId, userId } } });
+          if (existing?.reaction === reaction) { await tx.messageReaction.delete({ where: { id: existing.id } }); return; }
+          const { type, permissions } = current.conversation;
+          if (["GROUP", "CHANNEL"].includes(type) && !allowedCommunityReactions(permissions).includes(reaction)) throw new Error("This reaction is disabled by community settings");
+          if (type === "CHANNEL") {
+            const reactions = await tx.messageReaction.findMany({ where: { messageId }, select: { userId: true, reaction: true } });
+            if (!withinReactionLimit(reactions, userId, reaction, channelReactionLimit(permissions))) throw new Error("This post has reached its reaction limit");
+          }
+          await tx.messageReaction.upsert({ where: { messageId_userId: { messageId, userId } }, update: { reaction }, create: { messageId, userId, reaction } });
+        }, { isolationLevel: "Serializable" });
+        break;
+      } catch (error) {
+        if (attempt >= 3 || (error as { code?: string })?.code !== "P2034") throw error;
+      }
+    }
+    return protectPersistedMessage(await prisma.message.findUnique({ where: { id: messageId, moderationRemovedAt: null }, include: { sender: { select: userSelect }, reads: true, attachments: true, reactions: { include: { user: { select: { id: true, username: true } } } }, replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true, hiddenBy: { where: { userId: userId }, select: { userId: true } } } } } }), userId, retentionCutoff(message.conversation?.permissions));
   }
 
   async setMessagePinned(messageId: string, userId: string, pinned: boolean) {
-    const message = await prisma.message.findUnique({ where: { id: messageId, moderationRemovedAt: null }, include: { conversation: { include: { participants: true } } } });
+    const message = await prisma.message.findUnique({ where: { id: messageId, moderationRemovedAt: null }, include: { hiddenBy: { where: { userId }, select: { userId: true } }, conversation: { include: { participants: true } } } });
     const participant = message?.conversation.participants.find(p => p.userId === userId);
     if (!message || !participant || !messageIsVisible(message, userId, retentionCutoff(message.conversation.permissions))) throw new Error("Message not found or unauthorized");
     const isAdministrator = ["OWNER", "ADMIN", "MODERATOR"].includes(participant.role);
     const permissions = conversationPermissions(message.conversation.permissions);
     if (message.conversation.type === "CHANNEL" && !isAdministrator) throw new Error("Only channel administrators can pin messages");
     if (message.conversation.type === "GROUP" && !isAdministrator && permissions.pinMessages !== true) throw new Error("You do not have permission to pin messages");
-    return protectPersistedMessage(await prisma.message.update({ where: { id: messageId, moderationRemovedAt: null }, data: { pinnedAt: pinned ? new Date() : null, pinnedById: pinned ? userId : null }, include: { sender: { select: userSelect }, reads: true, attachments: true, reactions: { include: { user: { select: { id: true, username: true } } } }, replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true } } } }), userId, retentionCutoff(message.conversation?.permissions));
+    return protectPersistedMessage(await prisma.message.update({ where: { id: messageId, moderationRemovedAt: null }, data: { pinnedAt: pinned ? new Date() : null, pinnedById: pinned ? userId : null }, include: { sender: { select: userSelect }, reads: true, attachments: true, reactions: { include: { user: { select: { id: true, username: true } } } }, replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true, hiddenBy: { where: { userId: userId }, select: { userId: true } } } } } }), userId, retentionCutoff(message.conversation?.permissions));
   }
 
   async setConversationMuted(conversationId: string, userId: string, muted: boolean) {
@@ -925,7 +955,7 @@ export class ChatService {
       take: 100,
     });
 
-    return sanitizeReadReceipts(messages, userId);
+    return sanitizeReadReceipts(messages.map(formatMessage), userId);
   }
 
   async createConversation(userIds: string[], name?: string, isGroup: boolean = false, options?: { type?: "DIRECT" | "GROUP" | "CHANNEL"; avatar?: string; description?: string; handle?: string; visibility?: string; createdById?: string; permissions?: Record<string, unknown> }) {
