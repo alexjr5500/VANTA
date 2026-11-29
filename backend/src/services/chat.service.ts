@@ -217,9 +217,10 @@ const recentCallLogs = new Map<string, { at: number; messageId: string }>();
 const CALL_LOG_WINDOW_MS = 2 * 60 * 1000;
 
 export class ChatService {
-  async getConversations(userId: string, limit: number = 25, cursor?: string) {
+  async getConversations(userId: string, limit: number = 25, cursor?: string, conversationId?: string) {
     const conversations = await prisma.conversation.findMany({
       where: {
+        ...(conversationId ? { id: conversationId } : {}),
         participants: {
           some: { userId },
         },
@@ -255,7 +256,7 @@ export class ChatService {
       },
       orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
       take: Math.min(Math.max(limit, 1), 50) + 1,
-      ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
+      ...(cursor && !conversationId ? { skip: 1, cursor: { id: cursor } } : {}),
     });
 
     const hasMore = conversations.length > Math.min(Math.max(limit, 1), 50);
