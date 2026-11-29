@@ -308,6 +308,28 @@ describe('UserService', () => {
         .rejects.toThrow('Invalid email address');
     });
 
+    test('allows a verification challenge for the existing unverified email', async () => {
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue({
+        id: 'user1', email: 'test@example.com', passwordHash: 'hash', emailVerified: false,
+      });
+      (prisma.emailChangeRequest.count as jest.Mock).mockResolvedValue(0);
+      (prisma.emailChangeRequest.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+      (prisma.emailChangeRequest.create as jest.Mock).mockResolvedValue({ id: 'email-verification-1' });
+      (emailService.sendEmailChangeVerification as jest.Mock).mockResolvedValue({ delivered: true });
+      await expect(userService.requestEmailChange('user1', 'test@example.com', 'currentPass'))
+        .resolves.toMatchObject({ success: true, email: 'test@example.com' });
+      expect(emailService.sendEmailChangeVerification).toHaveBeenCalledWith(expect.objectContaining({ to: 'test@example.com' }));
+    });
+
+    test('does not issue a redundant challenge for an already verified email', async () => {
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue({
+        id: 'user1', email: 'test@example.com', passwordHash: 'hash', emailVerified: true,
+      });
+      await expect(userService.requestEmailChange('user1', 'test@example.com', 'currentPass'))
+        .rejects.toThrow('That is already your current email address');
+      expect(prisma.emailChangeRequest.create).not.toHaveBeenCalled();
+    });
+
     test('requires a six-digit verification code', async () => {
       await expect(userService.verifyEmailChange('user1', '123'))
         .rejects.toThrow('Enter the 6-digit verification code');
