@@ -130,7 +130,7 @@ export default function HomePage() {
   const feedRequest = useRef(0);
   const feedBusy = useRef(false);
   useEffect(() => {
-    if (!token || !user?.id) { statusReturn = null; initializedAccount.current = null; setSectionReady(false); return; }
+    if (!token || !user?.id) { initializedAccount.current = null; setSectionReady(false); return; }
     if (initializedAccount.current === user.id) return;
     initializedAccount.current = user.id;
     const saved = statusReturn;
