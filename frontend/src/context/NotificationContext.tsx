@@ -74,9 +74,13 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     let disposed = false;
     let refreshing = false;
     let refreshAgain = false;
-    const refresh = async () => {
+    let lastAutomaticRead = -Infinity;
+    const refresh = async (force = false) => {
       if (disposed || document.visibilityState === 'hidden' || !navigator.onLine) return;
-      if (refreshing) { refreshAgain = true; return; }
+      if (refreshing) { if (force) refreshAgain = true; return; }
+      const now = Date.now();
+      if (!force && now - lastAutomaticRead < 2000) return;
+      lastAutomaticRead = now;
       refreshing = true;
       try {
         await reconcileUnreadCount();
@@ -86,15 +90,16 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         refreshing = false;
         if (refreshAgain && !disposed) {
           refreshAgain = false;
-          void refresh();
+          void refresh(true);
         }
       }
     };
-    void refresh();
-    window.addEventListener('focus', refresh);
-    window.addEventListener('online', refresh);
-    document.addEventListener('visibilitychange', refresh);
-    const interval = window.setInterval(refresh, 60_000);
+    const automaticRefresh = () => { void refresh(); };
+    automaticRefresh();
+    window.addEventListener('focus', automaticRefresh);
+    window.addEventListener('online', automaticRefresh);
+    document.addEventListener('visibilitychange', automaticRefresh);
+    const interval = window.setInterval(automaticRefresh, 60_000);
     const socket = createSocket(token, 'notifications');
     const onNotification = (notification: VantaNotification) => {
       // Chat activity belongs exclusively to Chats. Ignore it before it can
@@ -106,7 +111,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       // The server sends the authoritative unread count separately. Never
       // increment locally on repeated socket deliveries or out-of-order counts.
       setNotificationRevision(revision => revision + 1);
-      void refresh();
+      void refresh(true);
     };
     const onCount = ({ count }: { count: number }) => { if (!disposed && currentScope.current === scope) setUnreadCount(safeCount(count)); };
     const onRead = () => { if (!disposed && currentScope.current === scope) setNotificationRevision(revision => revision + 1); };
@@ -120,7 +125,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         updatedAt: version,
       });
     };
-    socket.on('connect', refresh);
+    socket.on('connect', automaticRefresh);
     socket.on('new_notification', onNotification);
     socket.on('unread_count', onCount);
     socket.on('notifications_read', onRead);
@@ -129,11 +134,11 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     socket.connect();
     return () => {
       disposed = true;
-      window.removeEventListener('focus', refresh);
-      window.removeEventListener('online', refresh);
-      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', automaticRefresh);
+      window.removeEventListener('online', automaticRefresh);
+      document.removeEventListener('visibilitychange', automaticRefresh);
       window.clearInterval(interval);
-      socket.off('connect', refresh);
+      socket.off('connect', automaticRefresh);
       socket.off('new_notification', onNotification);
       socket.off('unread_count', onCount);
       socket.off('notifications_read', onRead);
