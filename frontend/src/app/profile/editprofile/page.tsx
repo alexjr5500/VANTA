@@ -123,10 +123,10 @@ export default function EditProfilePage() {
       if (avatar.file) { setProgress('Uploading profile photo...'); const result = await uploadAvatar(avatar.file, token); const uploadedUrl = result.url; if (!uploadedUrl) throw new Error(result.error || 'Unable to upload profile photo. Please try again.'); avatarUrl = result.profile?.avatarUrl || result.user?.avatarUrl || String(uploadedUrl); }
       if (cover.file) { setProgress('Uploading cover photo...'); const result = await uploadBanner(cover.file, token); const uploadedUrl = result.url; if (!uploadedUrl) throw new Error(result.error || 'Unable to upload cover photo. Please try again.'); bannerUrl = result.profile?.bannerUrl || result.user?.bannerUrl || String(uploadedUrl); }
       setProgress('Saving changes...'); const website = form.website.trim();
-      const payload = { fullName: form.fullName.trim(), username: form.username.trim().toLowerCase(), bio: form.bio.trim(), city: form.city.trim(), website: website && !/^https?:\/\//i.test(website) ? `https://${website}` : website, dateOfBirth: form.dateOfBirth || null };
+      const payload = { fullName: form.fullName.trim(), username: form.username.trim().toLowerCase(), bio: form.bio.trim(), city: form.city.trim(), website: website && !/^https?:\/\//i.test(website) ? `https://${website}` : website };
       const saved = profileValue(await apiPut<any>('/api/profiles/me', payload, token));
       await updateUser({ ...saved, ...payload, avatar: avatarUrl, avatarUrl, bannerUrl }, { versionMedia: true });
-      const next = { fullName: payload.fullName, username: payload.username, bio: payload.bio, city: payload.city, website: payload.website, dateOfBirth: payload.dateOfBirth || '' };
+      const next = { fullName: payload.fullName, username: payload.username, bio: payload.bio, city: payload.city, website: payload.website, dateOfBirth: form.dateOfBirth };
       setOriginal(next); setForm(next); setInitialMedia({ avatar: avatarUrl, cover: bannerUrl }); setAvatar({ file: null, preview: resolveMediaUrl(versionMediaUrl(avatarUrl)) }); setCover({ file: null, preview: resolveMediaUrl(versionMediaUrl(bannerUrl)) });
       setSuccess('Changes saved'); window.setTimeout(() => router.replace(`/profile/${payload.username}`), 600);
     } catch (reason: any) {
@@ -167,7 +167,7 @@ export default function EditProfilePage() {
         <Field label="Bio" count={`${form.bio.length} / 260`}><textarea value={form.bio} maxLength={260} rows={3} onChange={event => setField('bio', event.target.value)} /></Field>
         <Field label="Location" optional><input value={form.city} maxLength={100} autoComplete="address-level2" placeholder="City or region" onChange={event => setField('city', event.target.value)} /></Field>
         <Field label="Website" optional><input value={form.website} inputMode="url" autoComplete="url" placeholder="https://example.com" onChange={event => setField('website', event.target.value)} /></Field>
-        <Field label="Date of birth" optional><input type="date" value={form.dateOfBirth} max={new Date().toISOString().slice(0, 10)} onChange={event => setField('dateOfBirth', event.target.value)} /></Field>
+        <Field label="Date of birth"><input type="date" value={form.dateOfBirth} readOnly disabled /><span className="text-xs text-white/50">Contact support to correct your date of birth.</span></Field>
       </section>
       {progress && <div className="edit-feedback progress"><Loader2 className="spin" size={15} />{progress}</div>}{error && <div className="edit-feedback error" role="alert"><X size={15} />{error}</div>}{success && <div className="edit-feedback success" role="status"><Check size={15} />{success}</div>}
     </form>
