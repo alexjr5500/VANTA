@@ -42,3 +42,12 @@ export function mediaUrlsMatch(left?: string | null, right?: string | null): boo
 export function emitProfileMediaUpdate(detail: ProfileMediaUpdate) {
   window.dispatchEvent(new CustomEvent<ProfileMediaUpdate>(PROFILE_MEDIA_EVENT, { detail }));
 }
+/** Preserve omitted fields: a banner-only update must not remove an avatar. */
+export function versionProfileMediaUpdate(update: ProfileMediaUpdate, version: number): ProfileMediaUpdate {
+  return {
+    ...update,
+    ...(update.avatar !== undefined ? { avatar: versionMediaUrl(update.avatar, version) } : {}),
+    ...(update.bannerUrl !== undefined ? { bannerUrl: versionMediaUrl(update.bannerUrl, version) } : {}),
+    updatedAt: version,
+  };
+}
