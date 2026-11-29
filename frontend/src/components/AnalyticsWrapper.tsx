@@ -42,6 +42,9 @@ export default function AnalyticsWrapper() {
   const { token, user, isLoading: authLoading } = useAuth();
   const accountId = user?.id;
   const pathname = usePathname();
+  // Auth URLs can carry a private invitation continuation. Never intentionally
+  // send these routes to optional analytics or marketing providers.
+  const sensitiveRoute = pathname === '/login' || pathname === '/register' || pathname.startsWith('/communities/invite-');
   const [promptChoice, setPromptChoice] = useState<Choice | null>(null);
   const [promptReady, setPromptReady] = useState(false);
   useEffect(() => {
@@ -172,14 +175,14 @@ export default function AnalyticsWrapper() {
   }, [token, accountId, authLoading, revision]);
 
   useEffect(() => {
-    if (!consentIsCurrent || consentLoading || marketingConsent !== "granted") return;
+    if (sensitiveRoute || !consentIsCurrent || consentLoading || marketingConsent !== "granted") return;
     const script = document.createElement("script");
     script.src = "https://app.gomine.social/api/visit/v.js";
     script.async = true;
     script.dataset.vantaMarketingConsent = "true";
     document.head.appendChild(script);
     return () => script.remove();
-  }, [consentIsCurrent, consentLoading, marketingConsent]);
+  }, [consentIsCurrent, consentLoading, marketingConsent, sensitiveRoute]);
 
   const saveConsent = async (analytics: boolean, marketing: boolean) => {
     if (token) {
@@ -213,8 +216,8 @@ export default function AnalyticsWrapper() {
 
   return (
     <>
-      {consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <Analytics />}
-      {consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <SpeedInsights />}
+      {!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <Analytics />}
+      {!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <SpeedInsights />}
       {pathname === "/login" && !token && promptReady && !authLoading && !promptChoice && (
         <aside
           role="dialog"
