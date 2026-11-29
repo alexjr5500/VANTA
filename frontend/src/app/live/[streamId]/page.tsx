@@ -1005,7 +1005,7 @@ const sendComment = useCallback(() => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.25 }}
-            className="pointer-events-none absolute left-1/2 top-[calc(env(safe-area-inset-top)+108px)] z-20 -translate-x-1/2 rounded-full border border-white/15 bg-black/55 px-3.5 py-1.5 text-[11px] font-semibold text-white/90 backdrop-blur-md"
+            className="pointer-events-none absolute left-1/2 top-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+108px)] z-20 -translate-x-1/2 rounded-full border border-white/15 bg-black/55 px-3.5 py-1.5 text-[11px] font-semibold text-white/90 backdrop-blur-md"
           >
             {joinNotice.joined ? <><span className="text-emerald-300">●</span> {joinNotice.username} joined</> : <><span className="text-white/40">○</span> {joinNotice.username} left</>}
           </motion.div>
@@ -1056,7 +1056,7 @@ const sendComment = useCallback(() => {
       {/* VANTA Live header — compact branded band */}
       <header className="absolute inset-x-0 top-0 z-30">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/75 via-black/35 to-black/5" />
-        <div className="relative flex min-w-0 items-center gap-2 px-3 pb-1.5 pt-[calc(env(safe-area-inset-top)+7px)]">
+        <div className="relative flex min-w-0 items-center gap-2 px-3 pb-1.5 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+7px)]">
           <button
             type="button"
             onClick={handleLeave}
@@ -1104,7 +1104,7 @@ const sendComment = useCallback(() => {
             exit={{ opacity: 0, y: -10 }}
             role="status"
             aria-live="polite"
-            className="absolute inset-x-0 top-[calc(env(safe-area-inset-top)+116px)] z-20 flex justify-center px-4"
+            className="absolute inset-x-0 top-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+116px)] z-20 flex justify-center px-4"
           >
             <span className="live-chip gap-2 px-3.5 py-2 text-[11px] font-semibold text-amber-200">
               <Loader2 size={12} className="animate-spin" /> Connection interrupted &mdash; reconnecting&hellip;
@@ -1118,7 +1118,7 @@ const sendComment = useCallback(() => {
         type="button"
         onClick={() => router.push(`/profile/${stream.host.username}`)}
         aria-label={`View ${stream.host.username}'s profile`}
-        className="live-glass-strong absolute left-2.5 top-[calc(env(safe-area-inset-top)+60px)] z-20 flex max-w-[46vw] items-center gap-2 rounded-full p-1.5 pr-3 text-left transition hover:bg-black/70 active:scale-95"
+        className="live-glass-strong absolute left-2.5 top-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+60px)] z-20 flex max-w-[46vw] items-center gap-2 rounded-full p-1.5 pr-3 text-left transition hover:bg-black/70 active:scale-95"
       >
         <span className="relative shrink-0">
           <Avatar userId={stream.host.id} src={stream.host.avatar} alt={stream.host.username} size="sm" />
@@ -1138,7 +1138,7 @@ const sendComment = useCallback(() => {
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            className="pointer-events-none absolute bottom-[calc(env(safe-area-inset-bottom)+var(--vanta-kb,0px)+158px)] left-3 z-20 mr-24 max-w-[74%] rounded-xl border border-[#D6A83F]/25 bg-black/55 px-3 py-1.5 shadow-xl backdrop-blur-md"
+            className="pointer-events-none absolute bottom-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+var(--vanta-kb,0px)+158px)] left-3 z-20 mr-24 max-w-[74%] rounded-xl border border-[#D6A83F]/25 bg-black/55 px-3 py-1.5 shadow-xl backdrop-blur-md"
           >
             <span className="flex items-start gap-1.5 text-[11px] leading-snug">
               <Pin size={11} className="mt-0.5 shrink-0 text-[#D6A83F]" />
@@ -1152,7 +1152,7 @@ const sendComment = useCallback(() => {
       <LiveChatFeed messages={messages} hostId={stream.host.id} />
 
       {/* Bottom-right: floating glass action cluster */}
-      <div className="absolute bottom-[calc(env(safe-area-inset-bottom)+var(--vanta-kb,0px)+72px)] right-3 z-20 flex flex-col items-center gap-2.5">
+      <div className="absolute bottom-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+var(--vanta-kb,0px)+72px)] right-3 z-20 flex flex-col items-center gap-2.5">
         <RailButton onPress={() => sendReaction('❤️')} label="Like">
           <Heart size={20} />
         </RailButton>
@@ -1168,7 +1168,7 @@ const sendComment = useCallback(() => {
       </div>
 
       {/* Bottom composer — always available, keyboard-aware */}
-      <div className="absolute inset-x-2.5 bottom-[calc(env(safe-area-inset-bottom)+var(--vanta-kb,0px)+8px)] z-30">
+      <div className="absolute inset-x-2.5 bottom-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+var(--vanta-kb,0px)+8px)] z-30">
         <AnimatePresence>
           {emojiOpen && (
             <motion.div
@@ -1239,7 +1239,7 @@ const sendComment = useCallback(() => {
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 40, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative max-h-[55vh] w-full rounded-t-3xl border-t border-white/10 bg-[#101013]/95 pb-[calc(env(safe-area-inset-bottom)+12px)] text-white backdrop-blur-2xl"
+              className="relative max-h-[55vh] w-full rounded-t-3xl border-t border-white/10 bg-[#101013]/95 pb-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+12px)] text-white backdrop-blur-2xl"
             >
               <div className="mx-auto mb-1 mt-2 h-1 w-10 rounded-full bg-white/20" />
               <div className="flex items-center justify-between px-4 py-2">
@@ -1274,7 +1274,7 @@ const sendComment = useCallback(() => {
               exit={{ y: 60, opacity: 0 }}
               transition={{ type: 'spring', damping: 28, stiffness: 320 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative mb-[var(--vanta-kb,0px)] flex h-[min(64dvh,calc(var(--vanta-vh,100dvh)-var(--vanta-kb,0px)-72px))] min-h-[300px] w-full flex-col rounded-t-3xl border-t border-white/10 bg-[#0d0d0f]/97 pb-[calc(env(safe-area-inset-bottom)+12px)] text-white backdrop-blur-2xl"
+              className="relative mb-[var(--vanta-kb,0px)] flex h-[min(64dvh,calc(var(--vanta-vh,100dvh)-var(--vanta-kb,0px)-72px))] min-h-[300px] w-full flex-col rounded-t-3xl border-t border-white/10 bg-[#0d0d0f]/97 pb-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+12px)] text-white backdrop-blur-2xl"
             >
               <div className="mx-auto mb-1 mt-2 h-1 w-10 rounded-full bg-white/20" />
               <div className="flex items-center justify-between px-4 pb-2">
@@ -1336,7 +1336,7 @@ const sendComment = useCallback(() => {
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0 }}
-                    className="absolute bottom-[calc(env(safe-area-inset-bottom)+76px)] right-4 z-20 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/60 px-3 py-1.5 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md"
+                    className="absolute bottom-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+76px)] right-4 z-20 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/60 px-3 py-1.5 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md"
                   >
                     New messages <ArrowDown size={13} />
                   </motion.button>
@@ -1401,7 +1401,7 @@ const sendComment = useCallback(() => {
               exit={{ y: 60, opacity: 0 }}
               transition={{ type: 'spring', damping: 28, stiffness: 320 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full rounded-t-3xl border-t border-white/10 bg-[#101013]/95 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-2 text-white shadow-2xl backdrop-blur-2xl"
+              className="relative w-full rounded-t-3xl border-t border-white/10 bg-[#101013]/95 px-4 pb-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+12px)] pt-2 text-white shadow-2xl backdrop-blur-2xl"
             >
               <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20" />
               <div className="flex items-center justify-between">
@@ -1525,7 +1525,7 @@ function LiveChatFeed({ messages, hostId }: { messages: ChatMessage[]; hostId: s
   if (!visible.length) return null;
   return (
     <div
-      className="pointer-events-none absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+var(--vanta-kb,0px)+130px)] z-20 w-[min(400px,82%)] space-y-2"
+      className="pointer-events-none absolute inset-x-3 bottom-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+var(--vanta-kb,0px)+130px)] z-20 w-[min(400px,82%)] space-y-2"
       aria-live="polite"
       aria-label="Live chat feed"
     >
