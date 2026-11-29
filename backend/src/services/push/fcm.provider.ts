@@ -46,17 +46,20 @@ function loadAdmin(): { admin: Messaging | null } | null {
     const firebaseAdmin = require("firebase-admin/app") as typeof import("firebase-admin/app");
     const { getMessaging } = require("firebase-admin/messaging") as typeof import("firebase-admin/messaging");
 
-    let certData: any = undefined;
+    let certData: { projectId: string; clientEmail: string; privateKey: string } | undefined;
     if (credsJson) {
-      certData = JSON.parse(credsJson);
+      const raw = JSON.parse(credsJson);
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Invalid Firebase service account JSON");
+      const declaredProject = raw.project_id ?? raw.projectId ?? projectId;
+      if (declaredProject !== projectId) throw new Error("Firebase project mismatch");
+      const email = raw.client_email ?? raw.clientEmail;
+      const key = raw.private_key ?? raw.privateKey;
+      if (typeof email !== "string" || !email.trim() || typeof key !== "string" || !key.trim()) {
+        throw new Error("Firebase service account fields missing");
+      }
+      certData = { projectId, clientEmail: email.trim(), privateKey: key.replace(/\\n/g, "\n") };
     } else if (clientEmail && privateKey) {
-      certData = {
-        client_email: clientEmail,
-        private_key: privateKey,
-        private_key_id: process.env.FIREBASE_PRIVATE_KEY_ID || "unknown",
-        client_id: process.env.FIREBASE_CLIENT_ID || "unknown",
-        token_uri: process.env.FIREBASE_TOKEN_URI || "https://oauth2.googleapis.com/token",
-      };
+      certData = { projectId, clientEmail: clientEmail.trim(), privateKey: privateKey.replace(/\\n/g, "\n") };
     } else if (!googlePath) {
       configured = false;
       return null;
@@ -74,7 +77,8 @@ function loadAdmin(): { admin: Messaging | null } | null {
     }
     configured = Boolean(admin);
   } catch (error) {
-    console.error("[push:fcm] Failed to initialize Firebase Admin (FCM disabled):", (error as Error)?.message);
+    // Parsing and SDK errors can include credential content; do not log them verbatim.
+    console.error("[push:fcm] Failed to initialize Firebase Admin (FCM disabled). Check service account project, email and private key.");
     admin = null;
     configured = false;
   }
