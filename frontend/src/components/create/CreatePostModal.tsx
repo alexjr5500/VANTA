@@ -519,7 +519,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
               </button>
             )}
             {/* Creation toolbar — all visible controls use the existing uploader. */}
-            <footer className="shrink-0 border-t border-[var(--border)] bg-[var(--background)] px-3 pt-1.5 pb-[max(8px,env(safe-area-inset-bottom))]">
+            <footer className="shrink-0 border-t border-[var(--border)] bg-[var(--background)] px-3 pt-1.5 pb-[max(8px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))]">
               <div className="flex items-center justify-between">
                 <div className="-ml-1.5 flex items-center">
                   <button
