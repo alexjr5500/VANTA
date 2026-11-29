@@ -172,7 +172,7 @@ class MainActivity : Activity() {
             val initialNotificationRoute = intent?.getStringExtra(
                 VantaFirebaseMessagingService.EXTRA_NOTIFICATION_ROUTE
             )?.takeIf { it.startsWith("/") && !it.startsWith("//") }
-            webView.loadUrl(VANTA_ORIGIN + (initialNotificationRoute ?: ""))
+            webView.loadUrl(VANTA_ORIGIN + (communityInviteRoute(intent) ?: initialNotificationRoute ?: ""))
         } else {
             webView.restoreState(savedInstanceState) ?: webView.loadUrl(VANTA_ORIGIN)
         }
@@ -197,7 +197,7 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val route = intent?.getStringExtra(VantaFirebaseMessagingService.EXTRA_NOTIFICATION_ROUTE)
+        val route = communityInviteRoute(intent) ?: intent?.getStringExtra(VantaFirebaseMessagingService.EXTRA_NOTIFICATION_ROUTE)
         if (!route.isNullOrBlank() && route.startsWith("/") && !route.startsWith("//")) {
             val target = webView
             target.post {
@@ -206,6 +206,15 @@ class MainActivity : Activity() {
         }
     }
 
+
+    // Only a narrow, trusted HTTPS community route can enter the WebView.
+    private fun communityInviteRoute(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_VIEW) return null
+        val uri = intent.data ?: return null
+        if (!isTrustedPage(uri.toString())) return null
+        val path = uri.encodedPath ?: return null
+        return path.takeIf { Regex("^/communities/[A-Za-z0-9_-]{1,128}/?$").matches(it) }
+    }
 
     private fun createWebView(): WebView {
         return WebView(this).apply {
