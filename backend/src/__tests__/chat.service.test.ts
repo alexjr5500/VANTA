@@ -41,6 +41,13 @@ describe('ChatService security and persistence', () => {
     (db.$transaction as jest.Mock).mockImplementation((callback: any) => callback(db));
   });
 
+  it('looks up a specific conversation only within the caller membership', async () => {
+    (db.conversation.findMany as jest.Mock).mockResolvedValue([]);
+    await expect(service.getConversations('viewer',1,'ignored','target')).resolves.toEqual({conversations:[],nextCursor:null});
+    expect(db.conversation.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{id:'target',participants:{some:{userId:'viewer'}}}}));
+    expect((db.conversation.findMany as jest.Mock).mock.calls[0][0]).not.toHaveProperty('cursor');
+  });
+
   it('rejects message access for users outside a conversation', async () => {
     (db.conversation.findUnique as jest.Mock).mockResolvedValue({ id: 'conversation', participants: [{ userId: 'member' }] });
     await expect(service.getMessages('conversation', 'attacker')).rejects.toThrow('unauthorized');

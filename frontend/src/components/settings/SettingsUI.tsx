@@ -16,6 +16,8 @@ import React, {
   type ReactNode,
 } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { settingsLinkWithReturn } from '@/lib/settingsPersistence';
 import { Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { localSettingsValue, settingsScrollKey, isSettingsPage } from '@/lib/settingsPersistence';
@@ -148,7 +150,7 @@ export function SettingsToggle({
         'relative h-6 w-11 shrink-0 rounded-full outline-none transition-colors duration-200 motion-reduce:transition-none',
         'focus-visible:ring-2 focus-visible:ring-[var(--settings-accent-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0d0d0f]',
         disabled && 'cursor-not-allowed',
-        checked ? 'bg-[var(--settings-accent)]' : 'bg-white/[0.14]'
+        checked ? 'bg-[var(--active)]' : 'bg-[var(--border-strong)]'
       )}
     >
       <span
@@ -194,12 +196,12 @@ export function SettingsGroup({
           )}
           <div className="min-w-0 flex-1">
             {title && (
-              <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/45">
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--text-secondary)]">
                 {tr(title)}
               </h2>
             )}
             {description && (
-              <p className="mt-0.5 text-xs leading-relaxed text-white/55">
+              <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-secondary)]">
                 {tr(description)}
               </p>
             )}
@@ -207,7 +209,7 @@ export function SettingsGroup({
           {right && <span className="shrink-0">{right}</span>}
         </div>
       )}
-      <div className="space-y-0.5">{children}</div>
+      <div className="space-y-2">{children}</div>
     </section>
   );
 }
@@ -232,41 +234,42 @@ export function SettingsLink({
   trailing?: ReactNode;
 }) {
   const saveScroll = useScrollRestore();
+  const pathname = usePathname();
   const tr = useLocalizedUiText();
   return (
     <Link
-      href={href}
+      href={settingsLinkWithReturn(href, pathname)}
       prefetch={false}
       onClick={saveScroll}
-      className="group flex min-h-[62px] items-center gap-3.5 px-4 py-3 transition-colors hover:bg-white/[0.03] active:bg-white/[0.06]"
+      className="group flex min-h-[62px] items-center gap-3.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-3 transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]"
     >
       {Icon && (
         <span
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] text-[var(--vanta-gold)] transition-colors"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-[var(--active-soft)] text-[var(--active)] transition-colors"
           aria-hidden="true"
         >
           <Icon size={17} strokeWidth={1.9} />
         </span>
       )}
       <span className="min-w-0 flex-1">
-        <span className="block break-words text-sm font-medium text-white">
+        <span className="block break-words text-sm font-medium text-[var(--text-primary)]">
           {tr(title)}
         </span>
         {description && (
-          <span className="mt-0.5 block text-xs leading-relaxed text-white/55">
+          <span className="mt-0.5 block text-xs leading-relaxed text-[var(--text-secondary)]">
             {tr(description)}
           </span>
         )}
       </span>
       {trailing}
       {value && (
-        <span className="max-w-[140px] shrink-0 truncate text-xs text-white/30">
+        <span className="max-w-[140px] shrink-0 truncate text-xs text-[var(--text-secondary)]">
           {value}
         </span>
       )}
       <ChevronRight
         size={15}
-        className="shrink-0 text-white/20 transition-colors group-hover:text-white/50"
+        className="shrink-0 text-[var(--text-secondary)] transition-colors group-hover:text-[var(--text-primary)]"
         aria-hidden="true"
       />
     </Link>
@@ -294,12 +297,12 @@ export function ToggleRow({
   saved?: boolean;
 }) {
   return (
-    <div className="flex min-h-[62px] items-center gap-3.5 px-4 py-3">
+    <div className="flex min-h-[62px] items-center gap-3.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
       {Icon && (
         <span
           className={cn(
-            'grid h-9 w-9 shrink-0 place-items-center rounded-[10px] transition-colors',
-            'text-[var(--vanta-gold)]'
+            'grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-[var(--active-soft)] transition-colors',
+            'text-[var(--active)]'
           )}
           aria-hidden="true"
         >
@@ -310,7 +313,7 @@ export function ToggleRow({
         <span className="flex items-center gap-2">
           <span
             className={cn(
-              'break-words text-sm font-medium text-white',
+              'break-words text-sm font-medium text-[var(--text-primary)]',
               disabled && 'text-white/40'
             )}
           >
@@ -319,7 +322,7 @@ export function ToggleRow({
           {saved && <SavedChip />}
         </span>
         {description && (
-          <span className="mt-0.5 block text-xs leading-relaxed text-white/55">
+          <span className="mt-0.5 block text-xs leading-relaxed text-[var(--text-secondary)]">
             {description}
           </span>
         )}
@@ -378,24 +381,24 @@ export function SelectRow({
         disabled={disabled}
         aria-expanded={open}
         className={cn(
-          'flex min-h-[62px] w-full items-center gap-3.5 px-4 py-3 text-left transition-colors hover:bg-white/[0.03] active:bg-white/[0.06]',
+          'flex min-h-[62px] w-full items-center gap-3.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-3 text-left transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]',
           disabled && 'opacity-40'
         )}
       >
         {Icon && (
           <span
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] text-[var(--vanta-gold)]"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-[var(--active-soft)] text-[var(--active)]"
             aria-hidden="true"
           >
             <Icon size={17} strokeWidth={1.9} />
           </span>
         )}
         <span className="min-w-0 flex-1">
-          <span className="block break-words text-sm font-medium text-white">
+          <span className="block break-words text-sm font-medium text-[var(--text-primary)]">
             {title}
           </span>
           {description && (
-            <span className="mt-0.5 block text-xs leading-relaxed text-white/55">
+            <span className="mt-0.5 block text-xs leading-relaxed text-[var(--text-secondary)]">
               {description}
             </span>
           )}
@@ -403,14 +406,14 @@ export function SelectRow({
         {right}
         {saved && <SavedChip />}
         {current && (
-          <span className="max-w-[140px] shrink-0 truncate text-xs text-white/30">
+          <span className="max-w-[140px] shrink-0 truncate text-xs text-[var(--text-secondary)]">
             {current.label}
           </span>
         )}
         <ChevronDown
           size={15}
           className={cn(
-            'shrink-0 text-white/25 transition-transform duration-200 motion-reduce:transition-none',
+            'shrink-0 text-[var(--text-secondary)] transition-transform duration-200 motion-reduce:transition-none',
             open && 'rotate-180'
           )}
           aria-hidden="true"
@@ -437,7 +440,7 @@ export function SelectRow({
                       'flex w-full items-center justify-between gap-3 rounded-[10px] px-3.5 py-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--settings-accent)]',
                       selected
                         ? 'bg-[var(--active-soft)]'
-                        : 'bg-transparent hover:bg-[var(--surface-hover)]'
+                        : 'bg-[var(--surface)] hover:bg-[var(--surface-hover)]'
                     )}
                   >
                     <span className="min-w-0">
@@ -445,7 +448,7 @@ export function SelectRow({
                         {option.label}
                       </span>
                       {option.description && (
-                        <span className="mt-0.5 block text-xs leading-relaxed text-white/55">
+                        <span className="mt-0.5 block text-xs leading-relaxed text-[var(--text-secondary)]">
                           {option.description}
                         </span>
                       )}

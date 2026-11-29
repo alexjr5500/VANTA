@@ -101,7 +101,7 @@ export default function LanguageSettingsPage() {
         description="Used across the app"
         right={saving ? <Loader2 className="h-3.5 w-3.5 animate-spin text-white/30" /> : undefined}
       >
-        <div className="space-y-0.5">
+        <div className="space-y-2">
           {LANGUAGES.filter(lang => (lang.label + ' ' + lang.value).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map((lang) => {
             const active = selected === lang.value;
             return (
@@ -112,8 +112,8 @@ export default function LanguageSettingsPage() {
                 aria-pressed={active}
                 onClick={() => chooseLanguage(lang.value)}
                 className={cn(
-                  'flex w-full min-h-14 items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-white/[0.03]',
-                  active && 'bg-white/[0.02]'
+                  'flex w-full min-h-14 items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] disabled:opacity-50',
+                  active ? 'border-[var(--active-border)] bg-[var(--active-soft)]' : 'border-[var(--border-strong)] bg-[var(--surface)]'
                 )}
               >
                 <span
@@ -127,8 +127,8 @@ export default function LanguageSettingsPage() {
                   <Globe size={16} strokeWidth={1.9} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-white">{lang.label}</span>
-                  <span className="mt-0.5 block text-xs uppercase text-white/25">{lang.value}</span>
+                  <span className="block text-sm font-medium text-[var(--text-primary)]">{lang.label}</span>
+                  <span className="mt-0.5 block text-xs uppercase text-[var(--text-secondary)]">{lang.value}</span>
                 </span>
                 {active && <Check size={16} className="shrink-0 text-[var(--settings-accent-text)]" strokeWidth={2.5} />}
               </button>
