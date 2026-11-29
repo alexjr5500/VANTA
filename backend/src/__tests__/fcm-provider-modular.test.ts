@@ -56,12 +56,41 @@ describe("FCM modular SDK integration", () => {
     process.env.FIREBASE_CREDENTIALS_JSON = JSON.stringify({ project_id: "synthetic-project", client_email: "synthetic@example.invalid", private_key: "test-only" });
     const provider = load();
     expect(provider.isConfigured()).toBe(true);
-    expect(cert).toHaveBeenCalledWith(expect.objectContaining({ project_id: "synthetic-project" }));
+    expect(cert).toHaveBeenCalledWith(expect.objectContaining({ projectId: "synthetic-project" }));
     expect(initializeApp).toHaveBeenCalledWith({ credential: { synthetic: true }, projectId: "synthetic-project" });
     expect(getMessaging).toHaveBeenCalledWith(app);
     expect(await provider.send(device, payload)).toEqual({ ok: true });
     expect(sendEachForMulticast).toHaveBeenCalledWith(expect.objectContaining({ tokens: [device.token], notification: { title: payload.title, body: payload.body } }));
     expect(initializeApp).toHaveBeenCalledTimes(1);
+  });
+
+  it("fills a missing project_id from the explicit Firebase project configuration", () => {
+    process.env.FIREBASE_PROJECT_ID = "synthetic-project";
+    process.env.FIREBASE_CREDENTIALS_JSON = JSON.stringify({ client_email: "synthetic@example.invalid", private_key: "test-only" });
+    expect(load().isConfigured()).toBe(true);
+    expect(cert).toHaveBeenCalledWith({ projectId: "synthetic-project", clientEmail: "synthetic@example.invalid", privateKey: "test-only" });
+  });
+
+  it("rejects mismatched Firebase projects and incomplete credentials", () => {
+    process.env.FIREBASE_PROJECT_ID = "synthetic-project";
+    process.env.FIREBASE_CREDENTIALS_JSON = JSON.stringify({ project_id: "other-project", client_email: "synthetic@example.invalid", private_key: "test-only" });
+    expect(load().isConfigured()).toBe(false);
+    expect(cert).not.toHaveBeenCalled();
+  });
+
+  it("rejects a credential blob without a service account email or key", () => {
+    process.env.FIREBASE_PROJECT_ID = "synthetic-project";
+    process.env.FIREBASE_CREDENTIALS_JSON = "{}";
+    expect(load().isConfigured()).toBe(false);
+    expect(cert).not.toHaveBeenCalled();
+  });
+
+  it("supplies the configured project ID when using split credentials", () => {
+    process.env.FIREBASE_PROJECT_ID = "synthetic-project";
+    process.env.FIREBASE_CLIENT_EMAIL = "synthetic@example.invalid";
+    process.env.FIREBASE_PRIVATE_KEY = "test-only";
+    expect(load().isConfigured()).toBe(true);
+    expect(cert).toHaveBeenCalledWith({ projectId: "synthetic-project", clientEmail: "synthetic@example.invalid", privateKey: "test-only" });
   });
 
   it("uses application-default credentials and reuses only the default app for the configured project", () => {
@@ -80,7 +109,7 @@ describe("FCM modular SDK integration", () => {
     "maps Android %s priority and seconds to Admin SDK values",
     async (priority, expected) => {
       process.env.FIREBASE_PROJECT_ID = "synthetic-project";
-      process.env.FIREBASE_CREDENTIALS_JSON = "{}";
+      process.env.FIREBASE_CREDENTIALS_JSON = JSON.stringify({ client_email: "synthetic@example.invalid", private_key: "test-only" });
       const provider = load();
       expect(await provider.send({ ...device, platform: "android" }, {
         ...payload, priority, ttlSeconds: 45, icon: "/branding/pwa-192.png",
@@ -96,7 +125,7 @@ describe("FCM modular SDK integration", () => {
 
   it("does not deactivate a device on ambiguous invalid-argument responses", async () => {
     process.env.FIREBASE_PROJECT_ID = "synthetic-project";
-    process.env.FIREBASE_CREDENTIALS_JSON = "{}";
+    process.env.FIREBASE_CREDENTIALS_JSON = JSON.stringify({ client_email: "synthetic@example.invalid", private_key: "test-only" });
     const provider = load();
     sendEachForMulticast.mockResolvedValue({ responses: [{ success: false, error: { code: "messaging/invalid-argument" } }] });
     expect(await provider.send(device, payload)).toMatchObject({ ok: false, invalid: false });
@@ -106,7 +135,7 @@ describe("FCM modular SDK integration", () => {
 
   it("retains invalid-token handling", async () => {
     process.env.FIREBASE_PROJECT_ID = "synthetic-project";
-    process.env.FIREBASE_CREDENTIALS_JSON = "{}";
+    process.env.FIREBASE_CREDENTIALS_JSON = JSON.stringify({ client_email: "synthetic@example.invalid", private_key: "test-only" });
     sendEachForMulticast.mockResolvedValue({ responses: [{ success: false, error: { code: "messaging/registration-token-not-registered" } }] });
     const provider = load();
     expect(await provider.send(device, payload)).toMatchObject({ ok: false, invalid: true });
