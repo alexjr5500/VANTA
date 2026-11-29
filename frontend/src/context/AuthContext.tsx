@@ -509,7 +509,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     if (!token && !refreshToken && !isPublicRoute) {
       if (!accountRoute) router.push('/login');
     } else if (token && entryRoutes.includes(pathname) && accountStatus !== 'SUSPENDED') {
-      router.push('/reels');
+      const params = new URLSearchParams(window.location.search);
+      const destination = params.get('redirect') || params.get('next') || '';
+      // Match only the existing public invitation path, not arbitrary URLs.
+      router.replace(/^\/communities\/[A-Za-z0-9_-]+\/?$/.test(destination) ? destination : '/reels');
     }
   }, [isLoading, token, refreshToken, pathname, router, user]);
 
