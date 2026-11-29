@@ -43,7 +43,7 @@ export const submitAppeal = (
 };
 
 export const getAccountAppealOverview = (credential: string): Promise<AppealOverview> => {
-  return apiGet<AppealOverview>('/api/appeals/account', credential);
+  return apiGet<AppealOverview>('/api/appeals/account', credential, { skipCache: true });
 };
 
 export const getOwnAppeals = (
