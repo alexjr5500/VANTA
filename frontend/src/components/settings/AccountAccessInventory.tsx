@@ -13,6 +13,7 @@ export function AccountAccessInventory({ kind }: { kind: 'connected' | 'trusted'
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [linkPrerequisitesMissing, setLinkPrerequisitesMissing] = useState(false);
   const [disconnectId,setDisconnectId] = useState('');
   const [password,setPassword] = useState('');
   const [code,setCode] = useState('');
@@ -45,14 +46,20 @@ export function AccountAccessInventory({ kind }: { kind: 'connected' | 'trusted'
   },[trusted,token,path]);
   const startLink=async(provider:'google'|'telegram')=>{
     if(!token||busy||linking.current)return;
-    linking.current=true;setBusy(true);setError('');
+    linking.current=true;setBusy(true);setError('');setLinkPrerequisitesMissing(false);
     try{
       const result=await apiPost<{authorizeUrl:string}>(path+'/link/start',{provider},token);
       const url=new URL(result.authorizeUrl);
       const expected=provider==='google'?'accounts.google.com':'oauth.telegram.org';
       if(url.protocol!=='https:'||url.hostname!==expected)throw new Error('Invalid provider URL');
       window.location.assign(url.href);
-    }catch(caught){setError(caught instanceof Error?caught.message:'Could not start linking');}
+    }catch(caught){
+      const message=caught instanceof Error?caught.message:'Could not start linking';
+      if(message.includes('verified email')&&message.includes('password')){
+        setLinkPrerequisitesMissing(true);
+        setError('Before connecting another sign-in method, verify your email and set a working VANTA password.');
+      }else setError(message);
+    }
     finally{linking.current=false;setBusy(false);}
   };
   const clearLink=()=>{setPendingLink(null);setLinkId('');setLinkPassword('');setLinkCode('');window.history.replaceState(null,'',window.location.pathname);};
@@ -83,9 +90,13 @@ export function AccountAccessInventory({ kind }: { kind: 'connected' | 'trusted'
   };
   return <div className="space-y-5 pb-24">
     <PageHeader sticky bleed title={trusted ? 'Trusted devices' : 'Connected accounts'} back="/settings/security" />
-    <p className="text-sm opacity-75">{trusted ? 'Review active trusted-device records. To terminate a signed-in session, use Active Sessions.' : 'Review external identities already linked to your VANTA account. Disconnect a sign-in method after confirming your verified VANTA password. Connect a new identity by verifying it with its provider and confirming your VANTA credentials.'}</p>
+    <p className="text-sm opacity-75">{trusted ? 'Review active trusted-device records. To terminate a signed-in session, use Active Sessions.' : 'Manage the Google and Telegram accounts you use to sign in to VANTA.'}</p>
     {notice && <p role="status" className="text-sm text-[var(--vanta-gold)]">{notice}</p>}
     {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+    {!trusted && linkPrerequisitesMissing && <SettingsGroup title="Complete account security">
+      <SettingsLink href="/settings/security" title="Manage email and password" />
+      <p className="px-4 pb-3 text-sm opacity-75">If you do not know your password, use password recovery with your verified email before trying again.</p>
+    </SettingsGroup>}
     <button type="button" onClick={() => setRevision(value => value + 1)} disabled={busy} className="min-h-10 text-sm text-[var(--vanta-gold)]">Refresh</button>
     {!trusted && <SettingsGroup title="Connect a sign-in account">
       <div className="p-4 space-y-3"><p className="text-sm opacity-75">Requires a verified VANTA email and password. If 2FA is enabled, you will also need your authenticator.</p>
