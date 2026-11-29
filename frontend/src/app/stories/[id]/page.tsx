@@ -20,13 +20,27 @@ import StoryTextCanvas from '@/components/story/StoryTextCanvas';
 import FeedPostShareSheet from '@/components/social/FeedPostShareSheet';
 
 type ViewerUser = { id: string; username: string; fullName?: string; avatar?: string; verified?: boolean; verificationType?: VerificationType | null };
-type Story = { id: string; userId: string; mediaUrl: string; mediaType?: string; caption?: string; textStyle?: string | null; views?: number; viewed?: boolean; duration?: number; likeCount?: number; reshareCount?: number; commentCount?: number; likedByMe?: boolean; resharedFromUsername?: string; user?: ViewerUser; author?: ViewerUser };
+type Story = { id: string; userId: string; createdAt?: string; mediaUrl: string; mediaType?: string; caption?: string; textStyle?: string | null; views?: number; viewed?: boolean; duration?: number; likeCount?: number; reshareCount?: number; commentCount?: number; likedByMe?: boolean; resharedFromUsername?: string; user?: ViewerUser; author?: ViewerUser };
 type StoryGroup = { user: ViewerUser; stories: Story[]; hasUnviewed: boolean };
 type Viewer = { id: string; viewedAt: string; user: ViewerUser };
 type StoryComment = { id: string; content: string; createdAt: string; user: ViewerUser };
 
 const compact = (value = 0) => value >= 1_000_000 ? `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M` : value >= 1_000 ? `${(value / 1_000).toFixed(1).replace(/\.0$/, '')}K` : String(value);
 const DEFAULT_DURATION = 5000;
+
+function StoryPostingTime({ createdAt }: { createdAt?: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const posted = createdAt ? Date.parse(createdAt) : NaN;
+  if (!Number.isFinite(posted)) return null;
+  const minutes = Math.max(0, Math.floor((now - posted) / 60000));
+  const hours = Math.floor(minutes / 60);
+  const label = minutes < 1 ? 'Just now' : minutes < 60 ? `${minutes} minute${minutes === 1 ? '' : 's'} ago` : `${hours} hour${hours === 1 ? '' : 's'} ago`;
+  return <time dateTime={createdAt} title={new Date(posted).toLocaleString()} className="block max-w-[190px] truncate text-[11px] text-white/80">{label}</time>;
+}
 
 /**
  * Group stories by USER/OWNER — one tray entry per user regardless of how many
@@ -48,7 +62,7 @@ function buildStoryGroups(raw: any[]): StoryGroup[] {
         group.stories.push(story);
         if (story && !story.viewed) group.hasUnviewed = true;
       }
-    } else if (entry?.id && entry?.mediaUrl) {
+    } else if (entry?.id && (entry.mediaUrl || entry.mediaType === 'TEXT')) {
       const user: ViewerUser = entry.user || entry.author || {};
       const id = user.id || entry.userId;
       const key = String(id || entry.id);
@@ -654,9 +668,7 @@ const creator = current.group.user || {};
           </span>
           <span className="min-w-0">
             <span className="flex items-center gap-1.5"><b className="truncate text-sm text-white">{creator.fullName || creator.username || 'VANTA'}</b>{creator.verified && creator.verificationType && <VerificationBadge verified type={creator.verificationType} size="xs" />}</span>
-            {creator.username && (
-              <span className="block max-w-[190px] truncate text-[11px] text-white/55">@{creator.username}</span>
-            )}
+            <StoryPostingTime key={current.story.id} createdAt={current.story.createdAt} />
           </span>
         </button>
         <div className="ml-auto flex shrink-0 items-center gap-2">
