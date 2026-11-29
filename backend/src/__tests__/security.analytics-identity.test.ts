@@ -82,6 +82,7 @@ describe('/api/analytics telemetry identity (VANTA-007)', () => {
     (prisma.user.findUnique as jest.Mock).mockResolvedValue({
       id: 'real-user',
       status: 'ACTIVE',
+      dateOfBirth: new Date('1990-01-01T00:00:00Z'),
       role: 'USER',
     });
   });
