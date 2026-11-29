@@ -3,6 +3,7 @@
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { useChatSystemBars } from '@/lib/nativeSettings';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
@@ -2553,6 +2554,12 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   // the in-call UI work on every page. This page only tells the provider which
   // conversation is open so outgoing calls know their target.
   const { chatCalls, setCallTarget } = useCalls();
+  useChatSystemBars(Boolean(activeConversation && activeConv?.type === 'direct' && !showMobileList &&
+    selectedMessageIds.size === 0 && !messageSearchOpen && !searchingMessages && messageSearchResults.length === 0 &&
+    !detailsOpen && !directMenuOpen && !callMenuOpen && !mediaViewer && !showAttachmentSheet && !contactPickerOpen &&
+    !pollDraft && !deleteConfirmMessage && !deleteSelectedConfirmOpen && !blockConfirmOpen && !leaveDialog &&
+    !createModalOpen && !editEntityOpen && chatCalls.status === 'idle'));
+
 
   useEffect(() => {
     setCallTarget({
@@ -3015,6 +3022,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       <div className={cn(
         'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#050505]',
         activeConv?.type === 'direct' && 'vanta-direct-chat',
+        activeConv?.type === 'direct' && selectedMessageIds.size === 0 && !messageSearchOpen && !searchingMessages && messageSearchResults.length === 0 && 'vanta-floating-chat',
         showMobileList && 'hidden md:flex'
       )}>
         {activeConversation && activeConv ? (
@@ -3191,6 +3199,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                         )}
                       <div className={cn(
                         'chat-bubble-text w-fit max-w-full overflow-hidden rounded-2xl px-3 py-2 text-[15px] leading-[1.45] shadow-sm',
+                        activeConv.type === 'direct' && (msg.isOwn ? 'vanta-bubble-own' : 'vanta-bubble-peer'),
+                        activeConv.type === 'direct' && endsIncomingGroup && !msg.deletedAt && msg.type !== 'CALL' && 'vanta-bubble-tail',
                         activeConv.type === 'direct'
                           ? msg.isOwn
                             ? 'rounded-br-md bg-gradient-to-br from-[#5c54d9] to-[#2989de] text-white'
@@ -3588,10 +3598,12 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 <input ref={cameraInputRef} type="file" className="hidden" accept="image/*,video/*" capture="environment" onChange={handleAttachment} />
                 <input ref={musicInputRef} type="file" className="hidden" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.aac" onChange={handleMusicAttachment} />
                 <input ref={fileInputRef} type="file" className="hidden" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" multiple onChange={handleDocumentAttachment} />
-                <button onClick={() => { setComposerEmojiOpen(false); setShowAttachmentSheet(value => !value); }} disabled={isUploadingAttachment || hasBusyDraft(attachmentDrafts)} className="btn-icon h-10 w-10 shrink-0 rounded-full bg-white/[0.045] disabled:opacity-50" aria-label="Add attachment">{isUploadingAttachment ? <Loader2 size={17} className="animate-spin" /> : <Paperclip size={22} />}</button>
+                {activeConv.type !== 'direct' && (
+                <button onClick={() => { setComposerEmojiOpen(false); setShowAttachmentSheet(value => !value); }} disabled={isUploadingAttachment || hasBusyDraft(attachmentDrafts)} className="vanta-composer-attachment btn-icon h-10 w-10 shrink-0 rounded-full bg-white/[0.045] disabled:opacity-50" aria-label="Add attachment">{isUploadingAttachment ? <Loader2 size={17} className="animate-spin" /> : <Paperclip size={22} />}</button>
+                )}
                 {activeConv.type === 'direct' && (
                   <button type="button" aria-label="Choose emoji" aria-expanded={composerEmojiOpen} onClick={() => { setShowAttachmentSheet(false); setComposerEmojiOpen(value => !value); }}
-                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/65 hover:text-white"><Smile size={23}/></button>
+                    className="vanta-composer-emoji grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/65 hover:text-white"><Smile size={23}/></button>
                 )}
                 <div className="flex-1 relative">
                   <div className="absolute bottom-full left-0 right-0 mb-2 z-[95]"><MentionSuggestions mention={mentions} className="rounded-2xl" /></div>
@@ -3644,6 +3656,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     }}
                   />
                 </div>
+                {activeConv.type === 'direct' && (
+                <button onClick={() => { setComposerEmojiOpen(false); setShowAttachmentSheet(value => !value); }} disabled={isUploadingAttachment || hasBusyDraft(attachmentDrafts)} className="vanta-composer-attachment btn-icon h-10 w-10 shrink-0 rounded-full bg-white/[0.045] disabled:opacity-50" aria-label="Add attachment">{isUploadingAttachment ? <Loader2 size={17} className="animate-spin" /> : <Paperclip size={22} />}</button>
+                )}
                 {messageInput.trim() || attachmentDrafts.length ? (
                   <button
                     onClick={sendComposer}

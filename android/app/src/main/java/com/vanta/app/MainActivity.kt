@@ -58,6 +58,8 @@ import org.json.JSONObject
  */
 class MainActivity : Activity() {
     private lateinit var webView: WebView
+    private var chatEdgeToEdge = false
+    private var previousChatBarAppearance: Int? = null
     private var lastTrustedUrl: String = VANTA_ORIGIN
     private var lastRendererRecoveryMs: Long? = null
     private var recoveryPanel: View? = null
@@ -153,12 +155,17 @@ class MainActivity : Activity() {
                         bottom = insets.systemWindowInsetBottom
                     }
                 }
-                // FrameLayout lays its MATCH_PARENT WebView inside this
-                // padding, leaving the system navigation region native-owned.
-                if (view.paddingLeft != left || view.paddingTop != top ||
-                    view.paddingRight != right || view.paddingBottom != bottom) {
-                    view.setPadding(left, top, right, bottom)
+                // Only the explicitly activated conversation uses full-height
+                // content. Side/cutout protection remains native-owned.
+                val hostTop = if (chatEdgeToEdge) 0 else top
+                val hostBottom = if (chatEdgeToEdge) 0 else bottom
+                if (view.paddingLeft != left || view.paddingTop != hostTop ||
+                    view.paddingRight != right || view.paddingBottom != hostBottom) {
+                    view.setPadding(left, hostTop, right, hostBottom)
                 }
+                val keyboardVisible = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                    insets.isVisible(WindowInsets.Type.ime())
+                if (chatEdgeToEdge) publishChatInsets(top, if (keyboardVisible) 0 else bottom)
                 insets
             }
         }
@@ -255,10 +262,18 @@ class MainActivity : Activity() {
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                     if (destroying || view !== webView) return
                     galleryPageTrusted = false
+                    applyChatSystemBars(false, false)
                     applyShopSystemBars(false)
                     pendingNativeLocationId = null
                     if (isTrustedPage(url)) lastTrustedUrl = url!!
                     super.onPageStarted(view, url, favicon)
+                }
+
+                override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                    super.doUpdateVisitedHistory(view, url, isReload)
+                    if (view === webView && chatEdgeToEdge && !isChatPage(url)) {
+                        applyChatSystemBars(false, false)
+                    }
                 }
 
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -322,6 +337,8 @@ class MainActivity : Activity() {
                     val parent = view.parent as? ViewGroup
                     val childIndex = parent?.indexOfChild(view) ?: -1
                     val layoutParams = view.layoutParams
+                    galleryPageTrusted = false
+                    applyChatSystemBars(false, false)
                     applyShopSystemBars(false)
                     galleryPageTrusted = false
                     pendingNativeLocationId = null
@@ -880,6 +897,57 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun isChatPage(url: String?): Boolean =
+        isTrustedPage(url) && Uri.parse(url).path == "/chat"
+
+    private fun publishChatInsets(top: Int, bottom: Int) {
+        if (!::webView.isInitialized || !galleryPageTrusted || !isChatPage(webView.url)) return
+        val density = resources.displayMetrics.density
+        val topCss = (top / density).toInt()
+        val bottomCss = (bottom / density).toInt()
+        webView.evaluateJavascript(
+            "document.documentElement.classList.add('vanta-native-chat-edge');" +
+                "document.documentElement.style.setProperty('--vanta-chat-safe-top','${topCss}px');" +
+                "document.documentElement.style.setProperty('--vanta-chat-safe-bottom','${bottomCss}px');",
+            null
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyChatSystemBars(active: Boolean, light: Boolean) {
+        if (!active && !chatEdgeToEdge) return
+        val decor = window.decorView
+        val changed = active != chatEdgeToEdge
+        val color = if (active) Color.TRANSPARENT else Color.rgb(31, 38, 48)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val controller = window.insetsController
+            val mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            if (active && changed) previousChatBarAppearance = controller?.systemBarsAppearance
+            controller?.setSystemBarsAppearance(
+                if (active) (if (light) mask else 0) else (previousChatBarAppearance ?: 0), mask
+            )
+        } else {
+            val mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            if (active && changed) previousChatBarAppearance = decor.systemUiVisibility
+            decor.systemUiVisibility = (decor.systemUiVisibility and mask.inv()) or
+                (if (active) (if (light) mask else 0) else ((previousChatBarAppearance ?: 0) and mask))
+        }
+        if (!active) previousChatBarAppearance = null
+        chatEdgeToEdge = active
+        window.statusBarColor = color
+        window.navigationBarColor = color
+        if (!active) {
+            decor.setBackgroundColor(color)
+            if (::webView.isInitialized && galleryPageTrusted && isTrustedPage(webView.url)) {
+                webView.evaluateJavascript("document.documentElement.classList.remove('vanta-native-chat-edge');" +
+                    "document.documentElement.style.removeProperty('--vanta-chat-safe-top');" +
+                    "document.documentElement.style.removeProperty('--vanta-chat-safe-bottom');", null)
+            }
+        }
+        if (::webView.isInitialized) (webView.parent as? View)?.requestApplyInsets()
+    }
+
     /** The Shop covers the usable WebView, while Android owns the system bars.
      * Restrict the bridge to two fixed colors; never change system inset sizes. */
     private fun applyShopSystemBars(active: Boolean) {
@@ -908,6 +976,17 @@ class MainActivity : Activity() {
     }
 
     inner class VantaNativeSettingsBridge {
+        @JavascriptInterface
+        fun setChatSystemBars(nonce: String?, active: Boolean, light: Boolean) {
+            if (nonce != nativeSettingsNonce || !galleryPageTrusted) return
+            runOnUiThread {
+                if (destroying || isFinishing || !galleryPageTrusted ||
+                    !::webView.isInitialized || !isTrustedPage(webView.url)) return@runOnUiThread
+                if (active && !isChatPage(webView.url)) return@runOnUiThread
+                applyChatSystemBars(active, light)
+            }
+        }
+
         @JavascriptInterface
         fun setShopSystemBars(nonce: String?, active: Boolean) {
             if (nonce != nativeSettingsNonce || !galleryPageTrusted) return
