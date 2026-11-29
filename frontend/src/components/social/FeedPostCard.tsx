@@ -111,7 +111,7 @@ export default function FeedPostCard({ item, currentUserId, onLike, onSave, onCo
   // see a video start on first paint.
   const feedAutoplayOn = contentPrefsHydrated ? contentPrefs.homeAutoplay : false;
   const creator = getAuthor(item);
-  const creatorAvatar = creator.avatarUrl || creator.profile?.avatarUrl || creator.avatar || creator.profilePicture || '';
+  const creatorAvatar = creator.profile?.avatarUrl || creator.avatarUrl || creator.avatar || creator.profilePicture || '';
   const isOwn = creator.id === currentUserId;
   const attachments = postAttachments(item);
   const source = mediaUrl(item) || attachments[0]?.url || '';
@@ -220,7 +220,7 @@ export default function FeedPostCard({ item, currentUserId, onLike, onSave, onCo
         onClick={() => router.push(profilePath)}
         aria-label={`Open ${creator.username || 'creator'} profile`}
         className="flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/[.05]"
-      ><Avatar src={creatorAvatar} alt={creator.username || 'Creator'} size="md" wrapperClassName="!h-11 !w-11" className="!h-11 !w-11" verified={Boolean(creator.verified && creator.verificationType)} verificationType={creator.verificationType} /></button>
+      ><Avatar userId={creator.id} src={creatorAvatar} alt={creator.username || 'Creator'} size="md" wrapperClassName="!h-11 !w-11" className="!h-11 !w-11" verified={Boolean(creator.verified && creator.verificationType)} verificationType={creator.verificationType} /></button>
       <div className="min-w-0 flex flex-col gap-1">
         <div className="flex min-w-0 items-center justify-between gap-x-1.5">
           <button
