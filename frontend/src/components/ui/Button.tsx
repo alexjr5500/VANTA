@@ -26,7 +26,7 @@ const variantStyles: Record<ButtonVariant, string> = {
   danger:
     'inline-flex items-center justify-center gap-2 font-semibold rounded-[var(--radius-button)] px-5 py-3 text-sm bg-red-500/90 text-white hover:bg-red-500 transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed',
   outline:
-    'inline-flex items-center justify-center gap-2 font-medium rounded-[var(--radius-button)] px-5 py-3 text-sm border border-white/10 bg-transparent text-white/80 hover:border-white/20 hover:bg-white/[.04] hover:text-white transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed',
+    'inline-flex items-center justify-center gap-2 font-medium rounded-[var(--radius-button)] px-5 py-3 text-sm border border-[var(--border-strong)] bg-transparent text-[var(--text-primary)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed',
   gold:
     'btn-gold',
   goldGhost:
@@ -65,6 +65,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         disabled={isDisabled}
         className={cn(
+          'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--active)] enabled:active:scale-[0.98] disabled:active:transform-none motion-reduce:transition-none motion-reduce:active:transform-none',
           variantStyles[variant],
           sizeStyles[size],
           fullWidth && 'w-full',
@@ -77,7 +78,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       >
         {loading && (
           <span
-            className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin shrink-0"
+            className="w-4 h-4 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin shrink-0"
             aria-hidden="true"
           />
         )}

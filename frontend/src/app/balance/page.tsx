@@ -361,19 +361,20 @@ export default function BalancePage() {
   const sortedGifts = [...gifts].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   const recentGifts = sortedGifts.slice(0, 5);
 
-  if (loading) return <div role="status" aria-label="Loading balance"><BalanceSkeleton /></div>;
+  if (loading) return <div role="status" aria-busy="true" aria-label="Loading balance"><BalanceSkeleton /></div>;
 
   if (error || !wallet) {
     return (
-      <div className="mx-auto flex min-h-[calc(100dvh-8rem)] max-w-sm flex-col items-center justify-center px-4 text-center">
+      <div role="alert" className="mx-auto flex min-h-[calc(100dvh-8rem)] max-w-sm flex-col items-center justify-center px-4 text-center">
         <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg border border-white/[0.08] bg-[var(--surface-secondary)]">
           <Loader2 size={24} className="text-[var(--text-secondary)]" />
         </div>
         <h2 className="mb-2 text-base font-semibold text-[var(--text-primary)]">Balance could not load</h2>
         <p className="mb-6 text-sm leading-5 text-[var(--text-secondary)]">{error || 'Sign in to view your balance.'}</p>
         <button
+          type="button"
           onClick={fetchWallet}
-          className="px-5 py-2.5 rounded-2xl bg-[var(--vanta-gold)] text-black text-sm font-bold hover:bg-[var(--vanta-gold-bright)] transition-all"
+          className="min-h-11 px-5 py-2.5 rounded-2xl bg-[var(--vanta-gold)] text-black text-sm font-bold hover:bg-[var(--vanta-gold-bright)] transition-all"
         >
           Try Again
         </button>

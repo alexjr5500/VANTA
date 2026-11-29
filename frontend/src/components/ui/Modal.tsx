@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useCallback, type ReactNode } from 'react';
+import React, { useEffect, useCallback, useId, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -36,6 +36,8 @@ export default function Modal({
   closeOnOverlay = true,
   footer,
 }: ModalProps) {
+  const titleId = useId();
+  const descriptionId = useId();
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -58,7 +60,7 @@ export default function Modal({
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[100] flex h-[var(--vanta-vh,100dvh)] items-center justify-center overflow-y-auto overscroll-contain p-3 pb-[max(12px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))] pt-[max(12px,var(--vanta-edge-safe-top,env(safe-area-inset-top)))]">
+        <div className="fixed inset-x-0 top-[var(--vanta-vh-offset,0px)] z-[100] flex h-[var(--vanta-vh,100dvh)] items-center justify-center overflow-y-auto overscroll-contain p-3 pb-[max(12px,var(--vanta-visible-safe-bottom,env(safe-area-inset-bottom,0px)))] pt-[max(12px,var(--vanta-edge-safe-top,env(safe-area-inset-top,0px)))]">
           {/* Overlay */}
           <motion.div
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
@@ -71,7 +73,7 @@ export default function Modal({
           {/* Modal */}
           <motion.div
             className={cn(
-              'relative flex max-h-[calc(var(--vanta-vh,100dvh)-var(--vanta-edge-safe-top,env(safe-area-inset-top))-var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))-24px)] min-h-0 w-full flex-col overflow-hidden glass-strong rounded-[var(--radius-modal)] shadow-2xl',
+              'relative flex max-h-full min-h-0 w-full flex-col overflow-hidden glass-strong rounded-[var(--radius-modal)] shadow-2xl',
               sizeStyles[size]
             )}
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -80,7 +82,9 @@ export default function Modal({
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
             role="dialog"
             aria-modal="true"
-            aria-labelledby={title ? 'modal-title' : undefined}
+            aria-labelledby={title ? titleId : undefined}
+            aria-label={title ? undefined : 'Dialog'}
+            aria-describedby={description ? descriptionId : undefined}
           >
             {/* Inner glass layer */}
             <div className="absolute inset-0 bg-gradient-to-b from-white/[0.03] to-transparent pointer-events-none" />
@@ -89,22 +93,23 @@ export default function Modal({
 
             <div className="relative flex min-h-0 flex-1 flex-col">
               {/* Header */}
-              {(title || showClose) && (
-                <div className="flex items-center justify-between px-6 pt-6 pb-2">
+              {(title || description || showClose) && (
+                <div className="flex shrink-0 items-center justify-between px-6 pt-6 pb-2">
                   <div>
                     {title && (
-                      <h2 id="modal-title" className="text-lg font-semibold text-white">
+                      <h2 id={titleId} className="text-lg font-semibold text-[var(--text-primary)]">
                         {title}
                       </h2>
                     )}
                     {description && (
-                      <p className="text-sm text-white/40 mt-0.5">{description}</p>
+                      <p id={descriptionId} className="text-sm text-[var(--text-secondary)] mt-0.5">{description}</p>
                     )}
                   </div>
                   {showClose && (
                     <button
+                      type="button"
                       onClick={onClose}
-                      className="rounded-xl p-2 text-gray-400 hover:bg-white/[0.05] hover:text-white transition"
+                      className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] transition-colors"
                       aria-label="Close modal"
                     >
                       <X size={18} />
@@ -120,7 +125,7 @@ export default function Modal({
 
               {/* Footer */}
               {footer && (
-                <div className="px-6 py-4 border-t border-white/[0.06] flex items-center justify-end gap-3">
+                <div className="shrink-0 px-6 py-4 border-t border-white/[0.06] flex flex-wrap items-center justify-end gap-3">
                   {footer}
                 </div>
               )}

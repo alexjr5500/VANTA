@@ -110,7 +110,7 @@ export default async function HomesPage({ searchParams }: { searchParams: Promis
             <h3 className="mt-4 text-base font-semibold text-white">Homes could not be loaded</h3>
             <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-white/50">{loadError}</p>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
-              <a href={retryHref} className="inline-flex min-h-10 items-center rounded-lg bg-[#c9a227] px-4 text-sm font-semibold text-black transition hover:bg-[#e0bb4f]">Try again</a>
+              <a href={retryHref} className="inline-flex min-h-11 items-center rounded-lg bg-[#c9a227] px-4 text-sm font-semibold text-black transition hover:bg-[#e0bb4f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]">Try again</a>
               <a href="/homes" className="inline-flex min-h-10 items-center rounded-lg border border-white/[.12] px-4 text-sm text-white/75 transition hover:bg-white/[.06]">Clear filters</a>
             </div>
           </div>

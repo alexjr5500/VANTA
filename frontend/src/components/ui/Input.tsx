@@ -1,6 +1,6 @@
 'use client';
 
-import React, { forwardRef, type InputHTMLAttributes, type ReactNode } from 'react';
+import React, { forwardRef, useId, type InputHTMLAttributes, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -10,11 +10,15 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   icon?: ReactNode;
   rightIcon?: ReactNode;
   onRightIconClick?: () => void;
+  /** Accessible name for a clickable trailing icon (e.g. Show password). */
+  rightIconLabel?: string;
 }
 
 const Input = forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, helperText, icon, rightIcon, onRightIconClick, className, id, ...props }, ref) => {
-    const inputId = id || `input-${Math.random().toString(36).slice(2, 9)}`;
+  ({ label, error, helperText, icon, rightIcon, onRightIconClick, rightIconLabel, className, id, 'aria-describedby': describedBy, 'aria-invalid': invalid, ...props }, ref) => {
+    const generatedId = useId();
+    const inputId = id || generatedId;
+    const descriptionIds = [describedBy, error ? `${inputId}-error` : helperText ? `${inputId}-helper` : undefined].filter(Boolean).join(' ') || undefined;
 
     return (
       <div className="space-y-1.5">
@@ -25,7 +29,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
         )}
         <div className="relative group">
           {icon && (
-            <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/20 group-focus-within:text-[#d6a83f]/60 transition-colors duration-200">
+            <div aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] group-focus-within:text-[var(--active)] transition-colors duration-200">
               {icon}
             </div>
           )}
@@ -33,30 +37,29 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
             ref={ref}
             id={inputId}
             className={cn(
-              'form-input',
+              'form-input border-[var(--border-strong)] focus:border-[var(--active)]',
               icon && 'pl-10',
-              rightIcon && 'pr-12',
+              rightIcon && 'pr-14',
               error && 'border-red-500/30 focus:border-red-500/40 focus:shadow-[0_0_0_1px_rgba(239,68,68,0.1)]',
               className
             )}
-            aria-invalid={!!error}
-            aria-describedby={error ? `${inputId}-error` : helperText ? `${inputId}-helper` : undefined}
+            aria-invalid={error ? true : invalid}
+            aria-describedby={descriptionIds}
             {...props}
           />
-          {rightIcon && (
+          {rightIcon && (onRightIconClick ? (
             <button
               type="button"
               onClick={onRightIconClick}
-              className={cn(
-                'absolute right-3.5 top-1/2 -translate-y-1/2 text-white/20 hover:text-white/50 transition-colors',
-                onRightIconClick ? 'cursor-pointer' : 'cursor-default'
-              )}
-              tabIndex={onRightIconClick ? 0 : -1}
-              aria-label={props['aria-label'] as string || 'Input action'}
+              disabled={props.disabled}
+              className="absolute right-1 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] disabled:opacity-50"
+              aria-label={rightIconLabel || props['aria-label'] || 'Input action'}
             >
-              {rightIcon}
+              <span aria-hidden="true">{rightIcon}</span>
             </button>
-          )}
+          ) : (
+            <span aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]">{rightIcon}</span>
+          ))}
         </div>
         {error && (
           <p id={`${inputId}-error`} className="text-red-400 text-xs mt-1" role="alert">
@@ -64,7 +67,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
           </p>
         )}
         {helperText && !error && (
-          <p id={`${inputId}-helper`} className="text-white/30 text-xs mt-1">
+          <p id={`${inputId}-helper`} className="text-[var(--text-secondary)] text-xs mt-1">
             {helperText}
           </p>
         )}

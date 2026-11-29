@@ -155,8 +155,8 @@ export default function AdminCompliancePage() {
           </p>
         </div>
 
-        {error && <div className="bg-red-500/10 border border-red-500/40 text-red-400 text-sm p-4 rounded-2xl">{error}</div>}
-        {success && <div className="bg-emerald-500/10 border border-emerald-500/40 text-emerald-300 text-sm p-4 rounded-2xl">{success}</div>}
+        {error && <div role="alert" className="bg-red-500/10 border border-red-500/40 text-red-400 text-sm p-4 rounded-2xl">{error}</div>}
+        {success && <div role="status" className="bg-emerald-500/10 border border-emerald-500/40 text-emerald-300 text-sm p-4 rounded-2xl">{success}</div>}
 
         {/* Tab Navigation */}
         <div className="flex overflow-x-auto gap-2 pb-2 scrollbar-hide">
@@ -165,11 +165,13 @@ export default function AdminCompliancePage() {
             return (
               <button
                 key={tab.id}
+                type="button"
+                aria-pressed={activeTab === tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm whitespace-nowrap transition-all ${
+                className={`flex min-h-11 items-center gap-2 px-4 py-2.5 rounded-xl text-sm whitespace-nowrap transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] ${
                   activeTab === tab.id
-                    ? 'bg-[#c8c8cc]/20 text-[#c8c8cc] border border-[#151517]0/30'
-                    : 'bg-white/5 text-gray-400 hover:bg-white/10 hover:text-gray-300 border border-transparent'
+                    ? 'bg-[var(--active-soft)] text-[var(--text-primary)] border border-[var(--active-border)] font-semibold'
+                    : 'bg-[var(--surface)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] border border-[var(--border)]'
                 }`}
               >
                 <Icon size={15} />
@@ -182,7 +184,7 @@ export default function AdminCompliancePage() {
         {/* Content */}
         <div className="glass rounded-[28px] p-6 shadow-card">
           {loading ? (
-            <div className="flex items-center justify-center py-16">
+            <div role="status" aria-label="Loading compliance data" aria-busy="true" className="flex items-center justify-center py-16">
               <div className="animate-spin rounded-full h-8 w-8 border-2 border-[#a8a8ac] border-t-transparent" />
             </div>
           ) : (

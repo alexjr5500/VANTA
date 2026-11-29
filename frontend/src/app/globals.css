@@ -3664,6 +3664,13 @@ html.vanta-native-android .vanta-photo-crop { height: var(--chat-viewport-height
 .vanta-reel-comments:has(textarea:focus), .vanta-reel-comments:has(input:focus) { height: min(calc(var(--vanta-vh, 100dvh) * .88), 560px); }
 .vanta-comment-composer { padding-bottom: max(6px, var(--vanta-native-safe-bottom, env(safe-area-inset-bottom, 0px))); }
 html.vanta-native-android .vanta-comment-composer { padding-bottom: 4px; }
+/* Only an actual visual-viewport keyboard overlap removes the web safe gap.
+   Native adjustResize already shrinks the layout and publishes its own insets. */
+html.vanta-keyboard-overlap .vanta-comment-composer,
+html.vanta-keyboard-overlap.vanta-native-global-edge .vanta-comment-composer,
+html.vanta-keyboard-overlap.vanta-native-reels-edge .vanta-comment-composer {
+  padding-bottom: 4px;
+}
 
 /* Wallet-only accessibility: preserve a visible keyboard focus indicator
    without changing the rest of VANTA's navigation or media surfaces. */
@@ -3909,7 +3916,7 @@ html.vanta-native-reels-edge .vanta-reels-edge-toast {
   bottom: calc(6rem + var(--vanta-edge-safe-bottom, 0px));
 }
 html.vanta-native-reels-edge .vanta-comment-composer {
-  padding-bottom: max(4px, var(--vanta-edge-safe-bottom, 0px));
+  padding-bottom: max(4px, var(--vanta-visible-safe-bottom, var(--vanta-edge-safe-bottom, 0px)));
 }
 html.vanta-native-reels-edge .vanta-reel-comments {
   max-height: calc(var(--vanta-vh, 100dvh) - var(--vanta-edge-safe-top, 0px));
@@ -3989,7 +3996,7 @@ html.vanta-native-global-edge .vanta-status-action-footer {
   padding-bottom: max(var(--vanta-kb, 0px), var(--vanta-edge-safe-bottom)) !important;
 }
 html.vanta-native-global-edge .vanta-comment-composer {
-  padding-bottom: max(4px, var(--vanta-edge-safe-bottom));
+  padding-bottom: max(4px, var(--vanta-visible-safe-bottom, var(--vanta-edge-safe-bottom)));
 }
 html.vanta-native-global-edge .vanta-shop-screen {
   padding-top: var(--vanta-edge-safe-top) !important;
@@ -4040,3 +4047,42 @@ html.vanta-native-global-edge .vanta-entity-settings {
 html.vanta-native-global-edge .vanta-entity-settings > .vanta-community-compact-header {
   padding-top: var(--vanta-edge-safe-top);
 }
+
+/* Keep fixed chrome aligned to the visible keyboard boundary; do not resize
+   the entire media shell and then apply the same keyboard offset twice. */
+html.vanta-keyboard-overlap .vanta-reel-comments {
+  bottom: var(--vanta-kb, 0px);
+  max-height: calc(var(--vanta-vh, 100dvh) - var(--vanta-edge-safe-top, 0px));
+}
+
+/* Account accessibility preferences: use semantic tokens so ordinary chrome
+   responds without repainting media artwork or the console's own palette. */
+html.high-contrast {
+  --text-secondary: #e3e3e7;
+  --text-muted: #c9c9d0;
+  --foreground-secondary: #e3e3e7;
+  --foreground-tertiary: #c9c9d0;
+  --border: rgba(255,255,255,.42);
+  --border-strong: rgba(255,255,255,.72);
+}
+html.light.high-contrast {
+  --text-secondary: #33343b;
+  --text-muted: #494a52;
+  --foreground-secondary: #33343b;
+  --foreground-tertiary: #494a52;
+  --border: rgba(27,28,32,.48);
+  --border-strong: rgba(27,28,32,.72);
+}
+html.high-contrast :where(button, a[href], [role="button"], [role="switch"], [role="tab"], input, textarea, select):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+html.reduced-motion { scroll-behavior: auto !important; }
+html.reduced-motion :where(*, *::before, *::after) {
+  animation-duration: .01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .01ms !important;
+  scroll-behavior: auto !important;
+}
+/* Preserve usable text and targets without forcing every inline icon to grow. */
+html.high-contrast :where(.form-input, .form-textarea, .form-select) { border-color: var(--border-strong); }

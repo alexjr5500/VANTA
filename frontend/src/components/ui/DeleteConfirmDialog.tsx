@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, Trash2, X } from 'lucide-react';
 
@@ -27,6 +27,7 @@ export default function DeleteConfirmDialog({
   onCancel,
   onConfirm,
 }: DeleteConfirmDialogProps) {
+  const descriptionId = useId();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -49,6 +50,8 @@ export default function DeleteConfirmDialog({
       <button
         type="button"
         aria-label="Cancel delete"
+        tabIndex={-1}
+        disabled={busy}
         onClick={() => { if (!busy) onCancel(); }}
         className="fixed inset-0 bg-black/65 backdrop-blur-[2px]"
       />
@@ -56,7 +59,9 @@ export default function DeleteConfirmDialog({
         role="alertdialog"
         aria-modal="true"
         aria-label={title}
-        className="relative my-auto w-full max-w-[360px] max-h-[calc(100dvh_-_32px)] overflow-y-auto rounded-2xl border border-white/[0.08] bg-[#1F2630] p-4 text-white shadow-xl shadow-black/40"
+        aria-describedby={descriptionId}
+        aria-busy={busy}
+        className="relative my-auto w-full max-w-[360px] max-h-[calc(100dvh_-_32px)] overflow-y-auto rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] p-4 text-[var(--text-primary)] shadow-xl shadow-black/40"
       >
         <header className="flex items-start gap-3">
           <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-red-500/[0.10] text-red-300">
@@ -70,14 +75,14 @@ export default function DeleteConfirmDialog({
             aria-label="Close"
             onClick={onCancel}
             disabled={busy}
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white/45 transition hover:bg-white/[0.06] hover:text-white disabled:opacity-40"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] disabled:opacity-40"
           >
             <X size={17} />
           </button>
         </header>
-        <p className="mt-3 pl-12 text-[13px] leading-5 text-white/55">{description}</p>
+        <p id={descriptionId} className="mt-3 pl-12 text-[13px] leading-5 text-[var(--text-secondary)]">{description}</p>
         {checkboxLabel && onCheckboxChange && (
-          <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-xl border border-white/[0.08] bg-[#18212b] px-3 py-3 text-[13px] text-white/80">
+          <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-secondary)] px-3 py-3 text-[13px] text-[var(--text-primary)]">
             <input type="checkbox" checked={checkboxChecked} onChange={event => onCheckboxChange(event.target.checked)} disabled={busy} className="h-4 w-4 accent-[#d6a83f]" />
             <span>{checkboxLabel}</span>
           </label>
@@ -87,7 +92,7 @@ export default function DeleteConfirmDialog({
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className="min-h-10 rounded-lg px-3.5 text-[13px] font-medium text-white/65 transition hover:bg-white/[0.05] hover:text-white disabled:opacity-40"
+            className="min-h-11 rounded-lg px-3.5 text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] disabled:opacity-40"
           >
             Cancel
           </button>
@@ -95,9 +100,9 @@ export default function DeleteConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#b4232f] px-3.5 text-[13px] font-semibold text-white transition hover:bg-[#9f1d2a] disabled:cursor-wait disabled:opacity-50"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#b4232f] px-3.5 text-[13px] font-semibold text-[#fff] transition hover:bg-[#9f1d2a] disabled:cursor-wait disabled:opacity-50"
           >
-            {busy ? <Loader2 size={14} className="animate-spin" /> : null}
+            {busy ? <Loader2 size={14} className="motion-safe:animate-spin" aria-hidden="true" /> : null}
             {busy ? 'Deleting…' : confirmLabel}
           </button>
         </div>

@@ -5,9 +5,11 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useAuth } from '@/context/AuthContext';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { bottomNavScrollDecision, rememberRouteOffset, takeRouteOffset } from '@/lib/navigationInteraction';
 import { cn } from '@/lib/utils';
 import { notificationDestination } from '@/lib/notificationDestination';
+import { isConstrainedNetwork } from '@/lib/networkBudget';
 import { isSettingsPage, settingsScrollKey, parseSettingsScrollOffset } from '@/lib/settingsPersistence';
 import {
   MessageCircle,
@@ -113,23 +115,24 @@ const MobileMenu = memo(function MobileMenu({
             onClick={onClose}
           />
           <motion.aside
-            className="vanta-edge-menu fixed left-3 right-3 top-[3.75rem] z-50 mx-auto flex max-h-[calc(var(--vanta-vh,100dvh)-5rem)] w-auto max-w-[480px] flex-col overflow-hidden rounded-2xl border border-white/[0.10] bg-[#1F2630]/[0.99] shadow-[0_20px_70px_rgba(0,0,0,0.72)] backdrop-blur-2xl"
+            className="vanta-edge-menu fixed left-3 right-3 top-[3.75rem] z-50 mx-auto flex max-h-[calc(var(--vanta-vh,100dvh)-5rem)] w-auto max-w-[480px] flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] shadow-[0_20px_70px_rgba(0,0,0,0.72)] backdrop-blur-2xl"
             initial={{ opacity: 0, y: -8, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.16, ease: 'easeOut' }}
           >
             
-            <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#1F2630] px-4">
+            <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--header-surface)] px-4">
               <div className="flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.10] bg-[#27313d]">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-secondary)]">
                   <VantaLogo size={16} className="text-[#c9a227]" />
                 </div>
                 <span className="text-base font-semibold tracking-[.18em] text-[#c9a227]">VANTA</span>
               </div>
               <button
+                type="button"
                 onClick={onClose}
-                className="rounded-xl p-2 text-gray-400 hover:bg-white/[0.05] transition"
+                className="grid h-11 w-11 place-items-center rounded-xl text-[var(--text-primary)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] transition-colors"
                 aria-label="Close menu"
               >
                 <X size={18} />
@@ -138,7 +141,7 @@ const MobileMenu = memo(function MobileMenu({
 
             {/* User card */}
             {user && (
-              <div className="px-4 py-3 border-b border-white/[0.04]">
+              <div className="px-4 py-3 border-b border-[var(--border)]">
                 <div className="flex items-center gap-3">
                   <Avatar
                     src={user.profile?.avatarUrl || user.avatarUrl || user.avatar}
@@ -148,8 +151,8 @@ const MobileMenu = memo(function MobileMenu({
                     status="online"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-white truncate">{user.fullName || user.username || 'Guest'}</p>
-                    <p className="text-[10px] text-gray-400">@{user.username || 'user'}</p>
+                    <p className="text-sm font-semibold text-[var(--text-primary)] truncate">{user.fullName || user.username || 'Guest'}</p>
+                    <p className="text-xs text-[var(--text-secondary)]">@{user.username || 'user'}</p>
                   </div>
                 </div>
               </div>
@@ -165,17 +168,18 @@ const MobileMenu = memo(function MobileMenu({
                       key={item.href}
                       href={item.href}
                       onClick={onClose}
+                      aria-current={isActive ? 'page' : undefined}
                       className={cn(
-                        'flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-2.5 transition-all',
+                        'flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]',
                         isActive
-                          ? 'border-[#c9a227]/25 bg-white/[0.035] text-[#c9a227]'
-                          : 'border-transparent bg-transparent text-white/70 hover:border-white/[0.08] hover:bg-white/[0.045]'
+                          ? 'border-[var(--active-border)] bg-[var(--active-soft)] text-[var(--text-primary)] font-semibold'
+                          : 'border-transparent bg-transparent text-[var(--text-secondary)] hover:border-[var(--border)] hover:bg-[var(--surface-hover)]'
                       )}
                     >
                       <span className="relative">
-                        <Icon size={17} className="text-[var(--vanta-gold-bright)]" />
+                        <Icon size={17} aria-hidden="true" className={isActive ? "text-[var(--active)]" : "text-[var(--text-secondary)]"} />
                         {navBadgeFor(item.href) > 0 && (
-                          <span className="absolute -right-2 -top-2 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#c9a227] px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[#0d0d0f]">
+                          <span className="absolute -right-2 -top-2 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#c9a227] px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[var(--surface)]">
                             {navBadgeFor(item.href) > 99 ? '99+' : navBadgeFor(item.href)}
                           </span>
                         )}
@@ -189,10 +193,11 @@ const MobileMenu = memo(function MobileMenu({
             </nav>
 
             {/* Bottom actions */}
-            <div className="shrink-0 border-t border-white/[0.06] px-3 py-2">
+            <div className="shrink-0 border-t border-[var(--border)] px-3 py-2">
               <button
+                type="button"
                 onClick={onLogout}
-                className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 w-full text-sm text-red-400 hover:bg-white/[0.04] transition mt-1"
+                className="flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 w-full text-sm text-[var(--error)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] transition-colors mt-1"
                 aria-label="Logout"
               >
                 <LogOut size={16} />
@@ -217,10 +222,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (!user?.id) { warmedRoutes.current = false; return; }
     if (warmedRoutes.current || pathname !== '/home') return;
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-    if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || '') || !navigator.onLine) return;
+    if (isConstrainedNetwork(connection) || !navigator.onLine) return;
     // Do not compete with the first feed paint. Warm just two common route bundles.
     const timer = window.setTimeout(() => {
-      if (document.visibilityState !== 'visible') return;
+      if (document.visibilityState !== 'visible' || !navigator.onLine || isConstrainedNetwork(connection)) return;
       warmedRoutes.current = true;
       router.prefetch('/profile'); router.prefetch('/notifications');
     }, 1500);
@@ -233,8 +238,21 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { activeFlow, reelFile, openReelUploader, createHubOpen, openCreateHub, openStoryModal, closeCreateHub, closeAll } = useContentCreation();
   const { latestNotification: notificationToast, dismissLatestNotification } = useNotifications();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const closeMobileMenu = useCallback(() => setMobileMenuOpen(false), []);
   const [isFloatingCreateOpen, setIsFloatingCreateOpen] = useState(false);
   const [bottomNavHidden, setBottomNavHidden] = useState(false);
+  const reduceMotion = useReducedMotion();
+  const routeOffsets = useRef(new Map<string, number>());
+  const historyDestination = useRef<string | null>(null);
+  useEffect(() => { routeOffsets.current.clear(); historyDestination.current = null; }, [user?.id]);
+  useEffect(() => {
+    const onPopState = () => {
+      const target = window.location.pathname;
+      historyDestination.current = target !== pathname ? target : null;
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [pathname]);
   const persistentSettingsNav = isSettingsPage(pathname || '');
   const isCreatorStudio = pathname === '/creator' || Boolean(pathname?.startsWith('/creator/'));
   const persistentBottomNav = persistentSettingsNav || isCreatorStudio;
@@ -248,23 +266,26 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const handleNativeBack = (event: Event) => {
       if (event.defaultPrevented) return;
       const overlays = Array.from(document.querySelectorAll<HTMLElement>(
-        '[role="dialog"], [aria-modal="true"], [data-vanta-overlay], dialog[open], [role="menu"], [role="listbox"]'
+        '[role="dialog"], [role="alertdialog"], [aria-modal="true"], [data-vanta-overlay], dialog[open], [role="menu"], [role="listbox"]'
       )).filter(el => {
         const style = window.getComputedStyle(el);
         const rect = el.getBoundingClientRect();
-        return !el.closest('[aria-hidden="true"]') && style.display !== 'none' &&
+        return !el.closest('[aria-hidden="true"], [inert], [hidden]') && style.opacity !== '0' && style.display !== 'none' &&
           style.visibility !== 'hidden' && style.pointerEvents !== 'none' &&
           rect.width > 0 && rect.height > 0;
       });
       const top = overlays.at(-1);
       if (top) {
         event.preventDefault();
-        const close = top.querySelector<HTMLButtonElement>(
-          '[data-vanta-back-close], button[aria-label^="Close"], button[aria-label^="Cancel"], ' +
-          'button[aria-label^="Back"], button[aria-label="Go back"], button[title="Close"]'
-        );
-        if (close && !close.disabled) close.click();
-        else top.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        // Never dismiss a busy confirmation or fall through to page history.
+        if (top.getAttribute('aria-busy') === 'true') return;
+        const close = top.querySelector<HTMLButtonElement>('[data-vanta-back-close]') ??
+          top.querySelector<HTMLButtonElement>('button[aria-label^="Close"], button[aria-label^="Cancel"], button[aria-label^="Back"], button[aria-label="Go back"], button[title="Close"]');
+        if (close) {
+          if (!close.disabled && close.getAttribute('aria-disabled') !== 'true') close.click();
+          return;
+        }
+        top.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
         return;
       }
       if (createHubOpen) { event.preventDefault(); closeCreateHub(); return; }
@@ -289,6 +310,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // the navigation. Keep the existing feed scroll behavior elsewhere.
     if (persistentBottomNav) return;
     const lastPositions = new WeakMap<Element, number>();
+    // Seed the primary scroller after route restoration, not at a stale offset.
+    const seedFrame = window.requestAnimationFrame(() => {
+      const shell = document.querySelector('[data-vanta-scroll]');
+      if (shell) lastPositions.set(shell, shell.scrollTop);
+    });
     let frame = 0;
     let pendingHidden = false;
     const queueNavVisibility = (hidden: boolean) => {
@@ -316,36 +342,29 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             ? target
             : null;
       if (!(scroller instanceof Element)) return;
+      // Overlays, horizontal lists and small nested scroll panels must not
+      // move the app's primary navigation. Immersive pages keep their own
+      // main vertical scroller and can still drive the footer.
+      if (scroller.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"], [data-vanta-overlay], [role="menu"], [role="listbox"]')) return;
+      if (scroller.scrollHeight <= scroller.clientHeight + 8) return;
+      const shell = document.querySelector('[data-vanta-scroll]');
+      if (shell && scroller !== shell && !shell.contains(scroller)) return;
+      if (shell && scroller !== shell && shell.scrollHeight > shell.clientHeight + 8 && window.getComputedStyle(shell).overflowY !== 'hidden') return;
+      if (document.activeElement?.closest('[aria-label="Mobile navigation"]')) return;
 
       const position = scroller.scrollTop;
       const previous = lastPositions.get(scroller);
       lastPositions.set(scroller, position);
 
-      // Returning to the top always restores navigation. Ignore tiny movement
-      // to prevent jitter from touch momentum and browser viewport adjustments.
-      if (position <= 8) {
-        queueNavVisibility(false);
-        return;
-      }
-
-      // A newly encountered page scroller has no previous position yet. Its
-      // first non-zero scroll event is already evidence that the user moved
-      // down the page, so hide the shared navigation instead of waiting for a
-      // second event. This matters when a page receives one large scroll jump.
-      if (previous === undefined) {
-        queueNavVisibility(true);
-        return;
-      }
-
-      const delta = position - previous;
-      if (Math.abs(delta) < 6) return;
-      queueNavVisibility(delta > 0);
+      const decision = bottomNavScrollDecision(previous, position);
+      if (decision !== null) queueNavVisibility(decision);
     };
 
     document.addEventListener('scroll', handleScroll, { capture: true, passive: true });
     return () => {
       document.removeEventListener('scroll', handleScroll, true);
       if (frame) window.cancelAnimationFrame(frame);
+      window.cancelAnimationFrame(seedFrame);
     };
   }, [pathname, persistentBottomNav]);
 
@@ -394,19 +413,30 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // "return and keep my place" feature intentionally re-applies its saved
   // offset once from the shell. Individual settings links only save offsets.
   useEffect(() => {
-    const container = document.querySelector('[data-vanta-scroll]');
-    let offset = 0;
+    const container = document.querySelector<HTMLElement>('[data-vanta-scroll]');
+    const isHistoryReturn = historyDestination.current === pathname;
+    historyDestination.current = null;
+    let offset = takeRouteOffset(routeOffsets.current, pathname || '', isHistoryReturn);
     if (pathname && isSettingsPage(pathname)) {
       try {
         const key = settingsScrollKey(pathname);
-        offset = parseSettingsScrollOffset(sessionStorage.getItem(key));
+        const saved = sessionStorage.getItem(key);
+        if (saved !== null) offset = parseSettingsScrollOffset(saved);
         sessionStorage.removeItem(key);
       } catch { /* storage unavailable */ }
     }
-    container?.scrollTo({ top: offset });
+    container?.scrollTo({ top: offset, behavior: 'auto' });
+    // Only standard shell-owned scroll is restored here. Chat, feeds, media
+    // and Creator Studio retain their existing page-owned scroll behavior.
+    const saveOffset = () => {
+      if (!container || !pathname || window.location.pathname !== pathname || window.getComputedStyle(container).overflowY === 'hidden') return;
+      rememberRouteOffset(routeOffsets.current, pathname, container.scrollTop);
+    };
+    container?.addEventListener('scroll', saveOffset, { passive: true });
     // The Discover menu is page-scoped. Always dismiss it when navigating so
     // its drawer can never linger over Home, Reels, Profile, or another route.
     setMobileMenuOpen(false);
+    return () => container?.removeEventListener('scroll', saveOffset);
   }, [pathname]);
 
   useEffect(() => {
@@ -652,7 +682,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         {/* Mobile Menu Drawer */}
         <MobileMenu
           open={mobileMenuOpen && isDiscoverPage}
-          onClose={() => setMobileMenuOpen(false)}
+          onClose={closeMobileMenu}
           pathname={pathname || ''}
           onLogout={handleLogout}
           user={user}
@@ -666,10 +696,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <AnimatePresence initial={false}>
           {showBottomNav && (
           <motion.nav
-            initial={persistentBottomNav ? false : { y: 64, opacity: 0 }}
+            initial={persistentBottomNav || reduceMotion ? false : { y: 64, opacity: 0 }}
             animate={{ y: hideBottomNav ? '100%' : 0, opacity: hideBottomNav ? 0 : 1 }}
             exit={persistentBottomNav ? { opacity: 0 } : { y: '100%', opacity: 0 }}
-            transition={{ duration: persistentBottomNav ? 0 : 0.22, ease: 'easeInOut' }}
+            transition={{ duration: persistentBottomNav || reduceMotion ? 0 : 0.22, ease: 'easeInOut' }}
             style={{ pointerEvents: hideBottomNav ? 'none' : 'auto' }}
             className={cn(
               'z-40 w-full border-t border-white/[0.10] bg-[var(--nav-surface)] pb-[var(--vanta-native-safe-bottom,env(safe-area-inset-bottom,0px))] shadow-none',
@@ -678,6 +708,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               persistentSettingsNav ? 'relative shrink-0 vanta-settings-nav' : isCreatorStudio ? 'relative shrink-0 vanta-creator-bottom-nav' : 'fixed inset-x-0 bottom-[var(--vanta-kb,0px)] will-change-transform'
             )}
             aria-label="Mobile navigation"
+            aria-hidden={hideBottomNav || undefined}
           >
             <div className="mx-auto grid min-h-16 w-full max-w-5xl grid-cols-5 items-center px-2 pt-1">
               {[
@@ -690,7 +721,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 const Icon = item.icon;
                 const active = item.href === '/chat' ? isChatPage : pathname === item.href || pathname?.startsWith(`${item.href}/`);
                 return (
-                  <Link key={item.href} href={item.href} style={{ color: active ? '#c9a227' : undefined }} className={cn('flex min-h-12 flex-col items-center justify-center gap-1 text-[10px] transition', active ? '!text-[#c9a227]' : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]')} aria-current={active ? 'page' : undefined}>
+                  <Link key={item.href} href={item.href} tabIndex={hideBottomNav ? -1 : undefined} style={{ color: active ? '#c9a227' : undefined }} className={cn('flex min-h-12 flex-col items-center justify-center gap-1 text-[10px] transition', active ? '!text-[#c9a227]' : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]')} aria-current={active ? 'page' : undefined}>
                     <span className="relative inline-flex">
                       <Icon size={item.href === '/chat' ? 22 : 20} strokeWidth={active ? 2.4 : 1.8} style={{ color: active ? '#c9a227' : undefined }} className={active ? '!text-[#c9a227]' : undefined} />
                       {item.href === '/chat' && chatUnread > 0 && (

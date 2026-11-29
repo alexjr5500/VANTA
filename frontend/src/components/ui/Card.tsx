@@ -62,7 +62,7 @@ export function CardTitle({
   ...props
 }: HTMLAttributes<HTMLHeadingElement>) {
   return (
-    <h3 className={cn('text-lg font-semibold text-white', className)} {...props}>
+    <h3 className={cn('text-lg font-semibold text-[var(--text-primary)]', className)} {...props}>
       {children}
     </h3>
   );
@@ -74,7 +74,7 @@ export function CardDescription({
   ...props
 }: HTMLAttributes<HTMLParagraphElement>) {
   return (
-    <p className={cn('text-sm text-white/40', className)} {...props}>
+    <p className={cn('text-sm text-[var(--text-secondary)]', className)} {...props}>
       {children}
     </p>
   );
@@ -98,7 +98,7 @@ export function CardFooter({
   ...props
 }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn('flex items-center gap-3 mt-4 pt-4 border-t border-white/[0.06]', className)} {...props}>
+    <div className={cn('flex items-center gap-3 mt-4 pt-4 border-t border-[var(--border)]', className)} {...props}>
       {children}
     </div>
   );

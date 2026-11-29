@@ -6,7 +6,9 @@
 // screen reader announcements, focus management, keyboard navigation
 // =============================================================================
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { MotionConfig } from 'framer-motion';
+import { parseBooleanPreference, parseChoicePreference } from '@/lib/accessibilityPreferences';
 
 type FontSize = 'small' | 'medium' | 'large' | 'extra-large';
 
@@ -62,8 +64,13 @@ const FONT_SIZE_SCALES: Record<FontSize, number> = {
 };
 
 export function AccessibilityProvider({ children }: { children: React.ReactNode }) {
-  const [highContrast, setHighContrast] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const [highContrastPreference, setHighContrastPreference] = useState<boolean | null>(null);
+  const [motionPreference, setMotionPreference] = useState<boolean | null>(null);
+  const [systemContrast, setSystemContrast] = useState(false);
+  const [systemMotion, setSystemMotion] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  const highContrast = highContrastPreference ?? systemContrast;
+  const reducedMotion = motionPreference ?? systemMotion;
   const [fontSize, setFontSizeState] = useState<FontSize>('medium');
   const [showFocusIndicators, setShowFocusIndicators] = useState(false);
   const [keyboardMode, setKeyboardMode] = useState(false);
@@ -71,81 +78,53 @@ export function AccessibilityProvider({ children }: { children: React.ReactNode 
   const [captionSize, setCaptionSize] = useState<'small' | 'medium' | 'large'>('medium');
   
   const skipToContentRef = useRef<HTMLDivElement | null>(null);
-  const announcerRef = useRef<HTMLDivElement | null>(null);
+  const announcementTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const [announcePriority, setAnnouncePriority] = useState<'polite' | 'assertive'>('polite');
 
-  // Load saved preferences
+  // Read storage before any persistence effects can write default values.
   useEffect(() => {
     try {
-      const savedHighContrast = localStorage.getItem(STORAGE_KEYS.HIGH_CONTRAST);
-      if (savedHighContrast) setHighContrast(savedHighContrast === 'true');
-
-      const savedReducedMotion = localStorage.getItem(STORAGE_KEYS.REDUCED_MOTION);
-      if (savedReducedMotion) setReducedMotion(savedReducedMotion === 'true');
-
-      const savedFontSize = localStorage.getItem(STORAGE_KEYS.FONT_SIZE) as FontSize | null;
-      if (savedFontSize && FONT_SIZE_SCALES[savedFontSize]) setFontSizeState(savedFontSize);
-
-      const savedCaptions = localStorage.getItem(STORAGE_KEYS.CAPTIONS_ENABLED);
-      if (savedCaptions) setCaptionsEnabled(savedCaptions === 'true');
-
-      const savedCaptionSize = localStorage.getItem(STORAGE_KEYS.CAPTION_SIZE) as 'small' | 'medium' | 'large' | null;
-      if (savedCaptionSize) setCaptionSize(savedCaptionSize);
-
-      // Check for system reduced motion preference
-      const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-      if (motionQuery.matches && !savedReducedMotion) {
-        setReducedMotion(true);
-      }
-
-      // Check for system high contrast
-      const contrastQuery = window.matchMedia('(prefers-contrast: more)');
-      if (contrastQuery.matches && !savedHighContrast) {
-        setHighContrast(true);
-      }
-    } catch {
-      // localStorage may not be available
-    }
+      setHighContrastPreference(parseBooleanPreference(localStorage.getItem(STORAGE_KEYS.HIGH_CONTRAST)));
+      setMotionPreference(parseBooleanPreference(localStorage.getItem(STORAGE_KEYS.REDUCED_MOTION)));
+      setFontSizeState(parseChoicePreference(localStorage.getItem(STORAGE_KEYS.FONT_SIZE), ['small', 'medium', 'large', 'extra-large'] as const, 'medium'));
+      setCaptionsEnabled(parseBooleanPreference(localStorage.getItem(STORAGE_KEYS.CAPTIONS_ENABLED)) ?? true);
+      setCaptionSize(parseChoicePreference(localStorage.getItem(STORAGE_KEYS.CAPTION_SIZE), ['small', 'medium', 'large'] as const, 'medium'));
+    } catch { /* storage unavailable */ }
+    setHydrated(true);
   }, []);
 
-  // Apply high contrast class
+  // System preferences remain live when the user has not set an override.
   useEffect(() => {
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const contrast = window.matchMedia('(prefers-contrast: more)');
+    const sync = () => { setSystemMotion(motion.matches); setSystemContrast(contrast.matches); };
+    sync();
+    motion.addEventListener?.('change', sync);
+    contrast.addEventListener?.('change', sync);
+    return () => {
+      motion.removeEventListener?.('change', sync);
+      contrast.removeEventListener?.('change', sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
     document.documentElement.classList.toggle('high-contrast', highContrast);
-    try {
-      localStorage.setItem(STORAGE_KEYS.HIGH_CONTRAST, String(highContrast));
-    } catch {}
-  }, [highContrast]);
-
-  // Apply reduced motion class
-  useEffect(() => {
     document.documentElement.classList.toggle('reduced-motion', reducedMotion);
-    try {
-      localStorage.setItem(STORAGE_KEYS.REDUCED_MOTION, String(reducedMotion));
-    } catch {}
-  }, [reducedMotion]);
+    document.documentElement.style.fontSize = `${FONT_SIZE_SCALES[fontSize] * 100}%`;
+  }, [hydrated, highContrast, reducedMotion, fontSize]);
 
-  // Apply font size
   useEffect(() => {
-    const scale = FONT_SIZE_SCALES[fontSize];
-    document.documentElement.style.fontSize = `${scale * 100}%`;
+    if (!hydrated) return;
     try {
+      if (highContrastPreference !== null) localStorage.setItem(STORAGE_KEYS.HIGH_CONTRAST, String(highContrastPreference));
+      if (motionPreference !== null) localStorage.setItem(STORAGE_KEYS.REDUCED_MOTION, String(motionPreference));
       localStorage.setItem(STORAGE_KEYS.FONT_SIZE, fontSize);
-    } catch {}
-  }, [fontSize]);
-
-  // Save caption preferences
-  useEffect(() => {
-    try {
       localStorage.setItem(STORAGE_KEYS.CAPTIONS_ENABLED, String(captionsEnabled));
-    } catch {}
-  }, [captionsEnabled]);
-
-  useEffect(() => {
-    try {
       localStorage.setItem(STORAGE_KEYS.CAPTION_SIZE, captionSize);
-    } catch {}
-  }, [captionSize]);
+    } catch { /* storage unavailable */ }
+  }, [hydrated, highContrastPreference, motionPreference, fontSize, captionsEnabled, captionSize]);
 
   // Keyboard navigation detection
   useEffect(() => {
@@ -158,29 +137,27 @@ export function AccessibilityProvider({ children }: { children: React.ReactNode 
     }
 
     function handleMouseDown() {
-      if (keyboardMode) {
-        setKeyboardMode(false);
-        setShowFocusIndicators(false);
-        document.documentElement.classList.remove('keyboard-nav');
-      }
+      setKeyboardMode(false);
+      setShowFocusIndicators(false);
+      document.documentElement.classList.remove('keyboard-nav');
     }
 
     window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('mousedown', handleMouseDown);
+    window.addEventListener('pointerdown', handleMouseDown);
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('mousedown', handleMouseDown);
+      window.removeEventListener('pointerdown', handleMouseDown);
     };
-  }, [keyboardMode]);
+  }, []);
 
   const toggleHighContrast = useCallback(() => {
-    setHighContrast(prev => !prev);
-  }, []);
+    setHighContrastPreference(prev => !(prev ?? systemContrast));
+  }, [systemContrast]);
 
   const toggleReducedMotion = useCallback(() => {
-    setReducedMotion(prev => !prev);
-  }, []);
+    setMotionPreference(prev => !(prev ?? systemMotion));
+  }, [systemMotion]);
 
   const setFontSize = useCallback((size: FontSize) => {
     setFontSizeState(size);
@@ -189,13 +166,14 @@ export function AccessibilityProvider({ children }: { children: React.ReactNode 
   const announce = useCallback((message: string, priority: 'polite' | 'assertive' = 'polite') => {
     setAnnouncement(message);
     setAnnouncePriority(priority);
-    // Clear after announcement
-    setTimeout(() => setAnnouncement(''), 3000);
+    if (announcementTimer.current !== null) clearTimeout(announcementTimer.current);
+    announcementTimer.current = setTimeout(() => { setAnnouncement(''); announcementTimer.current = null; }, 3000);
   }, []);
 
+  useEffect(() => () => { if (announcementTimer.current !== null) clearTimeout(announcementTimer.current); }, []);
   const fontSizeScale = FONT_SIZE_SCALES[fontSize];
 
-  const value: AccessibilityContextType = {
+  const value = useMemo<AccessibilityContextType>(() => ({
     highContrast,
     toggleHighContrast,
     reducedMotion,
@@ -212,7 +190,7 @@ export function AccessibilityProvider({ children }: { children: React.ReactNode 
     setCaptionsEnabled,
     captionSize,
     setCaptionSize,
-  };
+  }), [highContrast, toggleHighContrast, reducedMotion, toggleReducedMotion, fontSize, setFontSize, fontSizeScale, showFocusIndicators, announce, keyboardMode, captionsEnabled, captionSize]);
 
   return (
     <AccessibilityContext.Provider value={value}>
@@ -221,8 +199,8 @@ export function AccessibilityProvider({ children }: { children: React.ReactNode 
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[9999] focus:px-4 focus:py-2 focus:bg-[var(--gold)] focus:text-black focus:rounded-lg focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
         onClick={(e) => {
-          e.preventDefault();
-          skipToContentRef.current?.focus();
+          const target = skipToContentRef.current ?? document.getElementById('main-content');
+          if (target) { e.preventDefault(); target.focus(); }
         }}
         aria-label="Skip to main content"
       >
@@ -230,17 +208,10 @@ export function AccessibilityProvider({ children }: { children: React.ReactNode 
       </a>
 
       {/* Screen reader live region */}
-      <div
-        ref={announcerRef}
-        role="status"
-        aria-live={announcePriority}
-        aria-atomic="true"
-        className="sr-only"
-      >
-        {announcement}
-      </div>
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">{announcePriority === 'polite' ? announcement : ''}</div>
+      <div role="alert" aria-atomic="true" className="sr-only">{announcePriority === 'assertive' ? announcement : ''}</div>
 
-      {children}
+      <MotionConfig reducedMotion={hydrated ? (reducedMotion ? 'always' : 'never') : 'user'}>{children}</MotionConfig>
     </AccessibilityContext.Provider>
   );
 }
