@@ -9,6 +9,7 @@ import type { VerificationType } from '@/types/verification';
 
 export interface AvatarProps {
   src?: string | null;
+  userId?: string;
   alt?: string;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
   status?: 'online' | 'offline' | 'away' | 'busy' | 'none';
@@ -52,6 +53,7 @@ const statusSizes = {
 
 export default function Avatar({
   src,
+  userId,
   alt = 'User',
   size = 'md',
   status = 'none',
@@ -62,27 +64,24 @@ export default function Avatar({
   verified = false,
   verificationType,
 }: AvatarProps) {
-  const [error, setError] = useState(false);
-  const [resolvedSrc, setResolvedSrc] = useState(() => src ? resolveMediaUrl(src) : null);
-
-  useEffect(() => {
-    setResolvedSrc(src ? resolveMediaUrl(src) : src || null);
-    setError(false);
-  }, [src]);
-
+  const canonical = resolveMediaUrl(src);
+  const [override, setOverride] = useState<{ source: string; owner?: string; url: string } | null>(null);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  // Resolve synchronously on every source change. No placeholder frame or
+  // extra state update is needed, and URLs stay stable for browser caching.
+  const resolvedSrc = override?.source === canonical && override.owner === userId ? override.url : canonical;
   useEffect(() => {
     const handleUpdate = (event: Event) => {
       const detail = (event as CustomEvent<ProfileMediaUpdate>).detail;
-      if (detail && mediaUrlsMatch(resolvedSrc, detail.previousAvatar)) {
-        setResolvedSrc(detail.avatar ? resolveMediaUrl(detail.avatar) : null);
-        setError(false);
-      }
+      if (!detail || (userId ? detail.userId !== userId : !mediaUrlsMatch(resolvedSrc, detail.previousAvatar))) return;
+      if (detail.avatar === undefined) return;
+      setOverride({ source: canonical, owner: userId, url: resolveMediaUrl(detail.avatar) });
+      setFailedSrc(null);
     };
     window.addEventListener(PROFILE_MEDIA_EVENT, handleUpdate);
     return () => window.removeEventListener(PROFILE_MEDIA_EVENT, handleUpdate);
-  }, [resolvedSrc]);
-
-  const hasImage = resolvedSrc && !error;
+  }, [canonical, resolvedSrc, userId]);
+  const hasImage = Boolean(resolvedSrc && failedSrc !== resolvedSrc);
 
   return (
     <div
@@ -103,11 +102,12 @@ export default function Avatar({
       >
         {hasImage ? (
           <img
+            key={resolvedSrc}
             src={resolvedSrc}
             alt={alt}
             className="w-full h-full object-cover"
             decoding="async"
-            onError={() => setError(true)}
+            onError={() => setFailedSrc(resolvedSrc)}
           />
         ) : fallback ? (
           <span className="font-semibold text-white/40">
