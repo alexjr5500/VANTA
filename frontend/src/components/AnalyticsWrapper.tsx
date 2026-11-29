@@ -31,6 +31,9 @@ function readPromptChoice(): Choice | null {
     if (!a && !m) return null;
     const choice = a === "granted" && m === "granted" ? "granted" : "denied";
     localStorage.setItem(PROMPT_KEY, choice);
+    // Preserve the individual legacy choices (especially explicit denials).
+    localStorage.setItem(DEVICE_ANALYTICS_KEY, a ?? "denied");
+    localStorage.setItem(DEVICE_MARKETING_KEY, m ?? "denied");
     return choice;
   } catch { return null; }
 }
@@ -152,10 +155,19 @@ export default function AnalyticsWrapper() {
       if (token) { setConsentLoading(true); setRevision((previous) => previous + 1); }
       else applyLocalConsent();
     };
+    // Only device preference changes trigger cross-tab revalidation. The
+    // authenticated cache keys also change during fetches; listening to them
+    // would cause a cross-tab request loop.
+    const syncDevice = (event: StorageEvent) => {
+      if (event.key === null || event.key === PROMPT_KEY ||
+          event.key === DEVICE_ANALYTICS_KEY || event.key === DEVICE_MARKETING_KEY) sync();
+    };
     window.addEventListener("vanta-consent-updated", sync);
+    window.addEventListener("storage", syncDevice);
     return () => {
       cancelled = true;
       window.removeEventListener("vanta-consent-updated", sync);
+      window.removeEventListener("storage", syncDevice);
     };
   }, [token, accountId, authLoading, revision]);
 
