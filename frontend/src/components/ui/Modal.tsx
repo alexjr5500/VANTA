@@ -58,7 +58,7 @@ export default function Modal({
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[100] flex h-[var(--vanta-vh,100dvh)] items-center justify-center overflow-y-auto overscroll-contain p-3 pb-[max(12px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))] pt-[max(12px,var(--vanta-edge-safe-top,env(safe-area-inset-top)))]">
+        <div className="fixed inset-x-0 top-[var(--vanta-vh-offset,0px)] z-[100] flex h-[var(--vanta-vh,100dvh)] items-center justify-center overflow-y-auto overscroll-contain p-3 pb-[max(12px,var(--vanta-visible-safe-bottom,env(safe-area-inset-bottom,0px)))] pt-[max(12px,var(--vanta-edge-safe-top,env(safe-area-inset-top,0px)))]">
           {/* Overlay */}
           <motion.div
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
@@ -71,7 +71,7 @@ export default function Modal({
           {/* Modal */}
           <motion.div
             className={cn(
-              'relative flex max-h-[calc(var(--vanta-vh,100dvh)-var(--vanta-edge-safe-top,env(safe-area-inset-top))-var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))-24px)] min-h-0 w-full flex-col overflow-hidden glass-strong rounded-[var(--radius-modal)] shadow-2xl',
+              'relative flex max-h-full min-h-0 w-full flex-col overflow-hidden glass-strong rounded-[var(--radius-modal)] shadow-2xl',
               sizeStyles[size]
             )}
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -90,7 +90,7 @@ export default function Modal({
             <div className="relative flex min-h-0 flex-1 flex-col">
               {/* Header */}
               {(title || showClose) && (
-                <div className="flex items-center justify-between px-6 pt-6 pb-2">
+                <div className="flex shrink-0 items-center justify-between px-6 pt-6 pb-2">
                   <div>
                     {title && (
                       <h2 id="modal-title" className="text-lg font-semibold text-white">
@@ -120,7 +120,7 @@ export default function Modal({
 
               {/* Footer */}
               {footer && (
-                <div className="px-6 py-4 border-t border-white/[0.06] flex items-center justify-end gap-3">
+                <div className="shrink-0 px-6 py-4 border-t border-white/[0.06] flex flex-wrap items-center justify-end gap-3">
                   {footer}
                 </div>
               )}

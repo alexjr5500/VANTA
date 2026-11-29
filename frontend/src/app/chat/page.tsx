@@ -768,22 +768,22 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     const body = document.body;
     const previousRootOverflow = root.style.overflow;
     const previousBodyOverflow = body.style.overflow;
-    const viewport = window.visualViewport;
-
+    let followFrame: number | null = null;
     const syncVisualViewport = () => {
-      const height = viewport?.height ?? window.innerHeight;
-      const offsetTop = viewport?.offsetTop ?? 0;
-      root.style.setProperty('--chat-viewport-height', `${height}px`);
-      root.style.setProperty('--chat-viewport-offset', `${offsetTop}px`);
+      // Chat uses the same CSS geometry as the shell, including first paint.
+      root.style.setProperty('--chat-viewport-height', 'var(--vanta-vh, 100dvh)');
+      root.style.setProperty('--chat-viewport-offset', 'var(--vanta-vh-offset, 0px)');
 
       if (document.activeElement === messageInputRef.current) {
         // Only follow to the newest message when the reader was already near the
         // bottom. If they are browsing older messages, the keyboard resize must
         // not yank them back down — keep their position (the composer stays put).
         if (wasNearBottomRef.current) {
-          window.requestAnimationFrame(() => {
+          if (followFrame !== null) window.cancelAnimationFrame(followFrame);
+          followFrame = window.requestAnimationFrame(() => {
+            followFrame = null;
             const messagesViewport = messagesViewportRef.current;
-            messagesViewport?.scrollTo({ top: messagesViewport.scrollHeight });
+            if (wasNearBottomRef.current) messagesViewport?.scrollTo({ top: messagesViewport.scrollHeight, behavior: 'auto' });
           });
         }
       }
@@ -792,14 +792,11 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     root.style.overflow = 'hidden';
     body.style.overflow = 'hidden';
     syncVisualViewport();
-    viewport?.addEventListener('resize', syncVisualViewport);
-    viewport?.addEventListener('scroll', syncVisualViewport);
-    window.addEventListener('resize', syncVisualViewport);
+    window.addEventListener('vanta:viewport', syncVisualViewport);
 
     return () => {
-      viewport?.removeEventListener('resize', syncVisualViewport);
-      viewport?.removeEventListener('scroll', syncVisualViewport);
-      window.removeEventListener('resize', syncVisualViewport);
+      window.removeEventListener('vanta:viewport', syncVisualViewport);
+      if (followFrame !== null) window.cancelAnimationFrame(followFrame);
       root.style.removeProperty('--chat-viewport-height');
       root.style.removeProperty('--chat-viewport-offset');
       root.style.overflow = previousRootOverflow;

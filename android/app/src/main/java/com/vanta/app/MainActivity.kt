@@ -61,7 +61,8 @@ class MainActivity : Activity() {
     private var chatEdgeToEdge = false
     private var reelsEdgeToEdge = false
     private var globalEdgeToEdge = false
-    private var previousChatBarAppearance: Int? = null
+    private var globalBarsLight = false
+    private var chatBarsLight = false
     private var lastTrustedUrl: String = VANTA_ORIGIN
     private var lastRendererRecoveryMs: Long? = null
     private var recoveryPanel: View? = null
@@ -949,26 +950,40 @@ class MainActivity : Activity() {
         )
     }
 
+    // Reels' dark media scrim wins; Chat's active surface comes next;
+    // otherwise use the global theme. Recompute on every mode transition so
+    // leaving a screen never restores an obsolete icon appearance.
     @Suppress("DEPRECATION")
-    private fun applyGlobalSystemBars(active: Boolean, light: Boolean) {
-        if (!active && !globalEdgeToEdge) return
-        globalEdgeToEdge = active
-        val edge = active || chatEdgeToEdge || reelsEdgeToEdge
+    private fun refreshSystemBarAppearance() {
+        val edge = globalEdgeToEdge || chatEdgeToEdge || reelsEdgeToEdge
+        val light = when {
+            reelsEdgeToEdge -> false
+            chatEdgeToEdge -> chatBarsLight
+            globalEdgeToEdge -> globalBarsLight
+            else -> false
+        }
         val color = if (edge) Color.TRANSPARENT else Color.rgb(31, 38, 48)
         window.statusBarColor = color
         window.navigationBarColor = color
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
                 android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            window.insetsController?.setSystemBarsAppearance(if (active && light) mask else 0, mask)
+            window.insetsController?.setSystemBarsAppearance(if (light) mask else 0, mask)
         } else {
             val mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-            val appearance = if (active && light) {
+            val appearance = if (light) {
                 View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
                     (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
             } else 0
             window.decorView.systemUiVisibility = (window.decorView.systemUiVisibility and mask.inv()) or appearance
         }
+    }
+
+    private fun applyGlobalSystemBars(active: Boolean, light: Boolean) {
+        if (!active && !globalEdgeToEdge) return
+        globalEdgeToEdge = active
+        globalBarsLight = light
+        refreshSystemBarAppearance()
         if (!active && ::webView.isInitialized && galleryPageTrusted && isTrustedPage(webView.url)) {
             webView.evaluateJavascript(
                 "document.documentElement.classList.remove('vanta-native-global-edge');" +
@@ -1002,20 +1017,8 @@ class MainActivity : Activity() {
     private fun applyReelsSystemBars(active: Boolean) {
         if (active == reelsEdgeToEdge) return
         reelsEdgeToEdge = active
-        val color = if (active || globalEdgeToEdge || chatEdgeToEdge) Color.TRANSPARENT else Color.rgb(31, 38, 48)
-        window.statusBarColor = color
-        window.navigationBarColor = color
-        if (active) {
-            // Reels uses a dark contrast scrim behind the visible system icons.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-                window.insetsController?.setSystemBarsAppearance(0, mask)
-            } else {
-                val mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-                window.decorView.systemUiVisibility = window.decorView.systemUiVisibility and mask.inv()
-            }
-        } else if (::webView.isInitialized && galleryPageTrusted && isTrustedPage(webView.url)) {
+        refreshSystemBarAppearance()
+        if (!active && ::webView.isInitialized && galleryPageTrusted && isTrustedPage(webView.url)) {
             webView.evaluateJavascript(
                 "document.documentElement.classList.remove('vanta-native-reels-edge');" +
                     "if (!document.documentElement.classList.contains('vanta-native-global-edge')) {" +
@@ -1045,29 +1048,10 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     private fun applyChatSystemBars(active: Boolean, light: Boolean) {
         if (!active && !chatEdgeToEdge) return
-        val decor = window.decorView
-        val changed = active != chatEdgeToEdge
-        val color = if (active || globalEdgeToEdge || reelsEdgeToEdge) Color.TRANSPARENT else Color.rgb(31, 38, 48)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val controller = window.insetsController
-            val mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            if (active && changed) previousChatBarAppearance = controller?.systemBarsAppearance
-            controller?.setSystemBarsAppearance(
-                if (active) (if (light) mask else 0) else (previousChatBarAppearance ?: 0), mask
-            )
-        } else {
-            val mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-            if (active && changed) previousChatBarAppearance = decor.systemUiVisibility
-            decor.systemUiVisibility = (decor.systemUiVisibility and mask.inv()) or
-                (if (active) (if (light) mask else 0) else ((previousChatBarAppearance ?: 0) and mask))
-        }
-        if (!active) previousChatBarAppearance = null
         chatEdgeToEdge = active
-        window.statusBarColor = color
-        window.navigationBarColor = color
+        chatBarsLight = light
+        refreshSystemBarAppearance()
         if (!active) {
-            decor.setBackgroundColor(color)
             if (::webView.isInitialized && galleryPageTrusted && isTrustedPage(webView.url)) {
                 webView.evaluateJavascript("document.documentElement.classList.remove('vanta-native-chat-edge');" +
                     "document.documentElement.style.removeProperty('--vanta-chat-safe-top');" +

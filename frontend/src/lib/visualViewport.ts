@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from 'react';
 import { createFrameCoalescer, viewportChanged } from './viewportScheduling';
+import { calculateViewportGeometry } from './viewportGeometry';
 
 /**
  * VANTA global visual-viewport / mobile-keyboard helper.
@@ -26,22 +27,16 @@ function hasEditableFocus(): boolean {
   const active = document.activeElement;
   if (!active) return false;
   if (active instanceof HTMLElement && active.isContentEditable) return true;
-  if (!(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement)) return false;
-  if (active instanceof HTMLInputElement && ['button', 'checkbox', 'radio', 'submit', 'reset', 'file'].includes(active.type)) return false;
+  if (!(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)) return false;
+  if (active.disabled || active.readOnly || active.inputMode === 'none') return false;
+  if (active instanceof HTMLInputElement && !['text', 'search', 'tel', 'url', 'email', 'password', 'number'].includes(active.type)) return false;
   return true;
 }
 
 function readState(): VisualViewportState {
   if (typeof window === 'undefined') return { ...DEFAULTS };
   const vv = window.visualViewport;
-  const layoutHeight = window.innerHeight;
-  const height = Math.round(vv?.height ?? layoutHeight);
-  const offsetTop = Math.round(vv?.offsetTop ?? 0);
-  const viewportReduction = Math.max(0, Math.round(layoutHeight - (vv?.height ?? layoutHeight)));
-  // Require editable focus and a meaningful reduction; viewport/system-bar
-  // differences alone are not evidence that the keyboard is open.
-  const keyboard = hasEditableFocus() && viewportReduction >= 120 ? viewportReduction : 0;
-  return { height, offsetTop, keyboard, open: keyboard > 0 };
+  return calculateViewportGeometry({ layoutHeight: window.innerHeight, visualHeight: vv?.height, offsetTop: vv?.offsetTop, scale: vv?.scale, editable: hasEditableFocus(), wasOpen: current.open });
 }
 
 function applyToRoot(state: VisualViewportState): void {
@@ -50,7 +45,10 @@ function applyToRoot(state: VisualViewportState): void {
   root.style.setProperty('--vanta-vh', `${state.height}px`);
   root.style.setProperty('--vanta-vh-offset', `${state.offsetTop}px`);
   root.style.setProperty('--vanta-kb', `${state.keyboard}px`);
-  root.style.setProperty('--vanta-safe-bottom', `calc(var(--vanta-edge-safe-bottom, env(safe-area-inset-bottom, 0px)) + ${state.keyboard}px)`);
+  // A keyboard covers the system bottom inset; it is not additional space.
+  root.style.setProperty('--vanta-safe-bottom', `max(var(--vanta-edge-safe-bottom, env(safe-area-inset-bottom, 0px)), ${state.keyboard}px)`);
+  root.classList.toggle('vanta-keyboard-overlap', state.open);
+  root.style.setProperty('--vanta-visible-safe-bottom', state.open ? '0px' : 'var(--vanta-edge-safe-bottom, env(safe-area-inset-bottom, 0px))');
 }
 
 function sync(force = false): void {
@@ -80,14 +78,22 @@ export function mountVisualViewport(): () => void {
   window.addEventListener('resize', onChange);
   document.addEventListener('focusin', onChange);
   document.addEventListener('focusout', onChange);
+  window.addEventListener('pageshow', onChange);
+  document.addEventListener('visibilitychange', onChange);
   return () => {
     vv?.removeEventListener('resize', onChange);
     vv?.removeEventListener('scroll', onChange);
     window.removeEventListener('resize', onChange);
     document.removeEventListener('focusin', onChange);
     document.removeEventListener('focusout', onChange);
+    window.removeEventListener('pageshow', onChange);
+    document.removeEventListener('visibilitychange', onChange);
     scheduler.dispose();
     mounted = false;
+    current = { ...DEFAULTS };
+    const root = document.documentElement;
+    for (const key of ['--vanta-vh', '--vanta-vh-offset', '--vanta-kb', '--vanta-safe-bottom', '--vanta-visible-safe-bottom']) root.style.removeProperty(key);
+    root.classList.remove('vanta-keyboard-overlap');
   };
 }
 
@@ -96,5 +102,5 @@ export function getVisualViewportState(): VisualViewportState {
 }
 
 export function keyboardStyle(state: VisualViewportState): CSSProperties {
-  return { bottom: `calc(var(--vanta-edge-safe-bottom, env(safe-area-inset-bottom, 0px)) + ${state.keyboard}px)` };
+  return { bottom: `max(var(--vanta-edge-safe-bottom, env(safe-area-inset-bottom, 0px)), ${state.keyboard}px)` };
 }
