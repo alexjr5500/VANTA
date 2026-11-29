@@ -372,7 +372,7 @@ return (
             )}
           </div>
         )}
-        <div className="auth-switch"><span>{register ? 'Already have an account?' : 'Don\'t have an account?'}</span><Link className="auth-link" href={register ? '/login' : '/register'}>{register ? 'Sign in' : 'Create account'}</Link></div>
+        <div className="auth-switch"><span>{register ? 'Already have an account?' : 'Don\'t have an account?'}</span><Link className="auth-link" href={(register ? '/login' : '/register') + (/^\/communities\/[A-Za-z0-9_-]+\/?$/.test(destination) ? '?next=' + encodeURIComponent(destination) : '')}>{register ? 'Sign in' : 'Create account'}</Link></div>
         <footer className="auth-legal"><Link href="/terms">Terms</Link><i /><Link href="/privacy">Privacy</Link></footer>
       </section>
     </main>
