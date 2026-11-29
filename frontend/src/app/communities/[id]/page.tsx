@@ -8,6 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
 import { apiGet, apiPost } from '@/lib/apiClient';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
+import VerificationBadge from '@/components/ui/VerificationBadge';
 
 type Community = {
   id: string;
@@ -19,7 +20,8 @@ type Community = {
   handle?: string;
   conversationId?: string;
   joined: boolean;
-  owner?: { id: string; username: string; avatar?: string } | null;
+  isPrivate?: boolean;
+  owner?: { id: string; username: string; avatar?: string; verified?: boolean; verificationType?: 'BLUE' | 'GOLD' | null } | null;
   _count?: { members: number; posts: number };
 };
 
@@ -129,21 +131,21 @@ export default function CommunityPage({ params }: { params: Promise<{ id: string
                 <h1 className="break-words text-2xl font-bold leading-tight">{community.name}</h1>
                 {community.handle && <p className="mt-1 break-all text-sm text-[var(--text-secondary)]">@{community.handle}</p>}
                 <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#c9a227]/15 px-3 py-1 font-medium"><KindIcon size={15} className="text-[#c9a227]"/>Public {channel ? 'channel' : 'group'}</span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#c9a227]/15 px-3 py-1 font-medium"><KindIcon size={15} className="text-[#c9a227]"/>{community.isPrivate ? 'Private' : 'Public'} {channel ? 'channel' : 'group'}</span>
                   {community._count && <span className="text-[var(--text-secondary)]">{countLabel(community._count.members)} {channel ? (community._count.members === 1 ? 'subscriber' : 'subscribers') : (community._count.members === 1 ? 'member' : 'members')}</span>}
                 </div>
               </div>
               <div className="my-6 border-t border-current/10 pt-5">
                 <h2 className="text-sm font-semibold">About this {channel ? 'channel' : 'group'}</h2>
                 <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--text-secondary)]">{community.description || community.category || (channel ? 'Follow updates from this VANTA channel.' : 'Connect with members of this VANTA group.')}</p>
-                {community.owner?.username && <p className="mt-3 break-all text-xs text-[var(--text-secondary)]">Created by @{community.owner.username}</p>}
+                {community.owner?.username && <p className="mt-3 flex flex-wrap items-center gap-1 break-all text-xs text-[var(--text-secondary)]">Created by @{community.owner.username}{community.owner.verified && (community.owner.verificationType === 'BLUE' || community.owner.verificationType === 'GOLD') && <VerificationBadge type={community.owner.verificationType} size="xs" showTooltip/>}</p>}
               </div>
               {community.joined ? (
                 <Link href={community.conversationId ? conversationHref(community.conversationId) : '/chat'} className={primary}><MessageCircle size={18}/>{community.conversationId ? 'Open ' + (channel ? 'channel' : 'group') : 'Open chats'}</Link>
               ) : (
                 <button type="button" disabled={joining} onClick={() => void join()} className={primary}>{joining && <Loader2 size={18} className="animate-spin"/>}{joining ? 'Joining…' : channel ? 'Subscribe to channel' : 'Join group'}</button>
               )}
-              <button type="button" onClick={() => void copyLink()} className={secondary + ' mt-3'}><Share2 size={17}/>Copy invite link</button>
+              {!community.isPrivate && <button type="button" onClick={() => void copyLink()} className={secondary + ' mt-3'}><Share2 size={17}/>Copy invite link</button>}
             </div>
           </section>
         )}
