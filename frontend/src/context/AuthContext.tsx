@@ -6,7 +6,7 @@ import { storage } from '@/lib/platformStorage';
 import { authGetMe, authRefreshToken, authLogout } from '@/lib/authApi';
 import type { AuthUser } from '@/lib/authApi';
 import { ApiError } from '@/lib/api';
-import { invalidateCache } from '@/lib/apiClient';
+import { apiGet, invalidateCache } from '@/lib/apiClient';
 import { unregisterDeviceByToken } from '@/lib/pushApi';
 import { unsubscribeAndUnregister } from '@/lib/pushClient';
 import { emitProfileMediaUpdate, versionMediaUrl } from '@/lib/profileMedia';
@@ -26,6 +26,7 @@ interface AuthContextType {
   getAccessToken: () => string | null;
   /** Refresh using the existing single-flight auth recovery; no new auth store. */
   renewAccessToken: () => Promise<string | null>;
+  revalidateAccount: () => Promise<AuthUser | null>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -249,6 +250,25 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     if (!existing) return null;
     return refreshAccessToken(existing);
   }, [refreshAccessToken]);
+
+  // A moderation decision must be verified by the server, never inferred from
+  // a historical appeal or a cached profile. Ignore responses from old sessions.
+  const revalidateAccount = useCallback(async (): Promise<AuthUser | null> => {
+    const activeToken = tokenRef.current;
+    const generation = sessionGeneration.current;
+    const currentId = userRef.current?.id;
+    if (!activeToken || loggingOut.current) return null;
+    const response = await apiGet<{ user: AuthUser }>('/api/auth/me', activeToken, { skipCache: true });
+    if (generation !== sessionGeneration.current || activeToken !== tokenRef.current || loggingOut.current ||
+        !response.user || (currentId && currentId !== response.user.id)) return null;
+    const nextUser = response.user;
+    await storage.setItem(USER_STORAGE_KEY, JSON.stringify(nextUser));
+    if (generation !== sessionGeneration.current || activeToken !== tokenRef.current || loggingOut.current) return null;
+    userRef.current = nextUser;
+    setUser(nextUser);
+    invalidateCache();
+    return nextUser;
+  }, []);
 
   // Restore session from storage
   const restoreSession = useCallback(async () => {
@@ -505,6 +525,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         isRefreshing,
         getAccessToken,
         renewAccessToken,
+        revalidateAccount,
       }}
     >
       {children}
