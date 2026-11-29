@@ -132,7 +132,7 @@ export default function StoryTray({
               fullName: user?.fullName,
               // Auth sessions can expose the Profile table's avatarUrl
               // separately from the legacy User.avatar field.
-              avatar: (typeof user?.avatar === 'string' ? user.avatar : null) || (typeof user?.avatarUrl === 'string' ? user.avatarUrl : null) || (typeof user?.profile?.avatarUrl === 'string' ? user.profile.avatarUrl : null) || (typeof user?.profile?.avatar === 'string' ? user.profile.avatar : null),
+              avatar: (typeof user?.profile?.avatarUrl === 'string' ? user.profile.avatarUrl : null) || (typeof user?.avatarUrl === 'string' ? user.avatarUrl : null) || (typeof user?.avatar === 'string' ? user.avatar : null) || (typeof user?.profile?.avatar === 'string' ? user.profile.avatar : null),
               verified: Boolean(user?.verified),
             }}
             stories={ownGroup?.stories || []}
@@ -147,7 +147,7 @@ export default function StoryTray({
             collapsed={statusCollapsed}
           />}
 
-          {loading ? (
+          {loading && !groups.length ? (
             SKELETON.map(index => (
               <div key={index} className={cn("flex shrink-0 flex-col items-center transition-all duration-300", statusCollapsed ? "w-14 gap-0.5" : "w-[74px] gap-1.5")}>
                 <span className={cn('block animate-pulse rounded-full bg-white/[0.05]', statusCollapsed ? 'h-11 w-11' : compact ? 'h-[55px] w-[55px]' : 'h-[66px] w-[66px]')} />
