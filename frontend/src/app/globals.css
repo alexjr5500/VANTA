@@ -3761,3 +3761,100 @@ html.vanta-native-android .vanta-creator-bottom-nav { padding-bottom: 0; }
 @media (prefers-reduced-motion: reduce) {
   .vanta-creator-shell :where(.animate-spin, .animate-pulse, .skeleton) { animation: none !important; }
 }
+
+
+/* Floating direct conversation surfaces. Keep selection and search in normal
+   flow, and overlap only the base composer row so expanded drafts/replies
+   retain their natural height. The final message has matching scroll space. */
+.vanta-direct-chat {
+  --chat-wall: #122332;
+  --chat-glass: rgba(37, 52, 68, .84);
+  --chat-glass-border: rgba(255,255,255,.13);
+  --chat-ink: #f5f7fa;
+  --chat-muted: #aebdcb;
+  --chat-peer: #263849;
+  --chat-header-overlap: 74px;
+  --chat-composer-overlap: 54px;
+  background: var(--chat-wall);
+}
+html.light .vanta-direct-chat {
+  --chat-wall: #e6edf3;
+  --chat-glass: rgba(250,252,255,.88);
+  --chat-glass-border: rgba(37,58,83,.18);
+  --chat-ink: #172b40;
+  --chat-muted: #506478;
+  --chat-peer: #fff;
+}
+.vanta-direct-chat .vanta-direct-wallpaper {
+  background-color: var(--chat-wall) !important;
+  background-size: 208px 208px !important;
+}
+.vanta-direct-chat .vanta-direct-header {
+  background: transparent !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: none;
+}
+.vanta-direct-header > div:first-child > button,
+.vanta-direct-header > div:last-child {
+  pointer-events: auto;
+  background: var(--chat-glass) !important;
+  border: 1px solid var(--chat-glass-border);
+  box-shadow: 0 3px 14px rgba(10,23,38,.12);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.vanta-direct-header > div:first-child > button:first-child,
+.vanta-direct-header > div:last-child .btn-icon,
+.vanta-direct-header > div:first-child > button:nth-child(2) p:first-child { color: var(--chat-ink); }
+.vanta-direct-header > div:first-child > button:nth-child(2) p:last-child { color: var(--chat-muted); }
+.vanta-floating-chat .vanta-direct-wallpaper {
+  margin-top: calc(-1 * var(--chat-header-overlap));
+  padding-top: calc(var(--chat-header-overlap) + 12px);
+  scroll-padding-top: var(--chat-header-overlap);
+}
+.vanta-floating-chat:has(> .vanta-direct-composer) .vanta-direct-wallpaper {
+  padding-bottom: calc(var(--chat-composer-overlap) + 20px);
+  scroll-padding-bottom: calc(var(--chat-composer-overlap) + 12px);
+}
+.vanta-floating-chat .vanta-direct-wallpaper > .sticky { bottom: calc(var(--chat-composer-overlap) + 12px); }
+.vanta-direct-chat .vanta-direct-composer { background: transparent; }
+.vanta-floating-chat .vanta-direct-composer { margin-top: calc(-1 * var(--chat-composer-overlap)); }
+.vanta-direct-input-row {
+  min-height: 50px;
+  border-radius: 28px;
+  border: 1px solid var(--chat-glass-border);
+  background: var(--chat-glass);
+  padding: 3px 4px;
+  gap: 2px;
+  box-shadow: 0 4px 18px rgba(10,23,38,.14);
+  /* A filter on this row would establish a containing block for popovers.
+     The composer is already translucent without changing their positioning. */
+}
+.vanta-direct-input-row > div.relative.flex-1 { min-width: 0; }
+.vanta-direct-input-row > div.relative.flex-1 > div:not(.absolute),
+.vanta-direct-input-row > div.relative.flex-1 textarea {
+  background: transparent !important;
+  color: var(--chat-ink);
+}
+.vanta-direct-input-row > div.relative.flex-1 textarea {
+  border-radius: 18px;
+  min-height: 42px;
+  padding: 11px 4px;
+}
+.vanta-direct-input-row textarea::placeholder { color: var(--chat-muted); }
+.vanta-direct-input-row > button { width: 44px !important; min-width: 44px; height: 44px !important; }
+.vanta-direct-input-row > :is(.vanta-composer-attachment,.vanta-composer-emoji) { color: var(--chat-muted); background: transparent; }
+.vanta-direct-chat .chat-bubble-text { padding: 2px 3px; font-size: 14px; border-radius: 14px; }
+.vanta-direct-chat .chat-bubble-text > p { line-height: 1.35; }
+.vanta-direct-chat .vanta-bubble-peer { background: var(--chat-peer); color: var(--chat-ink); }
+/* An inset tail corner avoids clipping embedded media and keeps long text safe. */
+.vanta-direct-chat .vanta-bubble-tail.vanta-bubble-own { border-bottom-right-radius: 2px; }
+.vanta-direct-chat .vanta-bubble-tail.vanta-bubble-peer { border-bottom-left-radius: 2px; }
+html.light .vanta-direct-chat .vanta-bubble-own,
+html.light .vanta-direct-chat .vanta-bubble-own :is(.text-white,.text-white\\/75,.text-white\\/85,.text-white\\/60,.text-white\\/50,.text-white\\/40) { color: #fff; }
+.vanta-direct-chat :is(button,textarea):focus-visible { outline: 2px solid #d6a83f; outline-offset: 1px; }
+@media (max-width: 380px) {
+  .vanta-direct-input-row { gap: 1px; }
+  .vanta-direct-input-row > button { width: 44px !important; }
+}
