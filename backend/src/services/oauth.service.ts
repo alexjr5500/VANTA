@@ -511,6 +511,12 @@ export const buildAuthorizeRequest = async (provider: OAuthProvider, redirectUnk
 
 const exchangeAuthorizationCode = async (provider: OAuthProvider, code: string, codeVerifier: string | undefined) => {
   const { clientId, clientSecret, redirectUri } = providerClientConfig(provider);
+  // Telegram authorization requests always use S256. A missing or damaged
+  // server-side verifier cannot complete the exchange; never retry without it.
+  if (provider === 'telegram' && (!codeVerifier || !/^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier))) {
+    console.warn('[OAuth] token exchange(telegram) rejected: invalid stored PKCE verifier');
+    throw new OAuthError('invalid-state', 'The sign-in request could not be verified. Please try again.');
+  }
   const params = new URLSearchParams({
     grant_type: 'authorization_code',
     code,
