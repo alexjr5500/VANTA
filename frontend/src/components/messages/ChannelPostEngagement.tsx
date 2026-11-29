@@ -1,11 +1,11 @@
 'use client';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { Eye, MessageCircle, Trash2, Loader2 } from 'lucide-react';
 import { apiGet, apiPost, apiDelete } from '@/lib/apiClient';
 
 type Comment = { id: string; userId: string; content: string; createdAt: string; user: {username:string} };
 type Page = {comments:Comment[];nextCursor:string|null;count:number};
-export default function ChannelPostEngagement({messageId, token, userId, views, initialComments, enabled, canModerate}: {messageId:string;token:string;userId:string;views?:number;initialComments?:number;enabled:boolean;canModerate:boolean}) {
+export default function ChannelPostEngagement({messageId, token, userId, views, initialComments, enabled, canModerate, timestamp, reactions}: {messageId:string;token:string;userId:string;views?:number;initialComments?:number;enabled:boolean;canModerate:boolean;timestamp:ReactNode;reactions?:ReactNode}) {
   const [open,setOpen]=useState(false);
   const [comments,setComments]=useState<Comment[]>([]);
   const [count,setCount]=useState<number|undefined>(initialComments);
@@ -38,11 +38,15 @@ export default function ChannelPostEngagement({messageId, token, userId, views, 
     catch(err){setError(err instanceof Error?err.message:'Could not delete comment');}
     finally{setBusy(false);}
   };
-  return <div className="mt-1 rounded-xl border border-white/10 bg-[#151c25] px-3 py-2 text-white">
-    <div className="flex items-center justify-between gap-3 text-xs text-white/70">
-      <span className="inline-flex items-center gap-1" aria-label={views===undefined?'View count loading':views+' unique views'}><Eye size={15}/>{views===undefined?'—':views.toLocaleString()} views</span>
-      {enabled&&<button type="button" aria-expanded={open} onClick={()=>setOpen(v=>!v)} className="flex min-h-9 items-center gap-1 text-[#f2c75c]"><MessageCircle size={15}/>{count===undefined?'Comments':count+' comments'}</button>}
+  return <div className="mt-1 text-white">
+    <div className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1">
+      <div className="min-w-0 flex-1">{reactions}</div>
+      <div className="ml-auto flex shrink-0 items-center gap-2 text-[11px] tabular-nums text-white/55">
+        <span className="inline-flex items-center gap-1" aria-label={views===undefined?'View count loading':views+' unique views'}><Eye size={13}/>{views===undefined?'—':views.toLocaleString()}</span>
+        {timestamp}
+      </div>
     </div>
+    {enabled&&<button type="button" aria-expanded={open} onClick={()=>setOpen(v=>!v)} className="mt-2 flex min-h-10 w-full items-center gap-2 border-t border-white/10 text-left text-xs text-[#f2c75c]"><MessageCircle size={15}/>{count===undefined?'Comments':count+' comments'}<span className="ml-auto" aria-hidden="true">{open?'⌃':'›'}</span></button>}
     {enabled&&open&&<div className="space-y-2 border-t border-white/10 pt-2">
       {error&&<p role="alert" className="text-xs text-red-300">{error}</p>}
       <div className="flex justify-between"><span className="text-xs font-semibold">Discussion</span><button type="button" disabled={busy} onClick={()=>void load()} className="text-xs text-[#f2c75c]">Refresh</button></div>
