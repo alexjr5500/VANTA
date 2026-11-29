@@ -110,7 +110,7 @@ export default function StoryTray({
         ? `/stories/${encodeURIComponent(ownerId)}?start=${encodeURIComponent(storyId)}`
         : `/stories/${encodeURIComponent(ownerId)}`;
       onBeforeOpen?.();
-      router.push(`${target}${target.includes('?') ? '&' : '?'}from=home`);
+      router.push(onBeforeOpen ? `${target}${target.includes('?') ? '&' : '?'}from=home` : target);
     },
     [router, onBeforeOpen]
   );
