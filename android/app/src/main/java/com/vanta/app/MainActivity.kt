@@ -60,6 +60,7 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var chatEdgeToEdge = false
     private var reelsEdgeToEdge = false
+    private var globalEdgeToEdge = false
     private var previousChatBarAppearance: Int? = null
     private var lastTrustedUrl: String = VANTA_ORIGIN
     private var lastRendererRecoveryMs: Long? = null
@@ -121,6 +122,11 @@ class MainActivity : Activity() {
                 View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         window.statusBarColor = Color.rgb(31, 38, 48)
         window.navigationBarColor = Color.rgb(31, 38, 48)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -142,7 +148,7 @@ class MainActivity : Activity() {
                 val right: Int
                 val bottom: Int
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    val bars = insets.getInsets(WindowInsets.Type.systemBars())
+                    val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                     left = bars.left
                     top = bars.top
                     right = bars.right
@@ -150,15 +156,16 @@ class MainActivity : Activity() {
                 } else {
                     @Suppress("DEPRECATION")
                     run {
-                        left = insets.systemWindowInsetLeft
-                        top = insets.systemWindowInsetTop
-                        right = insets.systemWindowInsetRight
-                        bottom = insets.systemWindowInsetBottom
+                        val cutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) insets.displayCutout else null
+                        left = maxOf(insets.systemWindowInsetLeft, cutout?.safeInsetLeft ?: 0)
+                        top = maxOf(insets.systemWindowInsetTop, cutout?.safeInsetTop ?: 0)
+                        right = maxOf(insets.systemWindowInsetRight, cutout?.safeInsetRight ?: 0)
+                        bottom = maxOf(insets.systemWindowInsetBottom, cutout?.safeInsetBottom ?: 0)
                     }
                 }
                 // Opt-in surfaces own vertical insets in their web layout. Keep
                 // side protection native-owned and preserve legacy routes.
-                val edge = chatEdgeToEdge || reelsEdgeToEdge
+                val edge = globalEdgeToEdge || chatEdgeToEdge || reelsEdgeToEdge
                 val hostTop = if (edge) 0 else top
                 val hostBottom = if (edge) 0 else bottom
                 if (view.paddingLeft != left || view.paddingTop != hostTop ||
@@ -167,8 +174,7 @@ class MainActivity : Activity() {
                 }
                 val keyboardVisible = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                     insets.isVisible(WindowInsets.Type.ime())
-                if (chatEdgeToEdge) publishChatInsets(top, if (keyboardVisible) 0 else bottom)
-                if (reelsEdgeToEdge) {
+                if (chatEdgeToEdge || reelsEdgeToEdge || globalEdgeToEdge) {
                     // Legacy systemWindowInsetBottom can include the IME. The
                     // stable inset represents the navigation bar instead.
                     @Suppress("DEPRECATION")
@@ -177,7 +183,9 @@ class MainActivity : Activity() {
                     } else {
                         if (bottom > insets.stableInsetBottom) 0 else insets.stableInsetBottom
                     }
-                    publishReelsInsets(top, reelBottom)
+                    if (globalEdgeToEdge) publishGlobalInsets(top, reelBottom)
+                    if (chatEdgeToEdge) publishChatInsets(top, reelBottom)
+                    if (reelsEdgeToEdge) publishReelsInsets(top, reelBottom)
                 }
                 insets
             }
@@ -277,6 +285,7 @@ class MainActivity : Activity() {
                     galleryPageTrusted = false
                     applyChatSystemBars(false, false)
                     applyReelsSystemBars(false)
+                    applyGlobalSystemBars(false, false)
                     applyShopSystemBars(false)
                     pendingNativeLocationId = null
                     if (isTrustedPage(url)) lastTrustedUrl = url!!
@@ -357,6 +366,7 @@ class MainActivity : Activity() {
                     galleryPageTrusted = false
                     applyChatSystemBars(false, false)
                     applyReelsSystemBars(false)
+                    applyGlobalSystemBars(false, false)
                     applyShopSystemBars(false)
                     galleryPageTrusted = false
                     pendingNativeLocationId = null
@@ -924,6 +934,55 @@ class MainActivity : Activity() {
         return path == "/reels" || path.startsWith("/reels/")
     }
 
+    private fun publishGlobalInsets(top: Int, bottom: Int) {
+        if (!::webView.isInitialized || !galleryPageTrusted || !isTrustedPage(webView.url)) return
+        val density = resources.displayMetrics.density
+        val topCss = kotlin.math.ceil(top / density).toInt()
+        val bottomCss = kotlin.math.ceil(bottom / density).toInt()
+        webView.evaluateJavascript(
+            "document.documentElement.classList.add('vanta-native-global-edge');" +
+                "document.documentElement.style.setProperty('--vanta-edge-safe-top','${topCss}px');" +
+                "document.documentElement.style.setProperty('--vanta-edge-safe-bottom','${bottomCss}px');" +
+                "document.documentElement.style.setProperty('--vanta-native-safe-bottom','${bottomCss}px');" +
+                "document.documentElement.style.setProperty('--vanta-native-reel-action-offset','${64 + bottomCss}px');",
+            null
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyGlobalSystemBars(active: Boolean, light: Boolean) {
+        if (!active && !globalEdgeToEdge) return
+        globalEdgeToEdge = active
+        val edge = active || chatEdgeToEdge || reelsEdgeToEdge
+        val color = if (edge) Color.TRANSPARENT else Color.rgb(31, 38, 48)
+        window.statusBarColor = color
+        window.navigationBarColor = color
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if (active && light) mask else 0, mask)
+        } else {
+            val mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            val appearance = if (active && light) {
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                    (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
+            } else 0
+            window.decorView.systemUiVisibility = (window.decorView.systemUiVisibility and mask.inv()) or appearance
+        }
+        if (!active && ::webView.isInitialized && galleryPageTrusted && isTrustedPage(webView.url)) {
+            webView.evaluateJavascript(
+                "document.documentElement.classList.remove('vanta-native-global-edge');" +
+                    "if (!document.documentElement.classList.contains('vanta-native-reels-edge')) {" +
+                    "document.documentElement.style.removeProperty('--vanta-edge-safe-top');" +
+                    "document.documentElement.style.removeProperty('--vanta-edge-safe-bottom');" +
+                    "document.documentElement.style.setProperty('--vanta-native-safe-bottom','0px');" +
+                    "document.documentElement.style.setProperty('--vanta-native-reel-action-offset','64px');}",
+                null
+            )
+        }
+        if (::webView.isInitialized) (webView.parent as? View)?.requestApplyInsets()
+    }
+
     private fun publishReelsInsets(top: Int, bottom: Int) {
         if (!::webView.isInitialized || !galleryPageTrusted || !isReelsPage(webView.url)) return
         val density = resources.displayMetrics.density
@@ -943,7 +1002,7 @@ class MainActivity : Activity() {
     private fun applyReelsSystemBars(active: Boolean) {
         if (active == reelsEdgeToEdge) return
         reelsEdgeToEdge = active
-        val color = if (active) Color.TRANSPARENT else Color.rgb(31, 38, 48)
+        val color = if (active || globalEdgeToEdge || chatEdgeToEdge) Color.TRANSPARENT else Color.rgb(31, 38, 48)
         window.statusBarColor = color
         window.navigationBarColor = color
         if (active) {
@@ -959,10 +1018,11 @@ class MainActivity : Activity() {
         } else if (::webView.isInitialized && galleryPageTrusted && isTrustedPage(webView.url)) {
             webView.evaluateJavascript(
                 "document.documentElement.classList.remove('vanta-native-reels-edge');" +
+                    "if (!document.documentElement.classList.contains('vanta-native-global-edge')) {" +
                     "document.documentElement.style.removeProperty('--vanta-edge-safe-top');" +
                     "document.documentElement.style.removeProperty('--vanta-edge-safe-bottom');" +
                     "document.documentElement.style.setProperty('--vanta-native-safe-bottom','0px');" +
-                    "document.documentElement.style.setProperty('--vanta-native-reel-action-offset','64px');",
+                    "document.documentElement.style.setProperty('--vanta-native-reel-action-offset','64px');}",
                 null
             )
         }
@@ -987,7 +1047,7 @@ class MainActivity : Activity() {
         if (!active && !chatEdgeToEdge) return
         val decor = window.decorView
         val changed = active != chatEdgeToEdge
-        val color = if (active) Color.TRANSPARENT else Color.rgb(31, 38, 48)
+        val color = if (active || globalEdgeToEdge || reelsEdgeToEdge) Color.TRANSPARENT else Color.rgb(31, 38, 48)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val controller = window.insetsController
             val mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
@@ -1020,7 +1080,7 @@ class MainActivity : Activity() {
     /** The Shop covers the usable WebView, while Android owns the system bars.
      * Restrict the bridge to two fixed colors; never change system inset sizes. */
     private fun applyShopSystemBars(active: Boolean) {
-        if (reelsEdgeToEdge) return
+        if (globalEdgeToEdge || reelsEdgeToEdge || chatEdgeToEdge) return
         val color = if (active) Color.rgb(25, 29, 33) else Color.rgb(31, 38, 48)
         window.decorView.setBackgroundColor(color)
         if (::webView.isInitialized) (webView.parent as? View)?.setBackgroundColor(color)
@@ -1046,6 +1106,16 @@ class MainActivity : Activity() {
     }
 
     inner class VantaNativeSettingsBridge {
+        @JavascriptInterface
+        fun setGlobalSystemBars(nonce: String?, active: Boolean, light: Boolean) {
+            if (nonce != nativeSettingsNonce || !galleryPageTrusted) return
+            runOnUiThread {
+                if (destroying || isFinishing || !galleryPageTrusted ||
+                    !::webView.isInitialized || !isTrustedPage(webView.url)) return@runOnUiThread
+                applyGlobalSystemBars(active, light)
+            }
+        }
+
         @JavascriptInterface
         fun setReelsSystemBars(nonce: String?, active: Boolean) {
             if (nonce != nativeSettingsNonce || !galleryPageTrusted) return
