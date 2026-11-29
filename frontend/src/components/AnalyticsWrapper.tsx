@@ -13,6 +13,7 @@ const MARKETING_KEY = "vanta_cookie_marketing_consent";
 // Device-level prompt choice is independent of the authenticated consent cache.
 // Never erase it because a restricted account or a network outage cannot load consent.
 const PROMPT_KEY = "vanta_cookie_prompt_choice";
+const PENDING_KEY = "vanta_cookie_pending_login_choice";
 type Choice = "granted" | "denied";
 function normalizeConsent(value: string | null | undefined): Choice | null {
   return value === "granted" || value === "denied" ? value : null;
@@ -47,6 +48,7 @@ export default function AnalyticsWrapper() {
   const [marketingConsent, setMarketingConsent] = useState<string | null>(null);
   const [consentLoading, setConsentLoading] = useState(true);
   const [consentFor, setConsentFor] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
   const consentIsCurrent = !authLoading && consentFor === (token || "anonymous");
 
   useEffect(() => {
@@ -72,6 +74,7 @@ export default function AnalyticsWrapper() {
       setConsentLoading(false);
     } else {
       setConsentLoading(true);
+      try { localStorage.removeItem(ANALYTICS_KEY); localStorage.removeItem(MARKETING_KEY); } catch { /* unavailable storage */ }
       // A signed-in user's server-side consent record is authoritative. Do not
       // mount third-party analytics from a stale localStorage grant while it is
       // being checked.
@@ -86,9 +89,9 @@ export default function AnalyticsWrapper() {
         })
         .then(async (preferences) => {
           if (cancelled) return;
-          const choice = readPromptChoice();
-          // Apply an explicit login choice only to preferences that have never
-          // been set on this account. Existing account decisions take precedence.
+          const choice = normalizeConsent(localStorage.getItem(PENDING_KEY));
+          // Consume a new login choice once, never copy a previous account’s
+          // cached preferences to subsequent accounts.
           if (choice && preferences?.analytics === "not_set" && preferences?.marketing === "not_set") {
             const saved = await fetch(`${API_BASE_URL}/api/compliance/consent`, {
               method: "PUT", credentials: "include",
@@ -99,6 +102,7 @@ export default function AnalyticsWrapper() {
             preferences = await saved.json();
           }
           if (cancelled) return;
+          if (choice) localStorage.removeItem(PENDING_KEY);
           const analytics = normalizeConsent(preferences?.analytics);
           const marketing = normalizeConsent(preferences?.marketing);
           if (analytics) localStorage.setItem(ANALYTICS_KEY, analytics);
@@ -112,8 +116,7 @@ export default function AnalyticsWrapper() {
         .catch(() => {
           // Fail closed when the server's current consent cannot be verified.
           if (!cancelled) {
-            localStorage.removeItem(ANALYTICS_KEY);
-            localStorage.removeItem(MARKETING_KEY);
+            try { localStorage.removeItem(ANALYTICS_KEY); localStorage.removeItem(MARKETING_KEY); } catch { /* unavailable storage */ }
             setAnalyticsConsent(null);
             setMarketingConsent(null);
             setConsentFor(token);
@@ -125,17 +128,15 @@ export default function AnalyticsWrapper() {
     }
 
     const sync = () => {
-      if (token) {
-        setAnalyticsConsent(normalizeConsent(localStorage.getItem(ANALYTICS_KEY)));
-        setMarketingConsent(normalizeConsent(localStorage.getItem(MARKETING_KEY)));
-      } else applyLocalConsent();
+      if (token) { setConsentLoading(true); setRevision((previous) => previous + 1); }
+      else applyLocalConsent();
     };
     window.addEventListener("vanta-consent-updated", sync);
     return () => {
       cancelled = true;
       window.removeEventListener("vanta-consent-updated", sync);
     };
-  }, [token, authLoading]);
+  }, [token, authLoading, revision]);
 
   useEffect(() => {
     if (!consentIsCurrent || consentLoading || marketingConsent !== "granted") return;
@@ -165,13 +166,14 @@ export default function AnalyticsWrapper() {
     setPromptChoice(choice);
     try {
       localStorage.setItem(PROMPT_KEY, choice);
+      localStorage.setItem(PENDING_KEY, choice);
       localStorage.setItem(ANALYTICS_KEY, analytics ? "granted" : "denied");
       localStorage.setItem(MARKETING_KEY, marketing ? "granted" : "denied");
     } catch { /* Storage disabled: preserve the choice for this mounted session. */ }
     setAnalyticsConsent(analytics ? "granted" : "denied");
     setMarketingConsent(marketing ? "granted" : "denied");
     setConsentFor(token || "anonymous");
-    // The anonymous choice has already been applied above.
+    window.dispatchEvent(new Event("vanta-consent-updated"));
   };
 
   return (
