@@ -5,6 +5,9 @@ import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import {
   ArrowLeft,
+  Cake,
+  Sparkles,
+  Share2,
   AtSign,
   Bell,
   Check,
@@ -120,6 +123,18 @@ function activityColor(type: string) {
   if (type === 'comment' || type === 'mention') return 'text-[#d6a83f]';
   if (type === 'gift' || type.startsWith('wallet')) return 'text-[#d6a83f]';
   return 'text-white/55';
+}
+
+function CelebrationShare({ title }: { title: string }) {
+  const [feedback, setFeedback] = useState('');
+  const share = async () => {
+    const text = title + ' — Celebrating with VANTA! ✨';
+    try {
+      if (navigator.share) await navigator.share({ text });
+      else { await navigator.clipboard.writeText(text); setFeedback('Celebration message copied.'); }
+    } catch (err) { if (!(err instanceof DOMException && err.name === 'AbortError')) setFeedback('Sharing unavailable on this device.'); }
+  };
+  return <div className="border-t border-[#d6a83f]/25 px-5 py-3 text-center"><button type="button" className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-[#f6d583] focus-visible:ring-2 focus-visible:ring-[#d6a83f]" onClick={() => void share()}><Share2 size={15} /> Share celebration</button><p role="status" className="text-xs">{feedback}</p></div>;
 }
 
 function RelatedPreview({ notification, token }: { notification: VantaNotification; token: string | null }) {
@@ -304,6 +319,24 @@ export default function NotificationsPage() {
             const destination = notificationDestination(notification);
             const thumbnail = [data.thumbnailUrl, data.imageUrl].find(value => typeof value === 'string' && value.trim());
             const message = activityMessage(notification, actorName);
+            const celebration = normalizedType === 'milestone' && (data.milestone === 'birthday' || data.milestone === 'anniversary');
+            if (celebration) {
+              const reminder = data.phase === 'reminder';
+              const displayName = user?.fullName || user?.username;
+              return <article key={notification.id} className="m-3 overflow-hidden rounded-2xl border border-[#d6a83f]/40 bg-[#1a1710] text-[#f6e7c5]">
+                <button type="button" onClick={() => void markRead(notification)} className="w-full px-5 py-6 text-center focus-visible:ring-2 focus-visible:ring-[#d6a83f]">
+                  <span className="text-xs font-bold tracking-[0.35em] text-[#d6a83f]">VANTA</span>
+                  {data.milestone === 'birthday' ? <Cake className="mx-auto my-4 text-[#d6a83f]" size={44} aria-hidden="true" /> : <Sparkles className="mx-auto my-4 text-[#d6a83f]" size={44} aria-hidden="true" />}
+                  <h2 className="text-xl font-bold text-[#f6d583]">{notification.title}</h2>
+                  {!reminder && displayName && <p className="mt-2 font-semibold">{displayName}</p>}
+                  <p className="mt-3 text-sm leading-6">{notification.message}</p>
+                  <p className="mt-4 text-xs text-[#d6a83f]">With love, Team VANTA</p>
+                  <time className="mt-2 block text-xs text-[#c2b596]" dateTime={notification.createdAt}>{localTime(notification.createdAt)}</time>
+                  {!notification.read && <span className="mt-2 block text-xs">Unread · Tap to mark read</span>}
+                </button>
+                {!reminder && <CelebrationShare title={notification.title || 'Celebrating with VANTA'} />}
+              </article>;
+            }
             return <motion.article key={notification.id} initial={index === 0 && latestNotification?.id === notification.id ? { opacity: 0, y: -8 } : false} animate={{ opacity: 1, y: 0 }} className={cn('relative border-b border-white/[0.08] transition-colors hover:bg-[var(--surface)]', !notification.read && 'bg-white/[0.025]')}>
               <button type="button" onClick={() => void openNotification(notification)} className="flex w-full items-start gap-3 px-4 py-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#d6a83f]" aria-label={`${notification.read ? 'Read' : 'Unread'} notification: ${actorName ? actorName + ' ' : ''}${message}${destination ? '. Open related content' : ''}`}>
                 <span className={cn('mt-1 flex w-7 shrink-0 justify-center', activityColor(normalizedType))}><Icon size={26} strokeWidth={2.2} aria-hidden="true" /></span>

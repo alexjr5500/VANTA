@@ -11,6 +11,7 @@ export function notificationDestination(notification: Target): string | null {
   const type = notification.type?.trim().toLowerCase() || '';
   // Repair legacy verification notifications which used a user ID in a username route.
   if (data.milestone === 'verification') return '/verification/badge';
+  if (type === 'milestone' && (data.milestone === 'birthday' || data.milestone === 'anniversary')) return '/notifications';
   if (['moderation_warning', 'account_banned', 'account_suspended'].includes(type)) return null;
   if (type === 'delegation_invite' || entity === 'account_delegation') return '/settings/security/delegation';
   if (type === 'chat_request' || entity === 'chat_request') return '/chat/requests';

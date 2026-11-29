@@ -83,6 +83,7 @@ jobs:
           src/__tests__/reel-media-finalization.test.ts
           src/__tests__/fcm-provider-modular.test.ts
           src/__tests__/push-notification.service.test.ts
+          src/__tests__/milestone-calendar.test.ts
           src/__tests__/security.auth-middleware.test.ts
           src/__tests__/wallet.transfer-security.test.ts src/__tests__/security.two-factor-replay.test.ts
           src/__tests__/wallet.withdrawal.test.ts

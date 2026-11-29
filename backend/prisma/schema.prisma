@@ -133,6 +133,7 @@ model User {
   policyAcceptances PolicyAcceptance[]
   childSafetyFlags ChildSafetyFlag[]
   notificationPrefs NotificationPreferences?
+  milestoneDeliveries MilestoneDelivery[]
   securityLogs      SecurityLog[]
   sessions          Session[]
   twoFactorLoginChallenges TwoFactorLoginChallenge[]
@@ -1297,6 +1298,9 @@ model NotificationPreferences {
   followingOnlySocialAlerts Boolean @default(false)
   chatRequestAlerts Boolean @default(true)
   muteSocialAlerts Boolean @default(false)
+  birthdayAlerts Boolean @default(true)
+  anniversaryAlerts Boolean @default(true)
+  milestoneTimeZone String @default("UTC")
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
 }
@@ -4087,4 +4091,12 @@ model CommunityInvitation {
 
   @@index([conversationId, issuedById, createdAt])
   @@index([targetUserId, expiresAt])
+}
+
+model MilestoneDelivery {
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  referenceKey String
+  createdAt DateTime @default(now())
+  @@id([userId, referenceKey])
 }

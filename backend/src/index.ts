@@ -60,7 +60,9 @@ import analyticsRoutes from './routes/analytics.routes';
 import { handleChatSocket } from './sockets/chat.socket';
 import { handleLiveSocket } from './sockets/live.socket';
 import { handleGiftSocket } from './sockets/gift.socket';
-import { setNotificationIO, notificationService } from './services/notification.service';
+import { setNotificationIO } from './services/notification.service';
+import { sweepUserMilestones } from './services/milestone-scheduler';
+import { MILESTONE_SWEEP_INTERVAL } from './services/milestone-calendar';
 import { setSocialEventsIO } from './services/social-events.service';
 import { apiLatencyMiddleware, healthStatus, metricsCollector, cacheService, setupDefaultAlerts } from './services';
 import { uploadStorageDir, getStorageDiagnostics } from './services/upload.service';
@@ -820,35 +822,8 @@ async function startServer() {
     };
     backgroundDrain.schedule(coordinated('rewardExpiry', expireDueRewards), 15 * 60 * 1000);
 
-    // Birthday and VANTA account anniversaries: run at startup and once daily in UTC.
-    // Notification reference keys are unique per user/year, so retries and restarts are safe.
-    const sweepUserMilestones = async (): Promise<void> => {
-      const now = new Date();
-      const month = now.getUTCMonth() + 1;
-      const day = now.getUTCDate();
-      const year = now.getUTCFullYear();
-      try {
-        const birthdayUsers = await prisma.$queryRaw<Array<{ id: string }>>`
-          SELECT "id" FROM "User"
-          WHERE "dateOfBirth" IS NOT NULL
-            AND EXTRACT(MONTH FROM "dateOfBirth") = ${month}
-            AND EXTRACT(DAY FROM "dateOfBirth") = ${day}
-        `;
-        await Promise.all(birthdayUsers.map(user => notificationService.notifyBirthday(user.id, year)));
-
-        const anniversaryUsers = await prisma.$queryRaw<Array<{ id: string; years: number }>>`
-          SELECT "id", (EXTRACT(YEAR FROM ${now}::timestamp) - EXTRACT(YEAR FROM "createdAt"))::int AS "years"
-          FROM "User"
-          WHERE EXTRACT(MONTH FROM "createdAt") = ${month}
-            AND EXTRACT(DAY FROM "createdAt") = ${day}
-            AND EXTRACT(YEAR FROM "createdAt") < ${year}
-        `;
-        await Promise.all(anniversaryUsers.map(user => notificationService.notifyAnniversary(user.id, user.years, year)));
-      } catch (sweepError) {
-        console.warn('[Milestones] Birthday/anniversary sweep skipped:', sweepError);
-      }
-    };
-    backgroundDrain.schedule(coordinated('userMilestones', sweepUserMilestones), 24 * 60 * 60 * 1000);
+    // Local-calendar celebrations with bounded catch-up and durable deduplication.
+    backgroundDrain.schedule(coordinated('userMilestones', sweepUserMilestones), MILESTONE_SWEEP_INTERVAL);
 
     // Verification badge expiry: flip overdue ACTIVE badges to EXPIRED so
     // persisted state matches the read-time enforcement that already gates
