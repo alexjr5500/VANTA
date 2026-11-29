@@ -26,3 +26,16 @@ export function parseSettingsScrollOffset(raw:string|null):number {
   const value=Number(raw);
   return Number.isFinite(value)&&value>=0?value:0;
 }
+
+/** Only internal settings paths are accepted as back destinations. */
+export function settingsReturnPath(value: string | null, current: string): string | null {
+  if (!value || !/^\/(?:settings(?:\/[a-zA-Z0-9_-]+)*|profile\/settings)$/.test(value) || value === current) return null;
+  return value;
+}
+export function settingsLinkWithReturn(href: string, current: string | null): string {
+  if (!current || !settingsReturnPath(current, href) || !settingsReturnPath(href.split('?')[0], current)) return href;
+  const [path, query = ''] = href.split('?');
+  const params = new URLSearchParams(query);
+  params.set('returnTo', current);
+  return path + '?' + params.toString();
+}
