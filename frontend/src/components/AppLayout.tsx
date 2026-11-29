@@ -65,13 +65,13 @@ function useOpened(open: boolean) {
 // Secondary destinations live in one compact mobile sheet. The permanent
 // navigation below stays focused on the five primary product actions.
 const mainNavItems = [
-  { href: '/live', icon: Video, label: 'Live' },
-  { href: '/balance', icon: WalletCards, label: 'VANTA Shop' },
-  { href: '/bookmarks', icon: Bookmark, label: 'Bookmarks' },
-  { href: '/creator', icon: Sparkles, label: 'Creator Studio' },
-  { href: '/gifts', icon: Gift, label: 'Gifts' },
-  { href: '/homes', icon: Home, label: 'Homes' },
-  { href: '/settings', icon: Settings, label: 'Settings' },
+  { href: '/live', icon: Video, label: 'Live', group: 'Explore' },
+  { href: '/homes', icon: Home, label: 'Homes', group: 'Explore' },
+  { href: '/bookmarks', icon: Bookmark, label: 'Bookmarks', group: 'Explore' },
+  { href: '/creator', icon: Sparkles, label: 'Creator Studio', group: 'Creator & Shop' },
+  { href: '/balance', icon: WalletCards, label: 'VANTA Shop', group: 'Creator & Shop' },
+  { href: '/gifts', icon: Gift, label: 'Gifts', group: 'Creator & Shop' },
+  { href: '/settings', icon: Settings, label: 'Settings', group: 'Account' },
 ];
 
 // Keep the shell quiet; content and creators provide the visual focus.
@@ -96,6 +96,26 @@ const MobileMenu = memo(function MobileMenu({
   const { unreadCount: notificationUnread } = useNotifications();
   const { chatUnreadCount: chatUnread } = useChatUnread();
   const tr = useLocalizedUiText();
+  const reducedMotion = useReducedMotion();
+  const drawerRef = useRef<HTMLElement>(null);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  useEffect(() => {
+    if (!open) { setConfirmLogout(false); return; }
+    const previous = document.activeElement as HTMLElement | null;
+    drawerRef.current?.querySelector<HTMLElement>('button')?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); onClose(); return; }
+      if (event.key !== 'Tab') return;
+      const elements = Array.from(drawerRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') || []);
+      const first = elements[0], last = elements[elements.length - 1];
+      if (!first || !last) return;
+      if (event.shiftKey && (document.activeElement === first || !drawerRef.current?.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && (document.activeElement === last || !drawerRef.current?.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); previous?.focus({ preventScroll: true }); };
+  }, [open, onClose]);
   const navBadgeFor = (href: string) => {
     if (href === '/chat') return chatUnread;
     if (href === '/notifications') return notificationUnread;
@@ -108,21 +128,28 @@ const MobileMenu = memo(function MobileMenu({
           <motion.button
             type="button"
             aria-label="Close menu"
-            className="fixed inset-0 z-40 cursor-default bg-transparent"
+            className="fixed inset-0 z-40 cursor-default bg-black/65" tabIndex={-1}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
           />
           <motion.aside
-            className="vanta-edge-menu fixed left-3 right-3 top-[3.75rem] z-50 mx-auto flex max-h-[calc(var(--vanta-vh,100dvh)-5rem)] w-auto max-w-[480px] flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] shadow-[0_20px_70px_rgba(0,0,0,0.72)] backdrop-blur-2xl"
-            initial={{ opacity: 0, y: -8, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.98 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
+            ref={drawerRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="VANTA navigation"
+            className="fixed inset-y-0 left-0 z-50 flex h-[var(--vanta-vh,100dvh)] w-[85vw] max-w-[340px] flex-col overflow-hidden bg-[var(--surface)] pt-[var(--vanta-edge-safe-top,env(safe-area-inset-top))] pb-[var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))] shadow-[0_20px_70px_rgba(0,0,0,0.72)]"
+            initial={reducedMotion ? false : { x: '-100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '-100%' }}
+            transition={{ duration: reducedMotion ? 0 : 0.22, ease: 'easeOut' }}
+            onTouchStart={event => { const t = event.touches[0]; touchStart.current = t ? { x: t.clientX, y: t.clientY } : null; }}
+            onTouchCancel={() => { touchStart.current = null; }}
+            onTouchEnd={event => { const start = touchStart.current; const t = event.changedTouches[0]; touchStart.current = null; if (start && t && start.x - t.clientX > 70 && Math.abs(t.clientY - start.y) < 50) onClose(); }}
           >
             
-            <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--header-surface)] px-4">
+            <div className="flex h-14 shrink-0 items-center justify-between px-4">
               <div className="flex items-center gap-2">
                   <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-secondary)]">
                   <VantaLogo size={16} className="text-[#c9a227]" />
@@ -141,7 +168,7 @@ const MobileMenu = memo(function MobileMenu({
 
             {/* User card */}
             {user && (
-              <div className="px-4 py-3 border-b border-[var(--border)]">
+              <Link href="/profile" onClick={onClose} aria-label="Open your profile" className="mx-3 rounded-xl px-2 py-3 hover:bg-[var(--surface-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]">
                 <div className="flex items-center gap-3">
                   <Avatar
                     src={user.profile?.avatarUrl || user.avatarUrl || user.avatar}
@@ -155,17 +182,18 @@ const MobileMenu = memo(function MobileMenu({
                     <p className="text-xs text-[var(--text-secondary)]">@{user.username || 'user'}</p>
                   </div>
                 </div>
-              </div>
+              </Link>
             )}
 
             <nav className="flex-1 overflow-y-auto scrollbar-hide px-3 py-3" role="navigation" aria-label="More VANTA destinations">
               <div className="flex flex-col gap-1">
-                {mainNavItems.map((item) => {
+                {mainNavItems.map((item, index) => {
                   const isActive = pathname === item.href || pathname?.startsWith(item.href + '/');
                   const Icon = item.icon;
                   return (
+                    <React.Fragment key={item.href}>
+                    {(index === 0 || mainNavItems[index - 1].group !== item.group) && <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">{tr(item.group)}</p>}
                     <Link
-                      key={item.href}
                       href={item.href}
                       onClick={onClose}
                       aria-current={isActive ? 'page' : undefined}
@@ -173,11 +201,11 @@ const MobileMenu = memo(function MobileMenu({
                         'flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]',
                         isActive
                           ? 'border-[var(--active-border)] bg-[var(--active-soft)] text-[var(--text-primary)] font-semibold'
-                          : 'border-transparent bg-transparent text-[var(--text-secondary)] hover:border-[var(--border)] hover:bg-[var(--surface-hover)]'
+                          : 'border-transparent bg-transparent text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'
                       )}
                     >
                       <span className="relative">
-                        <Icon size={17} aria-hidden="true" className={isActive ? "text-[var(--active)]" : "text-[var(--text-secondary)]"} />
+                        <Icon size={17} aria-hidden="true" className="text-[var(--active)]" />
                         {navBadgeFor(item.href) > 0 && (
                           <span className="absolute -right-2 -top-2 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#c9a227] px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[var(--surface)]">
                             {navBadgeFor(item.href) > 99 ? '99+' : navBadgeFor(item.href)}
@@ -186,6 +214,7 @@ const MobileMenu = memo(function MobileMenu({
                       </span>
                       <span className="text-sm">{tr(item.label)}</span>
                     </Link>
+                    </React.Fragment>
                   );
                 })}
               </div>
@@ -194,15 +223,15 @@ const MobileMenu = memo(function MobileMenu({
 
             {/* Bottom actions */}
             <div className="shrink-0 border-t border-[var(--border)] px-3 py-2">
-              <button
+              {confirmLogout ? <div className="space-y-2 px-2 py-1"><p className="text-sm text-[var(--text-primary)]">Log out of VANTA?</p><div className="flex gap-2"><button type="button" className="min-h-11 flex-1 rounded-lg bg-[var(--surface-secondary)] text-sm" onClick={() => setConfirmLogout(false)}>Cancel</button><button type="button" className="min-h-11 flex-1 rounded-lg text-sm text-[var(--error)]" onClick={onLogout}>Log out</button></div></div> : <button
                 type="button"
-                onClick={onLogout}
+                onClick={() => setConfirmLogout(true)}
                 className="flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 w-full text-sm text-[var(--error)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] transition-colors mt-1"
                 aria-label="Logout"
               >
                 <LogOut size={16} />
                 {tr('Logout')}
-              </button>
+              </button>}
             </div>
           </motion.aside>
         </>

@@ -12,6 +12,7 @@ export interface StoryCardProps {
   /** Own tray card (shows the add-story affordance). */
   isOwn?: boolean;
   onCreate?: () => void;
+  uploadProgress?: number;
   onOpen: () => void;
   /** Smaller 48px treatment for dense trays. */
   compact?: boolean;
@@ -31,6 +32,7 @@ export default function StoryCard({
   hasUnviewed,
   isOwn = false,
   onCreate,
+  uploadProgress,
   onOpen,
   compact = false,
   collapsed = false,
@@ -60,6 +62,10 @@ export default function StoryCard({
               verificationType={user.verificationType}
             />
           </button>
+          {uploadProgress !== undefined && <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full rounded-full" role="progressbar" aria-label="Status uploading" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(uploadProgress)}>
+            <circle cx="50" cy="50" r="47" fill="none" stroke="rgba(255,255,255,.22)" strokeWidth="4" />
+            <circle cx="50" cy="50" r="47" fill="none" stroke="#dfbd55" strokeWidth="4" strokeLinecap="round" pathLength="100" strokeDasharray="100" strokeDashoffset={100 - uploadProgress} transform="rotate(-90 50 50)" className="motion-safe:transition-[stroke-dashoffset]" />
+          </svg>}
           {onCreate && (
             <button
               type="button"
@@ -71,7 +77,7 @@ export default function StoryCard({
             </button>
           )}
         </span>
-        <span className={cn("max-w-[94px] truncate text-[11px] leading-tight text-[#8a8a8a] transition-all duration-200", collapsed && "h-0 max-w-0 overflow-hidden opacity-0")}>
+        <span className={cn("max-w-[94px] truncate text-[11px] leading-tight text-[#b5b5b5] transition-all duration-200", collapsed && "h-0 max-w-0 overflow-hidden opacity-0")}>
           {stories.length ? 'My Story' : 'My Story'}
         </span>
       </div>
@@ -101,7 +107,7 @@ export default function StoryCard({
           size={collapsed ? 'xs' : compact ? 'sm' : 'md'}
         />
       </span>
-      <span className={cn("flex max-w-[78px] items-center gap-0.5 text-[11px] leading-tight text-[#8a8a8a] transition-all duration-200", collapsed && "h-0 max-w-0 overflow-hidden opacity-0")}>
+      <span className={cn("flex max-w-[78px] items-center gap-0.5 text-[11px] leading-tight text-[#b5b5b5] transition-all duration-200", collapsed && "h-0 max-w-0 overflow-hidden opacity-0")}>
         <span className={cn('truncate transition-colors', hasUnviewed ? 'font-semibold text-[#e8e8e8]' : 'group-hover:text-[#c8c8cc]')}>
           {name}
         </span>

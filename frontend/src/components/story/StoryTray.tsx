@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { getJobs, subscribeUploads, type UploadJob } from '@/lib/uploads/store';
 import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
@@ -16,6 +17,7 @@ export interface StoryTrayProps {
   /** Imperative refresh trigger (increments after publish/delete). */
   refreshKey?: number;
   onCreate?: () => void;
+  onBeforeOpen?: () => void;
   /** Fires whenever the tray data changes (used by pages for their own state). */
   onStoriesChange?: (groups: StoryGroup[]) => void;
   compact?: boolean;
@@ -24,6 +26,8 @@ export interface StoryTrayProps {
   scrollRef?: { current: HTMLElement | null };
 }
 
+const NO_JOBS: UploadJob[] = [];
+const serverJobs = () => NO_JOBS;
 const SKELETON = [0, 1, 2, 3, 4];
 
 /**
@@ -37,6 +41,7 @@ const SKELETON = [0, 1, 2, 3, 4];
 export default function StoryTray({
   refreshKey = 0,
   onCreate,
+  onBeforeOpen,
   onStoriesChange,
   compact = false,
   className,
@@ -44,6 +49,9 @@ export default function StoryTray({
 }: StoryTrayProps) {
   const { token, user } = useAuth();
   const router = useRouter();
+  const jobs = useSyncExternalStore(subscribeUploads, getJobs, serverJobs);
+  const activeUploads = jobs.filter(job => job.kind === 'story' && ['starting', 'uploading', 'processing'].includes(job.phase));
+  const uploadProgress = activeUploads.length ? activeUploads.reduce((total, job) => total + Math.max(0, Math.min(100, Number.isFinite(job.progress) ? job.progress : 0)), 0) / activeUploads.length : undefined;
   const [snapshot, setSnapshot] = useState<{ token: string; groups: StoryGroup[] } | null>(null);
   const groups = snapshot?.token === token ? snapshot?.groups || [] : [];
   const requestId = useRef(0);
@@ -101,9 +109,10 @@ export default function StoryTray({
       const target = storyId
         ? `/stories/${encodeURIComponent(ownerId)}?start=${encodeURIComponent(storyId)}`
         : `/stories/${encodeURIComponent(ownerId)}`;
-      router.push(target);
+      onBeforeOpen?.();
+      router.push(onBeforeOpen ? `${target}${target.includes('?') ? '&' : '?'}from=home` : target);
     },
-    [router]
+    [router, onBeforeOpen]
   );
 
   const ownGroup = groups.find(
@@ -122,7 +131,7 @@ export default function StoryTray({
         // Keep the Home top strip fully opaque. On installed web apps, extend
         // that same slate surface through the iOS safe-area/status-bar inset.
         // Native Android already reserves the status bar in the WebView host.
-        'vanta-story-tray sticky top-0 z-30 border-b border-white/[0.07] bg-[var(--header-surface)] transition-[padding] duration-300',
+        'vanta-story-tray sticky top-0 z-30 bg-[var(--header-surface)] transition-[padding] duration-300',
         compact
           ? (statusCollapsed ? 'pt-[env(safe-area-inset-top)] pb-0.5 [html.vanta-native-android_&]:pt-0.5' : 'pt-[max(4px,env(safe-area-inset-top))] pb-1 [html.vanta-native-android_&]:pt-1')
           : 'px-0 py-2',
@@ -145,6 +154,7 @@ export default function StoryTray({
             stories={ownGroup?.stories || []}
             hasUnviewed={Boolean(ownGroup?.hasUnviewed)}
             isOwn
+            uploadProgress={uploadProgress}
             onCreate={onCreate}
             onOpen={() => {
               const opener = ownGroup?.stories.find(s => !s.viewed) || ownGroup?.stories[0];

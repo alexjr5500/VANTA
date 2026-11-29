@@ -43,6 +43,11 @@ import PullToRefresh from '@/components/ui/PullToRefresh';
 type Item = Record<string, any>;
 type FeedTab = 'forYou' | 'following' | 'latest';
 
+// One in-memory, account-scoped snapshot for the immediate return from Status.
+// No localStorage, cross-account reuse, or persisted private feed content.
+type StatusReturn = { account: string; token: string; expires: number; tab: FeedTab; items: Item[]; live: Item[]; seed: string; cursor?: string; hasMore: boolean; top: number };
+let statusReturn: StatusReturn | null = null;
+
 const formatCount = (value = 0) => value >= 1e6 ? `${(value / 1e6).toFixed(1)}M` : value >= 1e3 ? `${(value / 1e3).toFixed(1)}K` : String(value);
 const unwrap = (data: any): Item[] => Array.isArray(data) ? data : data?.items || data?.data || data?.streams || data?.stories || data?.gifts || [];
 const getAuthor = (item: Item) => item.author || item.user || item.creator || item.host || {};
@@ -93,7 +98,9 @@ export default function HomePage() {
   const { openPostModal, openStoryModal, openQuotePost } = useContentCreation();
   const [tab, setTab] = useState<FeedTab>('forYou');
   const [sectionReady, setSectionReady] = useState(false);
-  useEffect(() => { setTab(readDefaultSection('timeline')); setSectionReady(true); }, []);
+  const skipRestoredFetch = useRef(false);
+  const restoreTop = useRef<number | null>(null);
+  const initializedAccount = useRef<string | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [live, setLive] = useState<Item[]>([]);
   const [storyRefreshKey, setStoryRefreshKey] = useState(0);
@@ -122,6 +129,43 @@ export default function HomePage() {
   const pendingActionsRef = useRef(new Set<string>());
   const feedRequest = useRef(0);
   const feedBusy = useRef(false);
+  useEffect(() => {
+    if (!token || !user?.id) { initializedAccount.current = null; setSectionReady(false); return; }
+    if (initializedAccount.current === user.id) return;
+    initializedAccount.current = user.id;
+    const saved = statusReturn;
+    statusReturn = null;
+    if (saved && saved.account === user.id && saved.token === token && saved.expires > Date.now()) {
+      setTab(saved.tab);
+      setItems(saved.items);
+      setLive(saved.live);
+      setCursor(saved.cursor);
+      setHasMore(saved.hasMore);
+      feedSeedRef.current = saved.seed;
+      restoreTop.current = saved.top;
+      skipRestoredFetch.current = true;
+      setLoading(false);
+    } else {
+      skipRestoredFetch.current = false;
+      setTab(readDefaultSection('timeline'));
+    }
+    setSectionReady(true);
+  }, [token, user?.id]);
+
+  const rememberStatusReturn = useCallback(() => {
+    if (!token || !user?.id || loading || !items.length) return;
+    statusReturn = { account: user.id, token, expires: Date.now() + 5 * 60 * 1000, tab, items, live, seed: feedSeedRef.current, cursor, hasMore, top: pageScrollRef.current?.scrollTop ?? 0 };
+  }, [token, user?.id, loading, items, live, tab, cursor, hasMore]);
+
+  useEffect(() => {
+    if (!sectionReady || loading || restoreTop.current === null) return;
+    const top = restoreTop.current;
+    const frame = window.requestAnimationFrame(() => {
+      if (pageScrollRef.current) pageScrollRef.current.scrollTop = top;
+      restoreTop.current = null;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [sectionReady, loading, items]);
 
   const fetchFeed = useCallback(async (reset = true, requestedCursor?: string, nextSeed?: string) => {
     if (!token || !sectionReady || (!reset && feedBusy.current)) return;
@@ -163,9 +207,11 @@ export default function HomePage() {
   }, [fetchFeed]);
 
   useEffect(() => {
+    if (!sectionReady || !token) return;
+    if (skipRestoredFetch.current) { skipRestoredFetch.current = false; return; }
     setItems([]); setCursor(undefined); setHasMore(true); void fetchFeed(true);
     return () => { feedRequest.current += 1; feedBusy.current = false; };
-  }, [fetchFeed]);
+  }, [fetchFeed, sectionReady, token]);
   useEffect(() => { const on = () => setOnline(true); const off = () => setOnline(false); setOnline(navigator.onLine); addEventListener('online', on); addEventListener('offline', off); return () => { removeEventListener('online', on); removeEventListener('offline', off); }; }, []);
   useEffect(() => {
     if (!token) return;
@@ -356,7 +402,7 @@ export default function HomePage() {
     <div className="w-full min-w-0 px-0 pb-28 pt-1">
       <main className="mx-auto w-full max-w-[670px] min-w-0 px-3 sm:px-2 lg:px-0">
         <div className="mb-5 hidden items-center justify-between "><div><p className="text-xs font-semibold uppercase tracking-[.18em] text-[#666]">Home</p><h1 className="mt-1 text-xl font-semibold text-[#f5f5f5]">What&apos;s happening on VANTA</h1></div><button type="button" onClick={() => void refreshFeed()} aria-label="Refresh feed" className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/[.08] text-[#8a8a8a] transition hover:bg-white/[.05] hover:text-white"><RefreshCw size={16}/></button></div>
-        <StoryTray scrollRef={pageScrollRef} onCreate={() => {
+        <StoryTray scrollRef={pageScrollRef} onBeforeOpen={rememberStatusReturn} onCreate={() => {
           if (navigator.userAgent.includes('VANTAAndroid')) openStatusFilePicker(openStoryModal);
           else openStoryModal();
         }} refreshKey={storyRefreshKey} compact className="mb-2" />

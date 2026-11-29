@@ -66,3 +66,25 @@ export function tapZone(width: number, x: number): 'previous' | 'next' {
   // Left half of the story goes back a story; right half advances.
   return x < width * 0.5 ? 'previous' : 'next';
 }
+
+/** Dominant-axis gestures; small/diagonal movements remain ordinary taps. */
+export function storySwipe(dx: number, dy: number): 'next-user' | 'previous-user' | 'close' | null {
+  if (dy > 80 && dy > Math.abs(dx) * 1.4) return 'close';
+  if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.4) return dx < 0 ? 'next-user' : 'previous-user';
+  return null;
+}
+
+export function storyProgress(elapsed: number, duration: number): number {
+  return Number.isFinite(elapsed) && Number.isFinite(duration) && duration > 0
+    ? Math.max(0, Math.min(1, elapsed / duration)) : 0;
+}
+
+export function storyAge(createdAt: string | undefined, now: number): string | null {
+  const posted = createdAt ? Date.parse(createdAt) : NaN;
+  if (!Number.isFinite(posted) || !Number.isFinite(now)) return null;
+  const minutes = Math.max(0, Math.floor((now - posted) / 60000));
+  const hours = Math.floor(minutes / 60);
+  return minutes < 1 ? 'Just now' : minutes < 60
+    ? `${minutes} minute${minutes === 1 ? '' : 's'} ago`
+    : `${hours} hour${hours === 1 ? '' : 's'} ago`;
+}
