@@ -538,7 +538,12 @@ const exchangeAuthorizationCode = async (provider: OAuthProvider, code: string, 
     throw new OAuthError('provider-unavailable', 'The sign-in provider could not be reached. Please try again.');
   }
   const payload = await response.json().catch(() => ({} as Record<string, unknown>));
-  if (!response.ok || typeof payload.id_token !== 'string' || !payload.id_token) {
+  if (!response.ok || typeof payload?.id_token !== 'string' || !payload.id_token) {
+    // Never log the response body, code, token, state or client secret.
+    const knownErrors = ['invalid_client', 'invalid_grant', 'invalid_request', 'unauthorized_client', 'unsupported_grant_type', 'invalid_scope', 'server_error', 'temporarily_unavailable'];
+    const reason = typeof payload?.error === 'string' && knownErrors.includes(payload.error)
+      ? payload.error : response.ok ? 'missing_id_token' : 'unknown_provider_error';
+    console.warn(`[OAuth] token exchange(${provider}) rejected: HTTP ${response.status}; reason=${reason}`);
     throw new OAuthError('login-failed', 'The sign-in could not be completed. Please try again.');
   }
   return String(payload.id_token);
