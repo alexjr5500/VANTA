@@ -1,3 +1,4 @@
+import { ageEligibility } from '../../security/ageEligibility';
 import { createHash, randomUUID } from "crypto";
 import { prisma } from "../../prisma";
 import { DurableQueueClient, DurableQueueRepository } from "../durable-queue.repository";
@@ -361,6 +362,11 @@ async sendToToken(
 
   private async deliver(device: PushDeviceRecord, payload: PushNotificationPayload, scheduleRetry = true): Promise<PushSendResult> {
     try {
+      // Gate every delivery, including queued retries and manually targeted pushes.
+      const owner = await prisma.user.findUnique({ where: { id: device.userId }, select: { dateOfBirth: true, status: true } });
+      if (!owner || owner.status !== 'ACTIVE' || ageEligibility(owner.dateOfBirth) !== 'adult') {
+        return { deviceId: device.id, platform: device.platform, provider: device.provider, status: "SKIPPED" };
+      }
       // Idempotency: if this event already reached this device with a terminal
       // outcome, do not push again (retries, multiple workers, FCM redelivery).
       const prior = await prisma.pushDelivery.findUnique({
