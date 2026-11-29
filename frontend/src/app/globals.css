@@ -3852,7 +3852,7 @@ html.light .vanta-direct-chat {
 .vanta-direct-chat .vanta-bubble-tail.vanta-bubble-own { border-bottom-right-radius: 2px; }
 .vanta-direct-chat .vanta-bubble-tail.vanta-bubble-peer { border-bottom-left-radius: 2px; }
 html.light .vanta-direct-chat .vanta-bubble-own,
-html.light .vanta-direct-chat .vanta-bubble-own :is(.text-white,.text-white\\/75,.text-white\\/85,.text-white\\/60,.text-white\\/50,.text-white\\/40) { color: #fff; }
+html.light .vanta-direct-chat .vanta-bubble-own :is([class~="text-white"],[class~="text-white/75"],[class~="text-white/85"],[class~="text-white/60"],[class~="text-white/50"],[class~="text-white/40"]) { color: #fff; }
 .vanta-direct-chat :is(button,textarea):focus-visible { outline: 2px solid #d6a83f; outline-offset: 1px; }
 @media (max-width: 380px) {
   .vanta-direct-input-row { gap: 1px; }
