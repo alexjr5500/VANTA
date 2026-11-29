@@ -274,7 +274,7 @@ export default function ReelUploader({ open, selectedFile, onChooseAnother, onCl
                 </div>
               )}
             </div>
-            {!probing && !loadError && <footer className="shrink-0 bg-[var(--background)] px-3 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))]">
+            {!probing && !loadError && <footer className="shrink-0 bg-[var(--background)] px-3 pt-2 pb-[max(.5rem,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))]">
               <button type="button" onClick={() => step === 'preview' ? void advance() : void handleSubmit()} disabled={submitting || trimming || !file || duration > VIDEO_MAX_DURATION_SECONDS} className="min-h-12 w-full rounded-xl bg-[var(--vanta-gold)] text-sm font-semibold text-black disabled:opacity-50">{trimming ? 'Preparing clip…' : submitting ? <><Loader2 size={16} className="animate-spin" /> Preparing Reel…</> : step === 'preview' ? 'Next' : 'Post Reel'}</button>
             </footer>}
           </motion.div>
