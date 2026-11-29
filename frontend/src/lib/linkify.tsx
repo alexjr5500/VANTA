@@ -70,23 +70,30 @@ export function ValidatedMention({ username, children }: { username: string; chi
   const router = useRouter();
   const { token } = useAuth();
   const toast = useToast();
-  const pending = useRef(false);
-  const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, [username, token]);
+  const pending = useRef<AbortController | null>(null);
+  const scope = useRef({ username, token });
+  if (scope.current.username !== username || scope.current.token !== token) scope.current = { username, token };
+  useEffect(() => () => {
+    pending.current?.abort();
+    pending.current = null;
+  }, [username, token]);
   const activate = async (event: ReactMouseEvent<HTMLButtonElement>) => {
     event.stopPropagation();
     event.preventDefault();
     if (pending.current) return;
-    pending.current = true;
+    const controller = new AbortController();
+    const requestScope = scope.current;
+    pending.current = controller;
+    const isCurrent = () => !controller.signal.aborted && scope.current === requestScope && pending.current === controller;
     try {
-      await apiGet('/api/profiles/public/' + encodeURIComponent(username), token || undefined, { skipCache: true });
-      if (mounted.current) router.push('/profile/' + encodeURIComponent(username));
+      await apiGet('/api/profiles/public/' + encodeURIComponent(username), token || undefined, { skipCache: true, signal: controller.signal });
+      if (isCurrent()) router.push('/profile/' + encodeURIComponent(username));
     } catch (error: any) {
-      if (mounted.current) {
+      if (isCurrent()) {
         if (error?.statusCode === 404) toast.error('User not found', 'This username does not exist or is no longer available.');
         else toast.error('Profile unavailable', 'Unable to open this user right now.');
       }
-    } finally { pending.current = false; }
+    } finally { if (pending.current === controller) pending.current = null; }
   };
   return createElement('button', { type: 'button', className: 'vanta-inline-tag', style: { color: '#dfbd55', WebkitTextFillColor: '#dfbd55', display: 'inline', padding: 0, border: 0, background: 'none', font: 'inherit' }, onClick: activate }, children);
 }
