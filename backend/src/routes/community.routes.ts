@@ -1,4 +1,5 @@
-import { Router } from "express";
+import { Router, Response } from "express";
+import { issuePrivateInvite, listPrivateInvites, revokePrivateInvite, previewPrivateInvite, acceptPrivateInvite } from "../services/community-invitation.service";
 import { authenticateJWT, AuthRequest } from "../middleware/auth.middleware";
 import { getCommunityInsights } from "../services/community-insights";
 import {
@@ -42,6 +43,24 @@ router.get("/manage/:kind/:id/insights", authenticateJWT, async (req: AuthReques
     res.status(500).json({ error: "Community insights are temporarily unavailable" });
   }
 });
+
+// Invitation tokens are sent in POST bodies, not API URLs; never return raw errors.
+const invitationRoute = (action: (req: AuthRequest, userId: string) => Promise<unknown>) => async (req: AuthRequest, res: Response) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const userId = req.user?.userId;
+  if (!userId) { res.status(401).json({ error: "Unauthorized" }); return; }
+  try { res.json(await action(req, userId)); }
+  catch { res.status(404).json({ error: "Invitation unavailable" }); }
+};
+function inviteKind(req: AuthRequest): "group" | "channel" {
+  if (req.params.kind !== "group" && req.params.kind !== "channel") throw new Error("Invitation unavailable");
+  return req.params.kind;
+}
+router.post("/invites/preview", authenticateJWT, invitationRoute((req, userId) => previewPrivateInvite(req.body?.token, userId)));
+router.post("/invites/accept", authenticateJWT, invitationRoute((req, userId) => acceptPrivateInvite(req.body?.token, userId)));
+router.get("/manage/:kind/:id/invites", authenticateJWT, invitationRoute((req, userId) => listPrivateInvites(inviteKind(req), req.params.id, userId)));
+router.post("/manage/:kind/:id/invites", authenticateJWT, invitationRoute((req, userId) => issuePrivateInvite(inviteKind(req), req.params.id, userId, req.body?.username, req.body?.hours)));
+router.delete("/manage/:kind/:id/invites/:inviteId", authenticateJWT, invitationRoute((req, userId) => revokePrivateInvite(inviteKind(req), req.params.id, userId, req.params.inviteId)));
 
 router.get("/:id", getCommunityById);
 router.get("/:id/posts", getCommunityPosts);

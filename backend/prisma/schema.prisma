@@ -8,6 +8,8 @@ datasource db {
 }
 
 model User {
+  issuedCommunityInvitations CommunityInvitation[] @relation("CommunityInviteIssuer")
+  receivedCommunityInvitations CommunityInvitation[] @relation("CommunityInviteRecipient")
   id              String    @id @default(cuid())
   email           String?   @unique
   phone           String?   @unique
@@ -925,6 +927,7 @@ model ChatContactRequest {
 }
 
 model Conversation {
+  communityInvitations CommunityInvitation[]
   id              String        @id @default(cuid())
   isGroup         Boolean       @default(false)
   type            String        @default("DIRECT")
@@ -4028,4 +4031,24 @@ model ShopPaystackCheckout {
  expiresAt DateTime
  createdAt DateTime @default(now())
  @@index([payerId, createdAt])
+}
+
+model CommunityInvitation {
+  id             String @id @default(cuid())
+  tokenHash      String @unique
+  kind           String
+  entityId       String
+  conversationId String
+  issuedById     String
+  targetUserId   String
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  acceptedAt     DateTime?
+  createdAt      DateTime @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  issuedBy       User @relation("CommunityInviteIssuer", fields: [issuedById], references: [id], onDelete: Cascade)
+  targetUser     User @relation("CommunityInviteRecipient", fields: [targetUserId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, issuedById, createdAt])
+  @@index([targetUserId, expiresAt])
 }

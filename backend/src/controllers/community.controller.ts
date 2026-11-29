@@ -3,6 +3,7 @@ import { AuthRequest } from "../middleware/auth.middleware";
 import { prisma } from "../prisma";
 import { communityService } from "../services";
 import { requireAppOrigin } from "../utils/app-origin";
+import { BADGE_USER_SELECT, enrichPublicUser } from "../services/public-verification";
 
 // Generate the QR locally with VANTA's installed QR library. The origin is
 // configured on the server, never taken from the request's Host or URL input.
@@ -245,7 +246,7 @@ export const getDiscoverCommunityById = async (req: AuthRequest, res: Response):
     const group = await prisma.group.findUnique({
       where: { id },
       include: {
-        owner: { select: { id: true, username: true, avatar: true } },
+        owner: { select: { id: true, username: true, avatar: true, verified: true, ...BADGE_USER_SELECT } },
         _count: { select: { members: true, messages: true } },
       },
     });
@@ -258,13 +259,16 @@ export const getDiscoverCommunityById = async (req: AuthRequest, res: Response):
         });
         visibility = conversation?.visibility || "PUBLIC";
       }
-      if (visibility === "PRIVATE") {
-        res.status(404).json({ error: "Community not found" });
-        return;
-      }
       const joined = userId
         ? Boolean(await prisma.groupMember.findUnique({ where: { groupId_userId: { groupId: group.id, userId } }, select: { id: true } }))
         : false;
+      // An ordinary private link is a navigation shortcut for existing members,
+      // never an invitation credential. Do not disclose private metadata to outsiders.
+      if (visibility === "PRIVATE" && (!joined || req.query.includeQr === "1")) {
+        res.status(404).json({ error: "Community not found" });
+        return;
+      }
+      res.setHeader("Cache-Control", "private, no-store");
       res.status(200).json({
         ...await publicCommunityShare(group.id, req.query.includeQr === "1"),
         id: group.id,
@@ -273,10 +277,10 @@ export const getDiscoverCommunityById = async (req: AuthRequest, res: Response):
         description: group.description,
         avatar: group.avatar,
         category: null,
-        owner: group.owner ?? null,
-        conversationId: group.conversationId,
+        owner: enrichPublicUser(group.owner) ?? null,
+        conversationId: joined ? group.conversationId : null,
         joined,
-        isPrivate: false,
+        isPrivate: visibility === "PRIVATE",
         _count: { members: group._count.members, posts: group._count.messages },
       });
       return;
@@ -285,7 +289,7 @@ export const getDiscoverCommunityById = async (req: AuthRequest, res: Response):
     const channel = await prisma.channel.findUnique({
       where: { id },
       include: {
-        owner: { select: { id: true, username: true, avatar: true } },
+        owner: { select: { id: true, username: true, avatar: true, verified: true, ...BADGE_USER_SELECT } },
         _count: { select: { members: true, messages: true } },
       },
     });
@@ -298,13 +302,16 @@ export const getDiscoverCommunityById = async (req: AuthRequest, res: Response):
         });
         visibility = conversation?.visibility || "PUBLIC";
       }
-      if (visibility === "PRIVATE") {
-        res.status(404).json({ error: "Community not found" });
-        return;
-      }
       const joined = userId
         ? Boolean(await prisma.channelMember.findUnique({ where: { channelId_userId: { channelId: channel.id, userId } }, select: { id: true } }))
         : false;
+      // An ordinary private link is a navigation shortcut for existing members,
+      // never an invitation credential. Do not disclose private metadata to outsiders.
+      if (visibility === "PRIVATE" && (!joined || req.query.includeQr === "1")) {
+        res.status(404).json({ error: "Community not found" });
+        return;
+      }
+      res.setHeader("Cache-Control", "private, no-store");
       res.status(200).json({
         ...await publicCommunityShare(channel.id, req.query.includeQr === "1"),
         id: channel.id,
@@ -313,10 +320,10 @@ export const getDiscoverCommunityById = async (req: AuthRequest, res: Response):
         description: channel.description,
         avatar: channel.avatar,
         category: channel.category,
-        owner: channel.owner ?? null,
-        conversationId: channel.conversationId,
+        owner: enrichPublicUser(channel.owner) ?? null,
+        conversationId: joined ? channel.conversationId : null,
         joined,
-        isPrivate: false,
+        isPrivate: visibility === "PRIVATE",
         _count: { members: channel._count.members, posts: channel._count.messages },
       });
       return;

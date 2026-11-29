@@ -500,14 +500,19 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     // was making the Settings links appear to open Reels instead.
     const legalRoutes = ['/terms', '/privacy', '/community-guidelines'];
     const entryRoutes = ['/login', '/register', '/forgot-password', '/reset-password', '/'];
-    const isPublicRoute = [...entryRoutes, ...legalRoutes].includes(pathname);
+    // Public invitation shell reveals no community data until authentication.
+    const isCommunityInvite = /^\/communities\/[^/]+\/?$/.test(pathname);
+    const isPublicRoute = [...entryRoutes, ...legalRoutes].includes(pathname) || isCommunityInvite;
 
     // A refresh token represents a recoverable persisted session. Do not turn
     // a temporary API/dev-server outage into a logout while recovery retries.
     if (!token && !refreshToken && !isPublicRoute) {
       if (!accountRoute) router.push('/login');
     } else if (token && entryRoutes.includes(pathname) && accountStatus !== 'SUSPENDED') {
-      router.push('/reels');
+      const params = new URLSearchParams(window.location.search);
+      const destination = params.get('redirect') || params.get('next') || '';
+      // Match only the existing public invitation path, not arbitrary URLs.
+      router.replace(/^\/communities\/[A-Za-z0-9_-]+\/?$/.test(destination) ? destination : '/reels');
     }
   }, [isLoading, token, refreshToken, pathname, router, user]);
 

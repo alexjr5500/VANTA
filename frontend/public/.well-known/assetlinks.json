@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.vanta.app",
+      "sha256_cert_fingerprints": [
+        "F0:22:01:35:CF:20:F0:1F:DA:32:19:B8:9E:11:73:E5:55:62:2E:23:BC:07:0A:E6:05:D8:70:62:DD:1D:74:71"
+      ]
+    }
+  }
+]
