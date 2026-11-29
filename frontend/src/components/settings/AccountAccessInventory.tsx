@@ -14,6 +14,7 @@ export function AccountAccessInventory({ kind }: { kind: 'connected' | 'trusted'
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const [linkPrerequisitesMissing, setLinkPrerequisitesMissing] = useState(false);
+  const [prerequisites, setPrerequisites] = useState<{emailVerified:boolean;hasPassword:boolean}|null>(null);
   const [disconnectId,setDisconnectId] = useState('');
   const [password,setPassword] = useState('');
   const [code,setCode] = useState('');
@@ -27,9 +28,9 @@ export function AccountAccessInventory({ kind }: { kind: 'connected' | 'trusted'
   const path = '/api/settings/' + (trusted ? 'trusted-devices' : 'connected-accounts');
   useEffect(() => {
     let active = true;
-    setItems(null); setError('');
-    if (token) apiGet<{ items: Item[] }>(path, token, { skipCache: true })
-      .then(result => { if (active) setItems(result.items); })
+    setItems(null); setError(''); setPrerequisites(null);
+    if (token) apiGet<{ items: Item[]; prerequisites?: {emailVerified:boolean;hasPassword:boolean} }>(path, token, { skipCache: true })
+      .then(result => { if (active) { setItems(result.items); setPrerequisites(result.prerequisites ?? null); setLinkPrerequisitesMissing(false); } })
       .catch(() => { if (active) setError('Unable to load. Try again.'); });
     return () => { active = false; };
   }, [token, path, revision]);
@@ -44,8 +45,9 @@ export function AccountAccessInventory({ kind }: { kind: 'connected' | 'trusted'
       .catch(()=>{if(active)setError('Link request expired or unavailable. Start again.');});
     return()=>{active=false;};
   },[trusted,token,path]);
+  const prerequisitesBlocked = prerequisites !== null && (!prerequisites.emailVerified || !prerequisites.hasPassword);
   const startLink=async(provider:'google'|'telegram')=>{
-    if(!token||busy||linking.current)return;
+    if(!token||busy||linking.current||prerequisitesBlocked)return;
     linking.current=true;setBusy(true);setError('');setLinkPrerequisitesMissing(false);
     try{
       const result=await apiPost<{authorizeUrl:string}>(path+'/link/start',{provider},token);
@@ -93,14 +95,18 @@ export function AccountAccessInventory({ kind }: { kind: 'connected' | 'trusted'
     <p className="text-sm opacity-75">{trusted ? 'Review active trusted-device records. To terminate a signed-in session, use Active Sessions.' : 'Manage the Google and Telegram accounts you use to sign in to VANTA.'}</p>
     {notice && <p role="status" className="text-sm text-[var(--vanta-gold)]">{notice}</p>}
     {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
-    {!trusted && linkPrerequisitesMissing && <SettingsGroup title="Complete account security">
+    {!trusted && (linkPrerequisitesMissing || prerequisitesBlocked) && <SettingsGroup title="Complete account security">
+      {prerequisites && <div className="px-4 py-3 space-y-2 text-sm" role="status">
+        <p>Email: {prerequisites.emailVerified ? 'Verified' : 'Verification required'}</p>
+        <p>VANTA password: {prerequisites.hasPassword ? 'Set' : 'Not set'}</p>
+      </div>}
       <SettingsLink href="/settings/security" title="Manage email and password" />
       <p className="px-4 pb-3 text-sm opacity-75">If you do not know your password, use password recovery with your verified email before trying again.</p>
     </SettingsGroup>}
     <button type="button" onClick={() => setRevision(value => value + 1)} disabled={busy} className="min-h-10 text-sm text-[var(--vanta-gold)]">Refresh</button>
     {!trusted && <SettingsGroup title="Connect a sign-in account">
       <div className="p-4 space-y-3"><p className="text-sm opacity-75">Requires a verified VANTA email and password. If 2FA is enabled, you will also need your authenticator.</p>
-      <button type="button" disabled={busy} onClick={()=>void startLink('google')} className="btn-accent w-full disabled:opacity-50">Connect Google</button>
+      <button type="button" disabled={busy||!items||prerequisitesBlocked} onClick={()=>void startLink('google')} className="btn-accent w-full disabled:opacity-50">Connect Google</button>
       <button type="button" disabled={busy} onClick={()=>void startLink('telegram')} className="btn-accent w-full disabled:opacity-50">Connect Telegram</button></div>
     </SettingsGroup>}
     {!trusted && pendingLink && <SettingsGroup title="Approve this external identity">
