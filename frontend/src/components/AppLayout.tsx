@@ -494,7 +494,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     setMobileMenuOpen(false);
   }, [logout]);
 
-  if (isAuthPage) {
+  if (isAuthPage || pathname === '/account/suspended' || pathname === '/account/banned') {
     return <>{children}</>;
   }
 
