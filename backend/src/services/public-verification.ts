@@ -42,8 +42,10 @@ export function enrichPublicUser<T extends BadgeAwareUser | null | undefined>(us
   const serverVerified = Boolean(user.verified) && (!badgeRow || badgeActive);
   const verified = serverVerified || badgeActive;
 
+  const avatar = [user.profile?.avatarUrl, user.avatarUrl, user.avatar].find(value => typeof value === 'string' && value.trim());
   const enriched: BadgeAwareUser = {
     ...user,
+    ...(avatar ? { avatar, avatarUrl: avatar } : {}),
     verified,
     // Explicit tier: an active badge wins; otherwise the legacy server-verified
     // identity keeps the Gold badge that the whole app already displays.
