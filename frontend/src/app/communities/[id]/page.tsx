@@ -3,11 +3,10 @@
 import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Hash, Loader2, MessageCircle, Share2, Users } from 'lucide-react';
-import PageHeader from '@/components/ui/PageHeader';
+import { ArrowLeft, Hash, Loader2, MessageCircle, Share2, Users } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
-import { apiDelete, apiGet, apiPost } from '@/lib/apiClient';
+import { apiGet, apiPost } from '@/lib/apiClient';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 
 type Community = {
@@ -24,126 +23,137 @@ type Community = {
   _count?: { members: number; posts: number };
 };
 
-/**
- * Public Group/Channel share-link landing page.
- *
- * The Communities discovery directory on Discover links here, and this unique
- * `/communities/:id` URL is the shareable link for a public Group or Channel.
- * It resolves the existing Group/Channel by its real database id (never a
- * mock), shows its public profile and uses the existing membership endpoints
- * for Join/Leave. After joining, the existing Messages routing opens the
- * Group/Channel conversation.
- */
+const primary = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#d6a83f] px-4 py-3 text-sm font-semibold text-black transition hover:bg-[#e4b94f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d6a83f] disabled:opacity-60';
+const secondary = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-current/20 px-4 py-3 text-sm font-medium text-[var(--text-primary)] transition hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d6a83f]';
+
+function conversationHref(id: string) {
+  return '/chat?conversation=' + encodeURIComponent(id);
+}
+
 export default function CommunityPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { token, user } = useAuth();
+  const { token, isLoading, user } = useAuth();
   const router = useRouter();
   const toast = useToast();
   const [community, setCommunity] = useState<Community | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [failed, setFailed] = useState(false);
   const [joining, setJoining] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   useEffect(() => {
-    if (!token) { setLoading(false); setError('Sign in to view this Group or Channel.'); return; }
+    if (isLoading) return;
+    setCommunity(null);
+    setFailed(false);
+    setAvatarFailed(false);
+    if (!token) { setLoading(false); return; }
     let current = true;
     setLoading(true);
-    setError('');
-    apiGet<Community>(`/api/communities/discover/${encodeURIComponent(id)}`, token, { skipCache: true })
-      .then(data => { if (current) setCommunity(data); })
-      .catch((reason: any) => { if (current) setError(reason?.message || 'This community could not be found.'); })
+    apiGet<Community>('/api/communities/discover/' + encodeURIComponent(id), token, { skipCache: true })
+      .then(data => {
+        if (!current) return;
+        setCommunity(data);
+        if (data.joined && data.conversationId) router.replace(conversationHref(data.conversationId));
+      })
+      .catch(() => { if (current) setFailed(true); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [id, token]);
+  }, [id, token, isLoading, attempt, router]);
 
-  const toggleJoin = async () => {
-    if (!token || !community || joining) return;
-    const was = Boolean(community.joined);
+  const join = async () => {
+    if (!token || !community || community.joined || joining) return;
     setJoining(true);
+    const endpoint = community.kind === 'channel' ? '/api/channels/' : '/api/groups/';
     try {
-      if (community.kind === 'channel') {
-        await apiPost(`/api/channels/${community.id}/${was ? 'leave' : 'join'}`, {}, token);
-      } else if (was) {
-        await apiDelete(`/api/groups/${community.id}/members/${encodeURIComponent(user?.id || '')}`, token);
-      } else {
-        await apiPost(`/api/groups/${community.id}/join`, {}, token);
-      }
-      setCommunity({ ...community, joined: !was, _count: { members: Math.max(0, Number(community._count?.members || 0) + (was ? -1 : 1)), posts: Number(community._count?.posts || 0) } });
-      toast.success(was ? 'Left community' : 'Joined community');
-    } catch (reason: any) {
-      toast.error('Community update failed', reason?.message);
+      await apiPost(endpoint + encodeURIComponent(community.id) + '/join', {}, token);
+      toast.success(community.kind === 'channel' ? 'Subscribed to channel' : 'Joined group');
+      // Re-read authoritative membership and conversation ID; never guess
+      // a conversation or automatically retry a membership mutation.
+      setCommunity(previous => previous ? { ...previous, joined: true } : previous);
+      setAttempt(value => value + 1);
+    } catch {
+      toast.error('Could not join this community', 'Please try again.');
     } finally {
       setJoining(false);
     }
   };
 
   const copyLink = async () => {
-    const url = `${location.origin}/communities/${id}`;
-    try { await navigator.clipboard.writeText(url); toast.success('Link copied'); }
-    catch { toast.error('Could not copy the link'); }
+    const url = location.origin + '/communities/' + encodeURIComponent(id);
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success('Link copied');
+    } catch {
+      toast.error('Could not copy the link');
+    }
   };
 
-  if (loading) {
-    return (
-      <main className="min-h-[100dvh] w-full bg-[var(--background)] text-[var(--text-primary)]">
-        <PageHeader title="Community" back={() => router.push('/discover')} sticky className="px-4" />
-        <div className="grid min-h-[70dvh] place-items-center"><Loader2 className="mx-auto animate-spin text-[#666]" size={34} /></div>
-      </main>
-    );
-  }
-
-  if (error || !community) {
-    return (
-      <main className="min-h-[100dvh] w-full bg-[var(--background)] text-[var(--text-primary)]">
-        <PageHeader title="Community" back={() => router.push('/discover')} sticky className="px-4" />
-        <div className="mx-auto w-full min-w-0 max-w-3xl px-4">
-          <div className="rounded-xl border border-white/[.08] bg-[var(--surface)] px-4 py-10 text-center">
-            <Users className="mx-auto text-[#666]" size={28} />
-            <h1 className="mt-4 text-base font-semibold">Community not found</h1>
-            <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#666]">This public Group or Channel may have been removed, or the link is not public.</p>
-            <Link href="/discover" className="mt-5 rounded-lg bg-[#f5f5f5] px-4 py-2.5 text-sm font-semibold text-black">Explore Discover</Link>
-          </div>
-        </div>
-      </main>
-    );
-  }
-
-  const channel = community.kind === 'channel';
-  const handle = channel ? `@${community.handle || community.name.toLowerCase().replace(/\s+/g, '-')}` : '';
-  const owner = community.owner;
+  const channel = community?.kind === 'channel';
+  const KindIcon = channel ? Hash : Users;
+  const signInHref = '/login?next=' + encodeURIComponent('/communities/' + encodeURIComponent(id));
+  const busy = isLoading || (Boolean(token) && loading);
   return (
-    <main className="min-h-[100dvh] w-full bg-[var(--background)] text-[var(--text-primary)]">
-      <PageHeader title={channel ? "Channel" : "Group"} back={() => router.push('/discover')} sticky className="px-4" />
-      <div className="mx-auto w-full min-w-0 max-w-3xl px-4 pb-[max(24px,env(safe-area-inset-bottom))]">
-        <section className="overflow-hidden">
-          <div className="px-0 py-5 text-left">
-            <span className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-white/[.05] text-[#8a8a8a]">
-              {community.avatar ? <img src={resolveMediaUrl(community.avatar)} alt="" loading="lazy" className="h-full w-full object-cover" /> : channel ? <Hash size={28} /> : <Users size={28} />}
-            </span>
-            <h1 className="mt-3 flex items-center gap-1.5 text-base font-semibold">{community.name}{channel ? <Hash size={14} className="shrink-0 text-[#c9a227]" /> : <Users size={14} className="shrink-0 text-[#c9a227]" />}</h1>
-            <p className="mt-1 text-xs text-[#8a8a8a]"><span className="font-semibold uppercase tracking-[.14em]">{channel ? 'Channel' : 'Group'}</span>{handle ? ` · ${handle}` : ''}{community._count ? ` · ${countLabel(community._count.members)} ${channel ? 'subscribers' : 'members'}` : ''}</p>
-            <p className="mt-2 max-w-md break-words whitespace-pre-wrap text-sm leading-6 text-[#b8b8b8]">{community.description || community.category || (channel ? 'A public channel on VANTA — join to follow along.' : 'A public group on VANTA — join to take part.')}</p>
-            {owner?.username && <p className="mt-3 text-[11px] text-[#666]">Created by @{owner.username}</p>}
-          </div>
-          <div className="flex items-center gap-2 py-4">
-            {community.joined ? (
-              <button type="button" onClick={() => void toggleJoin()} disabled={joining} className="min-h-11 flex-1 rounded-lg border border-white/[.12] text-sm font-semibold text-[#b8b8b8] hover:bg-white/[.04] disabled:opacity-60">{joining ? 'Working…' : 'Leave'}</button>
-            ) : (
-              <button type="button" onClick={() => void toggleJoin()} disabled={joining} className="min-h-11 flex-1 rounded-lg bg-[#d6a83f] text-sm font-semibold text-black hover:bg-[#e4b94f] disabled:opacity-60">{joining ? 'Joining…' : 'Join'}</button>
-            )}
-            {community.joined && community.conversationId && (
-              <button type="button" onClick={() => router.push(`/chat?conversation=${encodeURIComponent(community.conversationId || '')}`)} className="min-h-11 flex-1 rounded-lg border border-white/[.12] text-sm font-semibold text-[#f5f5f5] hover:bg-white/[.05]"><MessageCircle size={16} className="mr-1.5" />Open in Chat</button>
-            )}
-            <button type="button" onClick={() => void copyLink()} aria-label="Copy community link" className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/[.08] text-[#8a8a8a] hover:bg-white/[.05] hover:text-white"><Share2 size={17} /></button>
-          </div>
-        </section>
-        <p className="mt-3 text-[11px] text-[#666]">Share this link to invite people to {community.name}.</p>
+    <div className="flex min-h-full w-full flex-col bg-[var(--background)] text-[var(--text-primary)]">
+      <header className="mx-auto flex w-full max-w-xl items-center justify-between px-4 pb-3 pt-[max(1rem,var(--vanta-native-safe-top,env(safe-area-inset-top,0px)))]">
+        <Link href={user ? '/discover' : '/'} aria-label="Back" className="grid h-11 w-11 place-items-center rounded-full text-[var(--text-secondary)] hover:bg-black/5 focus-visible:outline focus-visible:outline-[#d6a83f]"><ArrowLeft size={22}/></Link>
+        <span className="text-sm font-bold tracking-[.24em] text-[#c9a227]">VANTA</span>
+        <span className="w-11" aria-hidden="true"/>
+      </header>
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-5 pb-[max(2rem,var(--vanta-native-safe-bottom,env(safe-area-inset-bottom,0px)))] pt-6">
+        {busy ? (
+          <div role="status" className="flex min-h-60 flex-col items-center justify-center gap-3 text-sm text-[var(--text-secondary)]"><Loader2 size={30} className="animate-spin text-[#c9a227]"/> Opening community…</div>
+        ) : !token ? (
+          <section className="rounded-3xl border border-current/10 bg-[var(--surface)] p-6 text-center">
+            <Users size={36} className="mx-auto mb-4 text-[#c9a227]"/>
+            <h1 className="text-xl font-semibold">You're invited to a VANTA community</h1>
+            <p className="my-4 text-sm leading-6 text-[var(--text-secondary)]">Sign in to view the invitation and choose whether to join.</p>
+            <Link href={signInHref} className={primary}>Sign in to continue</Link>
+          </section>
+        ) : failed || !community ? (
+          <section className="rounded-3xl border border-current/10 bg-[var(--surface)] p-6 text-center">
+            <Users size={36} className="mx-auto mb-4 text-[#c9a227]"/>
+            <h1 className="text-xl font-semibold">Community unavailable</h1>
+            <p className="my-4 text-sm leading-6 text-[var(--text-secondary)]">This link may be invalid, the community may no longer be public, or there may be a connection problem.</p>
+            <button type="button" onClick={() => setAttempt(value => value + 1)} className={primary}>Try again</button>
+            <Link href="/discover" className="mt-4 inline-block text-sm font-medium text-[var(--text-secondary)] underline">Explore Discover</Link>
+          </section>
+        ) : (
+          <section className="overflow-hidden rounded-3xl border border-current/10 bg-[var(--surface)] shadow-lg">
+            <div className="h-20 bg-gradient-to-br from-[#c9a227]/25 via-[#c9a227]/10 to-transparent" aria-hidden="true"/>
+            <div className="relative -mt-12 px-5 pb-6 sm:px-7">
+              <div className="mx-auto grid h-24 w-24 place-items-center overflow-hidden rounded-full border-4 border-[var(--surface)] bg-[#c9a227]/15 text-[#c9a227] shadow-md">
+                {community.avatar && !avatarFailed ? <img src={resolveMediaUrl(community.avatar)} alt="" width={96} height={96} decoding="async" onError={() => setAvatarFailed(true)} className="h-full w-full object-cover"/> : <KindIcon size={38}/>}
+              </div>
+              <div className="mt-4 text-center">
+                <h1 className="break-words text-2xl font-bold leading-tight">{community.name}</h1>
+                {community.handle && <p className="mt-1 break-all text-sm text-[var(--text-secondary)]">@{community.handle}</p>}
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#c9a227]/15 px-3 py-1 font-medium"><KindIcon size={15} className="text-[#c9a227]"/>Public {channel ? 'channel' : 'group'}</span>
+                  {community._count && <span className="text-[var(--text-secondary)]">{countLabel(community._count.members)} {channel ? (community._count.members === 1 ? 'subscriber' : 'subscribers') : (community._count.members === 1 ? 'member' : 'members')}</span>}
+                </div>
+              </div>
+              <div className="my-6 border-t border-current/10 pt-5">
+                <h2 className="text-sm font-semibold">About this {channel ? 'channel' : 'group'}</h2>
+                <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--text-secondary)]">{community.description || community.category || (channel ? 'Follow updates from this VANTA channel.' : 'Connect with members of this VANTA group.')}</p>
+                {community.owner?.username && <p className="mt-3 break-all text-xs text-[var(--text-secondary)]">Created by @{community.owner.username}</p>}
+              </div>
+              {community.joined ? (
+                <Link href={community.conversationId ? conversationHref(community.conversationId) : '/chat'} className={primary}><MessageCircle size={18}/>{community.conversationId ? 'Open ' + (channel ? 'channel' : 'group') : 'Open chats'}</Link>
+              ) : (
+                <button type="button" disabled={joining} onClick={() => void join()} className={primary}>{joining && <Loader2 size={18} className="animate-spin"/>}{joining ? 'Joining…' : channel ? 'Subscribe to channel' : 'Join group'}</button>
+              )}
+              <button type="button" onClick={() => void copyLink()} className={secondary + ' mt-3'}><Share2 size={17}/>Copy invite link</button>
+            </div>
+          </section>
+        )}
+        <p className="mt-6 text-center text-xs leading-5 text-[var(--text-secondary)]">Connect with communities on VANTA.</p>
       </div>
-    </main>
+    </div>
   );
 }
 
 function countLabel(value: number) {
-  const number = Number(value) || 0;
-  return number >= 1e6 ? `${(number / 1e6).toFixed(1)}M` : number >= 1e3 ? `${(number / 1e3).toFixed(1)}K` : String(number);
+  const number = Math.max(0, Number(value) || 0);
+  return number >= 1e6 ? (number / 1e6).toFixed(1) + 'M' : number >= 1e3 ? (number / 1e3).toFixed(1) + 'K' : String(number);
 }
