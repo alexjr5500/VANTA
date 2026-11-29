@@ -2,6 +2,7 @@
 
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 import ChannelPostEngagement from '@/components/messages/ChannelPostEngagement';
+import ChannelMediaGallery, { type ChannelAlbumItem } from '@/components/messages/ChannelMediaGallery';
 
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useChatSystemBars } from '@/lib/nativeSettings';
@@ -669,7 +670,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [searchingMessages, setSearchingMessages] = useState(false);
   const [messageSearchOpen, setMessageSearchOpen] = useState(false);
   const [messageSearchQuery, setMessageSearchQuery] = useState('');
-  const [mediaViewer, setMediaViewer] = useState<{ url: string; fileType: string; fileName?: string } | null>(null);
+  const [mediaViewer, setMediaViewer] = useState<(ChannelAlbumItem & { album?: ChannelAlbumItem[]; initialIndex?: number; caption?: string }) | null>(null);
   const [leaveDialog, setLeaveDialog] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
 
@@ -870,7 +871,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     void openConversationInfo();
   }, [activeConversation, conversations, openConversationInfo]);
 
-  const openMediaViewer = useCallback((attachment: { url: string; fileType: string; fileName?: string }) => {
+  const openMediaViewer = useCallback((attachment: ChannelAlbumItem & { album?: ChannelAlbumItem[]; initialIndex?: number; caption?: string }) => {
     setMediaViewer(attachment);
     pushChatView('media');
   }, [pushChatView]);
@@ -3210,14 +3211,16 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     || nextMessage.sender.id !== msg.sender.id
                     || nextDate!.toDateString() !== currentDate.toDateString()
                     || nextDate!.getTime() - currentDate.getTime() >= 60_000;
-                  const showMessageTime = activeConv.type === 'channel' || msg.isOwn || endsIncomingGroup;
+                  const showMessageTime = activeConv.type !== 'channel' && (msg.isOwn || endsIncomingGroup);
                   const hasAudioAttachment = (msg.attachments ?? []).some(attachment => attachment.fileType === 'AUDIO');
+                  const reactionButtons = (msg.reactions && msg.reactions.length > 0 && <div className={cn('mt-1 flex flex-wrap gap-1', activeConv.type !== 'channel' && msg.isOwn && 'justify-end')}>{Array.from(new Set(msg.reactions.map(item => item.reaction))).map(reaction => <button key={reaction} onClick={() => reactToMessage(msg, reaction)} disabled={!visibleReactions.includes(reaction as typeof COMMUNITY_REACTIONS[number]) && !msg.reactions?.some(item => item.reaction === reaction && item.userId === user?.id)} className={cn('rounded-full border border-white/10 px-2 text-xs disabled:opacity-60',activeConv.type === 'channel' ? 'bg-black/20 py-1' : 'bg-[#161616] py-0.5')}>{reaction} {msg.reactions?.filter(item => item.reaction === reaction).length}</button>)}</div>);
+                  const channelTimestamp = <span className="inline-flex items-center gap-1 whitespace-nowrap">{msg.pinnedAt && <Pin size={11} aria-label="Pinned"/>}{currentDate.toLocaleTimeString('en-US', {hour:'numeric',minute:'2-digit',hour12:true})}{msg.isOwn && (msg.failed ? <button type="button" onClick={() => retryFailedMessage(msg)} className="text-red-200">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : null)}</span>;
                   // Direct chats stay private and compact: no role badges, and
                   // show the other person's avatar only at the start of a run.
                   // Group/channel conversations retain sender identity for each run.
                   const isGroupLike = activeConv?.type === 'group' || activeConv?.type === 'channel';
                   const showSenderIdentity = activeConv.type === 'channel' || (isGroupLike && !inSameRun);
-                  return <div key={msg.id} className={activeConv.type === 'channel' ? 'mb-4' : inSameRun ? 'mt-[3px]' : ''}>{showDate && <div className="my-4 flex justify-center"><span className="rounded-full bg-[#243646]/95 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-sm">{dateLabel}</span></div>}{msg.id === firstUnreadId && <div className="my-4 flex items-center gap-3"><span className="h-px flex-1 bg-[#d6a83f]/25"/><span className="rounded-full border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#f2c75c]">New messages</span><span className="h-px flex-1 bg-[#d6a83f]/25"/></div>}
+                  return <div key={msg.id} className={activeConv.type === 'channel' ? 'mb-2' : inSameRun ? 'mt-[3px]' : ''}>{showDate && <div className="my-4 flex justify-center"><span className="rounded-full bg-[#243646]/95 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-sm">{dateLabel}</span></div>}{msg.id === firstUnreadId && <div className="my-4 flex items-center gap-3"><span className="h-px flex-1 bg-[#d6a83f]/25"/><span className="rounded-full border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#f2c75c]">New messages</span><span className="h-px flex-1 bg-[#d6a83f]/25"/></div>}
                   <div
                     id={`message-${msg.id}`}
                     data-channel-post={activeConv.type === 'channel' && !msg.pending && !msg.deletedAt ? msg.id : undefined}
@@ -3254,7 +3257,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                         'chat-bubble-text w-fit max-w-full overflow-hidden rounded-2xl px-3 py-2 text-[15px] leading-[1.45] shadow-sm',
                         activeConv.type === 'direct' && (msg.isOwn ? 'vanta-bubble-own' : 'vanta-bubble-peer'),
                         activeConv.type === 'direct' && endsIncomingGroup && !msg.deletedAt && msg.type !== 'CALL' && 'vanta-bubble-tail',
-                        activeConv.type === 'channel' ? 'w-full rounded-2xl border border-white/10 bg-[#202b37] text-white' : activeConv.type === 'direct'
+                        activeConv.type === 'channel' ? 'w-full !px-2 !py-2 rounded-xl border border-white/10 bg-[#202b37] text-white' : activeConv.type === 'direct'
                           ? msg.isOwn
                             ? 'rounded-br-md bg-gradient-to-br from-[#5c54d9] to-[#2989de] text-white'
                             : 'rounded-bl-md bg-[#243444] text-white'
@@ -3352,6 +3355,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                           {(() => {
                             const allAtts: GridAttachment[] = ((msg.attachments ?? []) as any[]).map(a => ({ ...a, url: (a && (a.url || a.previewUrl)) as string, previewUrl: undefined }));
                             const mediaAtts = allAtts.filter(a => a.fileType === 'IMAGE' || a.fileType === 'VIDEO');
+                            const channelAlbum = activeConv.type === 'channel' ? mediaAtts.filter(a => Boolean(a.url)).map(a => ({url:a.url!, fileType:a.fileType, fileName:a.fileName})) : [];
                             const otherAtts = allAtts.filter(a => a.fileType !== 'IMAGE' && a.fileType !== 'VIDEO');
                             const total = mediaAtts.length;
                             const visible = total > GRID_MAX_VISIBLE ? mediaAtts.slice(0, GRID_MAX_VISIBLE) : mediaAtts;
@@ -3359,12 +3363,12 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                             return (
                               <>
                                 {total > 0 && (
-                                  <div className={cn('grid w-full gap-1.5 overflow-hidden rounded-[14px]', gridAspectClass(total), gridColumnsClass(total))}>
+                                  <div className={cn('grid w-full overflow-hidden rounded-[14px]', activeConv.type === 'channel' ? 'gap-0.5' : 'gap-1.5', gridAspectClass(total), gridColumnsClass(total))}>
                                     {visible.map((att, index) => (
                                       <div key={att.id || `${att.url}-${index}`} className={cn('relative min-w-0 overflow-hidden', gridTileClass(total, index))}>
                                         <button
                                           type="button"
-                                          onClick={() => openMediaViewer({ ...att, url: att.url! })}
+                                          onClick={() => openMediaViewer({ ...att, url: att.url!, ...(channelAlbum.length > 0 && (channelAlbum.length > 1 || att.fileType === 'IMAGE') ? {album: channelAlbum, initialIndex: Math.max(0,mediaAtts.slice(0,index).filter(a=>Boolean(a.url)).length), caption: visibleMessageText(msg)} : {}) })}
                                           className="group block h-full w-full bg-[#0d0d0f] text-left"
                                           aria-label={`Open ${att.fileName || (att.fileType === 'VIDEO' ? 'video' : 'image')} in media viewer`}
                                         >
@@ -3393,7 +3397,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                               </>
                             );
                           })()}
-                          {(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg)).trim() && <p className="px-3 py-2 max-w-[min(420px,65vw)] whitespace-pre-wrap break-normal [overflow-wrap:break-word]">{showMessageTime && !msg.deletedAt && !(msg.isOwn && hasAudioAttachment) && <span className={cn('float-right ml-2 inline-flex translate-y-[3px] items-center gap-1 select-none text-[10px] leading-none tabular-nums', msg.isOwn ? 'text-white/75' : 'text-white/40')}>{currentDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}{msg.isOwn && (msg.failed ? <button onClick={() => retryFailedMessage(msg)} className="text-[9px] text-red-100">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : outgoingReceiptState(msg) === 'read' ? <CheckCheck size={12} aria-label="Read" /> : <Check size={12} aria-label="Sent" />)}</span>}{renderTextWithLinks(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg), 'linkify', { mentions: true, hashtags: true })}{msg.editedAt && <span className="ml-1 text-[9px] opacity-60">edited</span>}</p>}
+                          {(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg)).trim() && <p className={cn('whitespace-pre-wrap break-normal [overflow-wrap:break-word]',activeConv.type === 'channel' ? 'w-full px-1 py-2' : 'px-3 py-2 max-w-[min(420px,65vw)]')}>{showMessageTime && !msg.deletedAt && !(msg.isOwn && hasAudioAttachment) && <span className={cn('float-right ml-2 inline-flex translate-y-[3px] items-center gap-1 select-none text-[10px] leading-none tabular-nums', msg.isOwn ? 'text-white/75' : 'text-white/40')}>{currentDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}{msg.isOwn && (msg.failed ? <button onClick={() => retryFailedMessage(msg)} className="text-[9px] text-red-100">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : outgoingReceiptState(msg) === 'read' ? <CheckCheck size={12} aria-label="Read" /> : <Check size={12} aria-label="Sent" />)}</span>}{renderTextWithLinks(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg), 'linkify', { mentions: true, hashtags: true })}{msg.editedAt && <span className="ml-1 text-[9px] opacity-60">edited</span>}</p>}
                           {!msg.deletedAt && chatMediaLinksOf(visibleMessageText(msg)).map(link => <div key={link.url} className="w-[min(320px,65vw)] max-w-full px-2 pb-2 pt-1">{link.kind === 'video' ? <video src={link.url} controls playsInline preload="metadata" className="max-h-64 w-full rounded-xl bg-black object-cover" /> : link.kind === 'image' ? <a href={link.url} target="_blank" rel="noreferrer"><img src={link.url} alt="" loading="lazy" className="max-h-64 w-full rounded-xl object-cover" /></a> : <a href={link.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-xl border border-white/[.12] bg-white/[.04] px-3 py-2 text-[13px] text-white"><FileText size={16} className="shrink-0 text-[#f2c75c]" /><span className="truncate">{link.name}</span></a>}</div>)}
                           {chatQuoteOf(msg) && <div className="w-[min(320px,65vw)] max-w-full px-2 pb-2 pt-1"><QuoteEmbed quote={chatQuoteOf(msg)!.ref} /></div>}
                           {!(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg)).trim() && showMessageTime && !msg.deletedAt && !(msg.isOwn && hasAudioAttachment) && (
@@ -3403,12 +3407,15 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                           </div>
                         )}{msg.uploading && <div className="mt-1 flex items-center gap-1.5 px-3 pb-2 text-[10px] text-[#6aa5ff]"><Loader2 size={10} className="animate-spin" /><span className="tabular-nums">Uploading {msg.uploadProgress ?? 0}%</span></div>}
                         </>)}
+                        {activeConv.type === 'channel' && !msg.deletedAt && <div data-channel-engagement className="px-1 pt-1">
+                          {!msg.pending && token && user?.id && selectedMessageIds.size === 0 ? <ChannelPostEngagement key={msg.id} messageId={msg.id} token={token} userId={user.id} views={channelViewCounts[msg.id] ?? msg._count?.channelViews} initialComments={msg._count?.channelComments} enabled={activeConv.channelCommentsEnabled === true} canModerate={activeConv.currentRole === 'OWNER' || activeConv.channelCanModerateDelete === true} timestamp={channelTimestamp} reactions={reactionButtons}/> : <div className="flex items-end justify-between gap-2 text-[11px] text-white/55"><div className="min-w-0">{reactionButtons}</div>{channelTimestamp}</div>}
+                        </div>}
                       </div>
-                      <div className={cn('flex items-center gap-1 mt-0.5', msg.isOwn ? 'justify-end mr-1' : 'justify-start ml-1')}>
+                      {activeConv.type !== 'channel' && <div className={cn('flex items-center gap-1 mt-0.5', msg.isOwn ? 'justify-end mr-1' : 'justify-start ml-1')}>
                         {msg.pinnedAt && <Pin size={9} className="text-white/40" />}
-                      </div>
-                      {msg.reactions && msg.reactions.length > 0 && <div className={cn('mt-1 flex flex-wrap gap-1', msg.isOwn && 'justify-end')}>{Array.from(new Set(msg.reactions.map(item => item.reaction))).map(reaction => <button key={reaction} onClick={() => reactToMessage(msg, reaction)} disabled={!visibleReactions.includes(reaction as typeof COMMUNITY_REACTIONS[number]) && !msg.reactions?.some(item => item.reaction === reaction && item.userId === user?.id)} className="rounded-full border border-white/10 bg-[#161616] px-2 py-0.5 text-xs disabled:opacity-60">{reaction} {msg.reactions?.filter(item => item.reaction === reaction).length}</button>)}</div>}
-                      {activeConv.type === 'channel' && !msg.pending && !msg.deletedAt && token && user?.id && selectedMessageIds.size === 0 && <div data-channel-engagement><ChannelPostEngagement key={msg.id} messageId={msg.id} token={token} userId={user.id} views={channelViewCounts[msg.id] ?? msg._count?.channelViews} initialComments={msg._count?.channelComments} enabled={activeConv.channelCommentsEnabled === true} canModerate={activeConv.currentRole === 'OWNER' || activeConv.channelCanModerateDelete === true}/></div>}
+                      </div>}
+                      {activeConv.type !== 'channel' && reactionButtons}
+
                     </div>
                     </div>
                   </div>
@@ -3902,7 +3909,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       )}
 
       <AnimatePresence>
-        {mediaViewer && (mediaViewer.fileType === 'VIDEO' ? (
+        {mediaViewer && (mediaViewer.album ? <ChannelMediaGallery key={mediaViewer.url} items={mediaViewer.album} initialIndex={mediaViewer.initialIndex ?? 0} caption={mediaViewer.caption ?? ''} onClose={() => closeChatSubview(() => setMediaViewer(null))}/> : mediaViewer.fileType === 'VIDEO' ? (
           <VideoFullscreenPlayer
             key={mediaViewer.url}
             attachment={mediaViewer}
