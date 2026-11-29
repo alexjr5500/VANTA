@@ -291,7 +291,7 @@ export default function SecuritySettingsPage() {
           <SettingsGroup
             icon={Mail}
             title="Email address"
-            description="Change your sign-in and recovery email securely"
+            description="Verify your current email or change your recovery email securely"
           >
             <div className="space-y-3 px-4 py-4">
               <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] px-3 py-2.5">
@@ -301,9 +301,10 @@ export default function SecuritySettingsPage() {
               {!pendingEmail ? (
                 <>
                   <label className="block space-y-1.5">
-                    <span className="text-xs text-white/55">New email address</span>
+                    <span className="text-xs text-white/55">Email address to verify or change</span>
                     <input type="email" autoComplete="email" value={newEmail} onChange={(event) => setNewEmail(event.target.value)} placeholder="you@example.com" className="settings-input w-full" />
                   </label>
+                  {currentEmail && <button type="button" onClick={() => setNewEmail(currentEmail)} className="text-sm text-[var(--vanta-gold)]">Use my current email</button>}
                   <label className="block space-y-1.5">
                     <span className="text-xs text-white/55">Current password</span>
                     <input type="password" autoComplete="current-password" value={emailCurrentPassword} onChange={(event) => setEmailCurrentPassword(event.target.value)} placeholder="Confirm it’s you" className="settings-input w-full" />
@@ -325,7 +326,7 @@ export default function SecuritySettingsPage() {
                   </label>
                   <button type="button" onClick={() => void verifyEmailChange()} disabled={emailBusy || emailCode.length !== 6} className="btn-accent flex min-h-11 w-full items-center justify-center gap-2 disabled:opacity-50">
                     {emailBusy ? <Loader2 size={15} className="animate-spin" /> : <ShieldCheck size={15} />}
-                    Verify and update email
+                    Verify email
                   </button>
                   <button type="button" onClick={() => { setPendingEmail(''); setEmailCode(''); }} disabled={emailBusy} className="w-full py-2 text-xs text-white/45 hover:text-white/75 disabled:opacity-40">Cancel email change</button>
                 </>
