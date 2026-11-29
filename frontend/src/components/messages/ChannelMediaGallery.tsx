@@ -44,8 +44,8 @@ export default function ChannelMediaGallery({items, initialIndex, caption, onClo
     if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.3)move(index+(dx<0?1:-1));
   };
   if(!current)return null;
-  return <div role="dialog" aria-modal="true" aria-label="Channel media gallery" onKeyDown={event=>{if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();move(index+(event.key==='ArrowRight'?1:-1));}if(event.key==='Escape')onClose();}} className="fixed inset-0 z-[100] flex h-[var(--chat-viewport-height,100dvh)] w-screen flex-col overflow-hidden bg-black text-white">
-    <header className="flex shrink-0 items-center gap-2 px-3 pb-2 pt-[max(12px,env(safe-area-inset-top))]">
+  return <div role="dialog" aria-modal="true" aria-label="Channel media gallery" onKeyDown={event=>{if(!(event.target instanceof HTMLVideoElement)&&(event.key==='ArrowLeft'||event.key==='ArrowRight')){event.preventDefault();move(index+(event.key==='ArrowRight'?1:-1));}if(event.key==='Escape')onClose();}} className="fixed inset-0 z-[100] flex h-[var(--chat-viewport-height,100dvh)] w-screen flex-col overflow-hidden bg-black text-white">
+    <header className="flex shrink-0 items-center gap-2 px-3 pb-2 pt-[max(12px,var(--vanta-edge-safe-top,env(safe-area-inset-top,0px)))]">
       <button type="button" autoFocus onClick={onClose} aria-label="Close media gallery" className="grid h-11 w-11 place-items-center"><ArrowLeft size={22}/></button>
       <div className="min-w-0 flex-1 text-center"><p className="truncate text-xs text-white/65">{current.fileName||'Channel media'}</p><p className="text-sm font-semibold" aria-live="polite">{index+1} / {items.length}</p></div>
       <a href={current.url} download={current.fileName} target="_blank" rel="noreferrer" className="rounded-lg border border-white/20 px-3 py-2 text-xs">Download</a>
@@ -59,7 +59,7 @@ export default function ChannelMediaGallery({items, initialIndex, caption, onClo
       {index<items.length-1&&<button type="button" onClick={()=>move(index+1)} aria-label="Next attachment" className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-black/70"><ChevronRight size={23}/></button>}
       {current.fileType==='IMAGE'&&<div className="absolute bottom-2 right-2 flex rounded-full bg-black/70"><button type="button" aria-label="Zoom out" disabled={zoom<=1} onClick={()=>changeZoom(zoom-0.5)} className="grid h-10 w-10 place-items-center disabled:opacity-40"><Minus size={18}/></button><button type="button" aria-label="Zoom in" disabled={zoom>=4} onClick={()=>changeZoom(zoom+0.5)} className="grid h-10 w-10 place-items-center disabled:opacity-40"><Plus size={18}/></button></div>}
     </div>
-    <footer className="shrink-0 space-y-2 bg-black px-3 pt-2 pb-[max(12px,env(safe-area-inset-bottom))]">
+    <footer className="shrink-0 space-y-2 bg-black px-3 pt-2 pb-[max(12px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom,0px)))]">
       {caption&&<p className="max-h-[20vh] overflow-y-auto whitespace-pre-wrap break-words text-sm text-white/90">{caption}</p>}
       {items.length>1&&<div className="flex gap-1.5 overflow-x-auto" aria-label="Media thumbnails">{items.map((item,i)=><button key={i} type="button" aria-label={`Open attachment ${i+1}`} aria-current={index===i} onClick={()=>move(i)} className={`relative h-12 w-12 shrink-0 overflow-hidden rounded-md border-2 ${i===index?'border-[#f2c75c]':'border-transparent opacity-70'}`}>{item.fileType==='VIDEO'?<span className="grid h-full w-full place-items-center bg-white/10"><Play size={18}/></span>:<img src={item.url} alt="" loading="lazy" className="h-full w-full object-cover"/>}</button>)}</div>}
     </footer>
