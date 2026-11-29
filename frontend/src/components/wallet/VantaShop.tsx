@@ -143,8 +143,7 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
       getBadgePurchasePlans(token),
       request('/api/wallets/shop-capabilities', token),
       request('/api/wallets/me', token),
-      getVerificationStatus(token),
-    ]).then(([p, v, s, b, verification]) => {
+    ]).then(([p, v, s, b]) => {
       if (!active) return;
       if (p.status === 'fulfilled') {
         setPacks(p.value.packs);
@@ -152,7 +151,6 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
         if (r && typeof r === 'object' && 'coinsPerUsd' in r && typeof r.coinsPerUsd === 'number' && Number.isFinite(r.coinsPerUsd) && r.coinsPerUsd > 0) setRate(r.coinsPerUsd);
       }
       if (v.status === 'fulfilled') setPlans(v.value);
-      if (verification.status === 'fulfilled') setVerificationStatus(verification.value);
       if (s.status === 'fulfilled') {
         const capabilities = obj(s.value);
         setSandbox(capabilities.sandbox === true);
@@ -197,6 +195,13 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
     }).catch(e => { if (active) setError(e instanceof Error ? e.message : 'Unable to load shop'); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [open, token, initialProduct, initialPlan?.id]);
+  useEffect(() => {
+    if (!open || !token || product !== 'badge') return;
+    let active = true;
+    setVerificationStatus(null);
+    getVerificationStatus(token).then(status => { if (active) setVerificationStatus(status); }).catch(() => { if (active) setVerificationStatus(null); });
+    return () => { active = false; };
+  }, [open, token, product, initialProduct, initialPlan?.id]);
   useEffect(() => {
     if (!open || !token || !gift || recipient || query.trim().replace(/^@/, '').length < 2) { setRecipients([]); setSearching(false); return; }
     let active = true;
@@ -409,7 +414,7 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
         </div>}
         {step === 'success' && <div className="flex flex-col items-center gap-4 py-14 text-center"><span className="grid h-16 w-16 place-items-center rounded-full bg-emerald-700"><Check size={36}/></span><h2 className="text-2xl font-semibold">Payment successful</h2><p>{product === 'coins' ? resultCoins.toLocaleString() + ((invoice?.mode === 'test' || cardOrder || coinReceipt) ? ' test coins credited' : ' VANTA Coins credited') : (invoice?.mode === 'test' || cardOrder) ? 'Test verification purchase confirmed' : 'Verification purchase confirmed'}</p>{gift && <p>{recipient?'Gift delivered to @'+recipient.username:'Gift delivered to the original recipient'}</p>}{coinReceipt && <p>{coinReceipt.coinsSpent.toLocaleString()} test coins spent · Order {coinReceipt.orderId}</p>}<p className={muted}>{(invoice?.mode === 'test' || cardOrder) ? 'Confirmed by the sandbox backend. No real payment was taken.' : 'Payment verified and fulfilled by VANTA.'}</p></div>}
       </main>
-      {!showPay && <footer className="vanta-shop-footer shrink-0 space-y-2 border-t border-white/5 bg-[#191d21] px-4 pb-[max(8px,env(safe-area-inset-bottom,0px))] pt-2 [html.vanta-native-android_&]:pb-2">{error && <p role="alert" className="text-sm text-red-300">{error}</p>}{step === 'choose' && footerButton(ready && price !== undefined ? (gift ? 'Gift ' : product === 'badge' ? 'Subscribe for ' : 'Buy ' + quantity.toLocaleString() + ' coins for ') + usd(price) + (product === 'badge' && plan ? ' / ' + plan.durationLabel : '') : product === 'badge' ? 'Subscribe' : 'Buy coins', () => go('payment'), !ready)}{(step === 'invoice' || step === 'waiting') && <>{footerButton(invoice?.mode === 'live' ? (step === 'waiting' ? 'Check payment again' : "I've sent the payment") : step === 'waiting' ? 'Check test payment again' : 'Confirm test payment', confirm, invoice?.mode==='test'?remaining<=0:!liveCrypto||['COMPLETED','REFUNDED'].includes(paymentStatus))}<button type="button" onClick={close} disabled={busy} className="w-full rounded-xl bg-[#212529] py-3 text-sm">Close</button></>}{step === 'card' && footerButton('Check card payment', checkCard, !cardTest || !cardOrder)}{step === 'success' && footerButton('Done', close)}</footer>}
+      {!showPay && <footer className="vanta-shop-footer shrink-0 space-y-2 border-t border-white/5 bg-[#191d21] px-4 pb-[max(8px,env(safe-area-inset-bottom,0px))] pt-2 [html.vanta-native-android_&]:pb-2">{error && <p role="alert" className="text-sm text-red-300">{error}</p>}{step === 'choose' && footerButton(ready && price !== undefined ? (gift ? 'Gift ' : product === 'badge' ? 'Buy badge for ' : 'Buy ' + quantity.toLocaleString() + ' coins for ') + usd(price) + (product === 'badge' && plan ? ' / ' + plan.durationLabel : '') : product === 'badge' ? 'Subscribe' : 'Buy coins', () => go('payment'), !ready)}{(step === 'invoice' || step === 'waiting') && <>{footerButton(invoice?.mode === 'live' ? (step === 'waiting' ? 'Check payment again' : "I've sent the payment") : step === 'waiting' ? 'Check test payment again' : 'Confirm test payment', confirm, invoice?.mode==='test'?remaining<=0:!liveCrypto||['COMPLETED','REFUNDED'].includes(paymentStatus))}<button type="button" onClick={close} disabled={busy} className="w-full rounded-xl bg-[#212529] py-3 text-sm">Close</button></>}{step === 'card' && footerButton('Check card payment', checkCard, !cardTest || !cardOrder)}{step === 'success' && footerButton('Done', close)}</footer>}
       {showPay && <div className="absolute inset-0 z-10 flex flex-col justify-end bg-black/65"><section aria-label={step === 'token' ? 'Payment token' : 'Payment'} className="flex max-h-[96%] min-h-[50%] flex-col rounded-t-2xl bg-[#191d21]"><header className="flex shrink-0 items-center justify-between px-4 py-3"><h2 className="text-xl font-semibold">{step === 'token' ? 'Payment token' : 'Payment'}</h2><button type="button" aria-label="Close payment sheet" disabled={busy} onClick={() => go(step === 'token' ? 'payment' : 'choose')} className="grid h-9 w-9 place-items-center rounded-full bg-[#212529]"><X size={20}/></button></header><div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-4">
         {step === 'token' ? <><label className="flex items-center gap-2 rounded-xl bg-[#212529] p-3"><Search size={18}/><input aria-label="Search payment tokens" placeholder="Search…" value={networkSearch} onChange={e => setNetworkSearch(e.target.value)} className="min-w-0 flex-1 bg-transparent outline-none"/></label>{networks.filter(n => (n.label + ' ' + n.chain).toLowerCase().includes(networkSearch.toLowerCase())).map(n => <Choice key={n.id} selected={network === n.id} disabled={!networkEnabled(n.id)} onClick={() => setNetwork(n.id)} icon={<Bitcoin size={22}/>} title={n.label} detail={n.chain + (!networkEnabled(n.id) ? ' · Not configured' : '')}/>)}</> : <>
           <div className={cardClass + ' p-4'}><p className={'text-sm ' + muted}>Total</p><p className="my-1 text-2xl font-bold">{usd(price || 0)}</p><div className="mt-4 flex justify-between gap-2 text-sm"><span className={muted}>{product === 'coins' ? 'VANTA Coins' : 'Verification Badge'}</span><span className="text-right">{product === 'coins' ? quantity.toLocaleString() : plan?.durationLabel}</span></div><div className="mt-2 flex justify-between text-sm"><span className={muted}>Recipient</span><span>{recipientLabel}</span></div>{product === 'badge' && <><label className="mt-2 flex justify-between text-sm"><span className={muted}>Auto-renewal</span><input type="checkbox" role="switch" checked={renew} onChange={e => setRenew(e.target.checked)}/></label>{renew && <div className="mt-2 flex justify-between text-sm"><span className={muted}>Renewal period</span><span>Every {plan?.durationLabel}</span></div>}</>}</div>
