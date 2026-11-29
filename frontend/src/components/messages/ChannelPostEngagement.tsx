@@ -1,0 +1,55 @@
+'use client';
+import { useState, useEffect, useCallback } from 'react';
+import { Eye, MessageCircle, Trash2, Loader2 } from 'lucide-react';
+import { apiGet, apiPost, apiDelete } from '@/lib/apiClient';
+
+type Comment = { id: string; userId: string; content: string; createdAt: string; user: {username:string} };
+type Page = {comments:Comment[];nextCursor:string|null;count:number};
+export default function ChannelPostEngagement({messageId, token, userId, views, initialComments, enabled, canModerate}: {messageId:string;token:string;userId:string;views?:number;initialComments?:number;enabled:boolean;canModerate:boolean}) {
+  const [open,setOpen]=useState(false);
+  const [comments,setComments]=useState<Comment[]>([]);
+  const [count,setCount]=useState<number|undefined>(initialComments);
+  const [cursor,setCursor]=useState<string|null>(null);
+  const [draft,setDraft]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const path='/api/messages/message/'+encodeURIComponent(messageId)+'/comments';
+  const load=useCallback(async (next?:string)=>{
+    setBusy(true);setError('');
+    try {
+      const result=await apiGet<Page>(path+(next?'?cursor='+encodeURIComponent(next):''),token,{skipCache:true});
+      setComments(old=>next?[...old,...result.comments.filter(item=>!old.some(c=>c.id===item.id))]:result.comments);
+      setCount(result.count);setCursor(result.nextCursor);
+    } catch(err){setError(err instanceof Error?err.message:'Could not load comments');}
+    finally{setBusy(false);}
+  },[path,token]);
+  useEffect(()=>{if(open&&enabled)void load();},[open,enabled,load]);
+  const send=async()=>{
+    if(!draft.trim()||busy)return;
+    setBusy(true);setError('');
+    try {await apiPost(path,{content:draft.trim()},token);setDraft('');await load();}
+    catch(err){setError(err instanceof Error?err.message:'Could not post comment');}
+    finally{setBusy(false);}
+  };
+  const remove=async(id:string)=>{
+    if(busy||!window.confirm('Delete this comment?'))return;
+    setBusy(true);setError('');
+    try {await apiDelete(path+'/'+encodeURIComponent(id),token);await load();}
+    catch(err){setError(err instanceof Error?err.message:'Could not delete comment');}
+    finally{setBusy(false);}
+  };
+  return <div className="mt-1 rounded-xl border border-white/10 bg-[#151c25] px-3 py-2 text-white">
+    <div className="flex items-center justify-between gap-3 text-xs text-white/70">
+      <span className="inline-flex items-center gap-1" aria-label={views===undefined?'View count loading':views+' unique views'}><Eye size={15}/>{views===undefined?'—':views.toLocaleString()} views</span>
+      {enabled&&<button type="button" aria-expanded={open} onClick={()=>setOpen(v=>!v)} className="flex min-h-9 items-center gap-1 text-[#f2c75c]"><MessageCircle size={15}/>{count===undefined?'Comments':count+' comments'}</button>}
+    </div>
+    {enabled&&open&&<div className="space-y-2 border-t border-white/10 pt-2">
+      {error&&<p role="alert" className="text-xs text-red-300">{error}</p>}
+      <div className="flex justify-between"><span className="text-xs font-semibold">Discussion</span><button type="button" disabled={busy} onClick={()=>void load()} className="text-xs text-[#f2c75c]">Refresh</button></div>
+      {comments.map(comment=><div key={comment.id} className="rounded-lg bg-white/5 p-2"><div className="flex items-center justify-between"><span className="text-xs font-semibold text-[#f2c75c]">@{comment.user.username}</span>{(canModerate||comment.userId===userId)&&<button type="button" aria-label="Delete comment" disabled={busy} onClick={()=>void remove(comment.id)} className="grid h-8 w-8 place-items-center text-white/65"><Trash2 size={14}/></button>}</div><p className="select-text whitespace-pre-wrap break-words text-sm">{comment.content}</p></div>)}
+      {!busy&&!comments.length&&!error&&<p className="text-xs text-white/50">No comments yet.</p>}
+      {cursor&&<button type="button" disabled={busy} onClick={()=>void load(cursor)} className="min-h-10 w-full text-xs text-[#f2c75c]">Load older comments</button>}
+      <form onSubmit={event=>{event.preventDefault();void send();}} className="flex items-end gap-2"><textarea aria-label="Write a comment" maxLength={1000} rows={2} value={draft} onChange={event=>setDraft(event.target.value)} placeholder="Write a comment" className="min-w-0 flex-1 resize-none rounded-lg bg-black/30 p-2 text-sm text-white outline-none focus:ring-1 focus:ring-[#d6a83f]"/><button type="submit" disabled={busy||!draft.trim()} className="min-h-11 rounded-lg bg-[#d6a83f] px-3 text-xs font-semibold text-black disabled:opacity-40">{busy?<Loader2 size={15} className="animate-spin"/>:'Send'}</button></form>
+    </div>}
+  </div>;
+}
