@@ -190,6 +190,7 @@ export const getReels = async (req: AuthRequest, res: Response): Promise<void> =
             username: true,
             fullName: true,
             avatar: true,
+            profile: { select: { avatarUrl: true } },
             verified: true,
             ...BADGE_USER_SELECT,
           },
@@ -298,6 +299,7 @@ export const getReelById = async (req: AuthRequest, res: Response): Promise<void
             username: true,
             fullName: true,
             avatar: true,
+            profile: { select: { avatarUrl: true } },
             verified: true,
             ...BADGE_USER_SELECT,
           },
@@ -409,7 +411,7 @@ export const commentOnReel = async (req: AuthRequest, res: Response): Promise<vo
         content: content.trim(),
       },
       include: {
-        user: { select: { id: true, username: true, fullName: true, avatar: true, verified: true, ...BADGE_USER_SELECT } },
+        user: { select: { id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT } },
         _count: { select: { likes: true } },
       },
     });
@@ -434,7 +436,7 @@ export const getReelComments = async (req: AuthRequest, res: Response): Promise<
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       include: {
-        user: { select: { id: true, username: true, fullName: true, avatar: true, verified: true, ...BADGE_USER_SELECT } },
+        user: { select: { id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true, ...BADGE_USER_SELECT } },
         likes: userId ? { where: { userId }, select: { id: true } } : false,
         _count: { select: { likes: true } },
       },
