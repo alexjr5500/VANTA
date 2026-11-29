@@ -892,18 +892,16 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     const request = ++conversationListRequestRef.current;
     const requested = requestedConversationRef.current;
     try {
-      const data = await apiGet<any>('/api/messages', token, background ? { skipCache: true } : { cacheTTL: 1000 });
+      const data = await apiGet<any>('/api/messages', token, background || requested ? { skipCache: true } : { cacheTTL: 1000 });
       const convList = [...(Array.isArray(data) ? data : data?.conversations ?? data?.data ?? [])];
-      let cursor = data?.nextCursor ?? null;
-      // An existing Homes enquiry can refer to a conversation beyond page one.
-      // Bound the lookup and preserve the cursor for manual pagination.
-      const seenCursors = new Set<string>();
-      while (requested && !convList.some((conv: any) => conv.id === requested) && cursor && seenCursors.size < 5 && !seenCursors.has(cursor)) {
-        seenCursors.add(cursor);
-        const page = await apiGet<any>(`/api/messages?limit=25&cursor=${encodeURIComponent(cursor)}`, token, { skipCache: true });
-        if (conversationListRequestRef.current !== request) return;
-        for (const conv of page?.conversations ?? []) if (!convList.some((existing: any) => existing.id === conv.id)) convList.push(conv);
-        cursor = page?.nextCursor ?? null;
+      const cursor = data?.nextCursor ?? null;
+      // Resolve deep links by exact ID, without making chat-list success depend on lookup success.
+      if (requested && !convList.some((conv: any) => conv.id === requested)) {
+        try {
+          const target = await apiGet<any>(`/api/messages?conversationId=${encodeURIComponent(requested)}`, token, { skipCache: true });
+          const match = target?.conversations?.find((conv: any) => conv.id === requested);
+          if (match) convList.push(match);
+        } catch { /* Keep the normal chat list available; the target can be retried. */ }
       }
       if (conversationListRequestRef.current !== request) return;
       setDeepLinkIssue(requested && !convList.some((conv: any) => conv.id === requested) ? requested : null);
@@ -951,6 +949,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       });
       loadedConversationSession.current = token;
       setConversations(normalizedConversations);
+      setError(null);
       setConversationCursor(cursor);
     } catch (err: any) {
       if (conversationListRequestRef.current !== request) return;
@@ -1002,9 +1001,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     }
   }, [token, user?.id, showToast]);
 
-  useEffect(() => { fetchConversations(); }, [fetchConversations]);
   useEffect(() => {
-    if (requestedConversationId && activeConversationRef.current !== requestedConversationId) void fetchConversations(true).catch(() => setDeepLinkIssue(requestedConversationId));
+    if (!requestedConversationId) { void fetchConversations(); return; }
+    if (activeConversationRef.current !== requestedConversationId) void fetchConversations(true).catch(() => setDeepLinkIssue(requestedConversationId));
   }, [requestedConversationId, fetchConversations]);
 
   // Keep the global header Chat badge in sync with this page's per-conversation
@@ -2978,7 +2977,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           </div>
         )}
 
-        {deepLinkIssue && deepLinkIssue === requestedConversationId && !conversations.some(conversation => conversation.id === deepLinkIssue) && <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[.08] px-4 py-3 text-xs text-white/65"><span>Could not find the requested conversation. Refresh or load more chats.</span><button type="button" className="shrink-0 text-[#dfbd55]" onClick={() => void fetchConversations(true).catch(() => undefined)}>Retry</button></div>}
+        {deepLinkIssue && deepLinkIssue === requestedConversationId && !conversations.some(conversation => conversation.id === deepLinkIssue) && <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[.08] px-4 py-3 text-xs text-white/65"><span>Could not open the requested conversation. Your other chats are still available.</span><button type="button" className="shrink-0 text-[#dfbd55]" onClick={() => void fetchConversations(true).catch(() => undefined)}>Retry</button></div>}
         {error && loadedConversationSession.current === token && <div role="status" className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[.08] px-4 py-3 text-xs text-white/65"><span>Could not refresh chats. Your loaded conversations are still available.</span><button type="button" className="shrink-0 text-[#dfbd55]" onClick={() => void fetchConversations()}>Retry</button></div>}
         {/* Conversation List */}
         <PullToRefresh onRefresh={() => fetchConversations(true)} className="min-h-0 w-full flex-1 touch-pan-y" ariaLabel="Your conversations">
