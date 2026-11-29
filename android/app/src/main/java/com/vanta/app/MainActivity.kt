@@ -206,6 +206,15 @@ class MainActivity : Activity() {
             webView.restoreState(savedInstanceState) ?: webView.loadUrl(VANTA_ORIGIN)
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(android.app.NotificationManager::class.java)
+            if (manager.getNotificationChannel(VantaFirebaseMessagingService.CHANNEL_ID) == null) {
+                manager.createNotificationChannel(android.app.NotificationChannel(
+                    VantaFirebaseMessagingService.CHANNEL_ID, "VANTA notifications",
+                    android.app.NotificationManager.IMPORTANCE_HIGH
+                ))
+            }
+        }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4111)
         }
