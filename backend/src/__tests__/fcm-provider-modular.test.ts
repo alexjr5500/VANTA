@@ -88,7 +88,7 @@ describe("FCM modular SDK integration", () => {
       expect(sendEachForMulticast).toHaveBeenCalledWith(expect.objectContaining({
         android: expect.objectContaining({
           priority: expected, ttl: 45000,
-          notification: { title: payload.title, body: payload.body },
+          notification: { title: payload.title, body: payload.body, channelId: "vanta_notifications" },
         }),
       }));
     }
