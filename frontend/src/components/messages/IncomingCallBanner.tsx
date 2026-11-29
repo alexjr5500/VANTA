@@ -123,7 +123,7 @@ export default function IncomingCallBanner({
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: -90, opacity: 0 }}
           transition={{ type: 'spring', damping: 26, stiffness: 340 }}
-          className="pointer-events-none fixed inset-x-0 top-0 z-[110] px-3 pt-[max(10px,env(safe-area-inset-top))]"
+          className="pointer-events-none fixed inset-x-0 top-0 z-[110] px-3 pt-[max(10px,var(--vanta-edge-safe-top,env(safe-area-inset-top)))]"
           data-call-status="incoming"
           role="dialog"
           aria-label={label}

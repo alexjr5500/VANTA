@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 export type NativeSettings={nonce:string;linkMode:'browser'|'custom_tab';pinSupported:boolean;version:string;versionCode:number};
-type NativeBridge={setChatSystemBars?:(nonce:string,active:boolean,light:boolean)=>void;setShopSystemBars?:(nonce:string,active:boolean)=>void;setExternalLinkMode:(nonce:string,mode:'browser'|'custom_tab',id:string)=>void;requestChatWidget:(nonce:string,id:string)=>void};
+type NativeBridge={setGlobalSystemBars?:(nonce:string,active:boolean,light:boolean)=>void;setReelsSystemBars?:(nonce:string,active:boolean)=>void;setChatSystemBars?:(nonce:string,active:boolean,light:boolean)=>void;setShopSystemBars?:(nonce:string,active:boolean)=>void;setExternalLinkMode:(nonce:string,mode:'browser'|'custom_tab',id:string)=>void;requestChatWidget:(nonce:string,id:string)=>void};
 type NativeWindow=Window & {__VANTA_NATIVE_SETTINGS__?:NativeSettings;VantaNativeSettings?:NativeBridge};
 const nativeWindow=()=>window as NativeWindow;
 export function useNativeSettings(){
@@ -63,4 +63,58 @@ export function useChatSystemBars(open: boolean) {
     window.addEventListener('vanta-native-settings-ready', ready);
     return () => { observer.disconnect(); window.removeEventListener('vanta-native-settings-ready', ready); apply(false); };
   }, [open]);
+}
+
+
+/** The updated APK enables full-height video only after its web layout is ready. */
+export function useReelsSystemBars(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const apply = (enabled: boolean) => {
+      const w = nativeWindow();
+      const nonce = w.__VANTA_NATIVE_SETTINGS__?.nonce;
+      if (nonce) {
+        try { w.VantaNativeSettings?.setReelsSystemBars?.(nonce, enabled); }
+        catch { /* Browser and older APK retain their existing layout. */ }
+      }
+    };
+    const ready = () => apply(true);
+    apply(true);
+    window.addEventListener('vanta-native-settings-ready', ready);
+    return () => {
+      window.removeEventListener('vanta-native-settings-ready', ready);
+      apply(false);
+    };
+  }, [active]);
+}
+
+
+/** Native opt-in applies to every VANTA route, including the unauthenticated
+ * shell. Old APKs and ordinary browsers have no global bridge and are unchanged. */
+export function useGlobalSystemBars() {
+  useEffect(() => {
+    const root = document.documentElement;
+    const apply = (active: boolean) => {
+      const w = nativeWindow();
+      const nonce = w.__VANTA_NATIVE_SETTINGS__?.nonce;
+      if (nonce) {
+        try { w.VantaNativeSettings?.setGlobalSystemBars?.(nonce, active, root.classList.contains('light')); }
+        catch { /* Keep the old host layout when the bridge is absent. */ }
+      }
+    };
+    const ready = () => apply(true);
+    let light = root.classList.contains('light');
+    const observer = new MutationObserver(() => {
+      const next = root.classList.contains('light');
+      if (next !== light) { light = next; ready(); }
+    });
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+    apply(true);
+    window.addEventListener('vanta-native-settings-ready', ready);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('vanta-native-settings-ready', ready);
+      apply(false);
+    };
+  }, []);
 }

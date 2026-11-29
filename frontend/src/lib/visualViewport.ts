@@ -50,7 +50,7 @@ function applyToRoot(state: VisualViewportState): void {
   root.style.setProperty('--vanta-vh', `${state.height}px`);
   root.style.setProperty('--vanta-vh-offset', `${state.offsetTop}px`);
   root.style.setProperty('--vanta-kb', `${state.keyboard}px`);
-  root.style.setProperty('--vanta-safe-bottom', `calc(env(safe-area-inset-bottom, 0px) + ${state.keyboard}px)`);
+  root.style.setProperty('--vanta-safe-bottom', `calc(var(--vanta-edge-safe-bottom, env(safe-area-inset-bottom, 0px)) + ${state.keyboard}px)`);
 }
 
 function sync(force = false): void {
@@ -96,5 +96,5 @@ export function getVisualViewportState(): VisualViewportState {
 }
 
 export function keyboardStyle(state: VisualViewportState): CSSProperties {
-  return { bottom: `calc(env(safe-area-inset-bottom, 0px) + ${state.keyboard}px)` };
+  return { bottom: `calc(var(--vanta-edge-safe-bottom, env(safe-area-inset-bottom, 0px)) + ${state.keyboard}px)` };
 }

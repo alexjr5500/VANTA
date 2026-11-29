@@ -129,7 +129,7 @@ export default function CreateHub({ open, onClose }: CreateHubProps) {
             animate="visible"
             exit="exit"
           >
-            <div className="flex max-h-[min(560px,calc(var(--vanta-vh,100dvh)-1rem))] flex-col overflow-hidden rounded-t-[24px] border border-b-0 border-white/[0.08] bg-[#1F2630] pb-[env(safe-area-inset-bottom)] shadow-[0_-18px_55px_rgba(0,0,0,0.45)]">
+            <div className="flex max-h-[min(560px,calc(var(--vanta-vh,100dvh)-1rem))] flex-col overflow-hidden rounded-t-[24px] border border-b-0 border-white/[0.08] bg-[#1F2630] pb-[var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))] shadow-[0_-18px_55px_rgba(0,0,0,0.45)]">
               <div className="mx-auto mt-2.5 h-1 w-9 rounded-full bg-white/20" />
 
               <header className="flex shrink-0 items-center justify-between px-5 pb-3 pt-4">

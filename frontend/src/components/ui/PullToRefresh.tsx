@@ -188,7 +188,7 @@ export default function PullToRefresh({
           'transition-opacity duration-200'
         )}
         style={{
-          top: `calc(env(safe-area-inset-top) + ${Math.max(4, shown - 6)}px)`,
+          top: `calc(var(--vanta-edge-safe-top,env(safe-area-inset-top)) + ${Math.max(4, shown - 6)}px)`,
           opacity: active ? 1 : 0,
           transform: `translate(-50%, ${refreshing ? 0 : -6}px) scale(${reduceMotion ? 1 : 0.85 + progress * 0.15})`,
           transition: reduceMotion ? 'none' : undefined,

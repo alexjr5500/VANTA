@@ -3893,3 +3893,150 @@ html.vanta-native-android.vanta-native-chat-edge .vanta-direct-chat .vanta-direc
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
+
+
+/* Native edge-to-edge rollout: the updated APK supplies actual system-bar
+   insets after the web surface opts in. Existing browser and APK layouts are
+   intentionally unaffected by these rules. */
+html.vanta-native-reels-edge .vanta-reels-edge-header {
+  height: calc(3.5rem + var(--vanta-edge-safe-top, 0px));
+  padding-top: var(--vanta-edge-safe-top, 0px);
+}
+html.vanta-native-reels-edge .vanta-reels-edge-top-actions {
+  top: calc(4rem + var(--vanta-edge-safe-top, 0px));
+}
+html.vanta-native-reels-edge .vanta-reels-edge-toast {
+  bottom: calc(6rem + var(--vanta-edge-safe-bottom, 0px));
+}
+html.vanta-native-reels-edge .vanta-comment-composer {
+  padding-bottom: max(4px, var(--vanta-edge-safe-bottom, 0px));
+}
+html.vanta-native-reels-edge .vanta-reel-comments {
+  max-height: calc(var(--vanta-vh, 100dvh) - var(--vanta-edge-safe-top, 0px));
+}
+
+
+/* Global Android edge-to-edge. This class is added only after the updated APK
+   supplies insets. The media/background fills the window; touch controls stay
+   in the usable region. Browser and old APK rules above are preserved. */
+html.vanta-native-global-edge {
+  --vanta-edge-safe-top: env(safe-area-inset-top, 0px);
+  --vanta-edge-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+/* The auth wrapper must not change the existing browser/older APK layout. */
+.vanta-edge-auth-shell { display: contents; }
+html.vanta-native-global-edge .vanta-edge-auth-shell {
+  display: block;
+  padding-top: var(--vanta-edge-safe-top);
+  padding-bottom: var(--vanta-edge-safe-bottom);
+  min-height: 100dvh;
+}
+html.vanta-native-global-edge .vanta-app-shell[data-vanta-edge-surface="standard"] > div > .vanta-edge-content {
+  padding-top: var(--vanta-edge-safe-top);
+}
+html.vanta-native-global-edge .vanta-app-shell[data-vanta-edge-surface="standard"][data-vanta-edge-nav="hidden"] > div > .vanta-edge-content {
+  padding-bottom: var(--vanta-edge-safe-bottom);
+}
+html.vanta-native-global-edge .vanta-app-shell[data-vanta-edge-surface="standard"] .vanta-edge-content {
+  --vanta-content-vh: calc(var(--vanta-vh, 100dvh) - var(--vanta-edge-safe-top) - var(--vanta-edge-safe-bottom));
+}
+html.vanta-native-global-edge .vanta-settings-nav,
+html.vanta-native-global-edge .vanta-creator-bottom-nav {
+  padding-bottom: var(--vanta-edge-safe-bottom);
+}
+html.vanta-native-global-edge [data-vanta-page="home"] .vanta-story-tray {
+  padding-top: calc(4px + var(--vanta-edge-safe-top));
+}
+html.vanta-native-global-edge [data-vanta-page="discover"] > header {
+  height: calc(3rem + var(--vanta-edge-safe-top));
+  padding-top: var(--vanta-edge-safe-top);
+}
+html.vanta-native-global-edge .profile-page .profile-cover::after {
+  background: linear-gradient(to bottom, rgba(0,0,0,.5), transparent max(48px, var(--vanta-edge-safe-top)), rgba(0,0,0,.12));
+}
+html.vanta-native-global-edge .profile-page {
+  padding-bottom: calc(64px + var(--vanta-edge-safe-bottom));
+}
+html.vanta-native-global-edge .vanta-edge-notification {
+  top: calc(1rem + var(--vanta-edge-safe-top));
+}
+html.vanta-native-global-edge .vanta-edge-menu {
+  top: calc(3.75rem + var(--vanta-edge-safe-top));
+  max-height: calc(var(--vanta-vh, 100dvh) - 5rem - var(--vanta-edge-safe-top) - var(--vanta-edge-safe-bottom));
+}
+/* Direct conversations already own both insets; all other chat modes need
+   safe space for the title, selection actions, and the message composer. */
+html.vanta-native-global-edge:not(.vanta-native-chat-edge) .chat-screen {
+  padding-top: var(--vanta-edge-safe-top);
+  padding-bottom: var(--vanta-edge-safe-bottom);
+}
+html.vanta-native-global-edge .vanta-chat-attachment-tabs {
+  padding-bottom: var(--vanta-edge-safe-bottom) !important;
+}
+html.vanta-native-global-edge .vanta-entity-create > header {
+  padding-top: calc(6px + var(--vanta-edge-safe-top)) !important;
+}
+html.vanta-native-global-edge .vanta-entity-create footer {
+  padding-bottom: calc(6px + var(--vanta-edge-safe-bottom)) !important;
+}
+html.vanta-native-global-edge .vanta-community-compact-header {
+  --community-safe-top: var(--vanta-edge-safe-top);
+}
+html.vanta-native-global-edge .vanta-community-settings-nav {
+  top: calc(48px + var(--vanta-edge-safe-top));
+}
+html.vanta-native-global-edge .vanta-status-action-footer {
+  padding-bottom: max(var(--vanta-kb, 0px), var(--vanta-edge-safe-bottom)) !important;
+}
+html.vanta-native-global-edge .vanta-comment-composer {
+  padding-bottom: max(4px, var(--vanta-edge-safe-bottom));
+}
+html.vanta-native-global-edge .vanta-shop-screen {
+  padding-top: var(--vanta-edge-safe-top) !important;
+}
+html.vanta-native-global-edge .vanta-shop-screen footer {
+  padding-bottom: max(8px, var(--vanta-edge-safe-bottom)) !important;
+}
+html.vanta-native-global-edge .vanta-reply-toolbar {
+  padding-bottom: var(--vanta-edge-safe-bottom) !important;
+}
+html.vanta-native-global-edge .vanta-app-shell[data-vanta-edge-nav="hidden"][data-vanta-edge-surface="standard"] .vanta-reply-toolbar {
+  padding-bottom: 0 !important; /* the shared shell already reserves this inset */
+}
+/* Common portal sheets need a safe bottom edge even if their parent route
+   already manages its own insets; do not inset the full-screen scrim. */
+html.vanta-native-global-edge :where([role="dialog"][class~="fixed"][class~="bottom-0"]:not([class~="inset-0"]):not([class*="safe-area"]):not([class*="vanta-edge-safe"])) {
+  margin-bottom: var(--vanta-edge-safe-bottom);
+}
+
+
+html.vanta-native-global-edge .vanta-edge-auth-shell:has(.auth-shell) {
+  padding-block: 0;
+}
+html.vanta-native-global-edge .vanta-app-shell[data-vanta-edge-surface="standard"] > div > .vanta-edge-content {
+  background: linear-gradient(to bottom, var(--header-surface) 0 var(--vanta-edge-safe-top), transparent var(--vanta-edge-safe-top));
+}
+html.vanta-native-global-edge .vanta-app-shell[data-vanta-edge-surface="standard"] [data-vanta-scroll] {
+  scroll-padding-bottom: var(--vanta-edge-safe-bottom);
+}
+html.vanta-native-global-edge .vanta-app-shell[data-vanta-edge-surface="standard"] .vanta-edge-content:has([data-vanta-console-workspace="admin"]) {
+  padding-top: 0;
+}
+
+
+/* Profile sub-pages and loading states may not render a cover image. Keep
+   those controls safe while the actual profile cover remains full bleed. */
+html.vanta-native-global-edge .vanta-app-shell[data-vanta-edge-surface="feed"]:not(:has([data-vanta-page="home"], [data-vanta-page="discover"], [data-vanta-page="profile"])) > div > .vanta-edge-content {
+  padding-top: var(--vanta-edge-safe-top);
+  padding-bottom: var(--vanta-edge-safe-bottom);
+}
+html.vanta-native-global-edge .vanta-conversation-info {
+  padding-top: var(--vanta-edge-safe-top);
+  padding-bottom: var(--vanta-edge-safe-bottom);
+}
+html.vanta-native-global-edge .vanta-entity-settings {
+  padding-bottom: var(--vanta-edge-safe-bottom);
+}
+html.vanta-native-global-edge .vanta-entity-settings > .vanta-community-compact-header {
+  padding-top: var(--vanta-edge-safe-top);
+}

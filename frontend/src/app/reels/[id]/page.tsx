@@ -402,7 +402,7 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/70" />
 
       {/* Top overlay — back, mute, more. */}
-      <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 px-3 pt-[calc(env(safe-area-inset-top)+8px)]">
+      <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 px-3 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+8px)]">
         <button type="button" onClick={back} aria-label="Go back" className="grid h-10 w-10 place-items-center rounded-full text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"><ArrowLeft size={21} /></button>
         <div className="flex items-center gap-1">
           <button type="button" onClick={() => setMuted(value => !value)} aria-label={muted ? 'Unmute reel' : 'Mute reel'} className="grid h-10 w-10 place-items-center rounded-full text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">{muted ? <VolumeX size={19} /> : <Volume2 size={19} />}</button>
@@ -445,7 +445,7 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
       )}
 
       {/* Bottom-left overlay — creator, caption, compact metadata. */}
-      <div className="absolute inset-x-0 bottom-0 z-20 px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pr-20">
+      <div className="absolute inset-x-0 bottom-0 z-20 px-4 pb-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+16px)] pr-20">
         <Link href={`/profile/${creator.username}`} className="flex min-w-0 items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
           <Avatar userId={creator.id} src={creator.avatar} alt={creator.username} size="sm" />
           <span className="min-w-0">
@@ -468,7 +468,7 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
         </div>
       </div>
       {/* Right action rail — lightweight icon actions, gold active states. */}
-      <div className="absolute bottom-[calc(env(safe-area-inset-bottom)+20px)] right-2 z-20 flex flex-col items-center gap-3">
+      <div className="absolute bottom-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+20px)] right-2 z-20 flex flex-col items-center gap-3">
         <ReelRailAction icon={<Heart className={liked ? 'fill-current' : ''} />} label={formatCount(likeCount)} ariaLabel={liked ? 'Unlike reel' : 'Like reel'} onClick={() => void toggleLike()} active={liked} />
         <ReelRailAction icon={<MessageCircle />} label={formatCount(commentCount)} ariaLabel="Open comments" onClick={openComments} />
         <ReelRailAction icon={<RefreshCw />} label={formatCount(reel.reposts || 0)} ariaLabel={reel.isReposted ? 'Remove repost' : 'Repost reel'} onClick={() => void repost()} active={Boolean(reel.isReposted)} />
@@ -478,7 +478,7 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
       </div>
 
       {/* Playback progress. */}
-      <div className="absolute inset-x-0 bottom-0 z-30 h-0.5 bg-white/15">
+      <div className="absolute inset-x-0 bottom-[var(--vanta-edge-safe-bottom,0px)] z-30 h-0.5 bg-white/15">
         <span className="block h-full bg-white transition-[width] duration-100" style={{ width: `${progress}%` }} />
       </div>
     </div>
@@ -584,7 +584,7 @@ function ReelErrorState({ onRetry }: { onRetry: () => void }) {
 /** Floating back affordance used by the immersive loading / error states. */
 function ReelOverlayBack({ back }: { back: () => void }) {
   return (
-    <div className="absolute inset-x-0 top-0 z-20 flex items-center px-3 pt-[calc(env(safe-area-inset-top)+8px)]">
+    <div className="absolute inset-x-0 top-0 z-20 flex items-center px-3 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+8px)]">
       <button type="button" onClick={back} aria-label="Go back" className="grid h-10 w-10 place-items-center rounded-full text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"><ArrowLeft size={21} /></button>
     </div>
   );
@@ -618,7 +618,7 @@ function ReelSignInSheet({ close }: { close: () => void }) {
         initial={{ opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 18 }}
-        className="fixed bottom-[var(--vanta-kb,0px)] left-0 right-0 z-50 mx-auto w-full max-w-md rounded-t-xl border border-white/[0.1] bg-[#161616] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl"
+        className="fixed bottom-[var(--vanta-kb,0px)] left-0 right-0 z-50 mx-auto w-full max-w-md rounded-t-xl border border-white/[0.1] bg-[#161616] p-5 pb-[calc(1.25rem+var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))] shadow-2xl"
       >
         <div className="mb-3 flex items-center justify-between">
           <h2 className="font-semibold text-white">Join the conversation</h2>
@@ -637,7 +637,7 @@ function ReelSignInSheet({ close }: { close: () => void }) {
 function ReportReelSheet({ username, pending, submit, close }: { username: string; pending: boolean; submit: (_category: string) => void; close: () => void }) {
   const categories = ['Spam or misleading', 'Harassment or hate', 'Nudity or sexual content', 'Violence or dangerous acts', 'Copyright infringement'];
   return <><motion.button initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close} aria-label="Close report options" className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm" />
-    <motion.section role="dialog" aria-modal="true" aria-label="Report reel" initial={{ opacity: 0, y: 18, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 18, scale: .98 }} className="fixed bottom-[var(--vanta-kb,0px)] left-0 right-0 z-50 mx-auto max-h-[calc(var(--vanta-vh,100dvh)-8px)] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-lg border border-white/10 bg-[#161616] p-4 shadow-2xl">
+    <motion.section role="dialog" aria-modal="true" aria-label="Report reel" initial={{ opacity: 0, y: 18, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 18, scale: .98 }} className="fixed bottom-[var(--vanta-kb,0px)] left-0 right-0 z-50 mx-auto max-h-[calc(var(--vanta-vh,100dvh)-8px)] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-lg border border-white/10 bg-[#161616] p-4 pb-[calc(1rem+var(--vanta-edge-safe-bottom,0px))] shadow-2xl">
       <header className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Report Reel</h2><button type="button" onClick={close} className="grid h-9 w-9 place-items-center rounded-lg text-white/50 hover:bg-white/[.06]" aria-label="Close"><X size={18} /></button></header>
       <p className="mb-3 text-sm text-white/50">Tell us why this Reel by @{username} should be reviewed.</p>
       <div className="space-y-1">{categories.map(category => (

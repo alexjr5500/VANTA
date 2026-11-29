@@ -152,7 +152,7 @@ export default function GoLiveModal({ open, onClose }: GoLiveModalProps) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
             transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
-            className="fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] top-[max(12px,env(safe-area-inset-top))] z-[101] flex min-h-0 flex-col sm:inset-4"
+            className="fixed inset-x-3 bottom-[max(12px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))] top-[max(12px,var(--vanta-edge-safe-top,env(safe-area-inset-top)))] z-[101] flex min-h-0 flex-col sm:inset-4"
             role="dialog"
             aria-modal="true"
             aria-label="Go live"
@@ -358,7 +358,7 @@ export default function GoLiveModal({ open, onClose }: GoLiveModalProps) {
               </div>
 
               {/* Footer */}
-              <div className="shrink-0 border-t border-white/[0.06] px-5 py-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+              <div className="shrink-0 border-t border-white/[0.06] px-5 py-4 pb-[max(16px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))]">
                 <div className="flex items-center gap-3">
                   <button
                     onClick={handleClose}

@@ -620,7 +620,7 @@ const creator = current.group.user || {};
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/70 via-transparent to-black/75" />
 
       {/* Progress segments (one per story from the current user) */}
-      <div className="absolute inset-x-0 top-0 z-30 flex gap-[3px] px-2 pt-[max(0.7rem,env(safe-area-inset-top))]">
+      <div className="absolute inset-x-0 top-0 z-30 flex gap-[3px] px-2 pt-[max(0.7rem,var(--vanta-edge-safe-top,env(safe-area-inset-top)))]">
         {groupStories.map((story, segmentIndex) => {
           const isCurrentSegment = storyIndexInGroup === segmentIndex;
           const isDone = isCurrentSegment ? false : (segmentIndex < storyIndexInGroup || story.viewed);
@@ -644,7 +644,7 @@ const creator = current.group.user || {};
       </div>
 
       {/* Header */}
-      <header className="absolute inset-x-0 top-0 z-20 flex items-center gap-3 px-4 pb-4 pt-[max(1.25rem,calc(env(safe-area-inset-top)+1.25rem))]">
+      <header className="absolute inset-x-0 top-0 z-20 flex items-center gap-3 px-4 pb-4 pt-[max(1.25rem,calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+1.25rem))]">
         <button type="button" onClick={() => creator.username && router.push(`/profile/${creator.username}`)} aria-label="Open profile" className="flex min-w-0 items-center gap-3 text-left">
           <span className="relative">
             <Avatar src={creator.avatar} alt={creator.username || 'Story owner'} size="sm" />
@@ -689,7 +689,7 @@ const creator = current.group.user || {};
       </header>
 {/* Caption (media stories — TEXT stories render inside their own canvas) */}
       {!isText && (
-        <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/75 via-black/35 to-transparent px-4 pb-[max(6.5rem,calc(env(safe-area-inset-bottom)+6.5rem))] pr-28 pt-12">
+        <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/75 via-black/35 to-transparent px-4 pb-[max(6.5rem,calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+6.5rem))] pr-28 pt-12">
           {current.story.resharedFromUsername && (
             <p className="mb-2 flex items-center gap-1.5 text-xs text-white/70">
               <Repeat size={13}/> Reshared from @{current.story.resharedFromUsername}
@@ -701,7 +701,7 @@ const creator = current.group.user || {};
 
 {/* Story actions — owner sees engagement stats; viewers see Like → Comment → Reshare */}
       {/* Status actions: only Like, Comment and Reshare. Engagement counts are owner-only. */}
-      <div className="absolute bottom-0 right-0 z-10 flex flex-col items-center gap-3 p-3 pb-[max(1.15rem,env(safe-area-inset-bottom))]">
+      <div className="absolute bottom-0 right-0 z-10 flex flex-col items-center gap-3 p-3 pb-[max(1.15rem,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))]">
         <div className="flex flex-col items-center gap-4">
           {isOwner ? (
             <>
@@ -737,7 +737,7 @@ const creator = current.group.user || {};
       {viewers && (
         <>
           <button type="button" onClick={() => { setViewers(null); resumeStory('viewers'); }} aria-label="Close viewers" className="fixed inset-0 z-40 bg-black/65 backdrop-blur-sm"/>
-          <section role="dialog" aria-modal="true" aria-label="Story viewers" className="fixed inset-x-0 bottom-[var(--vanta-kb,0px)] z-50 mx-auto flex max-h-[72dvh] w-full max-w-md flex-col rounded-t-2xl border border-white/[0.08] bg-[#1F2630] pb-[env(safe-area-inset-bottom)] shadow-2xl">
+          <section role="dialog" aria-modal="true" aria-label="Story viewers" className="fixed inset-x-0 bottom-[var(--vanta-kb,0px)] z-50 mx-auto flex max-h-[72dvh] w-full max-w-md flex-col rounded-t-2xl border border-white/[0.08] bg-[#1F2630] pb-[var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))] shadow-2xl">
             <header className="flex min-h-16 items-center justify-between border-b border-white/[.08] px-5">
               <div><h2 className="font-semibold">Story viewers</h2><p className="text-xs text-[#c8c8cc]/55">{viewers.length} unique views</p></div>
               <button type="button" onClick={() => { setViewers(null); resumeStory('viewers'); }} className="grid h-11 w-11 place-items-center rounded-full text-[#c8c8cc]" aria-label="Close"><X size={20}/></button>
@@ -761,7 +761,7 @@ const creator = current.group.user || {};
       {reshareOpen && current && (
         <>
           <button type="button" onClick={() => { setReshareOpen(false); resumeStory('reshare'); }} aria-label="Close reshare composer" className="fixed inset-0 z-40 bg-black/65 backdrop-blur-sm" />
-          <section role="dialog" aria-modal="true" aria-label="Reshare to your Story" className="fixed inset-x-0 bottom-[var(--vanta-kb,0px)] z-50 mx-auto w-full max-w-md rounded-t-2xl border border-white/[0.08] bg-[#1F2630] p-4 pb-[env(safe-area-inset-bottom)] shadow-2xl">
+          <section role="dialog" aria-modal="true" aria-label="Reshare to your Story" className="fixed inset-x-0 bottom-[var(--vanta-kb,0px)] z-50 mx-auto w-full max-w-md rounded-t-2xl border border-white/[0.08] bg-[#1F2630] p-4 pb-[var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))] shadow-2xl">
             <header className="mb-4 flex items-center justify-between">
               <div>
                 <h2 className="font-semibold">Reshare to your Story</h2>
@@ -813,7 +813,7 @@ const creator = current.group.user || {};
       {false && commentsOpen && current && (
         <>
           <button type="button" onClick={() => { setCommentsOpen(false); resumeStory('comments'); }} aria-label="Close comments" className="fixed inset-0 z-40 bg-black/65 backdrop-blur-sm" />
-          <section role="dialog" aria-modal="true" aria-label="Story comments" className="fixed inset-x-0 bottom-[var(--vanta-kb,0px)] z-50 mx-auto flex max-h-[calc(var(--vanta-vh,100dvh)-8px)] w-full max-w-md flex-col rounded-t-3xl border border-white/10 bg-[#151517] pb-[env(safe-area-inset-bottom)]">
+          <section role="dialog" aria-modal="true" aria-label="Story comments" className="fixed inset-x-0 bottom-[var(--vanta-kb,0px)] z-50 mx-auto flex max-h-[calc(var(--vanta-vh,100dvh)-8px)] w-full max-w-md flex-col rounded-t-3xl border border-white/10 bg-[#151517] pb-[var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))]">
             <header className="flex min-h-16 items-center justify-between border-b border-white/[.08] px-5">
               <div>
                 <h2 className="font-semibold">Comments</h2>
@@ -884,7 +884,7 @@ const creator = current.group.user || {};
       {replyOpen && (
         <>
           <button type="button" onClick={() => { setReplyOpen(false); resumeStory('reply'); }} aria-label="Close reply composer" className="fixed inset-0 z-40 bg-black/65" />
-          <section role="dialog" aria-modal="true" aria-label="Reply to story" className="fixed inset-x-0 bottom-[var(--vanta-kb,0px)] z-50 mx-auto w-full max-w-md rounded-t-3xl border border-white/10 bg-[#151517] p-5 pb-[env(safe-area-inset-bottom)]">
+          <section role="dialog" aria-modal="true" aria-label="Reply to story" className="fixed inset-x-0 bottom-[var(--vanta-kb,0px)] z-50 mx-auto w-full max-w-md rounded-t-3xl border border-white/10 bg-[#151517] p-5 pb-[var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))]">
             <header className="mb-4 flex items-center justify-between">
               <div>
                 <h2 className="font-semibold">Reply to @{creator.username || 'story'}</h2>

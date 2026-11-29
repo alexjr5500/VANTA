@@ -91,7 +91,7 @@ export default function ImageViewer({ src, alt = 'Image', onClose }: ImageViewer
             type="button"
             onClick={handleClose}
             aria-label="Close image"
-            className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+            className="absolute right-3 top-[max(0.75rem,var(--vanta-edge-safe-top,env(safe-area-inset-top)))] z-10 grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
           >
             <X size={20} aria-hidden="true" />
           </button>

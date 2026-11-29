@@ -294,7 +294,7 @@ function Menu({
   return (
     <div className="flex h-full flex-col overflow-y-auto scrollbar-hide bg-[#050506]">
       {/* Header — compact: close, title, verified/quota pill */}
-      <header className="flex shrink-0 items-center justify-between px-4 pb-1 pt-[max(env(safe-area-inset-top,0px),10px)]">
+      <header className="flex shrink-0 items-center justify-between px-4 pb-1 pt-[max(var(--vanta-edge-safe-top,env(safe-area-inset-top,0px)),10px)]">
         <button
           type="button"
           onClick={onClose}
@@ -394,7 +394,7 @@ function Menu({
       {/* Next CTA — gold only when a choice is active */}
       <footer
         className="shrink-0 border-t border-white/[0.07] bg-[#0b0b0e]/95 px-4 pt-3"
-        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + var(--vanta-kb, 0px) + 16px)' }}
+        style={{ paddingBottom: 'calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom,0px)) + var(--vanta-kb, 0px) + 16px)' }}
       >
         <button
           type="button"

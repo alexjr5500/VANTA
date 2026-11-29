@@ -242,7 +242,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', damping: 28, stiffness: 240 }}
-              className="fixed inset-y-0 left-0 z-50 flex w-[min(288px,calc(100vw-2.5rem))] flex-col border-r border-console-border bg-console-bg2 pt-[env(safe-area-inset-top)]"
+              className="fixed inset-y-0 left-0 z-50 flex w-[min(288px,calc(100vw-2.5rem))] flex-col border-r border-console-border bg-console-bg2 pt-[var(--vanta-edge-safe-top,env(safe-area-inset-top))]"
               aria-label="Admin navigation"
             >
               <div className="flex h-[var(--vc-header-h)] shrink-0 items-center justify-between gap-2 border-b border-console-border px-3">
@@ -263,7 +263,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         )}
       </AnimatePresence>
       {/* Desktop persistent rail — stable while moving between sections. */}
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[var(--vc-sidebar-w)] flex-col border-r border-console-border bg-console-bg2 pt-[env(safe-area-inset-top)] lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[var(--vc-sidebar-w)] flex-col border-r border-console-border bg-console-bg2 pt-[var(--vanta-edge-safe-top,env(safe-area-inset-top))] lg:flex">
         <div className="flex h-[var(--vc-header-h)] shrink-0 items-center gap-2.5 border-b border-console-border px-4">
           <Link href="/admin" className="flex min-w-0 items-center gap-2.5">
             <VantaLogo size={24} />
@@ -287,7 +287,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           desktop it starts after the persistent rail. The content area below
           reserves its full height (incl. safe-area inset) as top padding so no
           content is ever hidden behind it. */}
-      <header className="fixed inset-x-0 top-0 z-30 border-b border-console-border bg-console-bg2/95 pt-[env(safe-area-inset-top)] backdrop-blur-xl lg:left-[var(--vc-sidebar-w)]">
+      <header className="fixed inset-x-0 top-0 z-30 border-b border-console-border bg-console-bg2/95 pt-[var(--vanta-edge-safe-top,env(safe-area-inset-top))] backdrop-blur-xl lg:left-[var(--vc-sidebar-w)]">
         <div className="flex h-[var(--vc-header-h)] items-center justify-between gap-2 px-3 sm:px-4">
           <button onClick={() => setDrawerOpen(true)} className="vc-focus grid h-10 w-10 shrink-0 place-items-center rounded-[var(--vc-radius)] text-console-text-3 transition-colors hover:bg-white/[0.05] hover:text-console-text lg:hidden" aria-label="Open admin navigation">
             <Menu size={20} aria-hidden />
@@ -354,7 +354,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       {/* Content region: starts below the fixed header (safe-area inset plus the
           bar height reserved as top padding) and after the desktop rail. */}
       <div className="flex min-h-dvh flex-col lg:pl-[var(--vc-sidebar-w)]">
-        <main data-vanta-console-workspace="admin" className="w-full max-w-none min-w-0 flex-1 overflow-x-clip px-3 pb-10 pt-[calc(env(safe-area-inset-top)+var(--vc-header-h)+1rem)] sm:px-5 lg:px-7">
+        <main data-vanta-console-workspace="admin" className="w-full max-w-none min-w-0 flex-1 overflow-x-clip px-3 pb-10 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+var(--vc-header-h)+1rem)] sm:px-5 lg:px-7">
           {children}
         </main>
       </div>

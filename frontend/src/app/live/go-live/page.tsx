@@ -1083,7 +1083,7 @@ export default function GoLivePage() {
           ********************************************************************* */}
       {isPreLive && (
         <section className="absolute inset-0 z-20 flex flex-col" aria-label="Go Live setup">
-          <header className="flex shrink-0 items-center justify-between px-4 pt-[calc(env(safe-area-inset-top)+10px)]">
+          <header className="flex shrink-0 items-center justify-between px-4 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+10px)]">
             <button
               type="button"
               onClick={() => router.replace('/live')}
@@ -1108,7 +1108,7 @@ export default function GoLivePage() {
 
           <div className="min-h-0 flex-1" />
 
-          <div className="mx-3 mb-[calc(env(safe-area-inset-bottom)+12px)] rounded-3xl border border-white/[.09] bg-[#090909]/90 p-4 shadow-2xl backdrop-blur-xl sm:mx-auto sm:w-full sm:max-w-md">
+          <div className="mx-3 mb-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+12px)] rounded-3xl border border-white/[.09] bg-[#090909]/90 p-4 shadow-2xl backdrop-blur-xl sm:mx-auto sm:w-full sm:max-w-md">
             <div className="mb-4 flex items-center gap-3">
               <Avatar src={avatar} alt={displayName} size="md" />
               <div className="min-w-0 flex-1">
@@ -1157,7 +1157,7 @@ export default function GoLivePage() {
       {isLiveRoom && (
         <div className="absolute inset-0 z-20 flex flex-col" aria-label="Live room">
           {/* Minimal host status */}
-          <div className="flex shrink-0 items-center gap-2.5 px-4 pt-[calc(env(safe-area-inset-top)+10px)]">
+          <div className="flex shrink-0 items-center gap-2.5 px-4 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+10px)]">
             <button type="button" onClick={() => router.replace(`/profile/${user?.username || ''}`)} aria-label="Your profile" className="shrink-0">
               {/* Circular profile avatar — no square box around it */}
               <Avatar src={avatar} alt={displayName} size="md" />
@@ -1177,7 +1177,7 @@ export default function GoLivePage() {
           </div>
 
           {/* Top-right: viewers, cam/mic status, end live */}
-          <div className="absolute right-4 top-[calc(env(safe-area-inset-top)+10px)] flex flex-col items-end gap-2">
+          <div className="absolute right-4 top-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+10px)] flex flex-col items-end gap-2">
             <span className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/10 bg-black/45 px-2.5 text-xs font-semibold text-white backdrop-blur-md tabular-nums">
               <Eye size={13} className="text-[#F2C75C]" /> {formatNumber(viewers)}
             </span>
@@ -1274,7 +1274,7 @@ export default function GoLivePage() {
 
           {/* Bottom-right: circular control rail — Share lives in “More”; the rail is
               docked above the composer so the bottom chat composer is never covered */}
-          <div className="absolute bottom-[calc(env(safe-area-inset-bottom)+64px)] right-3 z-10 flex flex-col items-center gap-2.5">
+          <div className="absolute bottom-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+64px)] right-3 z-10 flex flex-col items-center gap-2.5">
             <LiveAction onPress={() => setChatOpen((v) => !v)} label="Chat" badge={chatLines.length} active={chatOpen}>
               <MessageCircle size={20} />
             </LiveAction>
@@ -1516,7 +1516,7 @@ export default function GoLivePage() {
               exit={{ y: 60, opacity: 0 }}
               transition={{ type: 'spring', damping: 28, stiffness: 320 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full rounded-t-3xl border-t border-white/10 bg-[#101013]/95 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-2 text-white shadow-2xl backdrop-blur-2xl"
+              className="relative w-full rounded-t-3xl border-t border-white/10 bg-[#101013]/95 px-4 pb-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+12px)] pt-2 text-white shadow-2xl backdrop-blur-2xl"
             >
               <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20" />
               <div className="flex items-center justify-between">
