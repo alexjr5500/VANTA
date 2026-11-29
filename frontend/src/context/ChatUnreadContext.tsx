@@ -47,25 +47,27 @@ export function ChatUnreadProvider({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     if (!token || !userId) { setChatUnreadCount(0); return; }
-    void refreshChatUnread();
-    const onFocus = () => void refreshChatUnread();
+    let lastAutomaticRead = -Infinity;
+    const onFocus = () => {
+      if (document.visibilityState === 'hidden' || !navigator.onLine) return;
+      const now = Date.now();
+      if (now - lastAutomaticRead < 2000) return;
+      lastAutomaticRead = now;
+      void refreshChatUnread();
+    };
+    onFocus();
     window.addEventListener('focus', onFocus);
 
     const socket = createSocket(token, 'chat-unread');
     const onChatUnreadCount = ({ count }: { count: number }) => setChatUnreadCount(safeCount(count));
-    const onAnyRefresh = () => { /* conversations:refresh also signals unread may have changed */ };
     socket.on('connect', onFocus);
     socket.on('chat_unread_count', onChatUnreadCount);
-    socket.on('message:new', onAnyRefresh);
-    socket.on('conversations:refresh', onAnyRefresh);
     socket.connect();
 
     return () => {
       window.removeEventListener('focus', onFocus);
       socket.off('connect', onFocus);
       socket.off('chat_unread_count', onChatUnreadCount);
-      socket.off('message:new', onAnyRefresh);
-      socket.off('conversations:refresh', onAnyRefresh);
       socket.disconnect();
     };
   }, [refreshChatUnread, token, userId]);
