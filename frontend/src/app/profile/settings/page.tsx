@@ -89,7 +89,7 @@ export default function SettingsPage() {
     <div className="bg-[var(--background)]">
       <header className="sticky top-0 z-30 -mx-4 flex h-14 items-center gap-2 bg-[var(--header-surface)] px-3">
         <button type="button" aria-label={tr('Go back')} onClick={() => router.push('/profile')}
-          className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--vanta-gold)] focus-visible:ring-2 focus-visible:ring-[var(--vanta-gold)]">
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-primary)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:ring-2 focus-visible:ring-[var(--active)]">
           <ArrowLeft size={21} aria-hidden="true" />
         </button>
         <div role="search" className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full bg-[var(--surface-active)] px-3">
@@ -102,14 +102,14 @@ export default function SettingsPage() {
         </div>
       </header>
       <h1 className="sr-only">{tr('Settings')}</h1>
-      <nav aria-label={tr('Settings')} className="-mx-4">
+      <nav aria-label={tr('Settings')} className="space-y-2">
         {rows.map(({ title, href, label, icon: Icon }) => (
           <Link key={title} href={href} prefetch={false} onClick={saveScroll}
-            className="flex min-h-[58px] items-center gap-4 px-5 py-3 text-[var(--foreground)] transition-colors hover:bg-[var(--surface-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]">
+            className="flex min-h-[58px] items-center gap-4 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-3 text-[var(--foreground)] transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]">
             <Icon size={21} strokeWidth={1.8} className="shrink-0 text-[var(--vanta-gold)]" aria-hidden="true" />
             <span className="min-w-0 flex-1 text-[15px] font-medium">{label}</span>
             {!searching && title === 'Account' && username && <span className="max-w-[35%] truncate text-xs opacity-60">@{username}</span>}
-            <ChevronRight size={17} className="shrink-0 opacity-40" aria-hidden="true" />
+            <ChevronRight size={17} className="shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
           </Link>
         ))}
       </nav>
