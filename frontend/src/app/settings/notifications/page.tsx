@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { useAuth } from '@/context/AuthContext';
-import { apiGet, apiPut } from '@/lib/apiClient';
+import { apiGet, apiPost, apiPut } from '@/lib/apiClient';
 import { usePush } from '@/context/PushContext';
 import { useToast } from '@/components/ui/Toast';
 import {
@@ -80,6 +80,8 @@ export default function NotificationSettingsPage() {
   const [loadError, setLoadError] = useState(false);
   const [revision, setRevision] = useState(0);
   const deviceActionLock = useRef(false);
+  const testLock = useRef(false);
+  const [testBusy, setTestBusy] = useState(false);
   const [savedKey, setSavedKey] = useState<string | null>(null);
 
   const pendingKeys = useRef(new Set<BackendKey>());
@@ -179,7 +181,19 @@ export default function NotificationSettingsPage() {
       deviceActionLock.current = false;
     }
   };
-  const showPushRetry = push.status === 'network-error' || push.status === 'permission-denied' || push.status === 'error';
+  const testNotification = async () => {
+    if (!token || !push.deviceId || !pushOnThisDevice || paused || loadError || testLock.current) return;
+    testLock.current = true; setTestBusy(true);
+    try {
+      await apiPost(`/api/push/devices/${encodeURIComponent(push.deviceId)}/test`, {}, token, undefined, { noRetry: true });
+      toast.success('Test notification sent', 'Check your Android notification panel.');
+    } catch {
+      toast.error('Could not send test notification', 'Check device permissions and server configuration.');
+    } finally {
+      testLock.current = false; setTestBusy(false);
+    }
+  };
+  const showPushRetry = push.status === 'network-error' || push.status === 'permission-denied' || push.status === 'error' || push.status === 'unconfigured';
 
   return (
     <div className="space-y-8 pb-24">
@@ -238,6 +252,12 @@ export default function NotificationSettingsPage() {
                 void changeDevicePush(enabled ? 'enable' : 'disable');
               }}
             />
+            {nativeAndroid && pushOnThisDevice && <div className="px-4 pb-3">
+              <button type="button" disabled={testBusy || paused || loadError} onClick={() => void testNotification()}
+                className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-white/[0.12] px-3 text-xs font-medium text-white disabled:opacity-50">
+                <BellRing size={14} aria-hidden="true" /> {testBusy ? 'Sending…' : 'Send test notification'}
+              </button>
+            </div>}
             {showPushRetry && (
               <div className="px-4 pb-3">
                 <button
