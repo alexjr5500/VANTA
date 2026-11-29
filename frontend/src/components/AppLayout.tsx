@@ -40,7 +40,7 @@ import { useNotifications } from '@/context/NotificationContext';
 import { useChatUnread } from '@/context/ChatUnreadContext';
 import { useCalls } from '@/context/CallContext';
 import { mountVisualViewport } from '@/lib/visualViewport';
-import { useReelsSystemBars } from '@/lib/nativeSettings';
+import { useGlobalSystemBars, useReelsSystemBars } from '@/lib/nativeSettings';
 import IncomingCallBanner from '@/components/messages/IncomingCallBanner';
 import ChatCallOverlay from '@/components/messages/ChatCallOverlay';
 import GlobalGiftAnimations from '@/components/gifts/GlobalGiftAnimations';
@@ -113,7 +113,7 @@ const MobileMenu = memo(function MobileMenu({
             onClick={onClose}
           />
           <motion.aside
-            className="fixed left-3 right-3 top-[3.75rem] z-50 mx-auto flex max-h-[calc(var(--vanta-vh,100dvh)-5rem)] w-auto max-w-[480px] flex-col overflow-hidden rounded-2xl border border-white/[0.10] bg-[#1F2630]/[0.99] shadow-[0_20px_70px_rgba(0,0,0,0.72)] backdrop-blur-2xl"
+            className="vanta-edge-menu fixed left-3 right-3 top-[3.75rem] z-50 mx-auto flex max-h-[calc(var(--vanta-vh,100dvh)-5rem)] w-auto max-w-[480px] flex-col overflow-hidden rounded-2xl border border-white/[0.10] bg-[#1F2630]/[0.99] shadow-[0_20px_70px_rgba(0,0,0,0.72)] backdrop-blur-2xl"
             initial={{ opacity: 0, y: -8, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
@@ -438,6 +438,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const isPostDetailPage = Boolean(pathname && /^\/post\/[^/]+/.test(pathname));
   const isPostReplyPage = Boolean(pathname && /^\/post\/[^/]+\/reply$/.test(pathname));
   const isReelsPage = pathname?.startsWith('/reels');
+  useGlobalSystemBars();
   useReelsSystemBars(pathname === '/reels' || Boolean(pathname?.startsWith('/reels/')));
   const isHomePage = pathname === '/home';
   const isEditProfilePage = pathname === '/profile/editprofile';
@@ -513,11 +514,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }, [logout]);
 
   if (isAuthPage || pathname === '/account/suspended' || pathname === '/account/banned') {
-    return <>{children}</>;
+    return <div className="vanta-edge-auth-shell">{children}</div>;
   }
 
   return (
-    <div className={cn(
+    <div data-vanta-edge-surface={isReelsPage || isStoryPage || isGoLivePage || isLiveViewer ? 'media' : isChatPage && pathname === '/chat' ? 'chat' : isHomePage || isDiscoverPage || (isProfilePage && !isEditProfilePage && !persistentSettingsNav) ? 'feed' : 'standard'} data-vanta-edge-nav={showBottomNav ? 'visible' : 'hidden'} className={cn(
       // TRUE FULL-SCREEN shell: the shell IS the browser/device viewport at every
       // breakpoint. No phone-frame max-width, no desktop letterboxing. All pages
       // scroll inside the shell's [data-vanta-scroll] region; immersive surfaces
@@ -533,7 +534,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <motion.button
               initial={{ opacity: 0, y: -16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -12 }}
               onClick={() => { router.push(notificationDestination(notificationToast) ?? '/notifications'); dismissLatestNotification(); }}
-              className="fixed right-4 top-4 z-[100] w-[min(360px,calc(100vw-2rem))] rounded-xl border border-white/10 bg-[#1F2630]/95 p-4 text-left shadow-2xl backdrop-blur-xl"
+              className="vanta-edge-notification fixed right-4 top-4 z-[100] w-[min(360px,calc(100vw-2rem))] rounded-xl border border-white/10 bg-[#1F2630]/95 p-4 text-left shadow-2xl backdrop-blur-xl"
             >
               <span className="flex items-start gap-3"><Bell className="mt-0.5 text-[#dfbd55]" size={18} /><span><strong className="block text-sm text-white">{notificationToast.title || 'New notification'}</strong><span className="mt-1 block text-xs text-white/60">{notificationToast.message}</span></span><X onClick={(event) => { event.stopPropagation(); dismissLatestNotification(); }} className="ml-auto text-white/40" size={15} /></span>
             </motion.button>
@@ -560,7 +561,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             cards, stats) would inherit that inflated width. min-w-0 keeps
             <main> equal to the available shell width so children stay contained
             and their own overflow-x-auto/hidden scroll regions work correctly. */}
-        <main className="min-w-0 min-h-0 w-full flex-1 overflow-hidden">
+        <main className="vanta-edge-content min-w-0 min-h-0 w-full flex-1 overflow-hidden">
 
           <div
             data-vanta-scroll
