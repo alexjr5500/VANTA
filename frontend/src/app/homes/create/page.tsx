@@ -348,7 +348,7 @@ function CreateHomeContent() {
 
   if (authLoading || (!user && !loadingExisting)) {
     return (
-      <div className="relative left-1/2 min-h-[var(--vanta-vh,100dvh)] w-screen max-w-none -translate-x-1/2 overflow-x-clip bg-[var(--background)]">
+      <div className="relative left-1/2 min-h-[var(--vanta-content-vh,var(--vanta-vh,100dvh))] w-screen max-w-none -translate-x-1/2 overflow-x-clip bg-[var(--background)]">
         <div className="max-w-3xl mx-auto px-4 py-6">
           <Skeleton className="mb-6 h-4 w-24" />
           <Skeleton className="mb-4 h-8 w-64" />
@@ -382,7 +382,7 @@ function CreateHomeContent() {
   };
 
   return (
-    <main className="relative left-1/2 h-[var(--vanta-vh,100dvh)] min-h-0 w-screen max-w-none -translate-x-1/2 overflow-x-clip bg-[var(--background)] text-[var(--text-primary)] flex flex-col overflow-hidden">
+    <main className="relative left-1/2 h-[var(--vanta-content-vh,var(--vanta-vh,100dvh))] min-h-0 w-screen max-w-none -translate-x-1/2 overflow-x-clip bg-[var(--background)] text-[var(--text-primary)] flex flex-col overflow-hidden">
       <header className="relative z-50 h-14 shrink-0 border-b border-white/[.06] bg-[var(--header-surface)] px-4">
         <div className="flex h-full w-full items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
