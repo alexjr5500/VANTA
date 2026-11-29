@@ -6,20 +6,18 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Check, Monitor, Palette, SlidersHorizontal } from 'lucide-react';
-import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import { apiGet, apiPut } from '@/lib/apiClient';
 import { useToast } from '@/components/ui/Toast';
 import { useTheme, type Accent, type Density } from '@/context/ThemeContext';
 import { useAccessibility } from '@/context/AccessibilityContext';
-import { SettingsGroup, ToggleRow, useScrollRestore } from '@/components/settings/SettingsUI';
+import { SettingsGroup, SettingsLink, ToggleRow } from '@/components/settings/SettingsUI';
 import { cn } from '@/lib/utils';
 
 export default function AppearanceSettingsPage() {
   const { token } = useAuth();
   const toast = useToast();
-  const saveScroll = useScrollRestore();
 
   const { accent, setAccent, density, setDensity } = useTheme();
   const { reducedMotion, toggleReducedMotion } = useAccessibility();
@@ -93,7 +91,7 @@ export default function AppearanceSettingsPage() {
               disabled={!ready || saving}
               aria-pressed={active}
               onClick={() => chooseAccent(option.value as Accent)}
-              className="flex w-full min-h-[58px] items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--surface)]"
+              className={cn('flex w-full min-h-[58px] items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] disabled:opacity-50',active ? 'border-[var(--active-border)] bg-[var(--active-soft)]' : 'border-[var(--border-strong)] bg-[var(--surface)]')}
             >
               <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-lg border transition-colors',
                 active ? 'border-[var(--active-border)] bg-[var(--active-soft)]' : 'border-[var(--border)] bg-[var(--surface)]')}>
@@ -119,7 +117,7 @@ export default function AppearanceSettingsPage() {
               disabled={!ready || saving}
               aria-pressed={active}
               onClick={() => chooseDensity(option.value as Density)}
-              className="flex w-full min-h-[58px] items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--surface)]"
+              className={cn('flex w-full min-h-[58px] items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] disabled:opacity-50',active ? 'border-[var(--active-border)] bg-[var(--active-soft)]' : 'border-[var(--border-strong)] bg-[var(--surface)]')}
             >
               <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-lg border transition-colors',
                 active ? 'border-[var(--active-border)] bg-[var(--active-soft)] text-[var(--active-bright)]' : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]')}>
@@ -143,25 +141,9 @@ export default function AppearanceSettingsPage() {
       </SettingsGroup>
 
       <SettingsGroup icon={SlidersHorizontal} title="Localization" description="Language and regional settings">
-        <Link href="/settings/language" onClick={saveScroll} className="flex w-full min-h-[58px] items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--surface)]">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/[0.06] bg-white/[0.03] text-white/40">
-            <SlidersHorizontal size={17} strokeWidth={1.9} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium text-white">Language & Region</span>
-            <span className="mt-0.5 block text-xs text-white/30">Display language and regional preferences</span>
-          </span>
-          <SettingsChevron />
-        </Link>
+        <SettingsLink href="/settings/language" icon={SlidersHorizontal} title="Language & Region" description="Display language and regional preferences" />
       </SettingsGroup>
     </div>
   );
 }
 
-function SettingsChevron() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-white/20" aria-hidden="true">
-      <polyline points="9 18 15 12 9 6" />
-    </svg>
-  );
-}
