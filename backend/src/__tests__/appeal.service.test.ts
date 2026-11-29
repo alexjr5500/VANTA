@@ -14,7 +14,7 @@ import { describe, expect, test, jest, beforeEach } from '@jest/globals';
 
 jest.mock('../prisma', () => ({
   prisma: {
-    user: { findUnique: jest.fn(), update: jest.fn() },
+    user: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
     accountAppeal: {
       findFirst: jest.fn(),
       findMany: jest.fn(),
@@ -123,7 +123,7 @@ describe('submitAppeal', () => {
 describe('decideAppeal', () => {
   test('APPROVED with restoreAccount lifts the matching restriction', async () => {
     asMock(prisma.accountAppeal.findUnique).mockResolvedValue(goodAppeal);
-    asMock(prisma.user.update).mockResolvedValue({ ...suspendedUser, status: 'ACTIVE' });
+    asMock(prisma.user.updateMany).mockResolvedValue({ count: 1 });
     asMock(prisma.accountAppeal.update).mockResolvedValue({ ...goodAppeal, status: 'APPROVED', accountRestored: true });
 
     const appeal: any = await appealService.decideAppeal('a1', 'admin1', {
@@ -132,7 +132,7 @@ describe('decideAppeal', () => {
       restoreAccount: true,
     });
 
-    expect(asMock(prisma.user.update).mock.calls[0][0]).toMatchObject({
+    expect(asMock(prisma.user.updateMany).mock.calls[0][0]).toMatchObject({
       where: { id: 'u1' },
       data: { status: 'ACTIVE' },
     });
@@ -144,7 +144,7 @@ describe('decideAppeal', () => {
     asMock(prisma.accountAppeal.update).mockResolvedValue({ ...goodAppeal, status: 'APPROVED', accountRestored: false });
 
     const appeal: any = await appealService.decideAppeal('a1', 'admin1', { value: 'APPROVED' });
-    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
     expect(appeal.accountRestored).toBe(false);
   });
 
@@ -156,7 +156,7 @@ describe('decideAppeal', () => {
       value: 'REJECTED',
       note: 'Upheld.',
     });
-    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
     expect(appeal.status).toBe('REJECTED');
   });
 
@@ -173,7 +173,20 @@ describe('decideAppeal', () => {
       value: 'APPROVED',
       restoreAccount: true,
     });
-    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
+    expect(appeal.accountRestored).toBe(false);
+  });
+
+  test('APPROVED cannot restore a newer suspension of the same type', async () => {
+    const newer = { ...goodAppeal, user: { ...goodAppeal.user, suspendedAt: new Date('2026-10-02T00:00:00Z') } };
+    asMock(prisma.accountAppeal.findUnique).mockResolvedValue(newer);
+    asMock(prisma.user.updateMany).mockResolvedValue({ count: 0 });
+    asMock(prisma.accountAppeal.update).mockResolvedValue({ ...newer, status: 'APPROVED', accountRestored: false });
+    const appeal = await appealService.decideAppeal('a1', 'admin1', { value: 'APPROVED', restoreAccount: true });
+    expect(prisma.user.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ status: 'SUSPENDED', suspendedAt: newer.user.suspendedAt,
+        OR: [{ suspendedAt: null }, { suspendedAt: { lte: goodAppeal.createdAt } }] }),
+    }));
     expect(appeal.accountRestored).toBe(false);
   });
 
