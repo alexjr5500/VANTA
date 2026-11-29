@@ -500,7 +500,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     // was making the Settings links appear to open Reels instead.
     const legalRoutes = ['/terms', '/privacy', '/community-guidelines'];
     const entryRoutes = ['/login', '/register', '/forgot-password', '/reset-password', '/'];
-    const isPublicRoute = [...entryRoutes, ...legalRoutes].includes(pathname);
+    // Public invitation shell reveals no community data until authentication.
+    const isCommunityInvite = /^\/communities\/[^/]+\/?$/.test(pathname);
+    const isPublicRoute = [...entryRoutes, ...legalRoutes].includes(pathname) || isCommunityInvite;
 
     // A refresh token represents a recoverable persisted session. Do not turn
     // a temporary API/dev-server outage into a logout while recovery retries.
