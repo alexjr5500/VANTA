@@ -955,7 +955,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       if (conversationListRequestRef.current !== request) return;
       // A pull-to-refresh failure must not replace the whole chat screen:
       // rethrow so the gesture can show its retry hint instead.
-      if (background) throw err;
+      if (background && loadedConversationSession.current === token) throw err;
       setError(err.message || 'Failed to load conversations');
     } finally {
       if (conversationListRequestRef.current === request) setLoading(false);
