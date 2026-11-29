@@ -13,9 +13,10 @@ import { useAuth } from '@/context/AuthContext';
 import { apiDelete, apiGet, apiPost } from '@/lib/apiClient';
 import { useToast } from '@/components/ui/Toast';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
-import { openStoryLayer, closeStoryLayer, longPressStartStory, longPressEndStory, resetStoryPlayback, startStoryPlayback, tapZone, type StoryPlaybackSnapshot } from '@/lib/storyPlayback';
+import { openStoryLayer, closeStoryLayer, longPressStartStory, longPressEndStory, resetStoryPlayback, startStoryPlayback, tapZone, storySwipe, storyProgress, storyAge, type StoryPlaybackSnapshot } from '@/lib/storyPlayback';
 import { renderTextWithLinks } from '@/lib/linkify';
 import { cn } from '@/lib/utils';
+import { isConstrainedNetwork } from '@/lib/networkBudget';
 import StoryTextCanvas from '@/components/story/StoryTextCanvas';
 import FeedPostShareSheet from '@/components/social/FeedPostShareSheet';
 
@@ -34,11 +35,9 @@ function StoryPostingTime({ createdAt }: { createdAt?: string }) {
     const timer = window.setInterval(() => setNow(Date.now()), 15000);
     return () => window.clearInterval(timer);
   }, []);
-  const posted = createdAt ? Date.parse(createdAt) : NaN;
-  if (!Number.isFinite(posted)) return null;
-  const minutes = Math.max(0, Math.floor((now - posted) / 60000));
-  const hours = Math.floor(minutes / 60);
-  const label = minutes < 1 ? 'Just now' : minutes < 60 ? `${minutes} minute${minutes === 1 ? '' : 's'} ago` : `${hours} hour${hours === 1 ? '' : 's'} ago`;
+  const label = storyAge(createdAt, now);
+  if (!label || !createdAt) return null;
+  const posted = Date.parse(createdAt);
   return <time dateTime={createdAt} title={new Date(posted).toLocaleString()} className="block max-w-[190px] truncate text-[11px] text-white/80">{label}</time>;
 }
 
@@ -84,6 +83,15 @@ export default function StoryViewerPage({ params }: { params: Promise<{ id: stri
   const [groups, setGroups] = useState<StoryGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [mediaAttempt, setMediaAttempt] = useState(0);
+  const [readyMedia, setReadyMedia] = useState('');
+  const [failedMedia, setFailedMedia] = useState('');
+  const [videoProgress, setVideoProgress] = useState(0);
+  const pointerStart = useRef<{ x: number; y: number } | null>(null);
+  const [viewersLoading, setViewersLoading] = useState(false);
+  const [viewersError, setViewersError] = useState(false);
+  const viewersRequest = useRef(0);
   const [position, setPosition] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
   const [tick, setTick] = useState(0);
@@ -149,7 +157,7 @@ const flat = useMemo(
       .catch(() => { if (active) setLoadError(true); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [token, userId]);
+  }, [token, userId, loadAttempt]);
 
   // Choose the starting story: the one the tray asked for (opener), otherwise the
   // first unviewed story of the requested user, otherwise their newest story.
@@ -165,6 +173,26 @@ const flat = useMemo(
   }, [flat, loading, position, userId]);
 
   const current = position !== null && flat[position] ? flat[position] : null;
+  const currentStoryId = current?.story.id;
+  const mediaKey = `${currentStoryId ?? ''}:${mediaAttempt}`;
+  const mediaReady = current?.story.mediaType?.toUpperCase() === 'TEXT' || readyMedia === mediaKey;
+  const mediaFailed = failedMedia === mediaKey;
+  const storyDuration = Number(current?.story.duration) > 0 ? Number(current?.story.duration) : DEFAULT_DURATION;
+  const currentMediaType = current?.story.mediaType?.toUpperCase();
+  const closeViewer = useCallback(() => {
+    if (new URLSearchParams(window.location.search).get('from') === 'home') router.back();
+    else router.replace('/home');
+  }, [router]);
+  useEffect(() => { setVideoProgress(0); }, [mediaKey]);
+  const nextStory = position === null ? undefined : flat[position + 1]?.story;
+  const nextMedia = nextStory?.mediaUrl;
+  const nextType = nextStory?.mediaType?.toUpperCase();
+  useEffect(() => {
+    if (!nextMedia || nextType === 'TEXT' || !navigator.onLine || isConstrainedNetwork((navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection)) return;
+    if (nextType === 'VIDEO') return;
+    const image = new Image();
+    image.src = resolveMediaUrl(nextMedia);
+  }, [nextMedia, nextType]);
   const currentGroup = current?.group;
   const groupIndex = currentGroup ? groups.findIndex(group => group.user.id === currentGroup.user.id) : -1;
   const groupStories = groupIndex >= 0 ? groups[groupIndex].stories : [];
@@ -181,14 +209,14 @@ const flat = useMemo(
     setPosition(prev => {
       if (prev === null) return prev;
       if (prev + 1 >= flat.length) {
-        router.replace('/home');
+        closeViewer();
         return prev;
       }
       setTick(0);
       setPaused(false);
       return prev + 1;
     });
-  }, [flat.length, router]);
+  }, [flat.length, closeViewer]);
 
   const retreat = useCallback(() => {
     resumeOffsetRef.current = 0;
@@ -219,9 +247,8 @@ const flat = useMemo(
   // comment/reply composer paused it, the timer seeds from the saved offset so
   // playback continues from where it stopped instead of restarting.
   useEffect(() => {
-    if (paused || !current) return;
-    if (current.story.mediaType?.toUpperCase() === 'VIDEO') return;
-    const duration = Number(current.story.duration) > 0 ? Number(current.story.duration) : DEFAULT_DURATION;
+    if (paused || !currentStoryId || !mediaReady || mediaFailed || currentMediaType === 'VIDEO') return;
+    const duration = storyDuration;
     const seed = Math.min(Math.max(0, resumeOffsetRef.current), duration);
     resumeOffsetRef.current = 0;
     const startedAt = Date.now() - seed;
@@ -234,7 +261,7 @@ const flat = useMemo(
       }
     }, 100);
     return () => window.clearInterval(timer);
-  }, [advance, current, paused]);
+  }, [advance, currentStoryId, currentMediaType, mediaReady, mediaFailed, storyDuration, paused]);
 
   // Pause the current story — used automatically when the comment/reply composer
   // opens. Videos stop in-place; image stories remember their elapsed progress.
@@ -282,7 +309,9 @@ const flat = useMemo(
   const LONG_PRESS_MS = 600;
   const handleMediaPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest('button, input, textarea, a, [role="button"]')) return;
-    if (!current) return;
+    if (!current || !event.isPrimary) return;
+    pointerStart.current = { x: event.clientX, y: event.clientY };
+    tapSuppressedRef.current = false;
     if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
     longPressRef.current = false;
     longPressTimerRef.current = setTimeout(() => {
@@ -308,6 +337,29 @@ const flat = useMemo(
     }
   };
 
+  const handleMediaPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = pointerStart.current;
+    pointerStart.current = null;
+    const held = longPressRef.current;
+    releaseLongPress();
+    if (!start || held || !event.isPrimary || interactionLayersRef.current.size) return;
+    const gesture = storySwipe(event.clientX - start.x, event.clientY - start.y);
+    if (!gesture) return;
+    tapSuppressedRef.current = true;
+    if (gesture === 'close') { closeViewer(); return; }
+    const target = groups[groupIndex + (gesture === 'next-user' ? 1 : -1)];
+    if (!target) return;
+    const index = flat.findIndex(item => item.group.user.id === target.user.id);
+    if (index < 0) return;
+    resumeOffsetRef.current = 0;
+    playbackSnapshotRef.current = resetStoryPlayback();
+    interactionLayersRef.current.clear();
+    setPlaybackState('playing');
+    setTick(0);
+    setPaused(false);
+    setPosition(index);
+  };
+
   const handleMediaTap = (event: React.MouseEvent<HTMLDivElement>) => {
     // A finished long-press must not also count as a navigation tap.
     if (tapSuppressedRef.current) { tapSuppressedRef.current = false; return; }
@@ -331,19 +383,27 @@ const flat = useMemo(
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if ((event.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable], button, a') || interactionLayersRef.current.size || storyMenuOpen) return;
       if (event.key === 'ArrowRight') advance();
       else if (event.key === 'ArrowLeft') retreat();
-      else if (event.key === 'Escape') router.replace('/home');
+      else if (event.key === 'Escape') closeViewer();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [advance, retreat, router]);
+  }, [advance, retreat, closeViewer, storyMenuOpen]);
 
   const openViewers = async () => {
     if (!token || !current || !isOwner) return;
-    const items = await apiGet<Viewer[]>(`/api/stories/${current.story.id}/viewers`, token, { skipCache: true }).catch(() => []);
-    setViewers(items);
+    const request = ++viewersRequest.current;
     pauseStory('viewers');
+    setViewers([]);
+    setViewersLoading(true);
+    setViewersError(false);
+    try {
+      const items = await apiGet<Viewer[]>(`/api/stories/${current.story.id}/viewers`, token, { skipCache: true });
+      if (request === viewersRequest.current) setViewers(items);
+    } catch { if (request === viewersRequest.current) setViewersError(true); }
+    finally { if (request === viewersRequest.current) setViewersLoading(false); }
   };
 
   if (loading) return <main role="status" aria-label="Loading story" aria-busy="true" className="grid min-h-[100dvh] place-items-center bg-[#050505] text-white"><Loader2 className="animate-spin text-white/50"/></main>;
@@ -353,7 +413,8 @@ const flat = useMemo(
       <main className="grid min-h-[100dvh] place-items-center bg-[#050505] px-6 text-center text-white">
         <div>
           <h1 role="alert" className="text-xl font-semibold">Story unavailable</h1>
-          <p className="mt-2 text-sm text-white/50">It may have expired or been removed.</p>
+          <p className="mt-2 text-sm text-white/50">It may have expired, or your connection may have been interrupted.</p>
+          <button type="button" onClick={() => setLoadAttempt(attempt => attempt + 1)} className="mt-5 min-h-11 rounded-xl bg-[#c9a227] px-5 text-sm font-semibold text-black">Try again</button>
           <Link href="/home" className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-white px-5 text-sm font-semibold text-black">Back home</Link>
         </div>
       </main>
@@ -582,7 +643,7 @@ const creator = current.group.user || {};
         .filter(group => group.stories.length > 0);
       const remaining = nextGroups.flatMap(group => group.stories);
       if (remaining.length === 0) {
-        router.replace('/home');
+        closeViewer();
         return;
       }
       setGroups(nextGroups);
@@ -603,13 +664,13 @@ const creator = current.group.user || {};
   return (
     <main data-dark-surface className="relative h-[100dvh] overflow-hidden bg-[#050505] text-white">
       {/* Media */}
-      <div className="absolute inset-0 grid place-items-center bg-black" onClick={handleMediaTap} onPointerDown={handleMediaPointerDown} onPointerUp={releaseLongPress} onPointerCancel={releaseLongPress} onPointerLeave={releaseLongPress} onContextMenu={event => { if (event.button === 2 && !isOwner) event.preventDefault(); }} role="presentation">
+      <div className="absolute inset-0 grid touch-none place-items-center bg-black" onClick={handleMediaTap} onPointerDown={handleMediaPointerDown} onPointerUp={handleMediaPointerUp} onPointerCancel={() => { pointerStart.current = null; releaseLongPress(); }} onPointerLeave={() => { pointerStart.current = null; releaseLongPress(); }} onContextMenu={event => { if (event.button === 2 && !isOwner) event.preventDefault(); }} role="presentation">
         {isText ? (
           <StoryTextCanvas caption={current.story.caption} styleJson={current.story.textStyle} className="h-full w-full" />
         ) : isVideo ? (
           // eslint-disable-next-line jsx-a11y/media-has-caption
           <video
-            key={current.story.id}
+            key={mediaKey}
             ref={videoRef}
             src={resolveMediaUrl(current.story.mediaUrl)}
             autoPlay
@@ -617,18 +678,24 @@ const creator = current.group.user || {};
             preload="auto"
             className="max-h-full w-full object-contain"
             onEnded={advance}
-            onPlay={() => { if (!longPressRef.current && interactionLayersRef.current.size === 0) { setPaused(false); setTick(0); } }}
+            onCanPlay={() => setReadyMedia(mediaKey)}
+            onError={() => setFailedMedia(mediaKey)}
+            onTimeUpdate={event => setVideoProgress(storyProgress(event.currentTarget.currentTime, event.currentTarget.duration))}
+            onPlay={() => { if (!longPressRef.current && interactionLayersRef.current.size === 0) { setPaused(false); setReadyMedia(mediaKey); } else videoRef.current?.pause(); }}
             onPause={() => { if (!longPressRef.current && interactionLayersRef.current.size === 0) setPaused(true); }}
           />
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            key={current.story.id}
+            key={mediaKey}
             src={resolveMediaUrl(current.story.mediaUrl)}
             alt={current.story.caption || 'VANTA Story'}
+            onLoad={() => setReadyMedia(mediaKey)}
+            onError={() => setFailedMedia(mediaKey)}
             className="max-h-full w-full object-contain"
           />
         )}
+        {mediaFailed ? <div role="alert" className="absolute inset-0 grid place-content-center gap-3 bg-black/90 p-6 text-center"><p>Couldn't load this Status.</p><button type="button" onClick={() => { setMediaAttempt(attempt => attempt + 1); setPaused(false); }} className="min-h-11 rounded-xl bg-[#c9a227] px-5 font-semibold text-black">Retry media</button><button type="button" onClick={advance} className="min-h-11 text-white/80">Skip</button></div> : !mediaReady && <div role="status" aria-label="Loading status media" className="pointer-events-none absolute inset-0 grid place-items-center"><Loader2 className="animate-spin text-white/80" /></div>}
       </div>
 
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/70 via-transparent to-black/75" />
@@ -640,8 +707,8 @@ const creator = current.group.user || {};
           const isDone = isCurrentSegment ? false : (segmentIndex < storyIndexInGroup || story.viewed);
           const ratio = isCurrentSegment
             ? isVideo
-              ? 1
-              : Math.min(1, tick / (Number(story.duration) > 0 ? Number(story.duration) : DEFAULT_DURATION))
+              ? videoProgress
+              : storyProgress(tick, storyDuration)
             : 0;
           return (
             <div key={story.id} className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/15 shadow-[0_1px_3px_rgba(0,0,0,0.45)]">
@@ -697,6 +764,7 @@ const creator = current.group.user || {};
               </>
             )}
           </div>
+          <button type="button" onClick={closeViewer} aria-label="Close Status" className="grid h-11 w-11 place-items-center rounded-full bg-black/40 text-white"><X size={20}/></button>
         </div>
       </header>
 {/* Caption (media stories — TEXT stories render inside their own canvas) */}
@@ -732,13 +800,13 @@ const creator = current.group.user || {};
             </>
           ) : (
             <>
-              <button type="button" onClick={() => void toggleLike()} aria-label={current.story.likedByMe ? 'Unlike status' : 'Like status'} aria-pressed={Boolean(current.story.likedByMe)} title={current.story.likedByMe ? 'Unlike' : 'Like'} className="grid h-11 w-11 place-items-center text-[#8a8a8a] drop-shadow-[0_1px_3px_rgba(0,0,0,0.6)] transition active:scale-90 hover:text-white">
+              <button type="button" onClick={() => void toggleLike()} aria-label={current.story.likedByMe ? 'Unlike status' : 'Like status'} aria-pressed={Boolean(current.story.likedByMe)} title={current.story.likedByMe ? 'Unlike' : 'Like'} className="grid h-11 w-11 place-items-center text-white/80 drop-shadow-[0_1px_3px_rgba(0,0,0,0.6)] transition active:scale-90 hover:text-white">
                 <ThumbsUp size={24} strokeWidth={2} className={current.story.likedByMe ? 'fill-current text-[#c9a227]' : 'text-[#8a8a8a]'} />
               </button>
-              <button type="button" onClick={openComments} aria-label="Reply to status" title="Reply" className="grid h-11 w-11 place-items-center text-[#8a8a8a] drop-shadow-[0_1px_3px_rgba(0,0,0,0.6)] transition active:scale-90 hover:text-white">
+              <button type="button" onClick={openComments} aria-label="Send private reply to status" title="Private reply" className="grid h-11 w-11 place-items-center text-white/80 drop-shadow-[0_1px_3px_rgba(0,0,0,0.6)] transition active:scale-90 hover:text-white">
                 <MessageCircle size={23} strokeWidth={2} />
               </button>
-              <button type="button" onClick={() => { pauseStory('reshare'); setReshareOpen(true); }} aria-label="Reshare status to your Status" title="Reshare" className="grid h-11 w-11 place-items-center text-[#8a8a8a] drop-shadow-[0_1px_3px_rgba(0,0,0,0.6)] transition active:scale-90 hover:text-white">
+              <button type="button" onClick={() => { pauseStory('reshare'); setReshareOpen(true); }} aria-label="Reshare status to your Status" title="Reshare" className="grid h-11 w-11 place-items-center text-white/80 drop-shadow-[0_1px_3px_rgba(0,0,0,0.6)] transition active:scale-90 hover:text-white">
                 <Repeat size={23} strokeWidth={2} />
               </button>
             </>
@@ -748,18 +816,18 @@ const creator = current.group.user || {};
       {/* Viewers list (own stories only) */}
       {viewers && (
         <>
-          <button type="button" onClick={() => { setViewers(null); resumeStory('viewers'); }} aria-label="Close viewers" className="fixed inset-0 z-40 bg-black/65 backdrop-blur-sm"/>
+          <button type="button" onClick={() => { viewersRequest.current += 1; setViewers(null); resumeStory('viewers'); }} aria-label="Close viewers" className="fixed inset-0 z-40 bg-black/65 backdrop-blur-sm"/>
           <section role="dialog" aria-modal="true" aria-label="Story viewers" className="fixed inset-x-0 bottom-[var(--vanta-kb,0px)] z-50 mx-auto flex max-h-[72dvh] w-full max-w-md flex-col rounded-t-2xl border border-white/[0.08] bg-[#1F2630] pb-[var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))] shadow-2xl">
             <header className="flex min-h-16 items-center justify-between border-b border-white/[.08] px-5">
-              <div><h2 className="font-semibold">Story viewers</h2><p className="text-xs text-[#c8c8cc]/55">{viewers.length} unique views</p></div>
-              <button type="button" onClick={() => { setViewers(null); resumeStory('viewers'); }} className="grid h-11 w-11 place-items-center rounded-full text-[#c8c8cc]" aria-label="Close"><X size={20}/></button>
+              <div><h2 className="font-semibold">Story viewers</h2><p className="text-xs text-[#c8c8cc]/55">{viewersLoading ? 'Loading viewers…' : viewersError ? 'Viewers unavailable' : `${viewers.length} unique views`}</p></div>
+              <button type="button" onClick={() => { viewersRequest.current += 1; setViewers(null); resumeStory('viewers'); }} className="grid h-11 w-11 place-items-center rounded-full text-[#c8c8cc]" aria-label="Close"><X size={20}/></button>
             </header>
             <div className="overflow-y-auto px-5">
-              {viewers.length ? viewers.map(viewer => (
+              {viewersLoading ? <p role="status" className="py-10 text-center text-sm">Loading viewers…</p> : viewersError ? <button type="button" onClick={() => void openViewers()} className="my-5 min-h-11 w-full text-[#dfbd55]">Couldn't load viewers. Retry</button> : viewers.length ? viewers.map(viewer => (
                 <article key={viewer.id} className="flex items-center gap-3 border-b border-white/[.06] py-3">
                   <Avatar src={viewer.user.avatar} alt={viewer.user.username} size="md"/>
                   <div className="min-w-0 flex-1"><b className="block truncate text-sm">{viewer.user.fullName || viewer.user.username}</b><p className="truncate text-xs text-[#c8c8cc]/55">@{viewer.user.username}</p></div>
-                  <time className="text-[11px] text-[#c8c8cc]/45">{new Date(viewer.viewedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>
+                  <time className="text-[11px] text-[#c8c8cc]/45">{new Date(viewer.viewedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</time>
                 </article>
               )) : <p className="py-10 text-center text-sm text-[#c8c8cc]/50">No viewers yet.</p>}
             </div>
