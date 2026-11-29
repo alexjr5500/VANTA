@@ -671,7 +671,7 @@ describe('completeOAuthRegistration', () => {
       expect(result.token).toBeTruthy();
     });
 
-    test.each([undefined, 'not-a-date', '2999-01-01'])('rejects missing, invalid or underage registration date: %s', async (dateOfBirth) => {
+    test.each([undefined, 'not-a-date', '2999-01-01', `${new Date().getUTCFullYear() - 17}-01-01`])('rejects missing, invalid or underage registration date: %s', async (dateOfBirth) => {
       const { completeOAuthRegistration } = await import('../services/oauth.service');
       await expect(completeOAuthRegistration({ ticket: makeTicket(), username: 'newuser', dateOfBirth }, requestLike() as any))
         .rejects.toMatchObject({ code: 'invalid-date-of-birth' });
