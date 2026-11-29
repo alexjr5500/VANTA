@@ -904,13 +904,13 @@ export const completeOAuthRegistration = async (
     typeof payload.fullName === 'string' && payload.fullName.trim() ? payload.fullName : ticket.name || ''
   ) || null;
   const rawDateOfBirth = typeof payload.dateOfBirth === 'string' ? payload.dateOfBirth : '';
-  const dateOfBirth = new Date(rawDateOfBirth + 'T00:00:00');
+  const dateOfBirth = new Date(rawDateOfBirth + 'T00:00:00Z');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(rawDateOfBirth) || Number.isNaN(dateOfBirth.getTime()) || dateOfBirth.toISOString().slice(0, 10) !== rawDateOfBirth) {
     throw new OAuthError('invalid-date-of-birth', 'Enter a valid date of birth.');
   }
   const today = new Date();
-  const minimumBirthDate = new Date(today.getFullYear() - 13, today.getMonth(), today.getDate());
-  if (dateOfBirth > minimumBirthDate) throw new OAuthError('invalid-date-of-birth', 'You must be at least 13 years old to create a VANTA account.');
+  const minimumBirthDate = new Date(Date.UTC(today.getUTCFullYear() - 18, today.getUTCMonth(), today.getUTCDate()));
+  if (dateOfBirth > minimumBirthDate) throw new OAuthError('invalid-date-of-birth', 'You must be at least 18 years old to create a VANTA account.');
 
   let user: any;
   try {
