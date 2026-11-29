@@ -220,7 +220,7 @@ export default function FeedPostCard({ item, currentUserId, onLike, onSave, onCo
         onClick={() => router.push(profilePath)}
         aria-label={`Open ${creator.username || 'creator'} profile`}
         className="flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/[.05]"
-      ><Avatar userId={creator.id} src={creatorAvatar} alt={creator.username || 'Creator'} size="md" wrapperClassName="!h-11 !w-11" className="!h-11 !w-11" verified={Boolean(creator.verified && creator.verificationType)} verificationType={creator.verificationType} /></button>
+      ><Avatar userId={creator.id} src={creatorAvatar} alt={creator.username || 'Creator'} size="md" wrapperClassName="!h-11 !w-11" className="!h-11 !w-11" /></button>
       <div className="min-w-0 flex flex-col gap-1">
         <div className="flex min-w-0 items-center justify-between gap-x-1.5">
           <button
