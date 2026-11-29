@@ -4,6 +4,7 @@ import React from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { ArrowLeft, Menu } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { isSettingsPage, settingsReturnPath } from '@/lib/settingsPersistence';
 import { useLocalizedUiText } from '@/lib/i18n/useLocalizedUiText';
 
 export interface PageHeaderProps {
@@ -49,12 +50,15 @@ export default function PageHeader({
 }: PageHeaderProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const settingsPage = pathname === '/settings' || pathname?.startsWith('/settings/');
+  const settingsPage = Boolean(pathname && isSettingsPage(pathname));
   const tr = useLocalizedUiText();
 
   const handleBack = () => {
     if (typeof back === 'function') back();
-    else if (typeof back === 'string') router.push(back);
+    else if (typeof back === 'string') {
+      const source = settingsPage && pathname ? settingsReturnPath(new URLSearchParams(window.location.search).get('returnTo'), pathname) : null;
+      if (source) router.replace(source); else router.push(back);
+    }
     else router.back();
   };
 
@@ -94,7 +98,7 @@ export default function PageHeader({
                     type="button"
                     onClick={handleBack}
                     aria-label="Go back"
-                    className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-lg transition hover:bg-white/[0.05] hover:text-white",settingsPage?"text-[var(--vanta-gold)]":"text-[#8a8a8a]")}
+                    className={cn("grid shrink-0 place-items-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]", settingsPage ? "h-11 w-11 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-primary)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)]" : "h-10 w-10 rounded-lg text-[#8a8a8a] hover:bg-white/[0.05] hover:text-white")}
                   >
                     <ArrowLeft size={19} />
                   </button>
