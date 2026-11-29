@@ -44,29 +44,35 @@ export default function StoryTray({
 }: StoryTrayProps) {
   const { token, user } = useAuth();
   const router = useRouter();
-  const [groups, setGroups] = useState<StoryGroup[]>([]);
+  const [snapshot, setSnapshot] = useState<{ token: string; groups: StoryGroup[] } | null>(null);
+  const groups = snapshot?.token === token ? snapshot?.groups || [] : [];
+  const requestId = useRef(0);
+  const onStoriesChangeRef = useRef(onStoriesChange);
+  onStoriesChangeRef.current = onStoriesChange;
   const [loading, setLoading] = useState(true);
   const [statusCollapsed, setStatusCollapsed] = useState(false);
   const mountedRef = useRef(true);
 
   const load = useCallback(async () => {
+    const current = ++requestId.current;
     if (!token) {
+      setSnapshot(null);
       setLoading(false);
       return;
     }
     setLoading(true);
     try {
       const storyGroups = await fetchStoryGroups(token);
-      if (!mountedRef.current) return;
-      setGroups(storyGroups);
-      onStoriesChange?.(storyGroups);
+      if (!mountedRef.current || current !== requestId.current) return;
+      setSnapshot({ token, groups: storyGroups });
+      onStoriesChangeRef.current?.(storyGroups);
     } catch {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || current !== requestId.current) return;
       // Retain the last successfully loaded stories during transient failures.
     } finally {
-      if (mountedRef.current) setLoading(false);
+      if (mountedRef.current && current === requestId.current) setLoading(false);
     }
-  }, [token, onStoriesChange]);
+  }, [token]);
 
   useEffect(() => {
     const scroller = scrollRef?.current;
@@ -83,6 +89,7 @@ export default function StoryTray({
     const unsubscribe = onStoryFeedChanged(() => void load());
     return () => {
       mountedRef.current = false;
+      requestId.current += 1;
       unsubscribe();
     };
   }, [load, refreshKey]);
