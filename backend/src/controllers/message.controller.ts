@@ -17,7 +17,12 @@ export const getConversations = async (req: AuthRequest, res: Response): Promise
       return;
     }
 
-    const conversations = await chatService.getConversations(userId, limit, cursor);
+    const conversationId = typeof req.query.conversationId === 'string' ? req.query.conversationId : undefined;
+    if (conversationId !== undefined && (!conversationId || conversationId.length > 128)) {
+      res.status(400).json({ error: 'Invalid conversation ID' });
+      return;
+    }
+    const conversations = conversationId ? await chatService.getConversations(userId, 1, undefined, conversationId) : await chatService.getConversations(userId, limit, cursor);
     res.status(200).json(conversations);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Internal server error';
