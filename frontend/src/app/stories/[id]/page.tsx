@@ -232,7 +232,7 @@ const flat = useMemo(
 
   // Mark each story viewed as it becomes the current story (once per session).
   useEffect(() => {
-    if (!token || !current || viewedRef.current.has(current.story.id)) return;
+    if (!token || !current || !mediaReady || mediaFailed || viewedRef.current.has(current.story.id)) return;
     viewedRef.current.add(current.story.id);
     const storyId = current.story.id;
     void apiPost<{ views: number }>(`/api/stories/${encodeURIComponent(storyId)}/view`, {}, token)
@@ -241,7 +241,7 @@ const flat = useMemo(
         stories: group.stories.map(story => story.id === storyId ? { ...story, viewed: true, views: result?.views ?? story.views } : story),
       }))))
       .catch(() => undefined);
-  }, [current, token]);
+  }, [current, token, mediaReady, mediaFailed]);
 
   // Automatic progression for IMAGE stories. When the story resumes after the
   // comment/reply composer paused it, the timer seeds from the saved offset so
@@ -337,6 +337,11 @@ const flat = useMemo(
     }
   };
 
+  const handleMediaPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = pointerStart.current;
+    if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12 && longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
+  };
+
   const handleMediaPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
     const start = pointerStart.current;
     pointerStart.current = null;
@@ -415,7 +420,7 @@ const flat = useMemo(
           <h1 role="alert" className="text-xl font-semibold">Story unavailable</h1>
           <p className="mt-2 text-sm text-white/50">It may have expired, or your connection may have been interrupted.</p>
           <button type="button" onClick={() => setLoadAttempt(attempt => attempt + 1)} className="mt-5 min-h-11 rounded-xl bg-[#c9a227] px-5 text-sm font-semibold text-black">Try again</button>
-          <Link href="/home" className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-white px-5 text-sm font-semibold text-black">Back home</Link>
+          <Link href="/home" onClick={event => { event.preventDefault(); closeViewer(); }} className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-white px-5 text-sm font-semibold text-black">Back home</Link>
         </div>
       </main>
     );
@@ -427,7 +432,7 @@ const flat = useMemo(
         <div>
           <h1 className="text-xl font-semibold">No stories to show</h1>
           <p className="mt-2 text-sm text-white/50">This user has no active stories right now.</p>
-          <Link href="/home" className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-white px-5 text-sm font-semibold text-black">Back home</Link>
+          <Link href="/home" onClick={event => { event.preventDefault(); closeViewer(); }} className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-white px-5 text-sm font-semibold text-black">Back home</Link>
         </div>
       </main>
     );
@@ -664,7 +669,7 @@ const creator = current.group.user || {};
   return (
     <main data-dark-surface className="relative h-[100dvh] overflow-hidden bg-[#050505] text-white">
       {/* Media */}
-      <div className="absolute inset-0 grid touch-none place-items-center bg-black" onClick={handleMediaTap} onPointerDown={handleMediaPointerDown} onPointerUp={handleMediaPointerUp} onPointerCancel={() => { pointerStart.current = null; releaseLongPress(); }} onPointerLeave={() => { pointerStart.current = null; releaseLongPress(); }} onContextMenu={event => { if (event.button === 2 && !isOwner) event.preventDefault(); }} role="presentation">
+      <div className="absolute inset-0 grid touch-none place-items-center bg-black" onClick={handleMediaTap} onPointerDown={handleMediaPointerDown} onPointerMove={handleMediaPointerMove} onPointerUp={handleMediaPointerUp} onPointerCancel={() => { pointerStart.current = null; releaseLongPress(); }} onPointerLeave={() => { pointerStart.current = null; releaseLongPress(); }} onContextMenu={event => { if (event.button === 2 && !isOwner) event.preventDefault(); }} role="presentation">
         {isText ? (
           <StoryTextCanvas caption={current.story.caption} styleJson={current.story.textStyle} className="h-full w-full" />
         ) : isVideo ? (
@@ -745,18 +750,18 @@ const creator = current.group.user || {};
             </button>
           )}
           <div className="relative">
-            <button type="button" onClick={() => setStoryMenuOpen(open => !open)} aria-label="Story options" aria-expanded={storyMenuOpen} className="grid h-10 w-10 place-items-center rounded-full border border-white/10 bg-black/40 text-white/85 backdrop-blur transition hover:bg-black/60">
+            <button type="button" onClick={() => { if (storyMenuOpen) { setStoryMenuOpen(false); resumeStory('menu'); } else { pauseStory('menu'); setStoryMenuOpen(true); } }} aria-label="Story options" aria-expanded={storyMenuOpen} className="grid h-10 w-10 place-items-center rounded-full border border-white/10 bg-black/40 text-white/85 backdrop-blur transition hover:bg-black/60">
               <MoreVertical size={18}/>
             </button>
             {storyMenuOpen && (
               <>
-                <button type="button" aria-label="Close story options" className="fixed inset-0 z-30 cursor-default" onClick={() => setStoryMenuOpen(false)} />
+                <button type="button" aria-label="Close story options" className="fixed inset-0 z-30 cursor-default" onClick={() => { setStoryMenuOpen(false); resumeStory('menu'); }} />
                 <div className="absolute right-0 top-12 z-40 min-w-44 overflow-hidden rounded-xl border border-white/[0.08] bg-[#1F2630] p-1.5 shadow-[0_16px_48px_rgba(0,0,0,.55)]">
-                  <button type="button" onClick={() => { setStoryMenuOpen(false); pauseStory('share'); setShareOpen(true); }} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-white/90 transition hover:bg-white/[0.06]">
+                  <button type="button" onClick={() => { pauseStory('share'); setStoryMenuOpen(false); resumeStory('menu'); setShareOpen(true); }} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-white/90 transition hover:bg-white/[0.06]">
                     <Share2 size={15}/> Share
                   </button>
                   {isOwner && (
-                    <button type="button" onClick={() => { setStoryMenuOpen(false); pauseStory('delete'); setDeleteConfirmOpen(true); }} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-red-300 transition hover:bg-white/[0.06]">
+                    <button type="button" onClick={() => { pauseStory('delete'); setStoryMenuOpen(false); resumeStory('menu'); setDeleteConfirmOpen(true); }} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-red-300 transition hover:bg-white/[0.06]">
                       <Trash2 size={15}/> Delete
                     </button>
                   )}
@@ -789,7 +794,7 @@ const creator = current.group.user || {};
                 <ThumbsUp size={23} strokeWidth={2.2} className="text-[#c9a227]" aria-hidden="true" />
                 <span>{compact(current.story.likeCount || 0)}</span>
               </span>
-              <span className="flex min-w-10 flex-col items-center gap-1 text-[11px] font-semibold tabular-nums text-white/90" title="Replies">
+              <span className="flex min-w-10 flex-col items-center gap-1 text-[11px] font-semibold tabular-nums text-white/90" title="Comments">
                 <MessageCircle size={23} strokeWidth={2.2} className="text-[#c9a227]" aria-hidden="true" />
                 <span>{compact(current.story.commentCount || 0)}</span>
               </span>
@@ -813,6 +818,9 @@ const creator = current.group.user || {};
           )}
         </div>
       </div>
+      {!isOwner && token && <div className="absolute inset-x-3 bottom-[max(1rem,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))] z-10 mr-16">
+        <button type="button" onClick={openComments} aria-label="Write a private Status reply" className="flex min-h-11 w-full items-center justify-between gap-2 rounded-full bg-black/65 px-4 text-left text-sm text-white/90 backdrop-blur"><span>Reply privately…</span><Send size={17} className="shrink-0 text-[#dfbd55]"/></button>
+      </div>}
       {/* Viewers list (own stories only) */}
       {viewers && (
         <>
