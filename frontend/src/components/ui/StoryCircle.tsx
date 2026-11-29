@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import { cn } from '@/lib/utils';
 import Avatar from '@/components/ui/Avatar';
 
@@ -70,6 +71,7 @@ function SegmentedRing({
   viewed: boolean[];
   stroke: number;
 }) {
+  const gradientId = `story-ring-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const c = RING_CENTER;
   const r = 50 - stroke / 2 - 1; // keep the stroke fully inside the border-box
   const circumference = 2 * Math.PI * r;
@@ -78,7 +80,7 @@ function SegmentedRing({
   const gap = Math.min(circumference * 0.045, 5); // small gap between segments
   const arcLen = circumference / n;
   const visible = Math.max(arcLen - gap, 1);
-  const seenColor = 'rgba(255,255,255,0.18)';
+  const seenColor = 'rgba(255,255,255,0.36)';
 
   return (
     <svg
@@ -99,14 +101,14 @@ function SegmentedRing({
             fill="none"
             strokeWidth={stroke}
             strokeLinecap="round"
-            stroke={isViewed ? seenColor : 'url(#vantaGoldRing)'}
+            stroke={isViewed ? seenColor : `url(#${gradientId})`}
             strokeDasharray={`${visible} ${Math.max(circumference - visible, 1)}`}
             transform={`rotate(${startAngle} ${c} ${c})`}
           />
         );
       })}
       <defs>
-        <linearGradient id="vantaGoldRing" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#dfbd55" />
           <stop offset="55%" stopColor="#c9a227" />
           <stop offset="100%" stopColor="#a48220" />
