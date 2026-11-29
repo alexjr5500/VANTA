@@ -71,7 +71,7 @@ export default function CommunityPage({ params }: { params: Promise<{ id: string
     const endpoint = community.kind === 'channel' ? '/api/channels/' : '/api/groups/';
     try {
       if (inviteToken) {
-        const accepted = await apiPost<{ conversationId: string }>('/api/communities/invites/accept', { token: inviteToken }, token);
+        const accepted = await apiPost<{ conversationId: string }>('/api/communities/invites/accept', { token: inviteToken }, token, undefined, { noRetry: true });
         router.replace(conversationHref(accepted.conversationId));
         return;
       }
