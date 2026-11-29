@@ -653,7 +653,7 @@ describe('completeOAuthRegistration', () => {
     test('creates a full VANTA account, links the provider, and issues a session', async () => {
       const { completeOAuthRegistration } = await import('../services/oauth.service');
       (prisma.user.create as jest.Mock).mockResolvedValue(mockUser());
-      const result = await completeOAuthRegistration({ ticket: makeTicket(), username: '@GoogleUser' }, requestLike() as any);
+      const result = await completeOAuthRegistration({ ticket: makeTicket(), username: '@GoogleUser', dateOfBirth: '1995-06-15' }, requestLike() as any);
       expect(result.user.username).toBe('googleuser');
       expect(prisma.user.create).toHaveBeenCalledWith(expect.objectContaining({
         data: expect.objectContaining({
@@ -669,6 +669,14 @@ describe('completeOAuthRegistration', () => {
         data: expect.objectContaining({ provider: 'google', providerAccountId: 'google-sub-123', userId: 'user-1' }),
       }));
       expect(result.token).toBeTruthy();
+    });
+
+    test.each([undefined, 'not-a-date', '2999-01-01'])('rejects missing, invalid or underage registration date: %s', async (dateOfBirth) => {
+      const { completeOAuthRegistration } = await import('../services/oauth.service');
+      await expect(completeOAuthRegistration({ ticket: makeTicket(), username: 'newuser', dateOfBirth }, requestLike() as any))
+        .rejects.toMatchObject({ code: 'invalid-date-of-birth' });
+      expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(prisma.providerAccount.create).not.toHaveBeenCalled();
     });
 
     test('rejects an invalid/expired ticket', async () => {
@@ -703,7 +711,7 @@ describe('completeOAuthRegistration', () => {
     test('does not create incomplete users: wallet/settings/prefs/profile are always created', async () => {
       const { completeOAuthRegistration } = await import('../services/oauth.service');
       (prisma.user.create as jest.Mock).mockResolvedValue(mockUser());
-      const result = await completeOAuthRegistration({ ticket: makeTicket(), username: 'completeuser' }, requestLike() as any);
+      const result = await completeOAuthRegistration({ ticket: makeTicket(), username: 'completeuser', dateOfBirth: '1995-06-15' }, requestLike() as any);
       expect(result.user).toBeTruthy();
       const calls = (prisma.user.create as jest.Mock).mock.calls;
       const createdData = calls[0][0]?.data ?? {};
