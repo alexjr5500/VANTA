@@ -368,7 +368,7 @@ export default function HomeDetailPage() {
   // ---------------------------------------------------------------------------
   if (loading) {
     return (
-      <div className="relative left-1/2 min-h-[var(--vanta-vh,100dvh)] w-screen max-w-none -translate-x-1/2 overflow-x-clip bg-[var(--background)]">
+      <div className="relative left-1/2 min-h-[var(--vanta-content-vh,var(--vanta-vh,100dvh))] w-screen max-w-none -translate-x-1/2 overflow-x-clip bg-[var(--background)]">
         <div className="w-full px-0 py-4">
           <Skeleton className="w-24 h-4 mb-6" />
           <Skeleton variant="rectangular" className="h-72 sm:h-96 w-full mb-4" />
@@ -390,7 +390,7 @@ export default function HomeDetailPage() {
 
   if (error || !listing) {
     return (
-      <div className="min-h-[var(--vanta-vh,100dvh)] bg-[var(--background)]">
+      <div className="min-h-[var(--vanta-content-vh,var(--vanta-vh,100dvh))] bg-[var(--background)]">
         <div className="w-full px-0 py-6">
           <button
             onClick={() => router.push('/homes')}
@@ -415,7 +415,7 @@ export default function HomeDetailPage() {
   }
 
   return (
-    <main className="relative left-1/2 h-[var(--vanta-vh,100dvh)] min-h-0 w-screen max-w-none -translate-x-1/2 overflow-x-clip bg-[var(--background)] text-white flex flex-col overflow-hidden">
+    <main className="relative left-1/2 h-[var(--vanta-content-vh,var(--vanta-vh,100dvh))] min-h-0 w-screen max-w-none -translate-x-1/2 overflow-x-clip bg-[var(--background)] text-white flex flex-col overflow-hidden">
       <header className="relative z-50 h-14 shrink-0 border-b border-white/[.07] bg-[var(--header-surface)] px-3 backdrop-blur-xl sm:px-5">
         <div className="flex h-full w-full items-center justify-between gap-3">
           <a href="/homes" className="flex min-w-0 items-center gap-2.5" aria-label="VANTA Homes">
