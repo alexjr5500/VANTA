@@ -1,3 +1,4 @@
+import { ageEligibility } from './ageEligibility';
 import type { Namespace, Socket } from 'socket.io';
 import { prisma } from '../prisma';
 
@@ -52,11 +53,11 @@ export async function bindSocketSession(socket: Socket, userId: string, sessionI
       try {
         const session = await prisma.session.findUnique({
           where: { token },
-          select: { id: true, userId: true, expiresAt: true, user: { select: { status: true } } },
+          select: { id: true, userId: true, expiresAt: true, user: { select: { status: true, dateOfBirth: true } } },
         });
         if (stopped) return false;
         if (!session || session.id !== sessionId || session.userId !== userId) { invalidate('revoked'); return false; }
-        if (session.user?.status !== 'ACTIVE') { invalidate('restricted'); return false; }
+        if (session.user?.status !== 'ACTIVE' || ageEligibility(session.user.dateOfBirth) !== 'adult') { invalidate('restricted'); return false; }
         deadline = Math.min(deadline, session.expiresAt.getTime());
         if (Date.now() >= deadline) { invalidate('expired'); return false; }
         checkedAt = Date.now();
