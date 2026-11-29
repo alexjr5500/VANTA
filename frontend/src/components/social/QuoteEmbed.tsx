@@ -45,11 +45,11 @@ export default function QuoteEmbed({ quote, className = '' }: { quote: QuoteRef;
   const author = authorOf(data);
   const text = String(data.content || data.description || data.caption || data.title || '');
   const media = mediaOf(data);
-  const avatar = author.avatarUrl || author.profile?.avatarUrl || author.avatar || author.profilePicture || '';
+  const avatar = author.profile?.avatarUrl || author.avatarUrl || author.avatar || author.profilePicture || '';
   return (
     <button type="button" onClick={open} aria-label={`Quoted post by ${author.username || 'creator'}`} className={base}>
       <div className="flex items-center gap-1.5 px-3 pt-2.5">
-        <Avatar src={avatar} alt={author.username || 'Creator'} size="sm" wrapperClassName="!h-5 !w-5" className="!h-5 !w-5" />
+        <Avatar userId={author.id} src={avatar} alt={author.username || 'Creator'} size="sm" wrapperClassName="!h-5 !w-5" className="!h-5 !w-5" />
         <span className="truncate text-[13px] font-semibold text-[#f5f5f5]">{author.fullName || author.username || 'VANTA creator'}</span>
         {author.verified && author.verificationType && <VerificationBadge type={author.verificationType} size="sm" />}
         {author.username && <span className="truncate text-[12px] text-[#777]">@{author.username}</span>}
