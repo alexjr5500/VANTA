@@ -262,11 +262,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     if (generation !== sessionGeneration.current || activeToken !== tokenRef.current || loggingOut.current ||
         !response.user || (currentId && currentId !== response.user.id)) return null;
     const nextUser = response.user;
-    await storage.setItem(USER_STORAGE_KEY, JSON.stringify(nextUser));
-    if (generation !== sessionGeneration.current || activeToken !== tokenRef.current || loggingOut.current) return null;
     userRef.current = nextUser;
     setUser(nextUser);
     invalidateCache();
+    await storage.setItem(USER_STORAGE_KEY, JSON.stringify(nextUser));
+    if (generation !== sessionGeneration.current || activeToken !== tokenRef.current || loggingOut.current) return null;
     return nextUser;
   }, []);
 
