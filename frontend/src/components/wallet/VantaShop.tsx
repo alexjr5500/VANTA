@@ -9,7 +9,8 @@ import VantaCoinIcon from '@/components/ui/VantaCoinIcon';
 import VerificationBadge from '@/components/ui/VerificationBadge';
 import { useAuth } from '@/context/AuthContext';
 import { API_BASE_URL, authHeaders } from '@/lib/api';
-import { getBadgePurchasePlans, type BadgePurchasePlan } from '@/lib/verificationApi';
+import { getBadgePurchasePlans, getVerificationStatus, type BadgePurchasePlan, type VerificationStatus } from '@/lib/verificationApi';
+import { activeBadgeType, membershipLabel } from '@/lib/verificationDisplay';
 import { useWalletDialog } from './useWalletDialog';
 
 type Product = 'coins' | 'badge';
@@ -89,6 +90,7 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
   const [step, setStep] = useState<Step>('choose');
   const [packs, setPacks] = useState<Pack[]>([]);
   const [plans, setPlans] = useState<BadgePurchasePlan[]>([]);
+  const [verificationStatus, setVerificationStatus] = useState<VerificationStatus | null>(null);
   const [packId, setPackId] = useState('');
   const [planId, setPlanId] = useState('');
   const [custom, setCustom] = useState('');
@@ -135,13 +137,14 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
   useEffect(() => {
     if (!open || !token) return;
     let active = true;
-    setProduct(initialProduct); setStep('choose'); setPackId(''); setPlanId(initialPlan?.id || ''); setGift(false); setRecipient(null); setQuery(''); setRecipients([]); setRenew(false); setCustom(''); setInvoice(null); setError(''); setSandbox(false); setLiveCrypto(false); setLiveGifts(false); setLiveNetworks([]); setCardTest(false); setCardOrder(null); setPendingCards([]); setPendingInvoices([]); setCaseReason(''); setCaseNotice(''); setTxHash(''); setPaymentStatus('PENDING'); setQrExpanded(false); setPacks([]); setPlans([]); setRate(null); setBalance(null); setAvailableCoins(null); setCoinBadge(false); setWalletPin(''); setCoinReceipt(null); coinRequest.current = null; setMethod('crypto'); setNetwork('usdt-bep20'); setLoading(true);
+    setProduct(initialProduct); setStep('choose'); setPackId(''); setPlanId(initialPlan?.id || ''); setGift(false); setRecipient(null); setQuery(''); setRecipients([]); setRenew(false); setCustom(''); setInvoice(null); setError(''); setSandbox(false); setLiveCrypto(false); setLiveGifts(false); setLiveNetworks([]); setCardTest(false); setCardOrder(null); setPendingCards([]); setPendingInvoices([]); setCaseReason(''); setCaseNotice(''); setTxHash(''); setPaymentStatus('PENDING'); setQrExpanded(false); setPacks([]); setPlans([]); setVerificationStatus(null); setRate(null); setBalance(null); setAvailableCoins(null); setCoinBadge(false); setWalletPin(''); setCoinReceipt(null); coinRequest.current = null; setMethod('crypto'); setNetwork('usdt-bep20'); setLoading(true);
     Promise.allSettled([
       request('/api/wallets/packages', token).then(data => ({ packs: packagesFrom(data), rate: obj(data).exchangeRate })),
       getBadgePurchasePlans(token),
       request('/api/wallets/shop-capabilities', token),
       request('/api/wallets/me', token),
-    ]).then(([p, v, s, b]) => {
+      getVerificationStatus(token),
+    ]).then(([p, v, s, b, verification]) => {
       if (!active) return;
       if (p.status === 'fulfilled') {
         setPacks(p.value.packs);
@@ -149,6 +152,7 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
         if (r && typeof r === 'object' && 'coinsPerUsd' in r && typeof r.coinsPerUsd === 'number' && Number.isFinite(r.coinsPerUsd) && r.coinsPerUsd > 0) setRate(r.coinsPerUsd);
       }
       if (v.status === 'fulfilled') setPlans(v.value);
+      if (verification.status === 'fulfilled') setVerificationStatus(verification.value);
       if (s.status === 'fulfilled') {
         const capabilities = obj(s.value);
         setSandbox(capabilities.sandbox === true);
@@ -236,7 +240,9 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
   const quantity = packId === 'custom' ? (customValid ? customNumber : 0) : selectedPack?.coins || 0;
   const plan = plans.find(p => p.id === planId);
   const price = product === 'badge' ? plan?.priceUSD : packId === 'custom' ? customValid && rate ? Math.round(customNumber / rate * 100) / 100 : undefined : selectedPack?.price;
-  const ready = !loading && typeof price === 'number' && price > 0 && (product === 'badge' ? !!plan : quantity > 0) && (!gift || !!recipient);
+  const currentTier = activeBadgeType(verificationStatus);
+  const badgeAllowed = (candidate: BadgePurchasePlan) => gift || Boolean(verificationStatus && verificationStatus.badgeStatus !== 'SUSPENDED' && (!currentTier || (currentTier === 'BLUE' && candidate.badgeType === 'GOLD')));
+  const ready = !loading && typeof price === 'number' && price > 0 && (product === 'badge' ? !!plan && badgeAllowed(plan) : quantity > 0) && (!gift || !!recipient);
   const remaining = invoice ? Math.max(0, Math.ceil((Date.parse(invoice.expiresAt) - clock) / 1000)) : 0;
   const countdown = Math.floor(remaining / 60).toString().padStart(2, '0') + ':' + (remaining % 60).toString().padStart(2, '0');
   const networkEnabled = (id: string) => sandbox ? networks.some(n => n.id === id && n.enabled) : liveCrypto && liveNetworks.includes(id);
@@ -357,8 +363,19 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
             {visiblePacks.map(p => <Choice key={p.id} selected={packId === p.id} onClick={() => setPackId(p.id)} icon={<VantaCoinIcon size={38} decorative/>} title={p.coins.toLocaleString() + ' VANTA Coins'} detail={usd(p.price)}/>)}
             <Choice selected={packId === 'custom'} onClick={() => setPackId('custom')} icon={<Pencil size={22}/>} title="Custom amount" detail="Enter how many coins you need"/>
             {packId === 'custom' && <div className="pt-3"><label htmlFor="shop-custom" className="text-sm">Amount</label><input id="shop-custom" inputMode="numeric" value={custom} onChange={e => setCustom(e.target.value)} className="mt-2 w-full rounded-xl bg-[#212529] p-4 text-lg outline-none" placeholder="30000" maxLength={7} aria-describedby="shop-custom-range" aria-invalid={custom.length > 0 && !isShopCustomCoinInput(custom)}/><p id="shop-custom-range" className={'mt-3 text-sm ' + muted}>Enter between 30K and 1M coins.</p></div>}
-          </div> : <div className="mt-6 space-y-2"><h3>Plan</h3>{[...plans].sort((a,b) => b.durationMonths - a.durationMonths).map(p => { const base = plans.find(x => x.badgeType === p.badgeType && x.durationMonths === 1); const saving = base ? Math.round((1 - p.priceUSD / p.durationMonths / base.priceUSD) * 100) : 0; return <Choice key={p.id} selected={planId === p.id} onClick={() => setPlanId(p.id)} icon={<VerificationBadge type={p.badgeType} size="md"/>} title={<>{p.durationLabel} <span className="text-xs">{p.badgeType === 'GOLD' ? 'Gold' : 'Blue'}</span>{saving > 0 && <span className="ml-2 rounded bg-[#183832] px-1.5 text-xs text-[#36d5b2]">-{saving}%</span>}</>} detail={usd(p.priceUSD) + ' · ' + usd(p.priceUSD / p.durationMonths) + ' a month'}/>; })}
-            <p className={'pt-2 text-sm ' + muted}>Longer plans may cost less per month.</p><label className="flex items-center justify-between gap-3 pt-5 text-[15px]"><span>Auto-renewal</span><input type="checkbox" role="switch" checked={renew} onChange={e => setRenew(e.target.checked)} className="h-5 w-9 accent-white"/></label><p className={'text-sm ' + muted}>{plan ? 'Renew every ' + plan.durationLabel + '. ' : ''}Auto-renewal requires a supported recurring payment provider.</p>
+          </div> : <div className="mt-5 space-y-4">
+            <div><h3 className="font-semibold">Verification plans</h3><p className={'mt-1 text-sm '+muted}>Choose a badge tier and duration. Prices are total one-time payments in USD.</p></div>
+            {!gift && verificationStatus && <div className={cardClass+' p-3 text-sm'}><div className="flex items-center gap-2 font-medium">{currentTier && <VerificationBadge type={currentTier} size="md"/>}{currentTier ? (currentTier === 'GOLD' ? 'Gold Verified' : 'Blue Verified')+' · Active' : 'No active verification badge'}</div><p className={'mt-1 '+muted}>{membershipLabel(verificationStatus)}{currentTier && !verificationStatus.membershipStatus ? ' · Your badge remains active independently.' : ''}</p></div>}
+            {!gift && !loading && !verificationStatus && <p role="status" className="text-sm text-amber-200">Could not check your badge status. Reopen the shop to retry before buying for yourself.</p>}
+            {(['BLUE','GOLD'] as const).map(tier => {
+              const choices = plans.filter(p => p.badgeType === tier).sort((a,b) => a.sortOrder-b.sortOrder);
+              if (!choices.length) return null;
+              return <section key={tier} className="space-y-2"><h4 className="flex items-center gap-2 text-sm font-semibold"><VerificationBadge type={tier} size="sm"/>{tier === 'GOLD' ? 'Gold Verified' : 'Blue Verified'}</h4><p className={'text-xs '+muted}>{tier === 'GOLD' ? 'Official badge and eligible Creator Studio access.' : 'Official verification badge.'}</p>{choices.map(p => <Choice key={p.id} selected={planId === p.id} disabled={loading || !badgeAllowed(p)} onClick={() => setPlanId(p.id)} icon={<VerificationBadge type={p.badgeType} size="md"/>} title={p.durationLabel} detail={usd(p.priceUSD)+(p.durationMonths > 1 ? ' · '+usd(p.priceUSD / p.durationMonths)+' per month equivalent' : '')}/>)}</section>;
+            })}
+            {!loading && !plans.length && <p className={'text-sm '+muted}>No badge plans are currently available.</p>}
+            {!gift && currentTier === 'GOLD' && <p className={'text-sm '+muted}>Your Gold badge is already active. You can still select a gift for another account.</p>}
+            {!gift && verificationStatus?.badgeStatus === 'SUSPENDED' && <p className={'text-sm '+muted}>Self-purchases are unavailable while your badge is suspended.</p>}
+            <div className={cardClass+' p-3 text-sm'}><div className="flex items-center justify-between gap-3"><span>Auto-renewal</span><span className={muted}>Unavailable</span></div><p className={'mt-1 text-xs '+muted}>Recurring checkout is not connected. This purchase does not renew automatically.</p></div>
           </div>}
         </div>}
         {(step === 'invoice' || step === 'waiting') && invoice && <div className="space-y-4">
