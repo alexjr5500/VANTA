@@ -8,10 +8,10 @@ export function retentionCutoff(permissions: string|null|undefined, now=Date.now
   }catch{return undefined;}
 }
 export function visibleMessageWhere(userId:string,cutoff?:Date):Prisma.MessageWhereInput {
-  return {deletedAt:null,moderationRemovedAt:null,OR:[{deletedFor:null},{deletedFor:{not:userId}}],...(cutoff?{createdAt:{gte:cutoff}}:{})};
+  return {deletedAt:null,moderationRemovedAt:null,OR:[{deletedFor:null},{deletedFor:{not:userId}}],hiddenBy:{none:{userId}},...(cutoff?{createdAt:{gte:cutoff}}:{})};
 }
-export function messageIsVisible(message:{deletedAt?:unknown;moderationRemovedAt?:unknown;deletedFor?:string|null;createdAt?:Date|string}|null|undefined,userId:string,cutoff?:Date):boolean {
-  if(!message||message.deletedAt||message.moderationRemovedAt||message.deletedFor===userId)return false;
+export function messageIsVisible(message:{deletedAt?:unknown;moderationRemovedAt?:unknown;deletedFor?:string|null;hiddenBy?:{userId:string}[];createdAt?:Date|string}|null|undefined,userId:string,cutoff?:Date):boolean {
+  if(!message||message.deletedAt||message.moderationRemovedAt||message.deletedFor===userId||message.hiddenBy?.some(hide=>hide.userId===userId))return false;
   if(!cutoff)return true;
   const date=message.createdAt instanceof Date?message.createdAt.getTime():typeof message.createdAt==='string'?Date.parse(message.createdAt):NaN;
   return Number.isFinite(date)&&date>=cutoff.getTime();

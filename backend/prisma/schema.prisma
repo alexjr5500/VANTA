@@ -113,6 +113,7 @@ model User {
   participants      Participant[]
   messagesSent      Message[]                @relation("MessageSender")
   messageReads      MessageRead[]
+  messageHides      MessageHide[]
   messageReactions  MessageReaction[]
   userPresence      UserPresence?
   liveStreams       LiveStream[]             @relation("HostLiveStreams")
@@ -997,6 +998,7 @@ model Message {
   storyReplyAuthor   String?
 
   reads       MessageRead[]
+  hiddenBy    MessageHide[]
   reactions   MessageReaction[]
   attachments Attachment[]
   createdAt   DateTime          @default(now())
@@ -1011,6 +1013,16 @@ model Message {
   @@index([conversationId, pinnedAt])
   @@index([storyReplyStoryId])
   @@index([moderationRemovedAt])
+}
+
+model MessageHide {
+  messageId String
+  userId    String
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@id([messageId, userId])
+  @@index([userId, messageId])
 }
 
 model MessageRead {

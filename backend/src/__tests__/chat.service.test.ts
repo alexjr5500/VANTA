@@ -4,6 +4,7 @@ jest.mock('../prisma', () => ({ prisma: {
   group: { findMany: jest.fn() }, channel: { findMany: jest.fn() },
   message: { findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), findMany: jest.fn(), count: jest.fn(), groupBy: jest.fn() },
   uploadedFile: { findMany: jest.fn(), updateMany: jest.fn() },
+  messageHide: { upsert: jest.fn() },
   messageRead: { createMany: jest.fn() }, user: { count: jest.fn() },
   blockedUser: { findFirst: jest.fn() },
   follow: { findUnique: jest.fn(), findMany: jest.fn() },
@@ -22,6 +23,16 @@ const db = prisma as jest.Mocked<typeof prisma>;
 const service = new ChatService();
 
 describe('ChatService security and persistence', () => {
+  it('stores independent local hides without overwriting the message', async () => {
+    const message = { id: 'm', conversationId: 'c', senderId: 'a', conversation: { type: 'GROUP', permissions: '{}', participants: [{userId:'a',role:'MEMBER'},{userId:'b',role:'MEMBER'}] } };
+    (db.message.findUnique as jest.Mock).mockResolvedValue(message);
+    (db.messageHide.upsert as jest.Mock).mockResolvedValue({});
+    await service.deleteMessage('m','a');
+    await service.deleteMessage('m','b');
+    expect(db.messageHide.upsert).toHaveBeenNthCalledWith(1, {where:{messageId_userId:{messageId:'m',userId:'a'}},create:{messageId:'m',userId:'a'},update:{}});
+    expect(db.messageHide.upsert).toHaveBeenNthCalledWith(2, {where:{messageId_userId:{messageId:'m',userId:'b'}},create:{messageId:'m',userId:'b'},update:{}});
+    expect(db.message.update).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
     process.env.JWT_SECRET = 'test-jwt-secret-long-enough-for-private-media-signing';
     jest.clearAllMocks();
@@ -95,7 +106,7 @@ describe('ChatService security and persistence', () => {
     await service.sendMessage('conversation', 'sender', 'I will be there.', 'TEXT', [], 'other-message');
 
     expect(db.message.findFirst).toHaveBeenCalledWith({
-      where: { id: 'other-message', conversationId: 'conversation', moderationRemovedAt: null, deletedAt: null, OR: [{ deletedFor: null }, { deletedFor: { not: 'sender' } }] },
+      where: { id: 'other-message', conversationId: 'conversation', moderationRemovedAt: null, deletedAt: null, OR: [{ deletedFor: null }, { deletedFor: { not: 'sender' } }], hiddenBy: { none: { userId: 'sender' } } },
       select: { id: true },
     });
     expect(db.message.create).toHaveBeenCalledWith(expect.objectContaining({
@@ -447,7 +458,7 @@ describe('ChatService conversation list batching', () => {
     expect(db.message.groupBy).toHaveBeenCalledTimes(1);
     expect(db.message.groupBy).toHaveBeenCalledWith(expect.objectContaining({
       where: { conversationId: { in: ['c1', 'c2'] }, deletedAt: null, moderationRemovedAt: null,
-        OR: [{ deletedFor: null }, { deletedFor: { not: 'viewer' } }], senderId: { not: 'viewer' }, reads: { none: { userId: 'viewer' } } },
+        OR: [{ deletedFor: null }, { deletedFor: { not: 'viewer' } }], hiddenBy: { none: { userId: 'viewer' } }, senderId: { not: 'viewer' }, reads: { none: { userId: 'viewer' } } },
     }));
     expect(db.follow.findMany).toHaveBeenCalledTimes(1);
     expect(db.userSettings.findMany).toHaveBeenCalledTimes(1);
