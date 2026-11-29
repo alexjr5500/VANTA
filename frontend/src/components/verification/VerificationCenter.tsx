@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { AlertCircle, Check, ChevronRight, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import VerificationBadge from '@/components/ui/VerificationBadge';
-import { activeBadgeType, membershipLabel, verificationWords as words, verificationHistoryLabel as historyLabel } from '@/lib/verificationDisplay';
+import { activeBadgeType, membershipLabel, canSelectBadgePlan, verificationWords as words, verificationHistoryLabel as historyLabel } from '@/lib/verificationDisplay';
 import {
   getVerificationStatus, getBadgePurchasePlans, getVerificationPurchases, getVerificationHistory, submitVerificationRequest,
   type BadgePurchasePlan, type VerificationStatus, type VerificationPurchaseRecord, type VerificationHistory,
@@ -97,7 +97,7 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
   const { status, plans, purchases, history } = data;
   const activeType = activeBadgeType(status);
   const suspended = status.badgeStatus === 'SUSPENDED';
-  const canChoose = (plan: BadgePurchasePlan) => !loading && !error && !suspended && (!activeType || (activeType === 'BLUE' && plan.badgeType === 'GOLD'));
+  const canChoose = (plan: BadgePurchasePlan) => !loading && !error && canSelectBadgePlan(status, plan.badgeType);
   return <div className="space-y-4 pb-6" aria-busy={loading}>
     <div className="flex items-center justify-between gap-2"><p className="text-sm text-white/65">Manage your badge and membership.</p><button type="button" onClick={() => void load()} disabled={loading} aria-label="Refresh verification" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-white/70 hover:bg-white/10 disabled:opacity-50"><RefreshCw size={18} className={loading ? 'animate-spin' : ''}/></button></div>
     {error && <p role="alert" className="rounded-lg border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-200">{error} Showing the last loaded status; purchases are disabled until refreshed.</p>}
