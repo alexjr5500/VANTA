@@ -17,6 +17,7 @@ import { jobQueue } from "../services/queue.service";
 jest.mock("../prisma", () => ({
   prisma: {
     $executeRawUnsafe: jest.fn().mockResolvedValue(1),
+    user: { findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE', dateOfBirth: new Date('1990-01-01T00:00:00Z') }) },
     pushDevice: {
       findUnique: jest.fn(),
       findMany: jest.fn(),
@@ -200,6 +201,14 @@ describe("PushNotificationService — delivery", () => {
     } finally {
       presenceRegistry.removeConnection("user1", "socket-a");
     }
+  });
+
+  test("does not send push notifications to a recorded underage account", async () => {
+    (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce({ status: "ACTIVE", dateOfBirth: new Date("2020-01-01T00:00:00Z") });
+    (prisma.pushDevice.findMany as jest.Mock).mockResolvedValue([deviceRow({ platform: "android", provider: "fcm" })]);
+    const results = await pushService.sendToUser("user1", payload);
+    expect(results[0].status).toBe("SKIPPED");
+    expect(fcmProvider.send).not.toHaveBeenCalled();
   });
 
   test("sends a fixed-content test to an owned active Android device only", async () => {
