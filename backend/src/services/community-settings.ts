@@ -18,10 +18,27 @@ export function allowedCommunityReactions(raw: string | null | undefined): strin
     typeof settings[REACTION_KEYS[index]] === "boolean" ? settings[REACTION_KEYS[index]] === true : index < 5 || !restricted);
 }
 
+export function channelReactionLimit(raw: string | null | undefined): number {
+  const value = readCommunitySettings(raw).maxReactionsPerPost;
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= COMMUNITY_REACTIONS.length ? value : COMMUNITY_REACTIONS.length;
+}
+
+// Count distinct reaction types after replacing this user's existing reaction.
+export function withinReactionLimit(reactions: {userId: string; reaction: string}[], userId: string, reaction: string, limit: number): boolean {
+  const types = new Set(reactions.map(item => item.reaction));
+  if (types.has(reaction)) return true;
+  const remaining = new Set(reactions.filter(item => item.userId !== userId).map(item => item.reaction));
+  return remaining.size < limit;
+}
+
 export function mergeCommunitySettings(raw: string | null | undefined, input: Record<string, unknown>, allowedPermissions: string[], now = new Date()): string {
   const next = readCommunitySettings(raw);
   for (const key of [...allowedPermissions, "reactionsEnabled", ...REACTION_KEYS]) {
     if (typeof input[key] === "boolean") next[key] = input[key];
+  }
+  if (allowedPermissions.includes("postMessages") && typeof input.maxReactionsPerPost === "number" &&
+      Number.isInteger(input.maxReactionsPerPost) && input.maxReactionsPerPost >= 1 && input.maxReactionsPerPost <= COMMUNITY_REACTIONS.length) {
+    next.maxReactionsPerPost = input.maxReactionsPerPost;
   }
   if (typeof input.welcomeMessage === "string") {
     const message = input.welcomeMessage.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, 500);

@@ -4,7 +4,7 @@ import { assertChatContactApproved } from "./chat-contact.service";
 import { notificationService } from "./notification.service";
 import { BADGE_USER_SELECT, enrichPublicUser } from "./public-verification";
 import { createPrivateMediaUrl } from "./private-media.service";
-import { COMMUNITY_REACTIONS, allowedCommunityReactions, memberWelcome } from "./community-settings";
+import { COMMUNITY_REACTIONS, allowedCommunityReactions, memberWelcome, channelReactionLimit, withinReactionLimit } from "./community-settings";
 
 const userSelect = {
   id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true,
@@ -658,10 +658,28 @@ export class ChatService {
     if (!allowed.has(reaction)) throw new Error("Unsupported reaction");
     const message = await prisma.message.findUnique({ where: { id: messageId, moderationRemovedAt: null, deletedAt: null }, select: { conversationId: true, createdAt: true, deletedFor: true, hiddenBy: { where: { userId }, select: { userId: true } }, conversation: { select: { type: true, permissions: true } } } });
     if (!message || !messageIsVisible(message, userId, retentionCutoff(message.conversation?.permissions)) || !(await this.isParticipant(message.conversationId, userId))) throw new Error("Message not found or unauthorized");
-    const existing = await prisma.messageReaction.findUnique({ where: { messageId_userId: { messageId, userId } } });
-    if (existing?.reaction !== reaction && ["GROUP", "CHANNEL"].includes(message.conversation?.type || "") && !allowedCommunityReactions(message.conversation.permissions).includes(reaction)) throw new Error("This reaction is disabled by community settings");
-    if (existing?.reaction === reaction) await prisma.messageReaction.delete({ where: { id: existing.id } });
-    else await prisma.messageReaction.upsert({ where: { messageId_userId: { messageId, userId } }, update: { reaction }, create: { messageId, userId, reaction } });
+    // Serializable transaction prevents concurrent users adding distinct new
+    // reaction types from exceeding the per-post limit.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await prisma.$transaction(async tx => {
+          const current = await tx.message.findUnique({ where: { id: messageId, ...visibleMessageWhere(userId) }, select: { conversation: { select: { type: true, permissions: true, participants: { where: { userId }, select: { userId: true } } } } } });
+          if (!current?.conversation.participants.length) throw new Error("Message not found or unauthorized");
+          const existing = await tx.messageReaction.findUnique({ where: { messageId_userId: { messageId, userId } } });
+          if (existing?.reaction === reaction) { await tx.messageReaction.delete({ where: { id: existing.id } }); return; }
+          const { type, permissions } = current.conversation;
+          if (["GROUP", "CHANNEL"].includes(type) && !allowedCommunityReactions(permissions).includes(reaction)) throw new Error("This reaction is disabled by community settings");
+          if (type === "CHANNEL") {
+            const reactions = await tx.messageReaction.findMany({ where: { messageId }, select: { userId: true, reaction: true } });
+            if (!withinReactionLimit(reactions, userId, reaction, channelReactionLimit(permissions))) throw new Error("This post has reached its reaction limit");
+          }
+          await tx.messageReaction.upsert({ where: { messageId_userId: { messageId, userId } }, update: { reaction }, create: { messageId, userId, reaction } });
+        }, { isolationLevel: "Serializable" });
+        break;
+      } catch (error) {
+        if (attempt >= 3 || (error as { code?: string })?.code !== "P2034") throw error;
+      }
+    }
     return protectPersistedMessage(await prisma.message.findUnique({ where: { id: messageId, moderationRemovedAt: null }, include: { sender: { select: userSelect }, reads: true, attachments: true, reactions: { include: { user: { select: { id: true, username: true } } } }, replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true, hiddenBy: { where: { userId: userId }, select: { userId: true } } } } } }), userId, retentionCutoff(message.conversation?.permissions));
   }
 

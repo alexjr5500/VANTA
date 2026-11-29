@@ -3176,17 +3176,17 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     || nextMessage.sender.id !== msg.sender.id
                     || nextDate!.toDateString() !== currentDate.toDateString()
                     || nextDate!.getTime() - currentDate.getTime() >= 60_000;
-                  const showMessageTime = msg.isOwn || endsIncomingGroup;
+                  const showMessageTime = activeConv.type === 'channel' || msg.isOwn || endsIncomingGroup;
                   const hasAudioAttachment = (msg.attachments ?? []).some(attachment => attachment.fileType === 'AUDIO');
                   // Direct chats stay private and compact: no role badges, and
                   // show the other person's avatar only at the start of a run.
                   // Group/channel conversations retain sender identity for each run.
                   const isGroupLike = activeConv?.type === 'group' || activeConv?.type === 'channel';
-                  const showSenderIdentity = isGroupLike && !inSameRun;
-                  return <div key={msg.id} className={inSameRun ? 'mt-[3px]' : ''}>{showDate && <div className="my-4 flex justify-center"><span className="rounded-full bg-[#243646]/95 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-sm">{dateLabel}</span></div>}{msg.id === firstUnreadId && <div className="my-4 flex items-center gap-3"><span className="h-px flex-1 bg-[#d6a83f]/25"/><span className="rounded-full border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#f2c75c]">New messages</span><span className="h-px flex-1 bg-[#d6a83f]/25"/></div>}
+                  const showSenderIdentity = activeConv.type === 'channel' || (isGroupLike && !inSameRun);
+                  return <div key={msg.id} className={activeConv.type === 'channel' ? 'mb-4' : inSameRun ? 'mt-[3px]' : ''}>{showDate && <div className="my-4 flex justify-center"><span className="rounded-full bg-[#243646]/95 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-sm">{dateLabel}</span></div>}{msg.id === firstUnreadId && <div className="my-4 flex items-center gap-3"><span className="h-px flex-1 bg-[#d6a83f]/25"/><span className="rounded-full border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#f2c75c]">New messages</span><span className="h-px flex-1 bg-[#d6a83f]/25"/></div>}
                   <div
                     id={`message-${msg.id}`}
-                    className={cn('flex relative scroll-mt-24 transition-shadow touch-pan-y select-none will-change-transform', msg.isOwn ? 'justify-end' : 'justify-start', selectedMessageIds.size > 0 && 'cursor-pointer -mx-3 w-[calc(100%+1.5rem)] py-1.5 pl-[3.25rem] pr-3 transition-colors duration-150 [&_*]:pointer-events-none select-none', selectedMessageIds.has(msg.id) && 'bg-[#d6a83f]/[0.14] shadow-[inset_3px_0_0_#d6a83f]')}
+                    className={cn('flex relative scroll-mt-24 transition-shadow touch-pan-y select-none will-change-transform', activeConv.type === 'channel' ? 'justify-center' : msg.isOwn ? 'justify-end' : 'justify-start', selectedMessageIds.size > 0 && 'cursor-pointer -mx-3 w-[calc(100%+1.5rem)] py-1.5 pl-[3.25rem] pr-3 transition-colors duration-150 [&_*]:pointer-events-none select-none', selectedMessageIds.has(msg.id) && 'bg-[#d6a83f]/[0.14] shadow-[inset_3px_0_0_#d6a83f]')}
                     style={swipeOffset?.id === msg.id ? { transform: `translateX(${swipeOffset.offset}px)` } : undefined}
                     role={selectedMessageIds.size > 0 ? "checkbox" : undefined}
                     aria-checked={selectedMessageIds.size > 0 ? selectedMessageIds.has(msg.id) : undefined}
@@ -3201,8 +3201,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     onPointerMove={event => { const start = swipeStartRef.current; if (start && start.id === msg.id && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) cancelMessageLongPress(); trackMessageSwipe(event, msg); }}
                   >
                     {selectedMessageIds.size > 0 && <span aria-hidden="true" className={cn('absolute left-2.5 top-1/2 z-10 grid h-[22px] w-[22px] -translate-y-1/2 place-items-center rounded-full border-2 transition-all duration-150', selectedMessageIds.has(msg.id) ? 'scale-100 border-[#e8c65f] bg-gradient-to-b from-[#f2d777] to-[#c49a2f] text-[#17130a] shadow-[0_0_12px_rgba(214,168,63,.5)]' : 'scale-95 border-white/30 bg-black/30 text-transparent')}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>}
-                    <div className={cn('flex w-full min-w-0 items-start gap-2.5', msg.isOwn ? 'flex-row-reverse' : 'flex-row')}>
-                      <div className={cn('w-fit min-w-[3.5rem]', activeConv.type === 'direct' ? 'max-w-[min(85vw,410px)]' : 'max-w-[calc(100%-2.75rem)]')}>
+                    <div className={cn('flex w-full min-w-0 items-start gap-2.5', activeConv.type === 'channel' ? 'justify-center' : msg.isOwn ? 'flex-row-reverse' : 'flex-row')}>
+                      <div className={cn('min-w-[3.5rem]', activeConv.type === 'channel' ? 'w-full max-w-[520px]' : activeConv.type === 'direct' ? 'w-fit max-w-[min(85vw,410px)]' : 'w-fit max-w-[calc(100%-2.75rem)]')}>
                         {showSenderIdentity && (
                           <div className={cn('flex max-w-[min(100%,420px)] items-center gap-2', msg.isOwn && 'justify-end')}>
                             <button
@@ -3219,7 +3219,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                         'chat-bubble-text w-fit max-w-full overflow-hidden rounded-2xl px-3 py-2 text-[15px] leading-[1.45] shadow-sm',
                         activeConv.type === 'direct' && (msg.isOwn ? 'vanta-bubble-own' : 'vanta-bubble-peer'),
                         activeConv.type === 'direct' && endsIncomingGroup && !msg.deletedAt && msg.type !== 'CALL' && 'vanta-bubble-tail',
-                        activeConv.type === 'direct'
+                        activeConv.type === 'channel' ? 'w-full rounded-2xl border border-white/10 bg-[#202b37] text-white' : activeConv.type === 'direct'
                           ? msg.isOwn
                             ? 'rounded-br-md bg-gradient-to-br from-[#5c54d9] to-[#2989de] text-white'
                             : 'rounded-bl-md bg-[#243444] text-white'
@@ -3981,6 +3981,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               <div className="rounded-xl border border-white/[0.08] bg-[#151517] p-4">
                 <div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-[#f2c75c]">Reactions</h3><p className="mt-1 text-xs text-white/50">Choose which reactions members can add.</p></div><button type="button" role="switch" aria-label="Enable reactions" aria-checked={permissionDraft.reactionsEnabled !== false} onClick={() => setPermissionDraft(previous => ({ ...previous, reactionsEnabled: previous.reactionsEnabled === false }))} className={cn('relative h-7 w-12 shrink-0 rounded-full border', permissionDraft.reactionsEnabled !== false ? 'border-[#d6a83f]/60 bg-[#d6a83f]/25' : 'border-white/15 bg-[#202023]')}><span className={cn('absolute top-1 h-5 w-5 rounded-full transition-all', permissionDraft.reactionsEnabled !== false ? 'left-6 bg-[#f2c75c]' : 'left-1 bg-white/50')}/></button></div>
                 {permissionDraft.reactionsEnabled !== false && <div className="mt-4 grid grid-cols-5 gap-2"><div className="col-span-5 flex justify-between text-xs text-[#f2c75c]"><button type="button" className="min-h-10" onClick={() => setPermissionDraft(previous => withReactionSelection(previous, () => true))}>Select all</button><button type="button" className="min-h-10" onClick={() => setPermissionDraft(previous => withReactionSelection(previous, () => false))}>Deselect all</button></div>{COMMUNITY_REACTIONS.map((reaction, index) => <button key={reaction} type="button" aria-label={`Allow ${reaction} reaction`} aria-pressed={reactionEnabled(permissionDraft, index)} onClick={() => setPermissionDraft(previous => withReactionSelection(previous, i => i === index ? !reactionEnabled(previous, i) : reactionEnabled(previous, i)))} className={cn('min-h-12 rounded-lg border text-xl', reactionEnabled(permissionDraft, index) ? 'border-[#d6a83f]/45 bg-[#d6a83f]/10' : 'border-white/10 opacity-40')}>{reaction}</button>)}</div>}
+                {activeConv.type === 'channel' && <label className="mt-4 block text-sm text-white/85">Maximum different reactions per post <span className="float-right text-[#f2c75c]">{typeof permissionDraft.maxReactionsPerPost === 'number' ? permissionDraft.maxReactionsPerPost : COMMUNITY_REACTIONS.length}</span><input type="range" min={1} max={COMMUNITY_REACTIONS.length} value={typeof permissionDraft.maxReactionsPerPost === 'number' ? permissionDraft.maxReactionsPerPost : COMMUNITY_REACTIONS.length} onChange={event => setPermissionDraft(previous => ({...previous,maxReactionsPerPost:Number(event.target.value)}))} className="mt-3 w-full accent-[#d6a83f]" /></label>}
               </div>
               <div className="rounded-xl border border-white/[0.08] bg-[#151517] p-4">
                 <h3 className="text-sm font-semibold text-[#f2c75c]">Welcome message</h3><p className="mt-1 text-xs leading-relaxed text-white/50">New members see this personal greeting when they open the chat. Leave it empty to turn it off.</p>
