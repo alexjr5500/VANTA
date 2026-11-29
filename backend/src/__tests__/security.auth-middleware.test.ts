@@ -1,3 +1,4 @@
+import { ageEligibility, isAgeRecoveryRequest } from '../security/ageEligibility';
 /**
  * Canonical authentication middleware tests (Phase 1).
  *
@@ -194,5 +195,33 @@ describe('canonical auth union (one code path)', () => {
     expect(next).toHaveBeenCalled();
     expect(res.status).not.toHaveBeenCalled();
     expect(req.user).toBeUndefined();
+  });
+});
+describe('adult account eligibility', () => {
+  test('uses the exact UTC 18th birthday, not a calendar-year approximation', () => {
+    const now = new Date('2026-11-29T12:00:00Z');
+    expect(ageEligibility(new Date('2008-11-29T00:00:00Z'), now)).toBe('adult');
+    expect(ageEligibility(new Date('2008-11-30T00:00:00Z'), now)).toBe('underage');
+    expect(ageEligibility(null, now)).toBe('required');
+  });
+
+  test.each([[null, 'AGE_DECLARATION_REQUIRED'], [new Date('2020-01-01T00:00:00Z'), 'AGE_RESTRICTED']])(
+    'blocks a nonadult account with an otherwise valid access session', async (dateOfBirth, code) => {
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue({ ...activeUser, dateOfBirth });
+      const req = mockReq(); req.headers.authorization = 'Bearer valid.token';
+      const res = mockRes(); const next = jest.fn();
+      await authenticate(req, res, next);
+      expect(res.status).toHaveBeenCalledWith(403);
+      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ code }));
+      expect(next).not.toHaveBeenCalled();
+    },
+  );
+
+  test('missing birth dates allow declaration, while recorded underage dates do not', () => {
+    expect(isAgeRecoveryRequest('POST', '/api/auth/age-declaration', 'required')).toBe(true);
+    expect(isAgeRecoveryRequest('POST', '/api/auth/age-declaration', 'underage')).toBe(false);
+    expect(isAgeRecoveryRequest('GET', '/api/auth/me', 'underage')).toBe(true);
+    expect(isAgeRecoveryRequest('POST', '/api/wallet/withdraw', 'underage')).toBe(false);
+    expect(isAgeRecoveryRequest('POST', '/api/auth/age-declaration/extra', 'required')).toBe(false);
   });
 });
