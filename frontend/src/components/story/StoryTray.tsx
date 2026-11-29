@@ -122,7 +122,7 @@ export default function StoryTray({
         // Keep the Home top strip fully opaque. On installed web apps, extend
         // that same slate surface through the iOS safe-area/status-bar inset.
         // Native Android already reserves the status bar in the WebView host.
-        'vanta-story-tray sticky top-0 z-30 border-b border-white/[0.07] bg-[var(--header-surface)] transition-[padding] duration-300',
+        'vanta-story-tray sticky top-0 z-30 bg-[var(--header-surface)] transition-[padding] duration-300',
         compact
           ? (statusCollapsed ? 'pt-[env(safe-area-inset-top)] pb-0.5 [html.vanta-native-android_&]:pt-0.5' : 'pt-[max(4px,env(safe-area-inset-top))] pb-1 [html.vanta-native-android_&]:pt-1')
           : 'px-0 py-2',
