@@ -72,7 +72,7 @@ const activeSession = {
   token: 'valid.access.token',
   expiresAt: new Date(Date.now() + 60_000),
 };
-const activeUser = { id: 'user1', status: 'ACTIVE', role: 'USER' };
+const activeUser = { id: 'user1', status: 'ACTIVE', role: 'USER', dateOfBirth: new Date('1990-01-01T00:00:00Z') };
 
 beforeEach(() => {
   jest.clearAllMocks();
