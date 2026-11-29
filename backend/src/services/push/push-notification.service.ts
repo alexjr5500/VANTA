@@ -200,10 +200,9 @@ export class PushNotificationService {
    * Deliver a push to every ACTIVE device belonging to `userId`.
    *
    * @param opts.onlyIfOffline When true (default), pushes are suppressed for
-   *   users with a live Socket.IO connection — their in-app realtime UI already
-   *   surfaced the event, so an OS notification would be a duplicate. Call and
-   *   other high-priority flows pass false; the service worker performs the
-   *   foreground dedup at the device instead.
+   *   browser devices when the user has a live Socket.IO connection. Android
+   *   FCM still delivers because socket presence cannot prove foreground visibility.
+   *   Call and other high-priority flows pass false.
    */
   async sendToUser(
     userId: string,
@@ -211,18 +210,17 @@ export class PushNotificationService {
     opts: { onlyIfOffline?: boolean } = {}
   ): Promise<PushSendResult[]> {
     if (!payload.eventId) throw new Error("PushNotificationPayload.eventId is required (idempotency)");
-    if (opts.onlyIfOffline !== false && presenceRegistry.isConnected(userId)) {
-      return [];
-    }
+    // A user-level socket may belong to another device or a backgrounded
+    // Android WebView. Keep browser dedup, but never use it to silence Android.
+    const suppressWeb = opts.onlyIfOffline !== false && presenceRegistry.isConnected(userId);
     if (!this.throttleAllowed(userId)) {
       console.warn(JSON.stringify({ event: "push_send_throttled", userId, type: payload.type }));
       return [];
     }
 
     const devices = await prisma.pushDevice.findMany({ where: { userId, isActive: true }, take: MAX_DEVICES_PER_USER });
-    if (!devices.length) return [];
-
-    return Promise.all(devices.map((device) => this.deliver(device, payload)));
+    const targets = suppressWeb ? devices.filter(device => device.platform === "android" && device.provider === "fcm") : devices;
+    return Promise.all(targets.map((device) => this.deliver(device, payload)));
   }
 
   async sendToDevices(devices: PushDeviceRecord[], payload: PushNotificationPayload): Promise<PushSendResult[]> {
