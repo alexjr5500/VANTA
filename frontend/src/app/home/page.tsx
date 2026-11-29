@@ -135,7 +135,7 @@ export default function HomePage() {
       const seedToUse = nextSeed ?? feedSeedRef.current;
       if (tab !== 'following') query.set('seed', seedToUse);
       const endpoint = tab === 'following' ? '/api/feed' : '/api/feed/home';
-      const data = await apiGet<any>(`${endpoint}?${query}`, token, { skipCache: reset });
+      const data = await apiGet<any>(`${endpoint}?${query}`, token, nextSeed ? { skipCache: true } : { cacheTTL: 3000 });
       if (request !== feedRequest.current) return;
       const next: Item[] = unwrap(data).map((item): Item => ({ ...item, liked: typeof item.liked === 'boolean' ? item.liked : typeof item.isLiked === 'boolean' ? item.isLiked : false, likes: item.likes ?? item.likesCount ?? item._count?.likes ?? 0 }));
       setItems(previous => {
