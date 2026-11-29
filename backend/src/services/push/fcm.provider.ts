@@ -125,6 +125,7 @@ export const fcmProvider: PushProvider = {
         notification: {
           title: payload.title,
           body: payload.body,
+          channelId: "vanta_notifications",
           // Android icons are drawable resource names, not web asset URLs.
           ...(payload.icon && /^[a-z][a-z0-9_]*$/.test(payload.icon) ? { icon: payload.icon } : {}),
           ...(payload.sound ? { sound: payload.sound } : {}),
