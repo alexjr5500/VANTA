@@ -57,15 +57,19 @@ export function ChatUnreadProvider({ children }: { children: React.ReactNode }) 
     };
     onFocus();
     window.addEventListener('focus', onFocus);
+    window.addEventListener('online', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
 
     const socket = createSocket(token, 'chat-unread');
-    const onChatUnreadCount = ({ count }: { count: number }) => setChatUnreadCount(safeCount(count));
+    const onChatUnreadCount = ({ count }: { count: number }) => { if (currentScope.current === scope) setChatUnreadCount(safeCount(count)); };
     socket.on('connect', onFocus);
     socket.on('chat_unread_count', onChatUnreadCount);
     socket.connect();
 
     return () => {
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener('online', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
       socket.off('connect', onFocus);
       socket.off('chat_unread_count', onChatUnreadCount);
       socket.disconnect();
