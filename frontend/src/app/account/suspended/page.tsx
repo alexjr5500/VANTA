@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, LogOut, RefreshCw, ShieldAlert } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -12,25 +12,36 @@ import { AppealSection } from '../AppealSection';
 
 function SuspendedContent() {
   const router = useRouter();
-  const { token, refreshToken, user, isLoading: authLoading, logout } = useAuth();
+  const { token, refreshToken, user, isLoading: authLoading, logout, revalidateAccount } = useAuth();
   const [overview, setOverview] = useState<AppealOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [signingOut, setSigningOut] = useState(false);
+  const checking = useRef(false);
+  const [restored, setRestored] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!token) return;
-    setLoading(true);
+  const load = useCallback(async (background = false) => {
+    if (!token || checking.current) return;
+    checking.current = true;
+    if (!background) setLoading(true);
     setError('');
     try {
       const result = await getAccountAppealOverview(token);
       setOverview(result);
+      if (result.account.status !== 'SUSPENDED') {
+        const current = await revalidateAccount();
+        if (current?.status === 'ACTIVE') { setRestored(true); router.replace('/reels'); }
+        else if (current?.status === 'DEACTIVATED' || current?.status === 'SCHEDULED_FOR_DELETION') router.replace('/account/deactivated');
+        else if (current?.status === 'BANNED' || current?.status === 'LOCKED') await logout();
+        else setError('Account status changed. Check again or sign in again.');
+      }
     } catch (caught: any) {
       setError(caught?.message || 'Could not load your account notice.');
     } finally {
+      checking.current = false;
       setLoading(false);
     }
-  }, [token]);
+  }, [token, revalidateAccount, router, logout]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -38,13 +49,18 @@ function SuspendedContent() {
       router.replace('/login');
       return;
     }
-    if (user && user.status && user.status !== 'SUSPENDED') {
-      router.replace('/reels');
-      return;
-    }
     if (token) void load();
     else setLoading(false);
-  }, [authLoading, token, refreshToken, user, router, load]);
+  }, [authLoading, token, refreshToken, router, load]);
+
+  useEffect(() => {
+    if (!token || authLoading || restored) return;
+    const check = () => { if (!document.hidden) void load(true); };
+    const timer = window.setInterval(check, 30000);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check); };
+  }, [token, authLoading, restored, load]);
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -69,8 +85,8 @@ function SuspendedContent() {
       <AccountNoticeShell
         eyebrow="VANTA · Account notice"
         icon={<ShieldAlert size={26} />}
-        title="Account Suspended"
-        description="This account has been suspended by VANTA moderation. You can still sign in, but certain account features are temporarily unavailable. You may submit an appeal if you believe this action was made in error."
+        title={restored ? 'Account restored' : loading ? 'Checking account status' : account && account.status !== 'SUSPENDED' ? 'Account status changed' : 'Account Suspended'}
+        description={restored ? 'Your account is active. Returning to VANTA…' : account && account.status !== 'SUSPENDED' ? 'Verify your current account status before continuing.' : 'Your account is restricted. If you believe this decision was made in error, you can submit an appeal.'}
       >
         {loading ? (
           <CenteredSpinner label="Loading your notice…" />
@@ -81,6 +97,8 @@ function SuspendedContent() {
               <RefreshCw size={13} aria-hidden /> Try again
             </button>
           </div>
+        ) : restored || (account && account.status !== 'SUSPENDED') ? (
+          <CenteredSpinner label="Checking your current access…" />
         ) : (
           <NoticeRows
             rows={[
@@ -96,11 +114,11 @@ function SuspendedContent() {
         )}
       </AccountNoticeShell>
 
-      {token && overview ? (
+      {token && overview && overview.account.status === 'SUSPENDED' && !restored ? (
         <div className="mx-auto w-full max-w-xl px-5">
           <AppealSection
             credential={token}
-            latestAppeal={overview.appeal}
+            latestAppeal={overview.appeal && (['PENDING', 'UNDER_REVIEW'].includes(overview.appeal.status) || (overview.appeal.accountStatus === 'SUSPENDED' && (!account?.suspendedAt || Date.parse(overview.appeal.createdAt) >= Date.parse(account.suspendedAt)))) ? overview.appeal : null}
             sectionLabel="Suspended account appeal"
             onSubmitted={onSubmitted}
           />
@@ -112,11 +130,12 @@ function SuspendedContent() {
           type="button"
           onClick={() => void handleSignOut()}
           disabled={signingOut}
-          className="mt-5 inline-flex items-center gap-2 rounded-2xl border border-white/15 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:bg-white/5 disabled:opacity-50"
+          className="mt-3 inline-flex items-center gap-2 rounded-2xl border border-white/15 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:bg-white/5 disabled:opacity-50"
         >
           {signingOut ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <LogOut size={15} aria-hidden />}
           Sign out
         </button>
+        <button type="button" onClick={() => void load()} disabled={loading} className="ml-3 mt-3 inline-flex items-center gap-2 px-3 py-2.5 text-sm font-medium text-white/80 disabled:opacity-50"><RefreshCw size={15} aria-hidden /> Check status</button>
         <AbuseNote />
       </div>
     </>
