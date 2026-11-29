@@ -19,15 +19,15 @@ export function AccountNoticeShell({
   children: ReactNode;
 }) {
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col items-center px-5 pb-16 pt-10 sm:pt-14">
+    <main className="mx-auto flex w-full max-w-xl flex-col items-center px-4 pb-0 pt-6 sm:px-6 sm:pt-10">
       <VantaLogo size={34} showText />
-      <p className="mt-5 text-[11px] font-semibold uppercase tracking-[0.22em] text-white/40">{eyebrow}</p>
-      <section aria-labelledby="account-notice-title" className="mt-4 w-full rounded-3xl border border-amber-400/25 bg-[#151312] p-6 text-center shadow-[0_24px_80px_rgba(0,0,0,0.5)] sm:p-8">
-        <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-amber-400/10 text-amber-300" aria-hidden>
+      <p className="mt-4 text-xs font-medium text-white/65">{eyebrow}</p>
+      <section aria-labelledby="account-notice-title" className="mt-4 w-full rounded-xl border border-white/10 bg-[#151517] p-4 text-left sm:p-6">
+        <span className="grid h-11 w-11 place-items-center rounded-lg bg-amber-400/10 text-amber-300" aria-hidden>
           {icon}
         </span>
-        <h1 id="account-notice-title" className="mt-4 text-2xl font-bold text-white">{title}</h1>
-        <p className="mt-2 text-sm leading-relaxed text-white/60">{description}</p>
+        <h1 id="account-notice-title" className="mt-3 text-xl font-semibold text-white">{title}</h1>
+        <p className="mt-2 text-sm leading-relaxed text-white/75">{description}</p>
         {children}
       </section>
     </main>
@@ -38,11 +38,11 @@ export function NoticeRows({ rows }: { rows: Array<{ label: string; value: React
   const visible = rows.filter(Boolean) as Array<{ label: string; value: ReactNode }>;
   if (visible.length === 0) return null;
   return (
-    <dl className="mt-6 space-y-2 rounded-2xl bg-black/40 p-4 text-left text-sm">
+    <dl className="mt-4 divide-y divide-white/10 border-t border-white/10 text-sm">
       {visible.map((row) => (
-        <div key={row.label} className="flex items-center justify-between gap-3">
-          <dt className="shrink-0 text-white/45">{row.label}</dt>
-          <dd className="text-right text-white/85">{row.value}</dd>
+        <div key={row.label} className="grid grid-cols-[minmax(5rem,auto)_1fr] items-start gap-3 py-3">
+          <dt className="text-white/65">{row.label}</dt>
+          <dd className="min-w-0 break-words text-right text-white/90">{row.value}</dd>
         </div>
       ))}
     </dl>
@@ -65,7 +65,7 @@ export function InlineStatus({ tone, children }: { tone: 'success' | 'danger' | 
 
 export function AbuseNote() {
   return (
-    <p className="mt-6 flex items-start gap-1.5 text-center text-xs leading-relaxed text-white/35">
+    <p className="mt-4 flex items-start gap-2 pb-6 text-xs leading-relaxed text-white/60">
       <AlertTriangle size={12} className="mt-0.5 shrink-0" aria-hidden />
       Abusing the appeal process may delay review. Nothing on this screen grants
       access to posting, messaging, or any other restricted feature.
