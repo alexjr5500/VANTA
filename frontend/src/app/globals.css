@@ -4022,3 +4022,21 @@ html.vanta-native-global-edge .vanta-app-shell[data-vanta-edge-surface="standard
 html.vanta-native-global-edge .vanta-app-shell[data-vanta-edge-surface="standard"] .vanta-edge-content:has([data-vanta-console-workspace="admin"]) {
   padding-top: 0;
 }
+
+
+/* Profile sub-pages and loading states may not render a cover image. Keep
+   those controls safe while the actual profile cover remains full bleed. */
+html.vanta-native-global-edge .vanta-app-shell[data-vanta-edge-surface="feed"]:not(:has([data-vanta-page="home"], [data-vanta-page="discover"], [data-vanta-page="profile"])) > div > .vanta-edge-content {
+  padding-top: var(--vanta-edge-safe-top);
+  padding-bottom: var(--vanta-edge-safe-bottom);
+}
+html.vanta-native-global-edge .vanta-conversation-info {
+  padding-top: var(--vanta-edge-safe-top);
+  padding-bottom: var(--vanta-edge-safe-bottom);
+}
+html.vanta-native-global-edge .vanta-entity-settings {
+  padding-bottom: var(--vanta-edge-safe-bottom);
+}
+html.vanta-native-global-edge .vanta-entity-settings > .vanta-community-compact-header {
+  padding-top: var(--vanta-edge-safe-top);
+}
