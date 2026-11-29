@@ -45,7 +45,7 @@ export default function DeleteConfirmDialog({
   if (!mounted) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center overflow-y-auto overscroll-contain px-4 py-[max(16px,env(safe-area-inset-top))] pb-[max(16px,env(safe-area-inset-bottom))]">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center overflow-y-auto overscroll-contain px-4 py-[max(16px,var(--vanta-edge-safe-top,env(safe-area-inset-top)))] pb-[max(16px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))]">
       <button
         type="button"
         aria-label="Cancel delete"
