@@ -1,5 +1,7 @@
 'use client';
 
+import { useConstrainedNetwork } from '@/lib/useConstrainedNetwork';
+
 import BookmarkIcon from '@/components/ui/BookmarkIcon';
 
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
@@ -138,15 +140,8 @@ export default function ReelsPage() {
   const [visiblePage, setVisiblePage] = useState(true);
   const [feedRevision, setFeedRevision] = useState(0);
   const { prefs: contentPrefs, hydrated: contentPrefsReady } = useContentPrefs();
-  const [networkSaveData, setNetworkSaveData] = useState(false);
+  const networkSaveData = useConstrainedNetwork();
   const lowerData = contentPrefs.lowerData || networkSaveData;
-  useEffect(() => {
-    const connection = (navigator as Navigator & { connection?: EventTarget & { saveData?: boolean } }).connection;
-    const sync = () => setNetworkSaveData(connection?.saveData === true);
-    sync();
-    connection?.addEventListener('change', sync);
-    return () => connection?.removeEventListener('change', sync);
-  }, []);
   const [commentsFor, setCommentsFor] = useState<Reel | null>(null);
   const [shareFor, setShareFor] = useState<Reel | null>(null);
   const [moreFor, setMoreFor] = useState<Reel | null>(null);

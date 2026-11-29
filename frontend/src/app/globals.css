@@ -4040,3 +4040,35 @@ html.vanta-native-global-edge .vanta-entity-settings {
 html.vanta-native-global-edge .vanta-entity-settings > .vanta-community-compact-header {
   padding-top: var(--vanta-edge-safe-top);
 }
+
+/* Account accessibility preferences: use semantic tokens so ordinary chrome
+   responds without repainting media artwork or the console's own palette. */
+html.high-contrast {
+  --text-secondary: #e3e3e7;
+  --text-muted: #c9c9d0;
+  --foreground-secondary: #e3e3e7;
+  --foreground-tertiary: #c9c9d0;
+  --border: rgba(255,255,255,.42);
+  --border-strong: rgba(255,255,255,.72);
+}
+html.light.high-contrast {
+  --text-secondary: #33343b;
+  --text-muted: #494a52;
+  --foreground-secondary: #33343b;
+  --foreground-tertiary: #494a52;
+  --border: rgba(27,28,32,.48);
+  --border-strong: rgba(27,28,32,.72);
+}
+html.high-contrast :where(button, a[href], [role="button"], [role="switch"], [role="tab"], input, textarea, select):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+html.reduced-motion { scroll-behavior: auto !important; }
+html.reduced-motion :where(*, *::before, *::after) {
+  animation-duration: .01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .01ms !important;
+  scroll-behavior: auto !important;
+}
+/* Preserve usable text and targets without forcing every inline icon to grow. */
+html.high-contrast :where(.form-input, .form-textarea, .form-select) { border-color: var(--border-strong); }

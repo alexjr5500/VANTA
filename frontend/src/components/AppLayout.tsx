@@ -8,6 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { notificationDestination } from '@/lib/notificationDestination';
+import { isConstrainedNetwork } from '@/lib/networkBudget';
 import { isSettingsPage, settingsScrollKey, parseSettingsScrollOffset } from '@/lib/settingsPersistence';
 import {
   MessageCircle,
@@ -217,10 +218,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (!user?.id) { warmedRoutes.current = false; return; }
     if (warmedRoutes.current || pathname !== '/home') return;
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-    if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || '') || !navigator.onLine) return;
+    if (isConstrainedNetwork(connection) || !navigator.onLine) return;
     // Do not compete with the first feed paint. Warm just two common route bundles.
     const timer = window.setTimeout(() => {
-      if (document.visibilityState !== 'visible') return;
+      if (document.visibilityState !== 'visible' || !navigator.onLine || isConstrainedNetwork(connection)) return;
       warmedRoutes.current = true;
       router.prefetch('/profile'); router.prefetch('/notifications');
     }, 1500);
@@ -233,6 +234,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { activeFlow, reelFile, openReelUploader, createHubOpen, openCreateHub, openStoryModal, closeCreateHub, closeAll } = useContentCreation();
   const { latestNotification: notificationToast, dismissLatestNotification } = useNotifications();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const closeMobileMenu = useCallback(() => setMobileMenuOpen(false), []);
   const [isFloatingCreateOpen, setIsFloatingCreateOpen] = useState(false);
   const [bottomNavHidden, setBottomNavHidden] = useState(false);
   const persistentSettingsNav = isSettingsPage(pathname || '');
@@ -652,7 +654,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         {/* Mobile Menu Drawer */}
         <MobileMenu
           open={mobileMenuOpen && isDiscoverPage}
-          onClose={() => setMobileMenuOpen(false)}
+          onClose={closeMobileMenu}
           pathname={pathname || ''}
           onLogout={handleLogout}
           user={user}
