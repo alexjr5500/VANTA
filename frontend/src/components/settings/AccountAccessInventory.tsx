@@ -100,7 +100,8 @@ export function AccountAccessInventory({ kind }: { kind: 'connected' | 'trusted'
         <p>Email: {prerequisites.emailVerified ? 'Verified' : 'Verification required'}</p>
         <p>VANTA password: {prerequisites.hasPassword ? 'Set' : 'Not set'}</p>
       </div>}
-      <SettingsLink href="/settings/security" title="Manage email and password" />
+      <SettingsLink href="/settings/security" title="Verify or manage email" />
+      {prerequisites && !prerequisites.hasPassword && <SettingsLink href="/forgot-password" title="Set a VANTA password using email recovery" />}
       <p className="px-4 pb-3 text-sm opacity-75">If you do not know your password, use password recovery with your verified email before trying again.</p>
     </SettingsGroup>}
     <button type="button" onClick={() => setRevision(value => value + 1)} disabled={busy} className="min-h-10 text-sm text-[var(--vanta-gold)]">Refresh</button>
