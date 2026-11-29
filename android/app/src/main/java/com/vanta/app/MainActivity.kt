@@ -200,9 +200,7 @@ class MainActivity : Activity() {
         if (savedInstanceState == null) {
             // A notification may cold-start the activity. Honor its validated
             // internal route instead of always opening the homepage.
-            val initialNotificationRoute = intent?.getStringExtra(
-                VantaFirebaseMessagingService.EXTRA_NOTIFICATION_ROUTE
-            )?.takeIf { it.startsWith("/") && !it.startsWith("//") }
+            val initialNotificationRoute = notificationRoute(intent)
             webView.loadUrl(VANTA_ORIGIN + (communityInviteRoute(intent) ?: initialNotificationRoute ?: ""))
         } else {
             webView.restoreState(savedInstanceState) ?: webView.loadUrl(VANTA_ORIGIN)
@@ -228,7 +226,7 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val route = communityInviteRoute(intent) ?: intent?.getStringExtra(VantaFirebaseMessagingService.EXTRA_NOTIFICATION_ROUTE)
+        val route = communityInviteRoute(intent) ?: notificationRoute(intent)
         if (!route.isNullOrBlank() && route.startsWith("/") && !route.startsWith("//")) {
             val target = webView
             target.post {
@@ -237,6 +235,18 @@ class MainActivity : Activity() {
         }
     }
 
+
+    // FCM notification+data messages displayed by Android while the app is
+    // backgrounded place their data keys directly in the launcher intent.
+    private fun notificationRoute(intent: Intent?): String? {
+        val route = intent?.getStringExtra(VantaFirebaseMessagingService.EXTRA_NOTIFICATION_ROUTE)
+            ?: when (intent?.getStringExtra("type")) {
+                "chat_request" -> "/chat/requests"
+                "delegation_invite" -> "/settings/security/delegation"
+                else -> intent?.getStringExtra("route") ?: intent?.getStringExtra("url")
+            }
+        return route?.takeIf { it.startsWith("/") && !it.startsWith("//") && !it.contains('\\') && it.none { char -> char.isISOControl() } }
+    }
 
     // Only a narrow, trusted HTTPS community route can enter the WebView.
     private fun communityInviteRoute(intent: Intent?): String? {
