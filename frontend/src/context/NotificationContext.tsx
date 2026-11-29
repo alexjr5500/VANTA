@@ -5,7 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import { apiGet } from '@/lib/apiClient';
 import { rememberNotificationId } from '@/lib/notificationIdentity';
 import { createSocket } from '@/lib/socketClient';
-import { emitProfileMediaUpdate, ProfileMediaUpdate, versionMediaUrl } from '@/lib/profileMedia';
+import { emitProfileMediaUpdate, ProfileMediaUpdate, versionProfileMediaUpdate } from '@/lib/profileMedia';
 import type { VerificationType } from '@/types/verification';
 
 export type VantaNotification = {
@@ -117,13 +117,9 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     const onRead = () => { if (!disposed && currentScope.current === scope) setNotificationRevision(revision => revision + 1); };
     const onDeleted = onRead;
     const onProfileUpdated = (update: ProfileMediaUpdate) => {
+      if (disposed || currentScope.current !== scope || !update?.userId) return;
       const version = Number(update.updatedAt) || Date.now();
-      emitProfileMediaUpdate({
-        ...update,
-        avatar: versionMediaUrl(update.avatar, version),
-        bannerUrl: versionMediaUrl(update.bannerUrl, version),
-        updatedAt: version,
-      });
+      emitProfileMediaUpdate(versionProfileMediaUpdate(update, version));
     };
     socket.on('connect', automaticRefresh);
     socket.on('new_notification', onNotification);
