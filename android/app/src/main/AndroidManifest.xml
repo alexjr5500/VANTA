@@ -31,6 +31,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Domain verification additionally requires the production signing fingerprint on the website. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="vanta-nu.vercel.app" android:pathPrefix="/communities/" />
+            </intent-filter>
         </activity>
 
         <receiver android:name=".ChatWidgetProvider" android:exported="false" android:label="VANTA Chats">
