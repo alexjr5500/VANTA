@@ -147,20 +147,26 @@ export function SettingsToggle({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        'relative h-6 w-11 shrink-0 rounded-full outline-none transition-colors duration-200 motion-reduce:transition-none',
-        'focus-visible:ring-2 focus-visible:ring-[var(--settings-accent-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0d0d0f]',
-        disabled && 'cursor-not-allowed',
-        checked ? 'bg-[var(--active)]' : 'bg-[var(--border-strong)]'
+        'relative h-11 w-11 shrink-0 rounded-xl outline-none',
+        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--active)]',
+        disabled && 'cursor-not-allowed opacity-50'
       )}
     >
       <span
         aria-hidden="true"
         className={cn(
-          'absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 motion-reduce:transition-none',
-          checked ? 'translate-x-[20px]' : 'translate-x-0'
+          'pointer-events-none absolute left-0 top-1/2 h-6 w-11 -translate-y-1/2 rounded-full transition-colors duration-200 motion-reduce:transition-none',
+          checked ? 'bg-[var(--active)]' : 'bg-[var(--text-muted)]'
         )}
-        style={{ transitionTimingFunction: 'var(--ease-spring)' }}
-      />
+      >
+        <span
+          className={cn(
+            'absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-[#fff] shadow-sm transition-transform duration-200 motion-reduce:transition-none',
+            checked ? 'translate-x-[20px]' : 'translate-x-0'
+          )}
+          style={{ transitionTimingFunction: 'var(--ease-spring)' }}
+        />
+      </span>
     </button>
   );
 }
@@ -314,7 +320,7 @@ export function ToggleRow({
           <span
             className={cn(
               'break-words text-sm font-medium text-[var(--text-primary)]',
-              disabled && 'text-white/40'
+              disabled && 'opacity-50'
             )}
           >
             {title}
@@ -327,7 +333,7 @@ export function ToggleRow({
           </span>
         )}
       </div>
-      <div className={cn('shrink-0', disabled && 'opacity-35')}>
+      <div className="shrink-0">
         <SettingsToggle
           checked={checked}
           onChange={onChange}

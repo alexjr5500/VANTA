@@ -1,5 +1,7 @@
 'use client';
 
+import { useConstrainedNetwork } from '@/lib/useConstrainedNetwork';
+
 import BookmarkIcon from '@/components/ui/BookmarkIcon';
 
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
@@ -138,15 +140,8 @@ export default function ReelsPage() {
   const [visiblePage, setVisiblePage] = useState(true);
   const [feedRevision, setFeedRevision] = useState(0);
   const { prefs: contentPrefs, hydrated: contentPrefsReady } = useContentPrefs();
-  const [networkSaveData, setNetworkSaveData] = useState(false);
+  const networkSaveData = useConstrainedNetwork();
   const lowerData = contentPrefs.lowerData || networkSaveData;
-  useEffect(() => {
-    const connection = (navigator as Navigator & { connection?: EventTarget & { saveData?: boolean } }).connection;
-    const sync = () => setNetworkSaveData(connection?.saveData === true);
-    sync();
-    connection?.addEventListener('change', sync);
-    return () => connection?.removeEventListener('change', sync);
-  }, []);
   const [commentsFor, setCommentsFor] = useState<Reel | null>(null);
   const [shareFor, setShareFor] = useState<Reel | null>(null);
   const [moreFor, setMoreFor] = useState<Reel | null>(null);
@@ -733,8 +728,8 @@ export default function ReelsPage() {
     }
   };
 
-  if (loading) return <div role="status" aria-label="Loading Reels" className="grid min-h-[100dvh] place-items-center bg-[#050505]"><Loader2 className="animate-spin text-[#c9a227]" size={30} strokeWidth={2.5} /></div>;
-  if (loadError) return <State title="" copy="" action="Try again" onAction={() => void load()} />;
+  if (loading) return <div role="status" aria-label="Loading Reels" aria-busy="true" className="grid min-h-[100dvh] place-items-center bg-[#050505]"><Loader2 className="animate-spin text-[#c9a227]" size={30} strokeWidth={2.5} /></div>;
+  if (loadError) return <State error title="Couldn’t load Reels." copy="Check your connection and try again." action="Try again" onAction={() => void load()} />;
   if (!reels.length) return <State title={feed === 'following' ? 'Your Following feed is empty.' : 'Nothing to watch yet.'} copy={feed === 'following' ? 'Follow creators to see their Reels here.' : 'Follow creators or share your first Reel with VANTA.'} action={feed === 'following' ? 'Discover Creators' : 'Create Reel'} secondaryAction={feed === 'following' ? 'Create Reel' : 'Discover Creators'} onAction={feed === 'following' ? () => router.push('/discover') : openReelUploader} onSecondary={feed === 'following' ? openReelUploader : () => router.push('/discover')} />;
 
   return (
@@ -1166,6 +1161,6 @@ function MenuButton({ icon, label, onClick }: { icon: ReactNode; label: string; 
   return <button type="button" onClick={onClick} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm text-white/85 transition hover:bg-white/[.06] active:bg-white/[.08]">{icon}{label}</button>;
 }
 
-function State({ title, copy, action, secondaryAction, onAction, onSecondary, loading = false }: { title: string; copy: string; action?: string; secondaryAction?: string; onAction?: () => void; onSecondary?: () => void; loading?: boolean }) {
-  return <div className="grid min-h-[100dvh] place-items-center bg-[#050505] px-6 text-center text-white"><div>{loading ? <Loader2 className="mx-auto mb-5 animate-spin text-[#8a8a8a]" size={38} /> : <Clapperboard className="mx-auto mb-5 text-[#8a8a8a]" size={42} />}<h1 className="text-2xl font-semibold">{title}</h1><p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-white/50">{copy}</p><div className="mt-6 flex flex-wrap justify-center gap-2">{action && <button type="button" onClick={onAction} className="rounded-lg bg-white px-5 py-3 text-sm font-semibold text-black">{action}</button>}{secondaryAction && <button type="button" onClick={onSecondary} className="rounded-lg border border-white/15 px-5 py-3 text-sm font-semibold text-white/75">{secondaryAction}</button>}</div></div></div>;
+function State({ title, copy, action, secondaryAction, onAction, onSecondary, loading = false, error = false }: { title: string; copy: string; action?: string; secondaryAction?: string; onAction?: () => void; onSecondary?: () => void; loading?: boolean; error?: boolean }) {
+  return <div role={error ? "alert" : "status"} className="grid min-h-[100dvh] place-items-center bg-[#050505] px-6 text-center text-white"><div>{loading ? <Loader2 className="mx-auto mb-5 animate-spin text-[#8a8a8a]" size={38} /> : <Clapperboard className="mx-auto mb-5 text-[#8a8a8a]" size={42} />}<h1 className="text-2xl font-semibold">{title}</h1><p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-white/50">{copy}</p><div className="mt-6 flex flex-wrap justify-center gap-2">{action && <button type="button" onClick={onAction} className="rounded-lg bg-white px-5 py-3 text-sm font-semibold text-black">{action}</button>}{secondaryAction && <button type="button" onClick={onSecondary} className="rounded-lg border border-white/15 px-5 py-3 text-sm font-semibold text-white/75">{secondaryAction}</button>}</div></div></div>;
 }

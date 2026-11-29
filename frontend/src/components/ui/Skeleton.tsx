@@ -16,7 +16,7 @@ export default function Skeleton({
   width,
   height,
 }: SkeletonProps) {
-  const baseClass = 'bg-white/[0.04] animate-pulse';
+  const baseClass = 'bg-[var(--border-strong)] motion-safe:animate-pulse';
 
   const variants = {
     text: 'h-4 w-full rounded-lg',

@@ -111,7 +111,7 @@ export default function CommunityPage({ params }: { params: Promise<{ id: string
       </header>
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-5 pb-[max(2rem,var(--vanta-native-safe-bottom,env(safe-area-inset-bottom,0px)))] pt-6">
         {busy ? (
-          <div role="status" className="flex min-h-60 flex-col items-center justify-center gap-3 text-sm text-[var(--text-secondary)]"><Loader2 size={30} className="animate-spin text-[#c9a227]"/> Opening community…</div>
+          <div role="status" aria-busy="true" className="flex min-h-60 flex-col items-center justify-center gap-3 text-sm text-[var(--text-secondary)]"><Loader2 size={30} className="animate-spin text-[#c9a227]"/> Opening community…</div>
         ) : !token ? (
           <section className="rounded-3xl border border-current/10 bg-[var(--surface)] p-6 text-center">
             <Users size={36} className="mx-auto mb-4 text-[#c9a227]"/>
@@ -122,7 +122,7 @@ export default function CommunityPage({ params }: { params: Promise<{ id: string
         ) : failed || !community ? (
           <section className="rounded-3xl border border-current/10 bg-[var(--surface)] p-6 text-center">
             <Users size={36} className="mx-auto mb-4 text-[#c9a227]"/>
-            <h1 className="text-xl font-semibold">Community unavailable</h1>
+            <h1 role="alert" className="text-xl font-semibold">Community unavailable</h1>
             <p className="my-4 text-sm leading-6 text-[var(--text-secondary)]">This link may be invalid, expired, revoked, or intended for another account. Check your connection and sign in with the correct account.</p>
             <button type="button" onClick={() => setAttempt(value => value + 1)} className={primary}>Try again</button>
             <Link href="/discover" className="mt-4 inline-block text-sm font-medium text-[var(--text-secondary)] underline">Explore Discover</Link>

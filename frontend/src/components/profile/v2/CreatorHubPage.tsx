@@ -370,9 +370,9 @@ export default function CreatorHubPage({ username }: { username?: string }) {
   </PullToRefresh>;
 }
 
-function ProfileSkeleton() { return <main className="profile-page" aria-label="Loading profile"><div className="profile-loading cover" /><div className="profile-loading identity"><i /><span /><span /><b /></div><div className="profile-loading tabs" /><ContentSkeleton /></main>; }
-function ContentSkeleton() { return <div className="content-skeleton" aria-label="Loading profile content">{[1, 2, 3, 4, 5, 6, 7, 8].map(value => <i key={value} />)}</div>; }
-function ContentError({ message, retry }: { message: string; retry: () => void }) { return <div className="profile-empty local-error"><span><Info /></span><h2>This content could not be loaded.</h2><p>{message}</p><button className="profile-button" onClick={retry}><RefreshCw size={15} />Try again</button></div>; }
+function ProfileSkeleton() { return <main className="profile-page" role="status" aria-busy="true" aria-label="Loading profile"><div className="profile-loading cover" /><div className="profile-loading identity"><i /><span /><span /><b /></div><div className="profile-loading tabs" /><ContentSkeleton /></main>; }
+function ContentSkeleton() { return <div className="content-skeleton" role="status" aria-busy="true" aria-label="Loading profile content">{[1, 2, 3, 4, 5, 6, 7, 8].map(value => <i key={value} />)}</div>; }
+function ContentError({ message, retry }: { message: string; retry: () => void }) { return <div role="alert" className="profile-empty local-error"><span><Info /></span><h2>This content could not be loaded.</h2><p>{message}</p><button type="button" className="profile-button min-h-11" onClick={retry}><RefreshCw size={15} />Try again</button></div>; }
 
 function ProfileFailure({ kind, retry }: { kind: string; retry: () => void }) {
   const notFound = kind === 'not-found';

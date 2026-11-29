@@ -37,7 +37,7 @@ export default function SpacesSettingsPage() {
     <PageHeader sticky bleed title="Spaces" back="/settings" />
     <DefaultSectionSetting area="live" />
     <SettingsGroup title="Live audience">
-      {settings ? <SelectRow icon={Users} title="Who can view your live broadcasts in discovery" value={current || 'everyone'} options={modes} disabled={busy} onSelect={value => void save(value)} /> : <p className="p-4 text-sm opacity-70">{error || 'Loading audience settings…'}</p>}
+      {settings ? <SelectRow icon={Users} title="Who can view your live broadcasts in discovery" value={current || 'everyone'} options={modes} disabled={busy} onSelect={value => void save(value)} /> : <p role={error ? "alert" : "status"} className="p-4 text-sm text-[var(--text-secondary)]">{error || 'Loading audience settings…'}</p>}
       {error && settings && <p role="alert" className="p-4 text-sm text-red-400">{error}</p>}
     </SettingsGroup>
     <SettingsGroup title="Notifications and broadcasts">

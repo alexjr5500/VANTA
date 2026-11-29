@@ -73,7 +73,7 @@ export default function PageHeader({
         sticky
           ? 'sticky top-0 z-30 bg-[var(--header-surface)] backdrop-blur-xl'
           : '',
-        !settingsPage && 'border-b border-white/[0.08]',
+        !settingsPage && 'border-b border-[var(--border)]',
         className,
       )}
     >
@@ -88,7 +88,7 @@ export default function PageHeader({
                   type="button"
                   onClick={onMenu}
                   aria-label="Open menu"
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-[#8a8a8a] transition hover:bg-white/[0.05] hover:text-white"
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]"
                 >
                   <Menu size={19} />
                 </button>
@@ -98,7 +98,7 @@ export default function PageHeader({
                     type="button"
                     onClick={handleBack}
                     aria-label="Go back"
-                    className={cn("grid shrink-0 place-items-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]", settingsPage ? "h-11 w-11 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-primary)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)]" : "h-10 w-10 rounded-lg text-[#8a8a8a] hover:bg-white/[0.05] hover:text-white")}
+                    className={cn("grid shrink-0 place-items-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]", settingsPage ? "h-11 w-11 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-primary)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)]" : "h-11 w-11 rounded-lg text-[var(--text-primary)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)]")}
                   >
                     <ArrowLeft size={19} />
                   </button>
@@ -111,12 +111,12 @@ export default function PageHeader({
       {(title || eyebrow) && (
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {eyebrow && (
-            <span className="shrink-0 truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A8A8A]">
+            <span className="shrink-0 truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
               {eyebrow}
             </span>
           )}
           {title && (
-            <h1 className="min-w-0 truncate text-base font-semibold leading-none text-[#F5F5F5]">{typeof title === 'string' ? tr(title) : title}</h1>
+            <h1 className="min-w-0 truncate text-base font-semibold leading-none text-[var(--text-primary)]">{typeof title === 'string' ? tr(title) : title}</h1>
           )}
         </div>
       )}

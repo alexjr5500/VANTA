@@ -6,7 +6,6 @@ import { ArrowRight, BookOpen, Camera, Crown, Eye, Flame, Gamepad2, Globe, Hash,
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
-import { openAppMenu } from '@/lib/openAppMenu';
 
 const categories = [
   { name: 'Gaming', icon: '🎮', color: 'from-[#151517]0/20 to-[#8a8a8a]/20', count: 0, viewers: '', trending: true },
@@ -46,19 +45,19 @@ export default function ExplorePage() {
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
       >
-        <PageHeader title="Explore" onMenu={openAppMenu} />
+        <PageHeader title="Explore" back="/discover" />
       </motion.div>
 
         {/* Premium Search */}
         <div className="relative group">
-          <div className="relative flex items-center rounded-xl border border-white/[0.08] bg-[var(--surface)] transition-colors focus-within:border-white/[0.16]">
+          <div className="relative flex items-center rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] transition-colors focus-within:border-[var(--active)]">
             <Search size={18} className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400 transition-colors duration-300 group-focus-within:text-[#d6a83f]" />
             <input
-              type="text"
+              type="search"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               placeholder="Search creators, streams, communities, hashtags..."
-              className="w-full bg-transparent pl-11 pr-4 py-3 text-sm text-white placeholder-gray-500 outline-none rounded-xl"
+              className="w-full bg-transparent pl-11 pr-4 py-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] outline-none rounded-xl"
               aria-label="Search explore"
             />
           </div>

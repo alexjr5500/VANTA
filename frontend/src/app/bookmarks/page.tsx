@@ -91,7 +91,7 @@ export default function BookmarksPage() {
 
       <div className="mt-4 space-y-4">
         {loading ? (
-          <div className="space-y-4">
+          <div role="status" aria-label="Loading bookmarks" aria-busy="true" className="space-y-4">
             <div className="skeleton h-10 w-full rounded-lg" />
             <div className="grid grid-cols-1 gap-4">
               {[1, 2, 3, 4].map(i => (
@@ -100,12 +100,12 @@ export default function BookmarksPage() {
             </div>
           </div>
         ) : error ? (
-          <div className="flex flex-col items-center justify-center py-16 text-center">
+          <div role="alert" className="flex flex-col items-center justify-center py-16 text-center">
             <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-red-500/20 bg-red-500/10">
               <Loader2 size={24} className="text-red-400" />
             </div>
             <h2 className="mb-2 text-base font-semibold text-white/80">Failed to load bookmarks</h2>
-            <p className="mb-6 max-w-sm text-sm leading-5 text-white/40">{error}</p>
+            <p className="mb-6 max-w-sm text-sm leading-5 text-[var(--text-secondary)]">{error}</p>
             <button onClick={() => void fetchBookmarks()} className="min-h-11 rounded-lg bg-[#f5f5f5] px-5 py-2.5 text-sm font-semibold text-black transition hover:bg-white">
               Try Again
             </button>
@@ -115,7 +115,7 @@ export default function BookmarksPage() {
             {/* Search */}
             <div className="relative">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/30" />
-              <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search saved posts or creators" className="h-11 w-full rounded-lg border border-white/[0.08] bg-[#0D0D0F] py-2.5 pl-10 pr-3 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-white/20" />
+              <input type="search" aria-label="Search saved posts or creators" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search saved posts or creators" className="h-11 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] py-2.5 pl-10 pr-3 text-sm text-[var(--text-primary)] outline-none transition placeholder:text-[var(--text-secondary)] focus:border-[var(--active)]" />
             </div>
 
       {/* Bookmarks Grid */}
@@ -125,14 +125,14 @@ export default function BookmarksPage() {
             <Bookmark size={28} className="text-[#8a8a8f]" />
           </div>
           <h3 className="text-lg font-semibold text-white mb-1">Nothing saved yet</h3>
-          <p className="text-sm text-white/30 max-w-sm">
+          <p className="text-sm text-[var(--text-secondary)] max-w-sm">
             Bookmark posts to find them here later.
           </p>
         </div>
       ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
           <FolderOpen size={32} className="text-white/10 mb-3" />
-          <p className="text-sm text-white/30">No saved posts match your search</p>
+          <p className="text-sm text-[var(--text-secondary)]">No saved posts match your search</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4">

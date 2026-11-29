@@ -332,13 +332,13 @@ const flat = useMemo(
     pauseStory('viewers');
   };
 
-  if (loading) return <main className="grid min-h-[100dvh] place-items-center bg-[#050505] text-white"><Loader2 className="animate-spin text-white/50"/></main>;
+  if (loading) return <main role="status" aria-label="Loading story" aria-busy="true" className="grid min-h-[100dvh] place-items-center bg-[#050505] text-white"><Loader2 className="animate-spin text-white/50"/></main>;
 
   if (loadError) {
     return (
       <main className="grid min-h-[100dvh] place-items-center bg-[#050505] px-6 text-center text-white">
         <div>
-          <h1 className="text-xl font-semibold">Story unavailable</h1>
+          <h1 role="alert" className="text-xl font-semibold">Story unavailable</h1>
           <p className="mt-2 text-sm text-white/50">It may have expired or been removed.</p>
           <Link href="/home" className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-white px-5 text-sm font-semibold text-black">Back home</Link>
         </div>
