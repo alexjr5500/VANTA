@@ -68,7 +68,7 @@ export function enrichPublicUser<T extends BadgeAwareUser | null | undefined>(us
 export function enrichItemAuthors<T extends BadgeAwareUser>(item: T): T {
   if (!item || typeof item !== 'object') return item;
   const out: BadgeAwareUser = { ...item };
-  for (const key of ['author', 'user', 'creator', 'host'] as const) {
+  for (const key of ['author', 'user', 'creator', 'host', 'coHost'] as const) {
     if (out[key] && typeof out[key] === 'object') {
       out[key] = enrichPublicUser(out[key]);
     }
