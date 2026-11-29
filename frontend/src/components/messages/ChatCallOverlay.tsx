@@ -271,7 +271,7 @@ return (
       data-call-status={status}
     >
       {/* Top bar */}
-      <div className="relative z-10 flex items-center justify-between px-4 pt-[max(16px,env(safe-area-inset-top))] sm:px-6">
+      <div className="relative z-10 flex items-center justify-between px-4 pt-[max(16px,var(--vanta-edge-safe-top,env(safe-area-inset-top)))] sm:px-6">
         <div className="flex items-center gap-2 text-[11px] text-white/45">
           <span className="h-2 w-2 rounded-full bg-emerald-400" />
           {connectionLabel}
@@ -347,7 +347,7 @@ return (
       </div>
 
 {/* Controls */}
-      <div className="relative z-20 shrink-0 px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-4 sm:px-6">
+      <div className="relative z-20 shrink-0 px-4 pb-[max(20px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))] pt-4 sm:px-6">
         {status === 'incoming' ? (
           <div className="flex items-center justify-center gap-8">
             <ControlIconButton
