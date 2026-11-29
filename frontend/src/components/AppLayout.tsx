@@ -5,7 +5,8 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useAuth } from '@/context/AuthContext';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { bottomNavScrollDecision, rememberRouteOffset, takeRouteOffset } from '@/lib/navigationInteraction';
 import { cn } from '@/lib/utils';
 import { notificationDestination } from '@/lib/notificationDestination';
 import { isSettingsPage, settingsScrollKey, parseSettingsScrollOffset } from '@/lib/settingsPersistence';
@@ -235,6 +236,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isFloatingCreateOpen, setIsFloatingCreateOpen] = useState(false);
   const [bottomNavHidden, setBottomNavHidden] = useState(false);
+  const reduceMotion = useReducedMotion();
+  const routeOffsets = useRef(new Map<string, number>());
+  const historyDestination = useRef<string | null>(null);
+  useEffect(() => { routeOffsets.current.clear(); historyDestination.current = null; }, [user?.id]);
+  useEffect(() => {
+    const onPopState = () => {
+      const target = window.location.pathname;
+      historyDestination.current = target !== pathname ? target : null;
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [pathname]);
   const persistentSettingsNav = isSettingsPage(pathname || '');
   const isCreatorStudio = pathname === '/creator' || Boolean(pathname?.startsWith('/creator/'));
   const persistentBottomNav = persistentSettingsNav || isCreatorStudio;
@@ -248,23 +261,26 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const handleNativeBack = (event: Event) => {
       if (event.defaultPrevented) return;
       const overlays = Array.from(document.querySelectorAll<HTMLElement>(
-        '[role="dialog"], [aria-modal="true"], [data-vanta-overlay], dialog[open], [role="menu"], [role="listbox"]'
+        '[role="dialog"], [role="alertdialog"], [aria-modal="true"], [data-vanta-overlay], dialog[open], [role="menu"], [role="listbox"]'
       )).filter(el => {
         const style = window.getComputedStyle(el);
         const rect = el.getBoundingClientRect();
-        return !el.closest('[aria-hidden="true"]') && style.display !== 'none' &&
+        return !el.closest('[aria-hidden="true"], [inert], [hidden]') && style.opacity !== '0' && style.display !== 'none' &&
           style.visibility !== 'hidden' && style.pointerEvents !== 'none' &&
           rect.width > 0 && rect.height > 0;
       });
       const top = overlays.at(-1);
       if (top) {
         event.preventDefault();
-        const close = top.querySelector<HTMLButtonElement>(
-          '[data-vanta-back-close], button[aria-label^="Close"], button[aria-label^="Cancel"], ' +
-          'button[aria-label^="Back"], button[aria-label="Go back"], button[title="Close"]'
-        );
-        if (close && !close.disabled) close.click();
-        else top.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        // Never dismiss a busy confirmation or fall through to page history.
+        if (top.getAttribute('aria-busy') === 'true') return;
+        const close = top.querySelector<HTMLButtonElement>('[data-vanta-back-close]') ??
+          top.querySelector<HTMLButtonElement>('button[aria-label^="Close"], button[aria-label^="Cancel"], button[aria-label^="Back"], button[aria-label="Go back"], button[title="Close"]');
+        if (close) {
+          if (!close.disabled && close.getAttribute('aria-disabled') !== 'true') close.click();
+          return;
+        }
+        top.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
         return;
       }
       if (createHubOpen) { event.preventDefault(); closeCreateHub(); return; }
@@ -289,6 +305,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // the navigation. Keep the existing feed scroll behavior elsewhere.
     if (persistentBottomNav) return;
     const lastPositions = new WeakMap<Element, number>();
+    // Seed the primary scroller after route restoration, not at a stale offset.
+    const seedFrame = window.requestAnimationFrame(() => {
+      const shell = document.querySelector('[data-vanta-scroll]');
+      if (shell) lastPositions.set(shell, shell.scrollTop);
+    });
     let frame = 0;
     let pendingHidden = false;
     const queueNavVisibility = (hidden: boolean) => {
@@ -316,36 +337,29 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             ? target
             : null;
       if (!(scroller instanceof Element)) return;
+      // Overlays, horizontal lists and small nested scroll panels must not
+      // move the app's primary navigation. Immersive pages keep their own
+      // main vertical scroller and can still drive the footer.
+      if (scroller.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"], [data-vanta-overlay], [role="menu"], [role="listbox"]')) return;
+      if (scroller.scrollHeight <= scroller.clientHeight + 8) return;
+      const shell = document.querySelector('[data-vanta-scroll]');
+      if (shell && scroller !== shell && !shell.contains(scroller)) return;
+      if (shell && scroller !== shell && shell.scrollHeight > shell.clientHeight + 8 && window.getComputedStyle(shell).overflowY !== 'hidden') return;
+      if (document.activeElement?.closest('[aria-label="Mobile navigation"]')) return;
 
       const position = scroller.scrollTop;
       const previous = lastPositions.get(scroller);
       lastPositions.set(scroller, position);
 
-      // Returning to the top always restores navigation. Ignore tiny movement
-      // to prevent jitter from touch momentum and browser viewport adjustments.
-      if (position <= 8) {
-        queueNavVisibility(false);
-        return;
-      }
-
-      // A newly encountered page scroller has no previous position yet. Its
-      // first non-zero scroll event is already evidence that the user moved
-      // down the page, so hide the shared navigation instead of waiting for a
-      // second event. This matters when a page receives one large scroll jump.
-      if (previous === undefined) {
-        queueNavVisibility(true);
-        return;
-      }
-
-      const delta = position - previous;
-      if (Math.abs(delta) < 6) return;
-      queueNavVisibility(delta > 0);
+      const decision = bottomNavScrollDecision(previous, position);
+      if (decision !== null) queueNavVisibility(decision);
     };
 
     document.addEventListener('scroll', handleScroll, { capture: true, passive: true });
     return () => {
       document.removeEventListener('scroll', handleScroll, true);
       if (frame) window.cancelAnimationFrame(frame);
+      window.cancelAnimationFrame(seedFrame);
     };
   }, [pathname, persistentBottomNav]);
 
@@ -394,19 +408,30 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // "return and keep my place" feature intentionally re-applies its saved
   // offset once from the shell. Individual settings links only save offsets.
   useEffect(() => {
-    const container = document.querySelector('[data-vanta-scroll]');
-    let offset = 0;
+    const container = document.querySelector<HTMLElement>('[data-vanta-scroll]');
+    const isHistoryReturn = historyDestination.current === pathname;
+    historyDestination.current = null;
+    let offset = takeRouteOffset(routeOffsets.current, pathname || '', isHistoryReturn);
     if (pathname && isSettingsPage(pathname)) {
       try {
         const key = settingsScrollKey(pathname);
-        offset = parseSettingsScrollOffset(sessionStorage.getItem(key));
+        const saved = sessionStorage.getItem(key);
+        if (saved !== null) offset = parseSettingsScrollOffset(saved);
         sessionStorage.removeItem(key);
       } catch { /* storage unavailable */ }
     }
-    container?.scrollTo({ top: offset });
+    container?.scrollTo({ top: offset, behavior: 'auto' });
+    // Only standard shell-owned scroll is restored here. Chat, feeds, media
+    // and Creator Studio retain their existing page-owned scroll behavior.
+    const saveOffset = () => {
+      if (!container || !pathname || window.location.pathname !== pathname || window.getComputedStyle(container).overflowY === 'hidden') return;
+      rememberRouteOffset(routeOffsets.current, pathname, container.scrollTop);
+    };
+    container?.addEventListener('scroll', saveOffset, { passive: true });
     // The Discover menu is page-scoped. Always dismiss it when navigating so
     // its drawer can never linger over Home, Reels, Profile, or another route.
     setMobileMenuOpen(false);
+    return () => container?.removeEventListener('scroll', saveOffset);
   }, [pathname]);
 
   useEffect(() => {
@@ -666,10 +691,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <AnimatePresence initial={false}>
           {showBottomNav && (
           <motion.nav
-            initial={persistentBottomNav ? false : { y: 64, opacity: 0 }}
+            initial={persistentBottomNav || reduceMotion ? false : { y: 64, opacity: 0 }}
             animate={{ y: hideBottomNav ? '100%' : 0, opacity: hideBottomNav ? 0 : 1 }}
             exit={persistentBottomNav ? { opacity: 0 } : { y: '100%', opacity: 0 }}
-            transition={{ duration: persistentBottomNav ? 0 : 0.22, ease: 'easeInOut' }}
+            transition={{ duration: persistentBottomNav || reduceMotion ? 0 : 0.22, ease: 'easeInOut' }}
             style={{ pointerEvents: hideBottomNav ? 'none' : 'auto' }}
             className={cn(
               'z-40 w-full border-t border-white/[0.10] bg-[var(--nav-surface)] pb-[var(--vanta-native-safe-bottom,env(safe-area-inset-bottom,0px))] shadow-none',
@@ -678,6 +703,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               persistentSettingsNav ? 'relative shrink-0 vanta-settings-nav' : isCreatorStudio ? 'relative shrink-0 vanta-creator-bottom-nav' : 'fixed inset-x-0 bottom-[var(--vanta-kb,0px)] will-change-transform'
             )}
             aria-label="Mobile navigation"
+            aria-hidden={hideBottomNav || undefined}
           >
             <div className="mx-auto grid min-h-16 w-full max-w-5xl grid-cols-5 items-center px-2 pt-1">
               {[
@@ -690,7 +716,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 const Icon = item.icon;
                 const active = item.href === '/chat' ? isChatPage : pathname === item.href || pathname?.startsWith(`${item.href}/`);
                 return (
-                  <Link key={item.href} href={item.href} style={{ color: active ? '#c9a227' : undefined }} className={cn('flex min-h-12 flex-col items-center justify-center gap-1 text-[10px] transition', active ? '!text-[#c9a227]' : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]')} aria-current={active ? 'page' : undefined}>
+                  <Link key={item.href} href={item.href} tabIndex={hideBottomNav ? -1 : undefined} style={{ color: active ? '#c9a227' : undefined }} className={cn('flex min-h-12 flex-col items-center justify-center gap-1 text-[10px] transition', active ? '!text-[#c9a227]' : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]')} aria-current={active ? 'page' : undefined}>
                     <span className="relative inline-flex">
                       <Icon size={item.href === '/chat' ? 22 : 20} strokeWidth={active ? 2.4 : 1.8} style={{ color: active ? '#c9a227' : undefined }} className={active ? '!text-[#c9a227]' : undefined} />
                       {item.href === '/chat' && chatUnread > 0 && (

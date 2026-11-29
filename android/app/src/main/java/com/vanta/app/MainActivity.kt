@@ -67,6 +67,8 @@ class MainActivity : Activity() {
     private var recoveryPanel: View? = null
     private var pickerInFlight = false
     private var destroying = false
+    private var nativeBackInFlight = false
+    private var nativeBackRequest = 0L
     private val nativeShareNonce = UUID.randomUUID().toString()
     private val nativeSettingsNonce = UUID.randomUUID().toString()
     private val nativeSettings by lazy { getSharedPreferences("vanta_native_settings", MODE_PRIVATE) }
@@ -1518,12 +1520,26 @@ class MainActivity : Activity() {
         // Next.js overlays generally do not create a WebView history entry.
         // Ask the active page to close its topmost sheet/dialog first so Android
         // Back never silently navigates the page behind the visible overlay.
+        if (nativeBackInFlight) return
+        nativeBackInFlight = true
+        val request = ++nativeBackRequest
         val target = webView
+        val initialUrl = target.url
+        // A stalled renderer must not permanently disable Back. Invalidate
+        // its callback rather than navigating behind an unresponsive overlay.
+        target.postDelayed({
+            if (nativeBackRequest == request && nativeBackInFlight) {
+                nativeBackInFlight = false
+                nativeBackRequest++
+            }
+        }, 1500L)
         target.evaluateJavascript(
             "(function(){var event=new Event('vanta-native-back',{cancelable:true});" +
                 "window.dispatchEvent(event);return event.defaultPrevented;})()"
         ) { handled ->
-            if (destroying || isFinishing || target !== webView || handled == "true") return@evaluateJavascript
+            if (nativeBackRequest != request) return@evaluateJavascript
+            nativeBackInFlight = false
+            if (destroying || isFinishing || target !== webView || target.url != initialUrl || !isTrustedPage(target.url) || handled != "false") return@evaluateJavascript
             if (target.canGoBack()) target.goBack()
             else super.onBackPressed()
         }
