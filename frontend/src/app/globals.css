@@ -3893,3 +3893,24 @@ html.vanta-native-android.vanta-native-chat-edge .vanta-direct-chat .vanta-direc
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
+
+
+/* Native edge-to-edge rollout: the updated APK supplies actual system-bar
+   insets after the web surface opts in. Existing browser and APK layouts are
+   intentionally unaffected by these rules. */
+html.vanta-native-reels-edge .vanta-reels-edge-header {
+  height: calc(3.5rem + var(--vanta-edge-safe-top, 0px));
+  padding-top: var(--vanta-edge-safe-top, 0px);
+}
+html.vanta-native-reels-edge .vanta-reels-edge-top-actions {
+  top: calc(4rem + var(--vanta-edge-safe-top, 0px));
+}
+html.vanta-native-reels-edge .vanta-reels-edge-toast {
+  bottom: calc(6rem + var(--vanta-edge-safe-bottom, 0px));
+}
+html.vanta-native-reels-edge .vanta-comment-composer {
+  padding-bottom: max(4px, var(--vanta-edge-safe-bottom, 0px));
+}
+html.vanta-native-reels-edge .vanta-reel-comments {
+  max-height: calc(var(--vanta-vh, 100dvh) - var(--vanta-edge-safe-top, 0px));
+}
