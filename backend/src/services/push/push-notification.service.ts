@@ -1,4 +1,4 @@
-import { createHash } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { prisma } from "../../prisma";
 import { DurableQueueClient, DurableQueueRepository } from "../durable-queue.repository";
 import { metricsCollector } from "../monitoring.service";
@@ -221,6 +221,26 @@ export class PushNotificationService {
     const devices = await prisma.pushDevice.findMany({ where: { userId, isActive: true }, take: MAX_DEVICES_PER_USER });
     const targets = suppressWeb ? devices.filter(device => device.platform === "android" && device.provider === "fcm") : devices;
     return Promise.all(targets.map((device) => this.deliver(device, payload)));
+  }
+
+  /** Fixed-content test for a single active Android device owned by the caller. */
+  async sendAndroidTest(userId: string, deviceId: string): Promise<"sent" | "paused" | "not-found" | "failed"> {
+    const prefs = await prisma.notificationPreferences.findUnique({ where: { userId }, select: { pushAlerts: true } });
+    if (prefs?.pushAlerts === false) return "paused";
+    const device = await prisma.pushDevice.findFirst({
+      where: { id: deviceId, userId, isActive: true, platform: "android", provider: "fcm" },
+    });
+    if (!device) return "not-found";
+    const result = await this.deliver(device, {
+      eventId: `device-test:${randomUUID()}`,
+      type: "system",
+      title: "VANTA notifications",
+      body: "Your device can receive VANTA notifications.",
+      data: { type: "system", route: "/settings/notifications" },
+      priority: "high",
+      ttlSeconds: 60,
+    }, false);
+    return result.status === "SENT" ? "sent" : "failed";
   }
 
   async sendToDevices(devices: PushDeviceRecord[], payload: PushNotificationPayload): Promise<PushSendResult[]> {
