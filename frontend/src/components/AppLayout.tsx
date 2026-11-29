@@ -40,6 +40,7 @@ import { useNotifications } from '@/context/NotificationContext';
 import { useChatUnread } from '@/context/ChatUnreadContext';
 import { useCalls } from '@/context/CallContext';
 import { mountVisualViewport } from '@/lib/visualViewport';
+import { useReelsSystemBars } from '@/lib/nativeSettings';
 import IncomingCallBanner from '@/components/messages/IncomingCallBanner';
 import ChatCallOverlay from '@/components/messages/ChatCallOverlay';
 import GlobalGiftAnimations from '@/components/gifts/GlobalGiftAnimations';
@@ -437,6 +438,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const isPostDetailPage = Boolean(pathname && /^\/post\/[^/]+/.test(pathname));
   const isPostReplyPage = Boolean(pathname && /^\/post\/[^/]+\/reply$/.test(pathname));
   const isReelsPage = pathname?.startsWith('/reels');
+  useReelsSystemBars(pathname === '/reels' || Boolean(pathname?.startsWith('/reels/')));
   const isHomePage = pathname === '/home';
   const isEditProfilePage = pathname === '/profile/editprofile';
   // Discover is a primary tab like Home — it renders its own full-bleed,
