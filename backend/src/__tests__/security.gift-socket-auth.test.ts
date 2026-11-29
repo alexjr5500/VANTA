@@ -140,7 +140,7 @@ describe('/gifts socket authentication (VANTA-003)', () => {
       userId: 'user-1',
       token: 'x',
       expiresAt: new Date(Date.now() + 60_000),
-      user: { status: 'ACTIVE', role: 'USER' },
+      user: { status: 'ACTIVE', role: 'USER', dateOfBirth: new Date('1990-01-01T00:00:00Z') },
     });
     const message = await expectRejected({ token: accessToken('user-1', 'sess-1') });
     expect(message).toMatch(/invalid|revoked/i);
@@ -164,7 +164,7 @@ describe('/gifts socket authentication (VANTA-003)', () => {
       userId: 'user-1',
       token: 'x',
       expiresAt: new Date(Date.now() + 60_000),
-      user: { status: 'ACTIVE', role: 'USER' },
+      user: { status: 'ACTIVE', role: 'USER', dateOfBirth: new Date('1990-01-01T00:00:00Z') },
     });
     (prisma.user.findUnique as jest.Mock).mockResolvedValue({ id: 'user-1', username: 'alice' });
     await expectAccepted({ token: accessToken('user-1', 'sess-1') });
@@ -178,7 +178,7 @@ describe('/gifts socket authentication (VANTA-003)', () => {
   test('disconnects an already-connected revoked session', async () => {
     (prisma.session.findUnique as jest.Mock).mockResolvedValue({
       id: 'sess-1', userId: 'user-1', expiresAt: new Date(Date.now() + 60_000),
-      user: { status: 'ACTIVE', role: 'USER' },
+      user: { status: 'ACTIVE', role: 'USER', dateOfBirth: new Date('1990-01-01T00:00:00Z') },
     });
     (prisma.user.findUnique as jest.Mock).mockResolvedValue({ id: 'user-1', username: 'alice' });
     const client = connect(`http://127.0.0.1:${port}/gifts`, { transports: ['websocket'], auth: { token: accessToken('user-1', 'sess-1') }, reconnection: false });
