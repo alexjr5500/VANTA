@@ -46,6 +46,7 @@ import { friendlyError, errorMessage } from '@/lib/errors';
 import type { VerificationType } from '@/types/verification';
 import { nativeGalleryConnection, parseNativeGallery, type NativeRecentMedia, type NativeGalleryStatus } from '@/lib/nativeStatusGallery';
 import { requestNativeLocation } from '@/lib/nativeLocation';
+import PrivateCommunityInvites from '@/components/messages/PrivateCommunityInvites';
 
 /** Public-only sharing: the API validates current visibility before returning a
  * canonical link and QR. This component never constructs private invite URLs. */
@@ -3791,6 +3792,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           </div>
           <div className="vanta-community-card overflow-hidden">
             {managedEntity?.visibility === 'PUBLIC' && managedEntity?.id && <PublicCommunityShare key={managedEntity.id} entityId={managedEntity.id}/>}
+            {managedEntity?.visibility === 'PRIVATE' && managedEntity?.id && isManagedOwner && <PrivateCommunityInvites key={managedEntity.id} kind={activeConv.type === 'channel' ? 'channel' : 'group'} entityId={managedEntity.id}/>}
             <button type="button" onClick={() => { setMemberBrowserQuery(''); setMemberBrowserOpen(true); }} className="flex min-h-12 w-full items-center gap-3 border-t border-white/[0.07] px-4 text-left text-sm text-white/85 hover:bg-white/[0.05]"><Users size={18} className="text-[#d6a83f]"/><span className="flex-1">{activeConv.type === 'group' ? 'Members' : 'Administrators'}</span><span className="text-xs text-white/50">{activeConv.type === 'group' ? profileMemberCount : managedEntity ? profilePeople.length : ''}</span><ChevronRight size={16} className="text-white/35"/></button>
             {canManageEntityMembers && <button type="button" onClick={() => void openEntityEditor('people')} className="flex min-h-12 w-full items-center gap-3 border-t border-white/[0.07] px-4 text-left text-sm text-white/85 hover:bg-white/[0.05]"><UserPlus size={18} className="text-[#d6a83f]"/><span className="flex-1">{activeConv.type === 'group' ? 'Manage members' : 'Manage subscribers'}</span><ChevronRight size={16} className="text-white/35"/></button>}
           </div>
