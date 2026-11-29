@@ -324,9 +324,20 @@ export class AppealService {
       // Only lift the restriction this appeal addresses. If the account has
       // since picked up a DIFFERENT standing restriction (e.g. a fresh ban
       // after a suspension appeal), that separate restriction is upheld.
-      if (appeal.user && appeal.user.status === appeal.accountStatus && appeal.user.status !== 'ACTIVE') {
-        await prisma.user.update({
-          where: { id: appeal.userId },
+      if (appeal.user && appeal.user.status === appeal.accountStatus &&
+          (appeal.accountStatus === 'SUSPENDED' || appeal.accountStatus === 'BANNED')) {
+        // Match the restriction in effect when the appeal was filed, including
+        // a newer restriction of the same type. The conditional database write
+        // also protects against concurrent moderation changes.
+        const restrictionAt = appeal.accountStatus === 'SUSPENDED' ? appeal.user.suspendedAt : appeal.user.bannedAt;
+        const restored = await prisma.user.updateMany({
+          where: {
+            id: appeal.userId,
+            status: appeal.accountStatus,
+            ...(appeal.accountStatus === 'SUSPENDED'
+              ? { suspendedAt: restrictionAt, OR: [{ suspendedAt: null }, { suspendedAt: { lte: appeal.createdAt } }] }
+              : { bannedAt: restrictionAt, OR: [{ bannedAt: null }, { bannedAt: { lte: appeal.createdAt } }] }),
+          },
           data: {
             status: 'ACTIVE',
             suspendedAt: null,
@@ -336,7 +347,7 @@ export class AppealService {
             bannedReason: null,
           },
         });
-        accountRestored = true;
+        accountRestored = restored.count === 1;
       }
     }
 

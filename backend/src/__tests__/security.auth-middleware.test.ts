@@ -21,6 +21,7 @@ jest.mock('../prisma', () => {
     },
     user: {
       findUnique: jest.fn(),
+      updateMany: jest.fn(),
     },
     auditLog: { create: jest.fn() },
   };
@@ -129,6 +130,43 @@ describe('canonical authenticate', () => {
     await authenticate(req, res, jest.fn());
     expect(res.status).toHaveBeenCalledWith(403);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'Account suspended' }));
+  });
+
+  test('restores an expired timed suspension only after a conditional database update', async () => {
+    const suspendedAt = new Date(Date.now() - 60_000);
+    const suspendedUntil = new Date(Date.now() - 1_000);
+    (prisma.user.findUnique as jest.Mock)
+      .mockResolvedValueOnce({ ...activeUser, status: 'SUSPENDED', suspendedAt, suspendedUntil })
+      .mockResolvedValueOnce(activeUser);
+    (prisma.user.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    const req = mockReq();
+    req.headers.authorization = 'Bearer valid.token';
+    const res = mockRes();
+    const next = jest.fn();
+    await authenticate(req, res, next);
+    expect(prisma.user.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: 'user1', status: 'SUSPENDED', suspendedAt,
+        suspendedUntil: { equals: suspendedUntil, lte: expect.any(Date) } }),
+      data: expect.objectContaining({ status: 'ACTIVE', suspendedUntil: null }),
+    }));
+    expect(next).toHaveBeenCalled();
+  });
+
+  test('does not restore a ban or future suspension', async () => {
+    for (const account of [
+      { ...activeUser, status: 'BANNED', suspendedUntil: new Date(Date.now() - 1_000) },
+      { ...activeUser, status: 'SUSPENDED', suspendedUntil: new Date(Date.now() + 60_000) },
+    ]) {
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue(account);
+      const req = mockReq();
+      req.headers.authorization = 'Bearer valid.token';
+      const res = mockRes();
+      const next = jest.fn();
+      await authenticate(req, res, next);
+      expect(next).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(403);
+    }
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
   });
 
   test('accepts a valid session and attaches the user', async () => {

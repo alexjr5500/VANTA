@@ -125,6 +125,7 @@ jobs:
           src/__tests__/coin-purchase-no-bonus.test.ts
           src/__tests__/admin.finance-currency.test.ts
           src/__tests__/account-status.test.ts
+          src/__tests__/appeal.service.test.ts
           src/__tests__/call-session.service.test.ts
           src/__tests__/story.service.test.ts
           src/__tests__/status-expiry.service.test.ts

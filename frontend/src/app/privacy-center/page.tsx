@@ -364,6 +364,7 @@ export default function PrivacyCenterPage() {
             key === 'cookieAnalytics' ? 'vanta_cookie_analytics_consent' : 'vanta_cookie_marketing_consent',
             value ? 'granted' : 'denied',
           );
+          localStorage.setItem(key === 'cookieAnalytics' ? 'vanta_cookie_device_analytics' : 'vanta_cookie_device_marketing', value ? 'granted' : 'denied');
           window.dispatchEvent(new Event('vanta-consent-updated'));
         }
         showToast('Privacy setting updated');

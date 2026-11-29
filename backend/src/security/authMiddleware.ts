@@ -71,14 +71,36 @@ export async function authenticate(req: AuthenticatedRequest, res: Response, nex
     }
 
     // Check if user is still active
-    const user = await prisma.user.findUnique({
+    const accountSelect = { id: true, status: true, role: true, suspendedAt: true, suspendedUntil: true } as const;
+    let user = await prisma.user.findUnique({
       where: { id: decoded.userId },
-      select: { id: true, status: true, role: true },
+      select: accountSelect,
     });
 
     if (!user) {
       res.status(401).json({ error: 'User not found' });
       return;
+    }
+
+    // Expiry is evaluated by the server using the stored moderation deadline,
+    // never the device clock or appeal status. Compare-and-set prevents an
+    // older request from lifting a new restriction.
+    const now = new Date();
+    if (user.status === 'SUSPENDED' && user.suspendedUntil && user.suspendedUntil <= now) {
+      const expired = await prisma.user.updateMany({
+        where: { id: user.id, status: 'SUSPENDED', suspendedAt: user.suspendedAt,
+          suspendedUntil: { equals: user.suspendedUntil, lte: now } },
+        data: { status: 'ACTIVE', suspendedAt: null, suspendedReason: null, suspendedUntil: null },
+      });
+      if (expired.count === 1) {
+        await auditLog.log({ userId: user.id, action: 'SUSPENSION_EXPIRED',
+          metadata: { resource: 'User', resourceId: user.id }, severity: 'WARNING' });
+      }
+      user = await prisma.user.findUnique({ where: { id: decoded.userId }, select: accountSelect });
+      if (!user) {
+        res.status(401).json({ error: 'User not found' });
+        return;
+      }
     }
 
     if (user.status !== 'ACTIVE') {

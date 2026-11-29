@@ -13,14 +13,14 @@ import { InlineStatus } from './AccountNotice';
 export function AppealStatusPanel({ appeal }: { appeal: AppealRecord }) {
   const copy = APPEAL_STATUS_COPY[appeal.status];
   return (
-    <div className="mt-3 rounded-2xl bg-black/40 p-4 text-sm" role="status">
-      <p className="font-semibold text-amber-200">{copy?.label || appeal.status}</p>
-      <p className="mt-1 text-white/60">
+    <div className="mt-3 rounded-lg border border-white/10 p-3 text-sm" role="status">
+      <p className={appeal.status === 'APPROVED' ? "font-semibold text-emerald-300" : appeal.status === 'REJECTED' ? "font-semibold text-red-300" : "font-semibold text-amber-200"}>{copy?.label || appeal.status}</p>
+      <p className="mt-1 text-white/80">
         {appeal.status === 'APPROVED' && appeal.accountRestored
-          ? 'Your appeal was approved and your account was restored. Sign in again to continue.'
+          ? 'This appeal was approved and the restriction was lifted. Check your current account status to continue.'
           : copy?.detail}
       </p>
-      <p className="mt-2 text-xs text-white/40">
+      <p className="mt-2 text-xs text-white/65">
         {appeal.status === 'PENDING' || appeal.status === 'UNDER_REVIEW'
           ? `Submitted ${timeAgoShort(appeal.createdAt)} · ${appeal.category.replace(/_/g, ' ').toLowerCase()}`
           : `Decided ${appeal.reviewedAt ? timeAgoShort(appeal.reviewedAt) : 'recently'}`}
@@ -77,18 +77,18 @@ export function AppealForm({
 
   return (
     <div className="mt-4 space-y-3">
-      <label className="block text-xs font-semibold uppercase tracking-wider text-white/45" htmlFor="appeal-category">
+      <label className="block text-sm font-medium text-white/80" htmlFor="appeal-category">
         What is this appeal about?
       </label>
       <select
         id="appeal-category"
         value={category}
         onChange={(e) => setCategory(e.target.value)}
-        className="w-full rounded-2xl border border-white/10 bg-black/50 px-4 py-3 text-sm text-white outline-none focus:border-[#d6a83f]/60"
+        className="w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2.5 text-sm text-white outline-none focus:border-[#d6a83f]/60"
       >
         {APPEAL_CATEGORY_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
-      <label className="block text-xs font-semibold uppercase tracking-wider text-white/45" htmlFor="appeal-explanation">
+      <label className="block text-sm font-medium text-white/80" htmlFor="appeal-explanation">
         Why should this decision be reviewed? <span className="text-red-300">*</span>
       </label>
       <textarea
@@ -98,10 +98,10 @@ export function AppealForm({
         rows={4}
         maxLength={4000}
         placeholder="Explain what happened and why you believe the action was made in error…"
-        className="w-full resize-y rounded-2xl border border-white/10 bg-black/50 px-4 py-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#d6a83f]/60"
+        className="w-full resize-y rounded-lg border border-white/15 bg-black/30 px-3 py-2.5 text-sm text-white outline-none placeholder:text-white/50 focus:border-[#d6a83f]/60"
       />
-      <label className="block text-xs font-semibold uppercase tracking-wider text-white/45" htmlFor="appeal-support">
-        Supporting information <span className="font-normal normal-case text-white/35">(optional)</span>
+      <label className="block text-sm font-medium text-white/80" htmlFor="appeal-support">
+        Supporting information <span className="font-normal text-white/60">(optional)</span>
       </label>
       <textarea
         id="appeal-support"
@@ -110,14 +110,14 @@ export function AppealForm({
         rows={2}
         maxLength={2000}
         placeholder="Anything else a moderator should know…"
-        className="w-full resize-y rounded-2xl border border-white/10 bg-black/50 px-4 py-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#d6a83f]/60"
+        className="w-full resize-y rounded-lg border border-white/15 bg-black/30 px-3 py-2.5 text-sm text-white outline-none placeholder:text-white/50 focus:border-[#d6a83f]/60"
       />
       {formError ? <p role="alert" className="text-sm text-red-300">{formError}</p> : null}
       <button
         type="button"
         onClick={() => void handleSubmit()}
         disabled={submitting}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#d6a83f] px-5 py-3 text-sm font-bold text-black transition-opacity hover:opacity-90 disabled:opacity-50"
+        className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#d6a83f] px-5 py-3 text-sm font-bold text-black transition-opacity hover:opacity-90 disabled:opacity-50"
       >
         {submitting ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Send size={15} aria-hidden />}
         {hasPreviousAppeal ? 'Submit a new appeal' : submitLabel}
@@ -149,7 +149,7 @@ export function AppealSection({
   };
 
   return (
-    <section aria-label={sectionLabel} className="mt-4 w-full rounded-3xl border border-white/10 bg-[#151312] p-6 sm:p-8">
+    <section aria-label={sectionLabel} className="mt-3 w-full rounded-xl border border-white/10 bg-[#151517] p-4 sm:p-6">
       <h2 className="flex items-center gap-2 text-base font-bold text-white">
         <FileText size={17} className="text-[#d6a83f]" aria-hidden /> Appeal this decision
       </h2>
@@ -163,10 +163,12 @@ export function AppealSection({
       {openAppeal ? (
         <>
           <AppealStatusPanel appeal={openAppeal} />
-          <p className="mt-4 text-sm text-white/50">
-            You already have an appeal awaiting review. You can submit a new one after it is decided.
+          <p className="mt-3 text-sm text-white/75">
+            Your appeal is awaiting a decision. You do not need to submit it again.
           </p>
         </>
+      ) : latestAppeal?.status === 'APPROVED' && latestAppeal.accountRestored ? (
+        <AppealStatusPanel appeal={latestAppeal} />
       ) : (
         <>
           {latestAppeal ? <AppealStatusPanel appeal={latestAppeal} /> : null}
