@@ -7,7 +7,7 @@ import { createPrivateMediaUrl } from "./private-media.service";
 import { COMMUNITY_REACTIONS, allowedCommunityReactions, memberWelcome } from "./community-settings";
 
 const userSelect = {
-  id: true, username: true, fullName: true, avatar: true, verified: true,
+  id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true,
   // Presence is delivered only by the dedicated presence/profile endpoints,
   // where the owner's onlineStatus and lastSeen preferences can be applied.
   ...BADGE_USER_SELECT,
