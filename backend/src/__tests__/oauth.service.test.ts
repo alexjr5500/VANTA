@@ -509,7 +509,7 @@ describe('handleProviderCallback', () => {
 
   describe('Telegram callback token exchange', () => {
     const stateId = 'A1b2C3d4E5f6G7h8I9j0K1';
-    const verifier = 'abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJKLMNO';
+    const verifier = 'abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJKLMNOP';
     beforeEach(() => {
       (prisma.oAuthState.findUnique as jest.Mock).mockResolvedValue({
         id: stateId, provider: 'telegram', nonce: 'nonce-1', redirect: '/reels',
@@ -548,6 +548,18 @@ describe('handleProviderCallback', () => {
       const result = await handleProviderCallback('telegram', 'synthetic-code', stateId, requestLike() as any);
       expect(result.kind).toBe('linked');
       expect(result.exchangeCode).toBeTruthy();
+    });
+
+    test('rejects a callback missing the stored PKCE verifier before contacting Telegram', async () => {
+      const { handleProviderCallback } = await import('../services/oauth.service');
+      (prisma.oAuthState.findUnique as jest.Mock).mockResolvedValueOnce({
+        id: stateId, provider: 'telegram', nonce: 'nonce-1', redirect: '/reels',
+        codeVerifier: null, linkingUserId: null, consumedAt: null,
+        expiresAt: new Date(Date.now() + 300_000),
+      });
+      await expect(handleProviderCallback('telegram', 'synthetic-code', stateId, requestLike() as any))
+        .rejects.toMatchObject({ code: 'invalid-state' });
+      expect(globalThis.fetch).not.toHaveBeenCalled();
     });
 
     test('reports only the protocol error category for a rejected token exchange', async () => {
