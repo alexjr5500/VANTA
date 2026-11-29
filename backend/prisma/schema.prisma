@@ -114,6 +114,8 @@ model User {
   messagesSent      Message[]                @relation("MessageSender")
   messageReads      MessageRead[]
   messageHides      MessageHide[]
+  channelPostViews  ChannelPostView[]
+  channelPostComments ChannelPostComment[]
   messageReactions  MessageReaction[]
   userPresence      UserPresence?
   liveStreams       LiveStream[]             @relation("HostLiveStreams")
@@ -999,6 +1001,8 @@ model Message {
 
   reads       MessageRead[]
   hiddenBy    MessageHide[]
+  channelViews ChannelPostView[]
+  channelComments ChannelPostComment[]
   reactions   MessageReaction[]
   attachments Attachment[]
   createdAt   DateTime          @default(now())
@@ -1015,6 +1019,26 @@ model Message {
   @@index([moderationRemovedAt])
 }
 
+model ChannelPostView {
+  messageId String
+  userId String
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  viewedAt DateTime @default(now())
+  @@id([messageId, userId])
+  @@index([userId, viewedAt])
+}
+model ChannelPostComment {
+  id String @id @default(cuid())
+  messageId String
+  userId String
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content String
+  createdAt DateTime @default(now())
+  @@index([messageId, createdAt, id])
+  @@index([userId])
+}
 model MessageHide {
   messageId String
   userId    String

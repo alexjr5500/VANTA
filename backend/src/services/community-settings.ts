@@ -36,6 +36,7 @@ export function mergeCommunitySettings(raw: string | null | undefined, input: Re
   for (const key of [...allowedPermissions, "reactionsEnabled", ...REACTION_KEYS]) {
     if (typeof input[key] === "boolean") next[key] = input[key];
   }
+  if (allowedPermissions.includes("postMessages") && typeof input.channelCommentsEnabled === "boolean") next.channelCommentsEnabled = input.channelCommentsEnabled;
   if (allowedPermissions.includes("postMessages") && typeof input.maxReactionsPerPost === "number" &&
       Number.isInteger(input.maxReactionsPerPost) && input.maxReactionsPerPost >= 1 && input.maxReactionsPerPost <= COMMUNITY_REACTIONS.length) {
     next.maxReactionsPerPost = input.maxReactionsPerPost;

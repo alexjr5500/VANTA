@@ -4,7 +4,7 @@ import { assertChatContactApproved } from "./chat-contact.service";
 import { notificationService } from "./notification.service";
 import { BADGE_USER_SELECT, enrichPublicUser } from "./public-verification";
 import { createPrivateMediaUrl } from "./private-media.service";
-import { COMMUNITY_REACTIONS, allowedCommunityReactions, memberWelcome, channelReactionLimit, withinReactionLimit } from "./community-settings";
+import { COMMUNITY_REACTIONS, allowedCommunityReactions, memberWelcome, channelReactionLimit, withinReactionLimit, readCommunitySettings } from "./community-settings";
 
 const userSelect = {
   id: true, username: true, fullName: true, avatar: true, profile: { select: { avatarUrl: true } }, verified: true,
@@ -357,6 +357,7 @@ export class ChatService {
           currentRole: conversation.participants.find((p: any) => p.userId === userId)?.role || "MEMBER",
           ...(type === "CHANNEL" ? {
             channelCanModerateDelete: conversation.participants.some((p: any) => p.userId === userId && (p.role === "OWNER" || (["ADMIN", "MODERATOR"].includes(p.role) && conversationPermissions(conversation.permissions).deleteMessages !== false))),
+            channelCommentsEnabled: readCommunitySettings(conversation.permissions).channelCommentsEnabled === true,
             channelCanPublish: conversationPermissions(conversation.permissions).postMessages === true || conversation.participants.some((p: any) => p.userId === userId && ["OWNER", "ADMIN", "MODERATOR"].includes(p.role)),
           } : {}),
           mutedAt: conversation.participants.find((p: any) => p.userId === userId)?.mutedAt || null,
@@ -406,6 +407,7 @@ export class ChatService {
         },
         reads: true,
         attachments: true,
+        ...(conversation.type === "CHANNEL" ? { _count: { select: { channelViews: true, channelComments: true } } } : {}),
         reactions: { include: { user: { select: { id: true, username: true } } } },
         replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true, hiddenBy: { where: { userId: userId }, select: { userId: true } } } },
       },
