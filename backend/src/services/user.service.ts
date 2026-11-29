@@ -910,13 +910,13 @@ export class UserService {
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true, passwordHash: true },
+      select: { id: true, email: true, passwordHash: true, emailVerified: true },
     });
     if (!user) throw new Error('Account not found');
     if (!user.passwordHash || !(await CryptoUtils.verifyPassword(user.passwordHash, currentPassword))) {
       throw new Error('Current password is incorrect');
     }
-    if (normalized === (user.email || '').toLowerCase()) {
+    if (normalized === (user.email || '').toLowerCase() && user.emailVerified) {
       throw new Error('That is already your current email address');
     }
 
