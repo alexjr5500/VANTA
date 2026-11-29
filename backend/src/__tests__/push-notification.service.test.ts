@@ -10,6 +10,7 @@
 import { PushNotificationService } from "../services/push/push-notification.service";
 import { presenceRegistry } from "../services/push/presence-registry";
 import { webPushProvider } from "../services/push/web-push.provider";
+import { fcmProvider } from "../services/push/fcm.provider";
 import { prisma } from "../prisma";
 import { jobQueue } from "../services/queue.service";
 
@@ -44,6 +45,14 @@ jest.mock("../services/push/web-push.provider", () => ({
   webPushProvider: {
     name: "webpush",
     isConfigured: jest.fn().mockReturnValue(false),
+    send: jest.fn().mockResolvedValue({ ok: true }),
+  },
+}));
+
+jest.mock("../services/push/fcm.provider", () => ({
+  fcmProvider: {
+    name: "fcm",
+    isConfigured: jest.fn().mockReturnValue(true),
     send: jest.fn().mockResolvedValue({ ok: true }),
   },
 }));
@@ -163,13 +172,31 @@ describe("PushNotificationService — device management", () => {
 describe("PushNotificationService — delivery", () => {
   beforeEach(() => jest.clearAllMocks());
 
-  test("skips push while the user holds a live socket connection (foreground dedup)", async () => {
+  test("skips web push while the user holds a live socket connection (foreground dedup)", async () => {
     (webPushProvider.isConfigured as jest.Mock).mockReturnValue(true);
+    (prisma.pushDevice.findMany as jest.Mock).mockResolvedValue([deviceRow()]);
     presenceRegistry.addConnection("user1", "socket-a");
     try {
       const results = await pushService.sendToUser("user1", payload);
       expect(results).toEqual([]);
-      expect(prisma.pushDevice.findMany).not.toHaveBeenCalled();
+      expect(webPushProvider.send).not.toHaveBeenCalled();
+    } finally {
+      presenceRegistry.removeConnection("user1", "socket-a");
+    }
+  });
+
+  test("delivers Android push despite a live socket on the account", async () => {
+    const android = deviceRow({ id: "android-device", platform: "android", provider: "fcm" });
+    (prisma.pushDevice.findMany as jest.Mock).mockResolvedValue([deviceRow(), android]);
+    (prisma.pushDelivery.findUnique as jest.Mock).mockResolvedValue(null);
+    (prisma.pushDelivery.upsert as jest.Mock).mockResolvedValue({});
+    presenceRegistry.addConnection("user1", "socket-a");
+    try {
+      const results = await pushService.sendToUser("user1", payload);
+      expect(results).toHaveLength(1);
+      expect(results[0]).toMatchObject({ deviceId: "android-device", status: "SENT" });
+      expect(fcmProvider.send).toHaveBeenCalledWith(android, payload);
+      expect(webPushProvider.send).not.toHaveBeenCalled();
     } finally {
       presenceRegistry.removeConnection("user1", "socket-a");
     }
