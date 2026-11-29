@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeBadgeType, membershipLabel, verificationHistoryLabel } from './verificationDisplay';
+import { activeBadgeType, membershipLabel, verificationHistoryLabel, canSelectBadgePlan } from './verificationDisplay';
 import type { VerificationStatus } from './verificationApi';
 
 const status = (overrides: Partial<VerificationStatus> = {}): VerificationStatus => ({
@@ -24,5 +24,20 @@ describe('verification display', () => {
   });
   it('formats internal plan events in readable language', () => {
     expect(verificationHistoryLabel('PLAN_ASSIGNED_GOLD_1_YEAR')).toBe('Badge plan assigned: Gold 1 year');
+  });
+});
+
+describe('badge plan selection', () => {
+  it('does not allow duplicate or downgrade self-purchases', () => {
+    expect(canSelectBadgePlan(status(), 'GOLD')).toBe(false);
+    expect(canSelectBadgePlan(status(), 'BLUE')).toBe(false);
+    expect(canSelectBadgePlan(status({ badgeType: 'BLUE' }), 'BLUE')).toBe(false);
+    expect(canSelectBadgePlan(status({ badgeType: 'BLUE' }), 'GOLD')).toBe(true);
+  });
+  it('fails closed without status or while suspended, but retains gifts', () => {
+    expect(canSelectBadgePlan(null, 'BLUE')).toBe(false);
+    expect(canSelectBadgePlan(status({ badgeStatus: 'SUSPENDED' }), 'GOLD')).toBe(false);
+    expect(canSelectBadgePlan(status({ badgeStatus: 'EXPIRED', badgeType: 'NONE' }), 'GOLD')).toBe(true);
+    expect(canSelectBadgePlan(status(), 'BLUE', true)).toBe(true);
   });
 });
