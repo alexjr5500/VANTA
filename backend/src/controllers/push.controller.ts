@@ -128,3 +128,20 @@ export const getPushConfig = async (_req: Request, res: Response): Promise<void>
     },
   });
 };
+export const testAndroidDevice = async (req: Request, res: Response): Promise<void> => {
+  const userId = (req as any).user?.userId;
+  const deviceId = req.params.id;
+  if (!userId) { res.status(401).json({ error: "Unauthorized" }); return; }
+  if (typeof deviceId !== "string" || !deviceId || deviceId.length > 128) {
+    res.status(400).json({ error: "Invalid device" }); return;
+  }
+  try {
+    const result = await pushNotificationService.sendAndroidTest(userId, deviceId);
+    if (result === "not-found") { res.status(404).json({ error: "Active Android device not found" }); return; }
+    if (result === "paused") { res.status(409).json({ error: "Account push notifications are paused" }); return; }
+    if (result !== "sent") { res.status(503).json({ error: "Could not send test notification" }); return; }
+    res.json({ success: true });
+  } catch {
+    res.status(503).json({ error: "Could not send test notification" });
+  }
+};
