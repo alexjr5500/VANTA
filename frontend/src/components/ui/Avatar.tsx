@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { resolveMediaUrl, DEFAULT_AVATAR } from '@/lib/mediaUrl';
 import { mediaUrlsMatch, PROFILE_MEDIA_EVENT, ProfileMediaUpdate } from '@/lib/profileMedia';
@@ -51,7 +51,7 @@ const statusSizes = {
   '2xl': 'w-4 h-4 ring-2',
 };
 
-export default function Avatar({
+function Avatar({
   src,
   userId,
   alt = 'User',
@@ -85,7 +85,7 @@ export default function Avatar({
 
   return (
     <div
-      className={cn('relative inline-flex shrink-0 overflow-visible', sizeStyles[size], wrapperClassName, onClick && 'cursor-pointer')}
+      className={cn('relative inline-flex shrink-0 overflow-visible', sizeStyles[size], wrapperClassName, onClick && 'cursor-pointer rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--active)]')}
       onClick={onClick}
       onKeyDown={onClick ? (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onClick(); } } : undefined}
       role={onClick ? 'button' : undefined}
@@ -107,6 +107,7 @@ export default function Avatar({
             alt={alt}
             className="w-full h-full object-cover"
             decoding="async"
+            loading="lazy"
             onError={() => setFailedSrc(resolvedSrc)}
           />
         ) : fallback ? (
@@ -115,7 +116,7 @@ export default function Avatar({
           </span>
         ) : (
           // One consistent default avatar for users without a profile picture.
-          <img src={DEFAULT_AVATAR} alt={alt} className="w-full h-full object-cover" />
+          <img src={DEFAULT_AVATAR} alt={alt} loading="lazy" decoding="async" className="w-full h-full object-cover" />
         )}
       </div>
 
@@ -138,3 +139,5 @@ export default function Avatar({
     </div>
   );
 }
+
+export default memo(Avatar);

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback, useRef, type ReactNode } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef, useMemo, type ReactNode } from 'react';
 import type { QuoteRef } from '@/lib/quotePost';
 
 type CreationFlow = 'post' | 'story' | 'live' | 'reel' | null;
@@ -87,27 +87,16 @@ export function ContentCreationProvider({ children }: { children: ReactNode }) {
     setReelFile(null);
   }, []);
 
+  const value = useMemo<ContentCreationState>(() => ({
+    activeFlow, createHubOpen, liveDraft, setLiveDraft, clearLiveDraft, openCreateHub, closeCreateHub,
+    postPrefill, quoteTarget, openQuotePost, openPostModal, openStoryModal, openGoLiveModal,
+    reelFile, openReelUploader, closeAll,
+  }), [activeFlow, createHubOpen, liveDraft, setLiveDraft, clearLiveDraft, openCreateHub, closeCreateHub,
+    postPrefill, quoteTarget, openQuotePost, openPostModal, openStoryModal, openGoLiveModal,
+    reelFile, openReelUploader, closeAll]);
+
   return (
-    <ContentCreationContext.Provider
-      value={{
-        activeFlow,
-        createHubOpen,
-        liveDraft,
-        setLiveDraft,
-        clearLiveDraft,
-        openCreateHub,
-        closeCreateHub,
-        postPrefill,
-        quoteTarget,
-        openQuotePost,
-        openPostModal,
-        openStoryModal,
-        openGoLiveModal,
-        reelFile,
-        openReelUploader,
-        closeAll,
-      }}
-    >
+    <ContentCreationContext.Provider value={value}>
       <input
         ref={reelInput}
         type="file"

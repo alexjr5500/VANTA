@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Video } from 'lucide-react';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
+import { useConstrainedNetwork } from '@/lib/useConstrainedNetwork';
 
 /** One attachment of a VANTA multi-media post (API shape from /api/feed). */
 export interface PostAttachment {
@@ -81,7 +82,9 @@ export default function PostMedia({
   const videoRef = useRef<HTMLVideoElement>(null);
   const muted = defaultMuted;
   const [playing, setPlaying] = useState(false);
-  const [progress, setProgress] = useState(0);
+  const progressRef = useRef<HTMLDivElement>(null);
+  const constrained = useConstrainedNetwork();
+  const conserveFeedData = feedCompact && constrained;
 
   const resolved = resolveMediaUrl(src);
   const video = isVideo ?? (resolved ? isVideoSource(resolved) : false);
@@ -94,17 +97,19 @@ export default function PostMedia({
     const frame = frameRef.current;
     const element = videoRef.current;
     if (!frame || !element) return;
-    const observer = new IntersectionObserver(
+    let disposed = false;
+    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(
       ([entry]) => {
         const visible = entry.isIntersecting && entry.intersectionRatio >= 0.25;
-        if (visible && autoplayOnView && !document.hidden) {
-          void element.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+        if (disposed) return;
+        if (visible && autoplayOnView && !conserveFeedData && !document.hidden) {
+          if (element.paused) void element.play().catch(() => undefined);
         } else if (!visible || document.hidden) {
           element.pause();
           setPlaying(false);
         }
       },
-      { threshold: [0, 0.25, 0.65, 1] },
+      { threshold: [0, 0.25] },
     );
     const pauseWhileScrolling = () => {
       if (feedCompact && !element.paused) {
@@ -118,23 +123,27 @@ export default function PostMedia({
         setPlaying(false);
       }
     };
-    observer.observe(frame);
+    observer?.observe(frame);
     if (feedCompact) window.addEventListener('scroll', pauseWhileScrolling, true);
     document.addEventListener('visibilitychange', pauseWhenHidden);
     return () => {
-      observer.disconnect();
+      disposed = true;
+      observer?.disconnect();
       window.removeEventListener('scroll', pauseWhileScrolling, true);
       document.removeEventListener('visibilitychange', pauseWhenHidden);
       element.pause();
     };
-  }, [video, autoplayOnView, feedCompact]);
+  }, [video, autoplayOnView, feedCompact, conserveFeedData, resolved]);
+
+  useEffect(() => {
+    if (progressRef.current) progressRef.current.style.width = '0%';
+  }, [resolved]);
 
   const togglePlay = () => {
     const element = videoRef.current;
     if (!element) return;
     if (element.paused) {
-      void element.play();
-      setPlaying(true);
+      void element.play().catch(() => setPlaying(false));
     } else {
       element.pause();
       setPlaying(false);
@@ -156,24 +165,33 @@ export default function PostMedia({
           muted={muted}
           loop
           playsInline
-          preload={preload}
+          preload={conserveFeedData ? 'none' : preload}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onEnded={() => setPlaying(false)}
+          onError={() => setPlaying(false)}
           onLoadedMetadata={(event) => {
             const element = event.currentTarget;
             // When older uploads have no generated poster, seek a tiny amount
             // into the clip so WebView/Chromium decodes a visible preview frame
             // without downloading the whole video or autoplaying it.
-            if (!poster && element.currentTime === 0 && Number.isFinite(element.duration) && element.duration > 0) {
+            if (!conserveFeedData && !poster && element.currentTime === 0 && Number.isFinite(element.duration) && element.duration > 0) {
               try { element.currentTime = Math.min(0.1, element.duration / 2); } catch { /* metadata-only preview */ }
             }
           }}
           onClick={togglePlay}
+          onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); togglePlay(); } }}
+          tabIndex={0}
+          role="button"
           onDoubleClick={onDoubleClick}
           onTimeUpdate={(event) => {
             const element = event.currentTarget;
-            setProgress(element.duration ? (element.currentTime / element.duration) * 100 : 0);
+            // The progress bar is presentation only; avoid rerendering the media tree on every timeupdate.
+            const percent = Number.isFinite(element.duration) && element.duration > 0 ? Math.min(100, Math.max(0, element.currentTime / element.duration * 100)) : 0;
+            if (progressRef.current) progressRef.current.style.width = `${percent}%`;
           }}
           className={`${feedCompact ? 'absolute inset-0 h-full w-full object-cover' : 'block h-auto max-h-[min(76dvh,820px)] w-full object-contain'} ${className ?? ''}`}
-          aria-label={alt}
+          aria-label={`${playing ? 'Pause' : 'Play'} video: ${alt}`}
         />
         {showPlay && !playing && (
           <button
@@ -185,8 +203,8 @@ export default function PostMedia({
             <Video size={22} />
           </button>
         )}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-white/15">
-          <div className="h-full bg-[#f5f5f5]" style={{ width: `${progress}%` }} />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-white/15">
+          <div ref={progressRef} className="h-full bg-[#f5f5f5]" style={{ width: '0%' }} />
         </div>
       </div>
     );
@@ -201,6 +219,7 @@ export default function PostMedia({
           src={resolved}
           alt={alt}
           loading="lazy"
+          decoding="async"
           onDoubleClick={onDoubleClick}
           className={`absolute inset-0 h-full w-full object-cover ${className ?? ''}`}
         />
@@ -213,6 +232,7 @@ export default function PostMedia({
       src={resolved}
       alt={alt}
       loading="lazy"
+      decoding="async"
       onDoubleClick={onDoubleClick}
       className={`mx-auto block h-auto max-h-[min(76dvh,820px)] w-full object-contain ${className ?? ''}`}
     />
