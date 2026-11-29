@@ -14,6 +14,9 @@ const MARKETING_KEY = "vanta_cookie_marketing_consent";
 // Never erase it because a restricted account or a network outage cannot load consent.
 const PROMPT_KEY = "vanta_cookie_prompt_choice";
 const PENDING_KEY = "vanta_cookie_pending_login_choice";
+const DEVICE_ANALYTICS_KEY = "vanta_cookie_device_analytics";
+const DEVICE_MARKETING_KEY = "vanta_cookie_device_marketing";
+const PENDING_OWNER_KEY = "vanta_cookie_pending_login_owner";
 type Choice = "granted" | "denied";
 function normalizeConsent(value: string | null | undefined): Choice | null {
   return value === "granted" || value === "denied" ? value : null;
@@ -33,12 +36,13 @@ function readPromptChoice(): Choice | null {
 }
 
 export default function AnalyticsWrapper() {
-  const { token, isLoading: authLoading } = useAuth();
+  const { token, user, isLoading: authLoading } = useAuth();
+  const accountId = user?.id;
   const pathname = usePathname();
   const [promptChoice, setPromptChoice] = useState<Choice | null>(null);
   const [promptReady, setPromptReady] = useState(false);
   useEffect(() => {
-    const read = () => { setPromptChoice(readPromptChoice()); setPromptReady(true); };
+    const read = () => { const saved = readPromptChoice(); setPromptChoice(previous => saved ?? previous); setPromptReady(true); };
     read();
     window.addEventListener("storage", read);
     window.addEventListener("vanta-consent-updated", read);
@@ -61,11 +65,16 @@ export default function AnalyticsWrapper() {
 
     const applyLocalConsent = () => {
       const choice = readPromptChoice();
-      setAnalyticsConsent(choice);
-      setMarketingConsent(choice);
+      let a = choice;
+      let m = choice;
       try {
-        if (choice) { localStorage.setItem(ANALYTICS_KEY, choice); localStorage.setItem(MARKETING_KEY, choice); }
+        a = normalizeConsent(localStorage.getItem(DEVICE_ANALYTICS_KEY)) ?? choice;
+        m = normalizeConsent(localStorage.getItem(DEVICE_MARKETING_KEY)) ?? choice;
+        if (a) localStorage.setItem(ANALYTICS_KEY, a); else localStorage.removeItem(ANALYTICS_KEY);
+        if (m) localStorage.setItem(MARKETING_KEY, m); else localStorage.removeItem(MARKETING_KEY);
       } catch { /* unavailable storage */ }
+      setAnalyticsConsent(a);
+      setMarketingConsent(m);
     };
 
     if (!token) {
@@ -74,6 +83,13 @@ export default function AnalyticsWrapper() {
       setConsentLoading(false);
     } else {
       setConsentLoading(true);
+      // Bind the unconsumed choice to the first authenticated account, even if
+      // its server consent request fails. Do not carry it to another account.
+      try {
+        if (accountId && normalizeConsent(localStorage.getItem(PENDING_KEY)) && !localStorage.getItem(PENDING_OWNER_KEY)) {
+          localStorage.setItem(PENDING_OWNER_KEY, accountId);
+        }
+      } catch { /* unavailable storage */ }
       try { localStorage.removeItem(ANALYTICS_KEY); localStorage.removeItem(MARKETING_KEY); } catch { /* unavailable storage */ }
       // A signed-in user's server-side consent record is authoritative. Do not
       // mount third-party analytics from a stale localStorage grant while it is
@@ -89,7 +105,8 @@ export default function AnalyticsWrapper() {
         })
         .then(async (preferences) => {
           if (cancelled) return;
-          const choice = normalizeConsent(localStorage.getItem(PENDING_KEY));
+          const choice = accountId && localStorage.getItem(PENDING_OWNER_KEY) === accountId
+            ? normalizeConsent(localStorage.getItem(PENDING_KEY)) : null;
           // Consume a new login choice once, never copy a previous account’s
           // cached preferences to subsequent accounts.
           if (choice && preferences?.analytics === "not_set" && preferences?.marketing === "not_set") {
@@ -102,9 +119,13 @@ export default function AnalyticsWrapper() {
             preferences = await saved.json();
           }
           if (cancelled) return;
-          if (choice) localStorage.removeItem(PENDING_KEY);
-          const analytics = normalizeConsent(preferences?.analytics);
-          const marketing = normalizeConsent(preferences?.marketing);
+          if (choice) { localStorage.removeItem(PENDING_KEY); localStorage.removeItem(PENDING_OWNER_KEY); }
+          // An explicit device rejection must not be overridden by an account
+          // grant from another device. Privacy Center can change either category.
+          const analytics = normalizeConsent(localStorage.getItem(DEVICE_ANALYTICS_KEY)) === "denied"
+            ? "denied" : normalizeConsent(preferences?.analytics);
+          const marketing = normalizeConsent(localStorage.getItem(DEVICE_MARKETING_KEY)) === "denied"
+            ? "denied" : normalizeConsent(preferences?.marketing);
           if (analytics) localStorage.setItem(ANALYTICS_KEY, analytics);
           else localStorage.removeItem(ANALYTICS_KEY);
           if (marketing) localStorage.setItem(MARKETING_KEY, marketing);
@@ -136,7 +157,7 @@ export default function AnalyticsWrapper() {
       cancelled = true;
       window.removeEventListener("vanta-consent-updated", sync);
     };
-  }, [token, authLoading, revision]);
+  }, [token, accountId, authLoading, revision]);
 
   useEffect(() => {
     if (!consentIsCurrent || consentLoading || marketingConsent !== "granted") return;
@@ -167,13 +188,15 @@ export default function AnalyticsWrapper() {
     try {
       localStorage.setItem(PROMPT_KEY, choice);
       localStorage.setItem(PENDING_KEY, choice);
+      localStorage.removeItem(PENDING_OWNER_KEY);
+      localStorage.setItem(DEVICE_ANALYTICS_KEY, choice);
+      localStorage.setItem(DEVICE_MARKETING_KEY, choice);
       localStorage.setItem(ANALYTICS_KEY, analytics ? "granted" : "denied");
       localStorage.setItem(MARKETING_KEY, marketing ? "granted" : "denied");
     } catch { /* Storage disabled: preserve the choice for this mounted session. */ }
     setAnalyticsConsent(analytics ? "granted" : "denied");
     setMarketingConsent(marketing ? "granted" : "denied");
     setConsentFor(token || "anonymous");
-    window.dispatchEvent(new Event("vanta-consent-updated"));
   };
 
   return (
