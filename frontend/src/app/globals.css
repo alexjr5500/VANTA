@@ -3923,7 +3923,10 @@ html.vanta-native-global-edge {
   --vanta-edge-safe-top: env(safe-area-inset-top, 0px);
   --vanta-edge-safe-bottom: env(safe-area-inset-bottom, 0px);
 }
+/* The auth wrapper must not change the existing browser/older APK layout. */
+.vanta-edge-auth-shell { display: contents; }
 html.vanta-native-global-edge .vanta-edge-auth-shell {
+  display: block;
   padding-top: var(--vanta-edge-safe-top);
   padding-bottom: var(--vanta-edge-safe-bottom);
   min-height: 100dvh;
@@ -3997,8 +4000,25 @@ html.vanta-native-global-edge .vanta-shop-screen footer {
 html.vanta-native-global-edge .vanta-reply-toolbar {
   padding-bottom: var(--vanta-edge-safe-bottom) !important;
 }
+html.vanta-native-global-edge .vanta-app-shell[data-vanta-edge-nav="hidden"][data-vanta-edge-surface="standard"] .vanta-reply-toolbar {
+  padding-bottom: 0 !important; /* the shared shell already reserves this inset */
+}
 /* Common portal sheets need a safe bottom edge even if their parent route
    already manages its own insets; do not inset the full-screen scrim. */
-html.vanta-native-global-edge :where([role="dialog"][class~="fixed"][class~="bottom-0"]:not([class~="inset-0"])) {
+html.vanta-native-global-edge :where([role="dialog"][class~="fixed"][class~="bottom-0"]:not([class~="inset-0"]):not([class*="safe-area"]):not([class*="vanta-edge-safe"])) {
   margin-bottom: var(--vanta-edge-safe-bottom);
+}
+
+
+html.vanta-native-global-edge .vanta-edge-auth-shell:has(.auth-shell) {
+  padding-block: 0;
+}
+html.vanta-native-global-edge .vanta-app-shell[data-vanta-edge-surface="standard"] > div > .vanta-edge-content {
+  background: linear-gradient(to bottom, var(--header-surface) 0 var(--vanta-edge-safe-top), transparent var(--vanta-edge-safe-top));
+}
+html.vanta-native-global-edge .vanta-app-shell[data-vanta-edge-surface="standard"] [data-vanta-scroll] {
+  scroll-padding-bottom: var(--vanta-edge-safe-bottom);
+}
+html.vanta-native-global-edge .vanta-app-shell[data-vanta-edge-surface="standard"] .vanta-edge-content:has([data-vanta-console-workspace="admin"]) {
+  padding-top: 0;
 }
