@@ -21,6 +21,7 @@ type Community = {
   conversationId?: string;
   joined: boolean;
   isPrivate?: boolean;
+  expiresAt?: string;
   owner?: { id: string; username: string; avatar?: string; verified?: boolean; verificationType?: 'BLUE' | 'GOLD' | null } | null;
   _count?: { members: number; posts: number };
 };
@@ -34,6 +35,7 @@ function conversationHref(id: string) {
 
 export default function CommunityPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const inviteToken = /^invite-[a-f0-9]{64}$/.test(id) ? id.slice(7) : null;
   const { token, isLoading, user } = useAuth();
   const router = useRouter();
   const toast = useToast();
@@ -52,7 +54,7 @@ export default function CommunityPage({ params }: { params: Promise<{ id: string
     if (!token) { setLoading(false); return; }
     let current = true;
     setLoading(true);
-    apiGet<Community>('/api/communities/discover/' + encodeURIComponent(id), token, { skipCache: true })
+    (inviteToken ? apiPost<Community>('/api/communities/invites/preview', { token: inviteToken }, token) : apiGet<Community>('/api/communities/discover/' + encodeURIComponent(id), token, { skipCache: true }))
       .then(data => {
         if (!current) return;
         setCommunity(data);
@@ -61,13 +63,18 @@ export default function CommunityPage({ params }: { params: Promise<{ id: string
       .catch(() => { if (current) setFailed(true); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [id, token, isLoading, attempt, router]);
+  }, [id, inviteToken, token, isLoading, attempt, router]);
 
   const join = async () => {
     if (!token || !community || community.joined || joining) return;
     setJoining(true);
     const endpoint = community.kind === 'channel' ? '/api/channels/' : '/api/groups/';
     try {
+      if (inviteToken) {
+        const accepted = await apiPost<{ conversationId: string }>('/api/communities/invites/accept', { token: inviteToken }, token);
+        router.replace(conversationHref(accepted.conversationId));
+        return;
+      }
       await apiPost(endpoint + encodeURIComponent(community.id) + '/join', {}, token);
       toast.success(community.kind === 'channel' ? 'Subscribed to channel' : 'Joined group');
       // Re-read authoritative membership and conversation ID; never guess
@@ -116,7 +123,7 @@ export default function CommunityPage({ params }: { params: Promise<{ id: string
           <section className="rounded-3xl border border-current/10 bg-[var(--surface)] p-6 text-center">
             <Users size={36} className="mx-auto mb-4 text-[#c9a227]"/>
             <h1 className="text-xl font-semibold">Community unavailable</h1>
-            <p className="my-4 text-sm leading-6 text-[var(--text-secondary)]">This link may be invalid, the community may no longer be public, or there may be a connection problem.</p>
+            <p className="my-4 text-sm leading-6 text-[var(--text-secondary)]">This link may be invalid, expired, revoked, or intended for another account. Check your connection and sign in with the correct account.</p>
             <button type="button" onClick={() => setAttempt(value => value + 1)} className={primary}>Try again</button>
             <Link href="/discover" className="mt-4 inline-block text-sm font-medium text-[var(--text-secondary)] underline">Explore Discover</Link>
           </section>
@@ -140,10 +147,11 @@ export default function CommunityPage({ params }: { params: Promise<{ id: string
                 <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--text-secondary)]">{community.description || community.category || (channel ? 'Follow updates from this VANTA channel.' : 'Connect with members of this VANTA group.')}</p>
                 {community.owner?.username && <p className="mt-3 flex flex-wrap items-center gap-1 break-all text-xs text-[var(--text-secondary)]">Created by @{community.owner.username}{community.owner.verified && (community.owner.verificationType === 'BLUE' || community.owner.verificationType === 'GOLD') && <VerificationBadge type={community.owner.verificationType} size="xs" showTooltip/>}</p>}
               </div>
+              {inviteToken && community.expiresAt && <p className="mb-3 text-xs text-[var(--text-secondary)]">This private invitation is single-use and expires {new Date(community.expiresAt).toLocaleString()}.</p>}
               {community.joined ? (
                 <Link href={community.conversationId ? conversationHref(community.conversationId) : '/chat'} className={primary}><MessageCircle size={18}/>{community.conversationId ? 'Open ' + (channel ? 'channel' : 'group') : 'Open chats'}</Link>
               ) : (
-                <button type="button" disabled={joining} onClick={() => void join()} className={primary}>{joining && <Loader2 size={18} className="animate-spin"/>}{joining ? 'Joining…' : channel ? 'Subscribe to channel' : 'Join group'}</button>
+                <button type="button" disabled={joining} onClick={() => void join()} className={primary}>{joining && <Loader2 size={18} className="animate-spin"/>}{joining ? 'Joining…' : inviteToken ? 'Accept invitation' : channel ? 'Subscribe to channel' : 'Join group'}</button>
               )}
               {!community.isPrivate && <button type="button" onClick={() => void copyLink()} className={secondary + ' mt-3'}><Share2 size={17}/>Copy invite link</button>}
             </div>
