@@ -40,18 +40,22 @@ jest.mock('../prisma', () => {
         deleteMany: jest.fn(),
         count: jest.fn(),
       },
+      walletTransaction: { findMany: jest.fn() },
       streamFollower: {
+        count: jest.fn(),
         findMany: jest.fn(),
         findUnique: jest.fn(),
         create: jest.fn(),
         delete: jest.fn(),
       },
       liveChatMessage: {
+        count: jest.fn(),
         create: jest.fn(),
         findMany: jest.fn(),
         findFirst: jest.fn(),
       },
       liveReaction: {
+        count: jest.fn(),
         findFirst: jest.fn(),
         create: jest.fn(),
       },
@@ -245,6 +249,29 @@ describe('LiveService', () => {
       (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, active: false, status: 'ENDED' });
       await expect(liveService.getHostToken('stream1', 'host1')).rejects.toThrow('no longer live');
       expect(liveKitService.generateHostToken).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('ledger-backed stream analytics', () => {
+    beforeEach(() => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, endedAt: new Date('2026-10-01T12:00:00Z'), startedAt: new Date('2026-10-01T11:00:00Z'), totalViewers: 20, duration: 3600, likes: 12 });
+      (prisma.giftTransaction.findMany as jest.Mock).mockResolvedValue([{ id: 'g1', amount: 5, quantity: 1 }, { id: 'g2', amount: 5, quantity: 2 }]);
+      (prisma.liveChatMessage.count as jest.Mock).mockResolvedValue(3);
+      (prisma.liveReaction.count as jest.Mock).mockResolvedValue(2);
+      (prisma.streamFollower.count as jest.Mock).mockResolvedValue(1);
+    });
+    test('reports actual per-transaction ledger values and does not invent average viewers', async () => {
+      (prisma.walletTransaction.findMany as jest.Mock).mockResolvedValue([
+        { reference: 'g1', type: 'GIFT_RECEIVED', amount: 3 }, { reference: 'g1', type: 'CREATOR_EARNING', currency: 'USD', amount: 0.02 },
+        { reference: 'g2', type: 'GIFT_RECEIVED', amount: 3 }, { reference: 'g2', type: 'CREATOR_EARNING', currency: 'USD', amount: 0.02 },
+      ]);
+      const result = await liveService.getStreamAnalytics('stream1', 'host1');
+      expect(result).toMatchObject({ giftCount: 2, giftUnits: 3, coinRevenue: 10, recipientCoins: 6, creatorEarningsUsd: 0.04, earningsReconciled: true, avgViewers: null, viewerJoins: 20 });
+      expect(prisma.streamFollower.count).toHaveBeenCalledWith({ where: { streamerId: 'host1', createdAt: { gte: new Date('2026-10-01T11:00:00Z'), lte: new Date('2026-10-01T12:00:00Z') } } });
+    });
+    test('marks earnings unavailable if ledger entries are missing', async () => {
+      (prisma.walletTransaction.findMany as jest.Mock).mockResolvedValue([]);
+      expect(await liveService.getStreamAnalytics('stream1', 'host1')).toMatchObject({ earningsReconciled: false, recipientCoins: null, creatorEarningsUsd: null });
     });
   });
 

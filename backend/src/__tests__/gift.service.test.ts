@@ -19,6 +19,9 @@ jest.mock('../prisma', () => ({
     video: {
       findUnique: jest.fn(),
     },
+    liveStream: { findUnique: jest.fn() },
+    userSettings: { findMany: jest.fn() },
+    follow: { findMany: jest.fn() },
     creatorDailyAnalytics: {
       upsert: jest.fn(),
     },
@@ -83,6 +86,20 @@ describe('GiftService', () => {
   });
 
   describe('sendGift', () => {
+    test('rejects gifts from banned live viewers before wallet mutation', async () => {
+      (prisma.gift.findUnique as jest.Mock).mockResolvedValue(mockGift);
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ hostId: 'user2', active: true, status: 'LIVE', allowGifts: true, bannedUsers: '["user1"]' });
+      await expect(giftService.sendGift('user1', 'user2', 'gift1', 'stream1')).rejects.toThrow('banned');
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+    test('rejects gifts from viewers outside the live audience before wallet mutation', async () => {
+      (prisma.gift.findUnique as jest.Mock).mockResolvedValue(mockGift);
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ hostId: 'user2', active: true, status: 'LIVE', allowGifts: true });
+      (prisma.userSettings.findMany as jest.Mock).mockResolvedValue([{ userId: 'user2', privacyLiveStream: 'followers' }]);
+      (prisma.follow.findMany as jest.Mock).mockResolvedValue([]);
+      await expect(giftService.sendGift('user1', 'user2', 'gift1', 'stream1')).rejects.toThrow('Stream not found');
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
     test.each([undefined, 5, 20])('rejects missing or stale confirmed unit price %s before wallet mutation', async (expectedPrice) => {
       (prisma.gift.findUnique as jest.Mock).mockResolvedValue(mockGift);
       await expect(giftService.sendGift('user1', 'user2', 'gift1', undefined, { expectedPrice, requireExpectedPrice: true })).rejects.toThrow('Gift price has changed');

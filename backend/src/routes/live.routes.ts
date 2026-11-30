@@ -57,7 +57,7 @@ router.get('/:streamId/viewer-token', authenticateJWT, getViewerToken);
 router.get('/:streamId/host-token', authenticateJWT, getHostToken);
 router.get('/:streamId/analytics', authenticateJWT, getStreamAnalytics);
 router.get('/:streamId/replay', authenticateJWT, getStreamReplay);
-router.get('/:streamId/share', getStreamShare);
+router.get('/:streamId/share', optionallyAuthenticateJWT, getStreamShare);
 router.get('/:streamId/moderation', authenticateJWT, getStreamModeration);
 router.get('/:streamId/blocked', authenticateJWT, getStreamBlocked);
 router.get('/:streamId/following', authenticateJWT, getStreamFollowing);

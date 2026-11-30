@@ -334,6 +334,10 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
         await liveService.banViewer(streamId, userId, targetUserId);
         io.to(`stream_${streamId}`).emit('viewer_banned', { streamId, userId: targetUserId });
         // Also disconnect their socket from the room
+        const giftSockets = await io.of('/gifts').in(`stream:${streamId}`).fetchSockets();
+        for (const s of giftSockets) {
+          if (s.data.userId === targetUserId) await s.leave(`stream:${streamId}`);
+        }
         const sockets = await io.in(`stream_${streamId}`).fetchSockets();
         sockets.forEach(s => {
           if (s.data.userId === targetUserId) {

@@ -133,7 +133,8 @@ interface LiveSummary {
   messages: number;
   reactions: number;
   giftCount: number;
-  estimatedEarnings: number;
+  recipientCoins: number | null;
+  creatorEarningsUsd: number | null;
 }
 
 interface GuestUser {
@@ -613,7 +614,8 @@ export default function GoLivePage() {
         messages: Number(d.messages) || 0,
         reactions: Number(d.reactions) || 0,
         giftCount: Number(d.giftCount) || 0,
-        estimatedEarnings: Number(d.estimatedEarnings) || 0,
+        recipientCoins: typeof d.recipientCoins === 'number' ? d.recipientCoins : null,
+        creatorEarningsUsd: typeof d.creatorEarningsUsd === 'number' ? d.creatorEarningsUsd : null,
       });
     } catch { /* optional summary */ }
   }, [token]);
@@ -1345,7 +1347,8 @@ export default function GoLivePage() {
             <SummaryCell label="Gifts" value={formatNumber(endedSummary?.giftCount ?? liveGiftCount)} icon={<Gift size={14} />} />
             <SummaryCell label="Messages" value={formatNumber(endedSummary?.messages || 0)} icon={<MessageSquare size={14} />} />
             <SummaryCell label="New fans" value={formatNumber(endedSummary?.newFollowers || 0)} icon={<Heart size={14} />} />
-            <SummaryCell label="Coins" value={formatNumber(endedSummary?.estimatedEarnings || 0)} icon={<Coins size={14} />} />
+            <SummaryCell label="Coins received" value={endedSummary?.recipientCoins == null ? '—' : formatNumber(endedSummary.recipientCoins)} icon={<Coins size={14} />} />
+            <SummaryCell label="Gift earnings (USD)" value={endedSummary?.creatorEarningsUsd == null ? '—' : `${endedSummary.creatorEarningsUsd.toFixed(2)}`} icon={<Coins size={14} />} />
           </div>
 
           <div className="mt-6 flex w-full max-w-[340px] gap-2">

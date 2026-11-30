@@ -3,6 +3,7 @@ import { prisma } from '../prisma';
 import { giftService } from '../services/gift.service';
 import { liveRateLimiter } from '../security/liveRateLimiter';
 import { authenticateSocket } from '../security/webSocketSecurity';
+import { requireActiveLiveAudience } from '../security/liveAudience';
 
 // Cache of active combo timers per stream
 const streamCombos = new Map<string, Map<string, { count: number; timer: NodeJS.Timeout }>>();
@@ -29,6 +30,7 @@ export function handleGiftSocket(io: Server) {
       return;
     }
 
+    socket.data.userId = userId;
     // Resolve the verified user's public identity for gift event attribution
     // (authenticateSocket binds the id; the username is looked up server-side,
     // never taken from a client claim).
@@ -41,9 +43,14 @@ export function handleGiftSocket(io: Server) {
     socket.join(`user_${userId}`);
 
     // Join stream room for live gift events
-    socket.on('join:stream', (streamId: string) => {
-      socket.join(`stream:${streamId}`);
-      socket.data.currentStream = streamId;
+    socket.on('join:stream', async (streamId: string) => {
+      try {
+        if (typeof streamId !== 'string' || !streamId || streamId.length > 128) throw new Error('Invalid stream');
+        await requireActiveLiveAudience(streamId, userId);
+        if (socket.data.currentStream) await socket.leave(`stream:${socket.data.currentStream}`);
+        await socket.join(`stream:${streamId}`);
+        socket.data.currentStream = streamId;
+      } catch { socket.emit('gift:error', { message: 'Stream unavailable' }); }
     });
 
     socket.on('leave:stream', (streamId: string) => {
@@ -83,6 +90,10 @@ export function handleGiftSocket(io: Server) {
           requestId, expectedPrice, requireExpectedPrice: true,
         });
         const { transaction, gift } = result;
+        if ('replayed' in result && result.replayed) {
+          socket.emit('gift:sent', { success: true, transaction, remainingBalance: result.remainingBalance });
+          return;
+        }
         const username = await usernamePromise;
 
         // `sendGift` is the single publisher of the canonical `gift_received`
@@ -160,6 +171,8 @@ export function handleGiftSocket(io: Server) {
     // Get recent gifts for stream
     socket.on('gifts:recent', async (streamId: string) => {
       try {
+        if (typeof streamId !== 'string' || streamId.length > 128) throw new Error('Invalid stream');
+        await requireActiveLiveAudience(streamId, userId);
         const recentGifts = await prisma.liveGiftEvent.findMany({
           where: { streamId },
           orderBy: { createdAt: 'desc' },
@@ -169,7 +182,7 @@ export function handleGiftSocket(io: Server) {
           },
         });
 
-        socket.emit('gifts:recent:list', recentGifts);
+        socket.emit('gifts:recent:list', recentGifts.map(g => g.isAnon ? { ...g, senderId: null, sender: null, senderName: null } : g));
       } catch (error) {
         socket.emit('gift:error', { message: 'Failed to load recent gifts' });
       }

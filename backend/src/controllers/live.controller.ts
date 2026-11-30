@@ -341,7 +341,9 @@ export const getHostToken = async (req: AuthRequest, res: Response): Promise<voi
 export const likeStream = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const streamId = getParamString(req.params.streamId);
-    const stream = await liveService.likeStream(streamId);
+    const userId = req.user?.userId;
+    if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+    const stream = await liveService.likeStream(streamId, userId);
     res.status(200).json({ likes: stream.likes });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Internal server error';
@@ -435,9 +437,10 @@ export const getStreamReplay = async (req: AuthRequest, res: Response): Promise<
   }
 };
 
-export const getStreamShare = async (req: Request, res: Response): Promise<void> => {
+export const getStreamShare = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const streamId = getParamString(req.params.streamId);
+    await liveService.assertLiveAccess(streamId, req.user?.userId, false);
     const share = await liveService.getStreamShare(streamId);
     res.status(200).json(share);
   } catch (error) {
