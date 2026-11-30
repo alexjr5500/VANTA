@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      agora_cloud_acceptance:
+        description: 'Run real Agora media in a dedicated approved test project (may use service minutes)'
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
@@ -482,3 +488,48 @@ jobs:
         run: |
           docker rm -f vanta-live-performance >/dev/null 2>&1 || true
           rm -f "$RUNNER_TEMP/vanta-live-performance.yaml"
+
+  agora-sdk-offline:
+    name: Actual Agora SDK offline browser and token issuer smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install isolated pinned SDK and browser tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/vanta-agora-tools" --no-save --no-package-lock --ignore-scripts agora-rtc-sdk-ng@4.24.8 agora-token@2.0.7 playwright@1.56.1 esbuild@0.25.12
+          "$RUNNER_TEMP/vanta-agora-tools/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Test server-side credential policy
+        run: node --test backend/scripts/agora-test-issuer.test.cjs
+      - name: Test real SDK without provider connection
+        env:
+          VANTA_AGORA_TEST_MODE: offline
+        run: node backend/scripts/agora-sdk-acceptance.cjs
+
+  agora-cloud-acceptance:
+    name: Explicitly authorized dedicated Agora Cloud media acceptance
+    if: github.event_name == 'workflow_dispatch' && inputs.agora_cloud_acceptance == true
+    environment: vanta-agora-acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install isolated pinned SDK and browser tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/vanta-agora-tools" --no-save --no-package-lock --ignore-scripts agora-rtc-sdk-ng@4.24.8 agora-token@2.0.7 playwright@1.56.1 esbuild@0.25.12
+          "$RUNNER_TEMP/vanta-agora-tools/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Test actual hosted media and subscriber token restrictions
+        env:
+          VANTA_AGORA_TEST_MODE: cloud
+          VANTA_AGORA_DEDICATED_TEST_PROJECT: ${{ vars.VANTA_AGORA_DEDICATED_TEST_PROJECT }}
+          VANTA_AGORA_COHOST_AUTH_CONFIRMED: ${{ vars.VANTA_AGORA_COHOST_AUTH_CONFIRMED }}
+          VANTA_TEST_AGORA_APP_ID: ${{ secrets.VANTA_TEST_AGORA_APP_ID }}
+          VANTA_TEST_AGORA_APP_CERTIFICATE: ${{ secrets.VANTA_TEST_AGORA_APP_CERTIFICATE }}
+          VANTA_PRODUCTION_AGORA_APP_ID: ${{ vars.VANTA_PRODUCTION_AGORA_APP_ID }}
+        run: node backend/scripts/agora-sdk-acceptance.cjs

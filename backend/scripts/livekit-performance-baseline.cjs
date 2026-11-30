@@ -33,20 +33,21 @@ const profiles={
   balanced:{tier:liveCaptureQuality('auto'),degradation:'balanced'}
 };
 async function client(browser,origin,token,profile) {
-  const context=await browser.newContext({permissions:['camera','microphone']});
+  const context=await browser.newContext({permissions:['camera','microphone'],viewport:{width:1440,height:900}});
   const page=await context.newPage();
   try {
     await page.goto(origin);
     await page.evaluate(async ({token,profile})=>{
       const lk=window.LivekitClient;
       const preset=profile.tier==='1080p'?lk.VideoPresets.h1080:lk.VideoPresets.h720;
-      const room=new lk.Room({adaptiveStream:true,dynacast:true,videoCaptureDefaults:{resolution:preset.resolution},
+      const room=new lk.Room({adaptiveStream:false,dynacast:true,videoCaptureDefaults:{resolution:preset.resolution},
         publishDefaults:{videoEncoding:preset.encoding,degradationPreference:profile.degradation,simulcast:true}});
       window.room=room;window.tracks={};window.reconnects=0;
       room.on(lk.RoomEvent.Reconnected,()=>window.reconnects++);
       room.on(lk.RoomEvent.TrackSubscribed,(track,pub,p)=>{
         const key=p.identity+':'+track.kind;
         const el=track.attach();el.muted=true;el.autoplay=true;el.playsInline=true;
+        if(track.kind==='video'){el.width=1280;el.height=720;pub.setVideoQuality(lk.VideoQuality.HIGH);}
         document.body.appendChild(el);window.tracks[key]={track,el};
         void el.play().catch(()=>{});
       });
@@ -112,9 +113,14 @@ async function trial(browser,origin,profileName,index){
     await frame(viewer);
     const firstFrameMs=performance.now()-viewerStart;
     await audio(viewer);
+    // A presented thumbnail is not evidence of HD delivery. Measure startup
+    // separately, then require an actual decoded 720p-or-better frame.
+    await viewer.page.waitForFunction(()=>{const e=window.tracks['host:video']?.el;return e&&Math.min(e.videoWidth,e.videoHeight)>=720;},undefined,{timeout:25000});
+    const hdReadyMs=performance.now()-viewerStart;
     const before=await snapshot(viewer);
     await sleep(5000);
     const after=await snapshot(viewer);
+    assert.ok(Math.min(after.width,after.height)>=720,'HD layer did not persist');
     const elapsed=(after.clock-before.clock)/1000;
     const total=delta(before.total,after.total),dropped=delta(before.dropped,after.dropped),bytes=delta(before.bytes,after.bytes);
     assert.ok(total!==null&&dropped!==null&&total>dropped&&elapsed>0,'No presented frames in playback sample');
@@ -127,16 +133,16 @@ async function trial(browser,origin,profileName,index){
     const reconnectFrameMs=performance.now()-reconnectStart;
     await audio(viewer);
     return {profile:profileName,index,ok:true,hostReadyMs:ms(hostReadyMs),hostPublishMs:ms(published.publishMs),
-      viewerSignalMs:ms(await viewer.page.evaluate(()=>window.signalMs)),firstFrameMs:ms(firstFrameMs),
+      viewerSignalMs:ms(await viewer.page.evaluate(()=>window.signalMs)),firstFrameMs:ms(firstFrameMs),hdReadyMs:ms(hdReadyMs),
       reconnectSignalMs:ms(reconnectSignalMs),reconnectFrameMs:ms(reconnectFrameMs),
       captureWidth:published.width,captureHeight:published.height,captureTier:liveEncodingTier(published),
       decodedWidth:after.width,decodedHeight:after.height,renderedFps:ms((total-dropped)/elapsed),droppedFrames:dropped,
       inboundKbps:bytes===null?null:ms(bytes*8/elapsed/1000),
       packetLossDelta:delta(before.lost,after.lost),packetsReceivedDelta:delta(before.packets,after.packets),
       jitterMs:Number.isFinite(after.jitter)?ms(after.jitter*1000):null,freezeMs:delta(before.freeze,after.freeze)===null?null:ms(delta(before.freeze,after.freeze)*1000)};
-  }catch{
-    // Never echo browser error objects, signed URLs or raw ICE diagnostics.
-    return {profile:profileName,index,ok:false};
+  }catch(error){
+    // Report only the error class; never echo signed URLs or raw ICE diagnostics.
+    return {profile:profileName,index,ok:false,errorClass:error?.name==='TimeoutError'?'timeout':'media-failure'};
   }finally{
     if(viewer)await viewer.context.close();
     if(host)await host.context.close();
@@ -159,7 +165,7 @@ async function main(){
         results.push(result);console.log('VANTA_MEDIA_TRIAL '+JSON.stringify(result));
       }
     }
-    const metrics=['hostReadyMs','hostPublishMs','viewerSignalMs','firstFrameMs','reconnectSignalMs','reconnectFrameMs','renderedFps','droppedFrames','inboundKbps'];
+    const metrics=['hostReadyMs','hostPublishMs','viewerSignalMs','firstFrameMs','hdReadyMs','reconnectSignalMs','reconnectFrameMs','renderedFps','droppedFrames','inboundKbps'];
     for(const profile of Object.keys(profiles)){
       const rows=results.filter(r=>r.profile===profile),valid=rows.filter(r=>r.ok);
       const stats=Object.fromEntries(metrics.map(key=>{const values=valid.map(r=>r[key]).filter(Number.isFinite);return [key,{n:values.length,p50:percentile(values,.5),p95:percentile(values,.95)}];}));
