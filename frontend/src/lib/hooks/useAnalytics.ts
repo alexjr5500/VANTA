@@ -84,6 +84,10 @@ export function useRealtimeMetrics(): AnalyticsState<any> & { subscribe: () => (
   return { data: metrics, metrics, loading, error, subscribe };
 }
 
+export function useGoMineSummary() {
+  return useAnalyticsData(() => analyticsApi.getGoMineSummary());
+}
+
 export function useAndroidLaunchSummary() {
   return useAnalyticsData(() => analyticsApi.getAndroidLaunchSummary());
 }
