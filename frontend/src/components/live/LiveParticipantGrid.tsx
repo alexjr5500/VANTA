@@ -49,7 +49,6 @@ export interface StageParticipant {
 
 function StageVideo({ stream, muted = false, fit = 'cover' }: { stream: MediaStream | null; muted?: boolean; fit?: 'cover' | 'contain' }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const backdropRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -65,21 +64,6 @@ function StageVideo({ stream, muted = false, fit = 'cover' }: { stream: MediaStr
     video.muted = muted;
     video.play().catch(() => undefined);
   }, [stream, muted]);
-  useEffect(() => {
-    // The full-bleed blurred backdrop duplicates the same source. `object-cover`
-    // + blur fills the whole tile so the contained primary copy never shows
-    // black bars. It is ALWAYS muted — only the primary layer is audible.
-    const back = backdropRef.current;
-    if (!back) return;
-    if (!stream) {
-      back.pause();
-      if (back.srcObject) back.srcObject = null;
-      return;
-    }
-    if (back.srcObject !== stream) back.srcObject = stream;
-    back.muted = true;
-    back.play().catch(() => undefined);
-  }, [stream]);
   useEffect(() => {
     // Browsers may defer audible autoplay until the first user interaction.
     // Retry the same way the Reels feed does: as soon as the user touches/keys
@@ -99,17 +83,6 @@ function StageVideo({ stream, muted = false, fit = 'cover' }: { stream: MediaStr
   }, [stream, muted]);
   return (
     <>
-      {fit === 'contain' && stream && (
-        // Full-bleed ambient backdrop (kept muted) behind the contained copy.
-        <video
-          ref={backdropRef}
-          playsInline
-          autoPlay
-          muted
-          aria-hidden
-          className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-[16px]"
-        />
-      )}
       <video
         ref={videoRef}
         playsInline

@@ -4,6 +4,12 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Room, RoomEvent, RemoteParticipant, LocalParticipant, ConnectionState, VideoPresets, Track, type AudioCaptureOptions, type VideoCaptureOptions, type TrackPublishOptions } from 'livekit-client';
 import { apiGet } from '@/lib/apiClient';
 import { applyContinuousAutofocus } from '@/lib/cameraCapture';
+import { liveEncodingTier } from '@/lib/livePerformance';
+
+function encodingFor(settings?: MediaTrackSettings | null) {
+  const tier = liveEncodingTier(settings);
+  return tier === '1080p' ? VideoPresets.h1080.encoding : tier === '480p' ? VideoPresets.h480.encoding : VideoPresets.h720.encoding;
+}
 
 interface UseLiveKitOptions {
   token?: string;
@@ -80,9 +86,8 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
       // Create new room if needed
       if (!roomRef.current) {
         // Camera tracks are published by re-acquiring the same hardware the
-        // preview used. `videoCaptureDefaults` must NOT cap at 720p: passing
-        // 1080p as an `ideal` keeps the published track at the device's native
-        // resolution while still falling back gracefully on weak webcams.
+        // preview used. Balanced auto capture and explicit quality selections
+        // preserve the preview's actual resolution and orientation.
         // When a verified preview stream is handed in, the default resolution is
         // derived from the ACTUAL preview capture (which already preserves the
         // device's native portrait orientation). This keeps ANY LiveKit
@@ -98,7 +103,7 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
               height: previewSettings.height,
               frameRate: previewSettings.frameRate ?? 30,
             }
-          : VideoPresets.h1080.resolution;
+          : VideoPresets.h720.resolution;
         const newRoom = new Room({
           adaptiveStream: true,
           dynacast: true,
@@ -112,12 +117,10 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
             autoGainControl: true,
           },
           publishDefaults: {
-            // Full bitrate for the primary layer; LiveKit's congestion control
-            // still adapts on weak links. `degradationPreference` keeps the
-            // encoder at the captured resolution (drops frames instead of
-            // blurring/downscaling) when bandwidth tightens.
-            videoEncoding: VideoPresets.h1080.encoding,
-            degradationPreference: 'maintain-resolution',
+            // Match the encoder budget to actual capture; adapt resolution
+            // and frame rate rather than insisting on sharp but frozen video.
+            videoEncoding: encodingFor(previewSettings),
+            degradationPreference: 'balanced',
             simulcast: true,
           },
         });
@@ -243,7 +246,7 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
           const settings = typeof previewVideo.getSettings === 'function' ? previewVideo.getSettings() : null;
           const deviceId = publish.cameraDeviceId ?? settings?.deviceId;
           // Prefer the dimensions the preview is actually capturing at; fall
-          // back to a 1080p ideal so weak webcams still publish sharply.
+          // back to a 720p ideal so weak webcams still publish sharply.
           cameraCaptureOptions = {
             deviceId: deviceId ? { ideal: deviceId } : undefined,
             facingMode:
@@ -253,9 +256,9 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
                   ? 'user'
                   : undefined,
             resolution: {
-              width: settings?.width ?? VideoPresets.h1080.resolution.width,
-              height: settings?.height ?? VideoPresets.h1080.resolution.height,
-              frameRate: settings?.frameRate ?? VideoPresets.h1080.resolution.frameRate,
+              width: settings?.width ?? VideoPresets.h720.resolution.width,
+              height: settings?.height ?? VideoPresets.h720.resolution.height,
+              frameRate: settings?.frameRate ?? VideoPresets.h720.resolution.frameRate,
             },
           };
           // Remember the granted device/orientation so a camera toggle (off→on)
@@ -283,8 +286,8 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
         }
 
         const publishOptions: TrackPublishOptions = {
-          videoEncoding: VideoPresets.h1080.encoding,
-          degradationPreference: 'maintain-resolution',
+          videoEncoding: encodingFor(previewVideo?.getSettings()),
+          degradationPreference: 'balanced',
           simulcast: true,
         };
 

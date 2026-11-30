@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getUserMediaWithFallback } from '@/lib/captureWithFallback';
+import { liveCaptureQuality } from '@/lib/livePerformance';
 import {
   applyContinuousAutofocus,
   describeCapture,
@@ -155,12 +156,11 @@ export function useLiveCamera() {
     }
     try {
       // Wait for the device list so we can read MediaTrackCapabilities and
-      // request the highest resolution the camera hardware actually supports
-      // (up to 1080p) instead of a hard-coded 720p capture.
+      // request the chosen tier while respecting the hardware ceiling.
       const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
       const videoInputs = devices.filter((d): d is MediaDeviceInfo => d.kind === 'videoinput');
       const input = pickPrimaryCamera(videoInputs);
-      const constraints = pickVideoConstraints(input, { deviceId: input?.deviceId, preferFront: true });
+      const constraints = pickVideoConstraints(input, { deviceId: input?.deviceId, preferFront: true, quality: liveCaptureQuality(videoQuality) });
 
       const videoStream = await getUserMediaWithFallback({ video: constraints });
       const videoTrack = videoStream.getVideoTracks()[0];
@@ -184,7 +184,7 @@ export function useLiveCamera() {
       else if (mapped.code === 'CAMERA_NOT_FOUND' || mapped.code === 'NOT_SUPPORTED') setCameraPerm('unavailable');
       throw mapped;
     }
-  }, []);
+  }, [videoQuality]);
 
   const requestMicrophone = useCallback(async (): Promise<MediaStream> => {
     const guard = requireSecure();
@@ -274,7 +274,7 @@ export function useLiveCamera() {
     if (list.length < 2) return false;
     const next = list.find((d) => d.deviceId && d.deviceId !== currentDeviceId) || list[list.length - 1];
     try {
-      const constraints = pickVideoConstraints(next, { deviceId: next.deviceId, forceFacingMode: null });
+      const constraints = pickVideoConstraints(next, { deviceId: next.deviceId, forceFacingMode: null, quality: liveCaptureQuality(videoQuality) });
       const replacement = await getUserMediaWithFallback({
         video: constraints,
         audio: false,
@@ -298,7 +298,7 @@ export function useLiveCamera() {
     } catch {
       return false;
     }
-  }, [cameras, fetchCameras]);
+  }, [cameras, fetchCameras, videoQuality]);
 
   /**
    * Change the capture quality (re-acquires the video track at the chosen
@@ -314,7 +314,7 @@ export function useLiveCamera() {
     const list = cameras.length ? cameras : (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.kind === 'videoinput');
     const input = list.find((d) => d.deviceId && d.deviceId === currentDeviceId) || pickPrimaryCamera(list);
     try {
-      const constraints = pickVideoConstraints(input, { deviceId: input?.deviceId, quality, forceFacingMode: null });
+      const constraints = pickVideoConstraints(input, { deviceId: input?.deviceId, quality: liveCaptureQuality(quality), forceFacingMode: null });
       const replacement = await getUserMediaWithFallback({ video: constraints });
       const newTrack = replacement.getVideoTracks()[0];
       if (!newTrack || newTrack.readyState !== 'live') {

@@ -42,6 +42,7 @@ import { ConnectionState } from 'livekit-client';
 import { useAuth } from '@/context/AuthContext';
 import { apiGet, apiPost } from '@/lib/apiClient';
 import { useLiveKit, getLiveKitToken } from '@/lib/hooks/useLiveKit';
+import { reconcileLiveMedia } from '@/lib/livePerformance';
 import { useLiveCamera, type LiveCameraError } from '@/lib/hooks/useLiveCamera';
 import { lockVantaPortrait, unlockVantaPortrait } from '@/lib/orientationLock';
 import { createSocket, type Socket } from '@/lib/socketClient';
@@ -142,7 +143,6 @@ const CHAT_RECONCILE: { idOf: (l: ChatLineLike) => unknown; fingerprintOf: (l: C
 /** Attaches a MediaStream (remote host video + audio) to a <video>. */
 function ViewerVideo({ stream, muted = false }: { stream: MediaStream | null; muted?: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const backdropRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -155,19 +155,6 @@ function ViewerVideo({ stream, muted = false }: { stream: MediaStream | null; mu
     video.muted = muted;
     video.play().catch(() => undefined);
   }, [stream, muted]);
-  useEffect(() => {
-    // Blurred full-bleed backdrop behind the contained copy (kept muted).
-    const back = backdropRef.current;
-    if (!back) return;
-    if (!stream) {
-      back.pause();
-      if (back.srcObject) back.srcObject = null;
-      return;
-    }
-    if (back.srcObject !== stream) back.srcObject = stream;
-    back.muted = true;
-    back.play().catch(() => undefined);
-  }, [stream]);
   useEffect(() => {
     // Browsers defer audible autoplay until the first interaction. On any
     // pointer/touch/key, retry the deferred remote audio (mirrors Reels).
@@ -186,16 +173,6 @@ function ViewerVideo({ stream, muted = false }: { stream: MediaStream | null; mu
   }, [stream, muted]);
   return (
     <>
-      {stream && (
-        <video
-          ref={backdropRef}
-          playsInline
-          autoPlay
-          muted
-          aria-hidden
-          className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-[16px] bg-[#050505]"
-        />
-      )}
       <video
         ref={videoRef}
         playsInline
@@ -680,7 +657,7 @@ socket.on('guest_state', (d: any) => {
           if (pub?.track?.mediaStreamTrack) tracks.push(pub.track.mediaStreamTrack);
         });
       });
-      setRemoteVideo(tracks.length ? new MediaStream(tracks) : null);
+      setRemoteVideo(current => reconcileLiveMedia(current, tracks));
     };
     const onSub = () => collect();
     lkRoom.on('trackSubscribed', onSub);
@@ -688,8 +665,9 @@ socket.on('guest_state', (d: any) => {
     lkRoom.on('participantDisconnected', onSub);
     collect();
     const timer = window.setInterval(collect, 500);
-    window.setTimeout(() => window.clearInterval(timer), 8000);
+    const stopPolling = window.setTimeout(() => window.clearInterval(timer), 8000);
     return () => {
+      window.clearTimeout(stopPolling);
       window.clearInterval(timer);
       lkRoom.off('trackSubscribed', onSub);
       lkRoom.off('trackUnsubscribed', onSub);
