@@ -435,3 +435,50 @@ jobs:
         run: |
           docker run --rm --entrypoint sh vanta-api-ci -ec 'test -s backend/dist/index.js; test -s backend/dist/deploy/migrate-deploy.js; node --version; ffprobe -version; age --version; cd backend; node -e "require(\"sharp\"); require(\"@prisma/client\")"'
           docker run --rm -e DATABASE_URL=postgresql://test:test@127.0.0.1:5432/vanta_test --entrypoint sh vanta-api-ci -ec 'cd backend; ./node_modules/.bin/prisma validate --schema prisma/schema.prisma'
+
+  live-media-performance-baseline:
+    name: Disposable paired LiveKit media performance baseline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install locked SDKs
+        run: |
+          npm ci
+          npm --prefix backend install
+      - name: Install isolated Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/vanta-live-browser" --no-save --no-package-lock playwright@1.56.1
+          "$RUNNER_TEMP/vanta-live-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Start disposable loopback LiveKit
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          key="ci_$(openssl rand -hex 12)"
+          secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$key"
+          echo "::add-mask::$secret"
+          printf 'LIVEKIT_API_KEY=%s\nLIVEKIT_API_SECRET=%s\nLIVEKIT_HOST=http://127.0.0.1:7880\nVANTA_LIVE_PERFORMANCE_CI=1\n' "$key" "$secret" >> "$GITHUB_ENV"
+          node_ip="$(hostname -I | awk '{print $1}')"
+          printf 'port: 7880\nbind_addresses: ["127.0.0.1"]\nrtc:\n  tcp_port: 7881\n  udp_port: 7882\n  use_external_ip: false\n  node_ip: %s\nkeys:\n  %s: %s\n' "$node_ip" "$key" "$secret" > "$RUNNER_TEMP/vanta-live-performance.yaml"
+          docker run -d --name vanta-live-performance --network host -v "$RUNNER_TEMP/vanta-live-performance.yaml:/livekit.yaml:ro" livekit/livekit-server:v1.13.9@sha256:d0c04791bf63ca8dcea123571827d56ba9504bd57c8d5de60ee03b5408cc3154 --config /livekit.yaml
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:7880/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Measure ten paired real media joins and reconnects
+        env:
+          TS_NODE_PROJECT: backend/tsconfig.json
+        run: node backend/scripts/livekit-performance-baseline.cjs
+      - name: Destroy disposable server and credentials
+        if: always()
+        run: |
+          docker rm -f vanta-live-performance >/dev/null 2>&1 || true
+          rm -f "$RUNNER_TEMP/vanta-live-performance.yaml"

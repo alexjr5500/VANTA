@@ -6,6 +6,7 @@ import { apiGet } from '@/lib/apiClient';
 import { applyContinuousAutofocus } from '@/lib/cameraCapture';
 import { liveEncodingTier } from '@/lib/livePerformance';
 import type { LiveBenchmark } from '@/lib/liveBenchmark';
+import { createLiveKitTransport } from '@/lib/mediaTransport';
 
 function encodingFor(settings?: MediaTrackSettings | null) {
   const tier = liveEncodingTier(settings);
@@ -210,6 +211,7 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
       // after every attempt fails is the "LiveKit is not connected" error
       // surfaced — i.e. when the server is genuinely unavailable.
       const liveKitUrl = getLiveKitUrl();
+      const transport = createLiveKitTransport(roomRef.current);
       let lastConnectError: unknown;
 
       benchmark?.mark('signal-start');
@@ -220,7 +222,7 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
         }
         try {
           benchmark?.attempt();
-          await roomRef.current.connect(liveKitUrl, token);
+          await transport.join({ provider: 'livekit', endpoint: liveKitUrl, token, room: roomName });
           benchmark?.mark('connected');
           lastConnectError = null;
           break;
@@ -228,7 +230,7 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
           lastConnectError = err;
           // Leave the room object in a clean state for the next attempt.
           try {
-            roomRef.current.disconnect();
+            await transport.leave();
           } catch {
             // Room may not be connected yet; nothing to tear down.
           }
@@ -362,7 +364,7 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
     benchmarkRef.current?.finish('ended');
     benchmarkRef.current = undefined;
     if (roomRef.current) {
-      roomRef.current.disconnect();
+      void createLiveKitTransport(roomRef.current).leave().catch(() => undefined);
     }
     // Fully release the Room instance. `connect` re-creates a fresh Room (and
     // fresh LocalParticipant) on the next call, which is the exact path the
@@ -427,7 +429,7 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
       benchmarkRef.current?.finish('ended');
       benchmarkRef.current = undefined;
       if (roomRef.current) {
-        roomRef.current.disconnect();
+        void createLiveKitTransport(roomRef.current).leave().catch(() => undefined);
         roomRef.current = null;
       }
     };
