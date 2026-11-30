@@ -94,7 +94,7 @@ async function requireMarketingConsent(req: Request, res: Response, next: NextFu
   const isBatch = Array.isArray(req.body?.events);
   const events = isBatch ? req.body.events : [req.body];
   const marketingEvents = (event: any) =>
-    ['ad_view', 'ad_click', 'referral_click'].includes(event?.eventType);
+    ['ad_view', 'ad_click', 'referral_click', 'gomine.apk_download_click'].includes(event?.eventType);
   if (!events.some(marketingEvents)) return next();
 
   try {
