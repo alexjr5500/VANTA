@@ -10,6 +10,12 @@ const handleUnauthorized = (res: Response): void => {
   res.status(401).json({ error: 'Unauthorized' });
 };
 const handleError = (res: Response, error: unknown, status = 400): void => {
+  // Database errors may contain SQL, schema details or sensitive parameters.
+  if (error instanceof Error && (/^PrismaClient/.test(error.name) || /Invalid .*prisma\.\$?\w+\(\).*invocation/is.test(error.message))) {
+    console.error('[Settings] Database operation failed', { name: error.name });
+    res.status(503).json({ error: 'Settings are temporarily unavailable. Please try again.' });
+    return;
+  }
   const message = error instanceof Error ? error.message : 'Internal server error';
   res.status(status).json({ error: message });
 };

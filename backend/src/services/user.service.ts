@@ -933,7 +933,9 @@ export class UserService {
     // transaction-scoped advisory lock closes the count-then-create race:
     // concurrent requests for this user cannot all pass the hourly limit.
     const request = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${userId})::bigint)`;
+      // PostgreSQL's advisory lock returns void, which Prisma cannot deserialize.
+      // Project only an integer while retaining the exact same transaction lock.
+      await tx.$queryRaw<Array<{ locked: number }>>`SELECT 1::int AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${userId})::bigint)) AS email_change_lock`;
       const recentRequests = await tx.emailChangeRequest.count({
         where: { userId, createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
       });

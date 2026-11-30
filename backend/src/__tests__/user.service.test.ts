@@ -319,6 +319,10 @@ describe('UserService', () => {
       await expect(userService.requestEmailChange('user1', 'test@example.com', 'currentPass'))
         .resolves.toMatchObject({ success: true, email: 'test@example.com' });
       expect(emailService.sendEmailChangeVerification).toHaveBeenCalledWith(expect.objectContaining({ to: 'test@example.com' }));
+      const [template, owner] = (prisma.$queryRaw as jest.Mock).mock.calls[0];
+      expect(template.join('')).toContain('SELECT 1::int AS locked FROM (SELECT pg_advisory_xact_lock');
+      expect(owner).toBe('user1');
+      expect((prisma.$queryRaw as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan((prisma.emailChangeRequest.count as jest.Mock).mock.invocationCallOrder[0]);
     });
 
     test('does not issue a redundant challenge for an already verified email', async () => {
