@@ -106,6 +106,7 @@ async function main(){
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const origin='http://127.0.0.1:'+server.address().port;
  let browser,host,viewer,guest,control;
+ let stage='browser-start', primaryFailure=false;
  try{
    browser=await chromium.launch({headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
    if(mode==='offline'){
@@ -124,38 +125,99 @@ async function main(){
      }finally{await close(c);}
      return;
    }
+   stage='host-join';
    const start=performance.now();
    host=await open(browser,origin,credentials.host);
+   stage='host-publish';
    const pub=await publish(host,'host');
    const hostReadyMs=performance.now()-start;
    const joinedAt=performance.now();
+   stage='viewer-join';
    viewer=await open(browser,origin,credentials.viewer);
+   stage='viewer-receive';
    await receive(viewer,101);
    const firstFrameAndAudioMs=performance.now()-joinedAt;
    await viewer.page.waitForFunction(()=>{const v=document.querySelector('#video video');return v&&Math.min(v.videoWidth,v.videoHeight)>=720;},undefined,{timeout:30000});
    const hdReadyMs=performance.now()-joinedAt;
    console.log('AGORA_MEDIA '+JSON.stringify({hostReadyMs,hostPublishMs:pub.publishMs,firstFrameAndAudioMs,hdReadyMs}));
+   stage='guest-join';
    guest=await open(browser,origin,credentials.guest);
+   stage='guest-publish';
    await publish(guest,'guest');
+   stage='guest-receive';
    await receive(viewer,103,false);
+   // Video must actually be received, not merely listed as a publication.
+   await viewer.page.waitForFunction(()=>{
+     const stats=window.remote[103]?.video?.getStats();
+     return stats&&stats.receiveBitrate>0;
+   },undefined,{timeout:20000});
    console.log('PASS real host and guest tracks received by viewer');
-   // Deliberately bypass our own client-side role check, using the subscriber
-   // token. This must not permit publishing at the provider.
+   // Establish independent positive control BEFORE the negative test so an
+   // assertion failure cannot hide whether normal media still works.
+   stage='control-join';
+   control=await open(browser,origin,credentials.control);
+   stage='control-receive';
+   await receive(control,101);
+   console.log('PASS independent authorized control received host media');
+   stage='subscriber-probe';
+   assert.ok(Date.now()+30000<credentials.viewer.expiresAt,'Subscriber credential must be unexpired throughout probe');
+   await control.page.evaluate(()=>{
+     const {client}=window.session;
+     window.unauthorizedEvents=[];
+     client.on('user-published',(user,kind)=>{
+       if(user.uid===102&&(kind==='audio'||kind==='video'))window.unauthorizedEvents.push(kind);
+     });
+   });
+   // Bypass adapter intentionally in the isolated synthetic channel. Do not
+   // treat an arbitrary SDK failure (e.g. capture or network failure) as proof.
    const escalation=await viewer.page.evaluate(async()=>{
      const {sdk,client}=window.session;
-     const track=await sdk.createCameraVideoTrack({encoderConfig:'720p_1'});
-     window.localTracks.push(track);
-     try{await client.setClientRole('host');await client.publish([track]);return true;}catch{return false;}
+     const [audio,video]=await Promise.all([sdk.createMicrophoneAudioTrack(),sdk.createCameraVideoTrack({encoderConfig:'720p_1'})]);
+     window.localTracks.push(audio,video);
+     if([audio,video].some(t=>t.getMediaStreamTrack().readyState!=='live'))throw Error('capture-not-live');
+     const safeCode=e=>typeof e?.code==='string'&&/^[A-Z][A-Z0-9_]{0,63}$/.test(e.code)?e.code:'UNCLASSIFIED';
+     let role='resolved',roleError=null,publish='not-attempted',publishError=null;
+     try{await client.setClientRole('host');}catch(e){role='rejected';roleError=safeCode(e);}
+     if(role==='resolved'){
+       try{await client.publish([audio,video]);publish='resolved';}catch(e){publish='rejected';publishError=safeCode(e);}
+     }
+     return {role,roleError,publish,publishError,connectionState:client.connectionState};
    });
-   assert.equal(escalation,false,'Provider accepted subscriber-token publication');
-   control=await open(browser,origin,credentials.control);
-   await receive(control,101);
-   console.log('PASS subscriber-token escalation denied and independent control media received');
+   // Give remote publication events time to propagate even when the local
+   // promise rejects. Report only booleans, media kinds and bounded codes.
+   await new Promise(r=>setTimeout(r,5000));
+   const observation=await control.page.evaluate(()=>{
+     const u=window.session.client.remoteUsers.find(u=>u.uid===102);
+     return {audio:!!u?.hasAudio,video:!!u?.hasVideo,events:[...new Set(window.unauthorizedEvents)].sort()};
+   });
+   console.log('AGORA_SUBSCRIBER_PROBE '+JSON.stringify({role:escalation.role,roleError:escalation.roleError,publish:escalation.publish,publishError:escalation.publishError,connected:escalation.connectionState==='CONNECTED',observation}));
+   stage='control-recheck';
+   const healthy=await control.page.evaluate(()=>window.session.client.connectionState==='CONNECTED');
+   assert.ok(healthy,'Independent control lost connection');
+   await control.page.waitForFunction(()=>{
+     const host=window.remote[101];return host?.audio?.getStats()?.receiveBitrate>0&&host?.video?.getStats()?.receiveBitrate>0;
+   },undefined,{timeout:15000});
+   console.log('PASS control host media remained healthy during authorization probe');
+   stage='subscriber-verdict';
+   assert.ok(!observation.audio&&!observation.video&&!observation.events.length,'Unauthorized subscriber media advertised to control');
+   assert.notEqual(escalation.publish,'resolved','Subscriber SDK publish resolved; provider denial not established');
+   assert.equal(escalation.connectionState,'CONNECTED','Subscriber disconnected; authorization denial inconclusive');
+   // Keep ambiguous failures closed rather than claiming that all SDK errors
+   // establish token enforcement. Codes outside this conservative list are
+   // reported above for manual classification against provider documentation.
+   const code=escalation.roleError||escalation.publishError;
+   assert.ok(['NOT_AUTHORIZED','NO_AUTHORIZED','PERMISSION_DENIED','INVALID_PRIVILEGE','TOKEN_PRIVILEGE_NOT_ENOUGH','ERR_NO_AUTHORIZED','LIVE_STREAMING_PUBLISH_STREAM_NOT_AUTHORIZED'].includes(code),'Provider authorization denial not established');
+   console.log('PASS explicit subscriber authorization denial and independent control playback');
+ }catch(error){
+   primaryFailure=true;
+   console.error('AGORA_FAILURE_STAGE '+JSON.stringify({stage,errorClass:error?.name==='TimeoutError'?'timeout':'assertion-or-sdk'}));
+   throw error;
  }finally{
    const results=await Promise.allSettled([control,guest,viewer,host].map(close));
+   console.log('AGORA_CLEANUP '+JSON.stringify({attempted:[control,guest,viewer,host].filter(Boolean).length,failures:results.filter(r=>r.status==='rejected').length}));
    if(browser)await browser.close();
    await new Promise(r=>server.close(r));
-   assert.ok(results.every(r=>r.status==='fulfilled'),'One or more Agora session cleanup operations failed');
+   if(!primaryFailure)assert.ok(results.every(r=>r.status==='fulfilled'),'One or more Agora session cleanup operations failed');
  }
 }
 main().catch(error=>{console.error('Agora acceptance failed; sanitized class:',error?.name==='TimeoutError'?'timeout':'assertion-or-sdk');process.exitCode=1;});
