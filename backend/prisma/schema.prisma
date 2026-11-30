@@ -1135,6 +1135,7 @@ model LiveStream {
   endedAt           DateTime?
   moderationRemovedAt DateTime?
   lastHostHeartbeat DateTime?
+  pinnedMessageId   String? // validated against the stream's chat messages
   chatPaused        Boolean           @default(false)
   slowMode          Boolean           @default(false)
   slowModeInterval  Int               @default(3) // seconds between messages

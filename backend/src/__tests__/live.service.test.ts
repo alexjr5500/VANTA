@@ -252,6 +252,22 @@ describe('LiveService', () => {
     });
   });
 
+  describe('persistent pinned chat', () => {
+    const message = { id: 'message1', streamId: 'stream1', userId: 'viewer1', message: 'Hello', createdAt: new Date('2026-10-01T11:00:00Z'), user: { username: 'viewer', avatar: null, profile: null } };
+    test('persists host-selected message and reads it from another service instance', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, pinnedMessageId: message.id });
+      (prisma.liveChatMessage.findFirst as jest.Mock).mockResolvedValue(message);
+      await liveService.pinMessage('stream1', 'host1', message.id);
+      expect(prisma.liveStream.update).toHaveBeenCalledWith({ where: { id: 'stream1', moderationRemovedAt: null }, data: { pinnedMessageId: message.id } });
+      expect(await new LiveService().getPinnedMessage('stream1')).toMatchObject({ id: message.id, message: 'Hello' });
+    });
+    test('does not display a pin when its chat message no longer exists', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, pinnedMessageId: message.id });
+      (prisma.liveChatMessage.findFirst as jest.Mock).mockResolvedValue(null);
+      await expect(liveService.getPinnedMessage('stream1')).resolves.toBeNull();
+    });
+  });
+
   describe('ledger-backed stream analytics', () => {
     beforeEach(() => {
       (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, endedAt: new Date('2026-10-01T12:00:00Z'), startedAt: new Date('2026-10-01T11:00:00Z'), totalViewers: 20, duration: 3600, likes: 12 });

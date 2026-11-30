@@ -1205,7 +1205,7 @@ export class LiveService {
     return this.getCategories();
   }
 
-  // ---- Host chat moderation: delete / pin / clear (no schema change) ----
+  // ---- Host chat moderation: delete / pin / clear ----
 
   /** Verify the caller is the stream host before a destructive chat action. */
   private async assertHost(streamId: string, hostId: string) {
@@ -1220,13 +1220,14 @@ export class LiveService {
     const message = await prisma.liveChatMessage.findFirst({ where: { id: messageId, streamId } });
     if (!message) throw new Error('Message not found');
     await prisma.liveChatMessage.delete({ where: { id: messageId } });
-    return { streamId, messageId };
+    const cleared = await prisma.liveStream.updateMany({ where: { id: streamId, pinnedMessageId: messageId }, data: { pinnedMessageId: null } });
+    return { streamId, messageId, unpinned: cleared.count > 0 };
   }
 
   async clearChat(streamId: string, hostId: string) {
     await this.assertHost(streamId, hostId);
     await prisma.liveChatMessage.deleteMany({ where: { streamId } });
-    livePins.set(streamId, null);
+    await prisma.liveStream.update({ where: { id: streamId }, data: { pinnedMessageId: null } });
     return { streamId };
   }
 
@@ -1246,18 +1247,26 @@ export class LiveService {
       message: message.message,
       createdAt: message.createdAt.toISOString(),
     };
-    livePins.set(streamId, pinned);
+    await prisma.liveStream.update({ where: { id: streamId, moderationRemovedAt: null }, data: { pinnedMessageId: messageId } });
     return pinned;
   }
 
   async unpinMessage(streamId: string, hostId: string) {
     await this.assertHost(streamId, hostId);
-    livePins.set(streamId, null);
+    await prisma.liveStream.update({ where: { id: streamId }, data: { pinnedMessageId: null } });
     return null;
   }
 
-  getPinnedMessage(streamId: string) {
-    return livePins.get(streamId) || null;
+  async getPinnedMessage(streamId: string): Promise<PinnedMessage | null> {
+    const stream = await prisma.liveStream.findUnique({ where: { id: streamId, moderationRemovedAt: null }, select: { pinnedMessageId: true } });
+    if (!stream?.pinnedMessageId) return null;
+    const message = await prisma.liveChatMessage.findFirst({
+      where: { id: stream.pinnedMessageId, streamId },
+      include: { user: { select: { id: true, username: true, avatar: true, profile: { select: { avatarUrl: true } } } } },
+    });
+    if (!message) return null;
+    return { id: message.id, streamId, userId: message.userId, username: message.user.username,
+      avatar: message.user.profile?.avatarUrl || message.user.avatar, message: message.message, createdAt: message.createdAt.toISOString() };
   }
 
   // ---------------------------------------------------------------------------
@@ -1525,6 +1534,5 @@ interface PinnedMessage {
   message: string;
   createdAt: string;
 }
-const livePins = new Map<string, PinnedMessage | null>();
 
 export const liveService = new LiveService();

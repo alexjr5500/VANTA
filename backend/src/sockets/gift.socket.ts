@@ -1,14 +1,14 @@
 import { Server, Socket } from 'socket.io';
 import { prisma } from '../prisma';
 import { giftService } from '../services/gift.service';
-import { liveRateLimiter } from '../security/liveRateLimiter';
+import { checkLocalLiveRate, type LiveRateCheck } from '../security/liveRateLimiter';
 import { authenticateSocket } from '../security/webSocketSecurity';
 import { requireActiveLiveAudience } from '../security/liveAudience';
 
 // Cache of active combo timers per stream
 const streamCombos = new Map<string, Map<string, { count: number; timer: NodeJS.Timeout }>>();
 
-export function handleGiftSocket(io: Server) {
+export function handleGiftSocket(io: Server, checkRate: LiveRateCheck = checkLocalLiveRate) {
   const giftNamespace = io.of('/gifts');
 
   // VANTA-003 (security audit): this namespace previously authenticated with a
@@ -79,7 +79,7 @@ export function handleGiftSocket(io: Server) {
         if (typeof requestId !== 'string' || !/^[a-zA-Z0-9_-]{16,80}$/.test(requestId)) throw new Error('A valid requestId is required');
         // Same per-user gift throttle as the live namespace: wallet transactions
         // are expensive and must not be scriptable at arbitrary rate.
-        const limited = liveRateLimiter.check(userId, 'gift');
+        const limited = await checkRate(userId, 'gift');
         if (!limited.ok) {
           socket.emit('gift:error', { message: 'Sending gifts too fast. Please slow down.', retryAfterMs: limited.retryAfterMs });
           return;

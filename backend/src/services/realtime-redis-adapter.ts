@@ -1,6 +1,7 @@
 import Redis from 'ioredis';
 import { createAdapter } from '@socket.io/redis-adapter';
 import type { Server } from 'socket.io';
+import { checkLocalLiveRate, checkRedisLiveRate, type LiveRateCheck } from '../security/liveRateLimiter';
 
 export interface RealtimeRedisConfig {
   url: string;
@@ -48,6 +49,13 @@ export class RealtimeRedisAdapter {
   get ready(): boolean {
     return !this.config || (this.installed && this.publisher?.status === 'ready' && this.subscriber?.status === 'ready');
   }
+
+  /** One authoritative quota across nodes whenever realtime Redis is enabled. */
+  checkLiveRate: LiveRateCheck = async (userId, action) => {
+    if (!this.config) return checkLocalLiveRate(userId, action);
+    if (!this.ready || !this.publisher) throw new Error('Shared live rate limiter unavailable');
+    return checkRedisLiveRate(this.publisher, this.config.channelPrefix, userId, action);
+  };
 
   async start(io: Server): Promise<void> {
     if (!this.config) return;

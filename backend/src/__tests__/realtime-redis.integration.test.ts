@@ -89,6 +89,20 @@ suite('two independent Socket.IO servers over isolated Redis', () => {
     await Promise.all(servers.map(server => new Promise<void>(resolve => { void server.close(() => resolve()); })));
     adapters.forEach(adapter => adapter.close());
   }, 15000);
+  it('shares the same gift quota across two independent servers', async () => {
+    const identity = 'rate-test-' + randomUUID();
+    for (let i = 0; i < 5; i++) {
+      expect((await adapters[i % 2].checkLiveRate(identity, 'gift')).ok).toBe(true);
+    }
+    const denied = await adapters[1].checkLiveRate(identity, 'gift');
+    expect(denied.ok).toBe(false);
+    expect(denied.retryAfterMs).toBeGreaterThan(0);
+    expect((await adapters[0].checkLiveRate(identity, 'comment')).ok).toBe(true);
+  });
+  it('does not fall back to local quota when Redis is configured but unavailable', async () => {
+    const unavailable = new RealtimeRedisAdapter({ url: url!, channelPrefix, transport: 'websocket' });
+    await expect(unavailable.checkLiveRate('alice', 'gift')).rejects.toThrow('Shared live rate limiter unavailable');
+  });
   it('delivers a targeted event to a remote room, not another user, and resolves remote socket lookup', async () => {
     const alice = await client(1, 'alice');
     const bob = await client(0, 'bob');

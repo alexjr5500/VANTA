@@ -1,3 +1,6 @@
+import { randomUUID } from 'crypto';
+import type Redis from 'ioredis';
+
 /**
  * Live realtime rate limiter
  * ---------------------------
@@ -149,3 +152,34 @@ export class LiveRateLimiter {
 }
 
 export const liveRateLimiter = new LiveRateLimiter();
+
+export type LiveRateCheck = (userId: string, action: LiveRateAction) => Promise<LiveRateResult>;
+export const checkLocalLiveRate: LiveRateCheck = async (userId, action) => liveRateLimiter.check(userId, action);
+
+// Redis server time makes independent API instances use one sliding window.
+// ZSET changes and expiry happen atomically. Failure is never a local fallback.
+const SHARED_LIVE_RATE_SCRIPT = `
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+local window = tonumber(ARGV[1])
+local limit = tonumber(ARGV[2])
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
+local n = redis.call('ZCARD', KEYS[1])
+if n >= limit then
+  local oldest = redis.call('ZRANGE', KEYS[1], 0, 0, 'WITHSCORES')
+  return {0, math.max(1, tonumber(oldest[2]) + window - now)}
+end
+redis.call('ZADD', KEYS[1], now, ARGV[3])
+redis.call('PEXPIRE', KEYS[1], window)
+return {1, limit - n - 1}
+`;
+
+export async function checkRedisLiveRate(client: Redis, prefix: string, userId: string, action: LiveRateAction): Promise<LiveRateResult> {
+  const { limit, windowMs } = LIVE_RATE_LIMITS[action];
+  const key = prefix + ':live-rate:' + action + ':' + encodeURIComponent(userId);
+  const result = await client.eval(SHARED_LIVE_RATE_SCRIPT, 1, key, windowMs, limit, randomUUID());
+  if (!Array.isArray(result) || result.length !== 2 || ![0, 1].includes(Number(result[0])) || !Number.isFinite(Number(result[1]))) {
+    throw new Error('Invalid shared live rate limit response');
+  }
+  return Number(result[0]) === 1 ? { ok: true, remaining: Number(result[1]) } : { ok: false, retryAfterMs: Number(result[1]) };
+}
