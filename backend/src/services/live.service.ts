@@ -833,16 +833,22 @@ export class LiveService {
     const stream = await prisma.liveStream.findUnique({ where: { id: streamId, moderationRemovedAt: null } });
     if (!stream || stream.hostId !== hostId) throw new Error("Unauthorized");
 
+    if (targetUserId === hostId) throw new Error('Cannot ban the stream host');
     const bannedUsers: string[] = stream.bannedUsers ? JSON.parse(stream.bannedUsers) : [];
-    if (!bannedUsers.includes(targetUserId)) {
-      bannedUsers.push(targetUserId);
-      await prisma.liveStream.update({
-        where: { id: streamId, moderationRemovedAt: null },
-        data: { bannedUsers: JSON.stringify(bannedUsers) },
-      });
-    }
+    if (!bannedUsers.includes(targetUserId)) bannedUsers.push(targetUserId);
+    // Remove pending/approved stage roles in the same conditional write as
+    // the ban. A concurrent moderation or guest change must be retried.
+    const changed = await prisma.liveStream.updateMany({
+      where: { id: streamId, moderationRemovedAt: null, bannedUsers: stream.bannedUsers,
+        approvedGuests: stream.approvedGuests, guests: stream.guests },
+      data: { bannedUsers: JSON.stringify(bannedUsers),
+        approvedGuests: JSON.stringify(this.parseJsonList(stream.approvedGuests).filter(id => id !== targetUserId)),
+        guests: JSON.stringify(this.parseJsonList(stream.guests).filter(id => id !== targetUserId)) },
+    });
+    if (changed.count !== 1) throw new Error('Live moderation changed; please refresh and retry');
 
-    // Revoke current media access and remove the viewer roster entry.
+    // Request media removal and remove the viewer roster entry. Previously
+    // issued token revocation depends on the deployed LiveKit server.
     if (stream.liveKitRoom) await liveKitService.removeParticipant(stream.liveKitRoom, targetUserId);
     await prisma.streamViewer.deleteMany({ where: { streamId, userId: targetUserId } });
     const count = await this.countViewers(streamId);

@@ -252,6 +252,28 @@ describe('LiveService', () => {
     });
   });
 
+  describe('live ban and guest integrity', () => {
+    test('removes a banned viewer from the pending and approved guest stage and requests media removal', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, bannedUsers: '[]', guests: '["viewer1","viewer2"]', approvedGuests: '["viewer1","viewer3"]' });
+      (prisma.liveStream.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+      (prisma.streamViewer.deleteMany as jest.Mock).mockResolvedValue({ count: 1 });
+      (prisma.streamViewer.count as jest.Mock).mockResolvedValue(4);
+      await liveService.banViewer('stream1', 'host1', 'viewer1');
+      expect(prisma.liveStream.updateMany).toHaveBeenCalledWith({ where: { id: 'stream1', moderationRemovedAt: null, bannedUsers: '[]', guests: '["viewer1","viewer2"]', approvedGuests: '["viewer1","viewer3"]' }, data: { bannedUsers: '["viewer1"]', guests: '["viewer2"]', approvedGuests: '["viewer3"]' } });
+      expect(liveKitService.removeParticipant).toHaveBeenCalledWith(mockStream.liveKitRoom, 'viewer1');
+    });
+    test('refuses to ban the host', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(mockStream);
+      await expect(liveService.banViewer('stream1', 'host1', 'host1')).rejects.toThrow('Cannot ban the stream host');
+      expect(liveKitService.removeParticipant).not.toHaveBeenCalled();
+    });
+    test('refuses new viewer access after a ban', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, bannedUsers: '["viewer1"]' });
+      await expect(liveService.getViewerToken('stream1', 'viewer1')).rejects.toThrow('banned');
+      expect(liveKitService.generateViewerToken).not.toHaveBeenCalled();
+    });
+  });
+
   describe('persistent pinned chat', () => {
     const message = { id: 'message1', streamId: 'stream1', userId: 'viewer1', message: 'Hello', createdAt: new Date('2026-10-01T11:00:00Z'), user: { username: 'viewer', avatar: null, profile: null } };
     test('persists host-selected message and reads it from another service instance', async () => {

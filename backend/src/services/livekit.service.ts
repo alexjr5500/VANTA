@@ -6,6 +6,10 @@ import { v4 as uuidv4 } from 'uuid';
 // throws a descriptive error so callers can surface an actionable message to the
 // user (e.g. "Live streaming is not configured"). Discovery/chat still work.
 const LIVEKIT_HOST = process.env.LIVEKIT_HOST || 'http://localhost:7880';
+// Short-lived initial credentials reduce the exposure of previously issued
+// tokens. Connected participants can receive LiveKit's refreshed credentials.
+// Self-hosted removal is not proof of immediate revocation; verify at release.
+export const LIVEKIT_INITIAL_TOKEN_TTL = '5m';
 
 export class LiveKitNotConfiguredError extends Error {
   constructor() {
@@ -65,7 +69,7 @@ export class LiveKitService {
       identity,
       name: identity,
       metadata: metadata ? JSON.stringify(metadata) : undefined,
-      ttl: '6h',
+      ttl: LIVEKIT_INITIAL_TOKEN_TTL,
     });
 
     at.addGrant({
@@ -106,7 +110,7 @@ export class LiveKitService {
       identity: userId,
       name: username,
       metadata: JSON.stringify({ username, role: 'guest' }),
-      ttl: '6h',
+      ttl: LIVEKIT_INITIAL_TOKEN_TTL,
     });
 
     at.addGrant({
