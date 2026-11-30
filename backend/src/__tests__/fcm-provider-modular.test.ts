@@ -123,6 +123,22 @@ describe("FCM modular SDK integration", () => {
     }
   );
 
+  it("routes Android chat pushes to the intended conversation without overriding explicit routes", async () => {
+    process.env.FIREBASE_PROJECT_ID = "synthetic-project";
+    process.env.FIREBASE_CREDENTIALS_JSON = JSON.stringify({ client_email: "synthetic@example.invalid", private_key: "test-only" });
+    const provider = load();
+    const android = { ...device, platform: "android" };
+    await provider.send(android, { ...payload, data: { type: "message", conversationId: "conv-123" } });
+    expect(sendEachForMulticast).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: { type: "message", conversationId: "conv-123", route: "/chat?conversation=conv-123" },
+      android: expect.objectContaining({ data: { type: "message", conversationId: "conv-123", route: "/chat?conversation=conv-123" } }),
+    }));
+    await provider.send(android, { ...payload, data: { conversationId: "conv-123", route: "/chat/requests" } });
+    expect(sendEachForMulticast).toHaveBeenLastCalledWith(expect.objectContaining({ data: { conversationId: "conv-123", route: "/chat/requests" } }));
+    await provider.send(android, { ...payload, data: { conversationId: "../invalid" } });
+    expect(sendEachForMulticast).toHaveBeenLastCalledWith(expect.objectContaining({ data: { conversationId: "../invalid" } }));
+  });
+
   it("does not deactivate a device on ambiguous invalid-argument responses", async () => {
     process.env.FIREBASE_PROJECT_ID = "synthetic-project";
     process.env.FIREBASE_CREDENTIALS_JSON = JSON.stringify({ client_email: "synthetic@example.invalid", private_key: "test-only" });
