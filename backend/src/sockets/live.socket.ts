@@ -246,7 +246,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
         if (!rateLimit('gift', 'gift_error', 'Sending gifts too fast. Please slow down.')) return;
         if (quantity !== undefined && quantity !== 1) throw new Error('Gift quantity is not supported');
         if (typeof requestId !== 'string' || !/^[a-zA-Z0-9_-]{16,80}$/.test(requestId)) throw new Error('A valid requestId is required');
-        const stream = await liveService.getStream(streamId);
+        const stream = await liveService.getStream(streamId, userId);
         if (!stream) throw new Error('Stream not found');
         
         const tx = await giftService.sendGift(userId, stream.hostId, giftId, streamId, { requestId, expectedPrice, requireExpectedPrice: true });
@@ -306,7 +306,9 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
       const { streamId, state } = data;
       try {
         if (socket.data.streamId !== streamId) return;
-        const validStates = ['STARTING', 'LIVE', 'RECONNECTING', 'ENDED', 'FAILED'];
+        if (!rateLimit('host_action', 'stream_error')) return;
+        await liveService.assertBroadcastHost(streamId, userId);
+        const validStates = ['STARTING', 'LIVE', 'RECONNECTING', 'FAILED'];
         if (!validStates.includes(state)) throw new Error('Invalid stream state');
         io.to(`stream_${streamId}`).emit('stream_state', { streamId, state });
       } catch (err) {
@@ -335,6 +337,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
         const sockets = await io.in(`stream_${streamId}`).fetchSockets();
         sockets.forEach(s => {
           if (s.data.userId === targetUserId) {
+            if (s.data.streamId === streamId) s.data.streamId = null;
             s.leave(`stream_${streamId}`);
             s.emit('banned_from_stream', { streamId });
           }
@@ -389,8 +392,8 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
     socket.on('host_room', async (streamId: string) => {
       try {
         if (typeof streamId !== 'string' || streamId.length > 128) throw new Error('Invalid stream');
-        const stream = await liveService.getStream(streamId);
-        if (!stream || stream.hostId !== userId) throw new Error('Not authorized');
+        const stream = await liveService.assertLiveAccess(streamId, userId);
+        if (stream.hostId !== userId) throw new Error('Not authorized');
         socket.join(`stream_${streamId}`);
         socket.data.streamId = streamId;
         streamHosts.set(streamId, userId);
@@ -540,6 +543,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
       const { streamId } = data || {};
       try {
         if (typeof streamId !== 'string') throw new Error('Invalid request');
+        await liveService.assertLiveAccess(streamId, userId);
         const state = await liveService.getGuestState(streamId);
         socket.emit('guest_state', state);
       } catch (err) {

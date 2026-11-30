@@ -706,11 +706,18 @@ export default function GoLivePage() {
       const sys: ChatLine = { id: `ev-${d.at}-${d.type}-${Math.random().toString(36).slice(2, 6)}`, message: line, kind: 'system', meta: { type: d.type }, createdAt: d.at };
       setChatLines((prev) => reconcileLiveChat(prev, [sys], { maxVisible: 80, ...HOST_CHAT_RECONCILE }).visible as ChatLine[]);
     });
+    // Count each confirmed transaction only once across both event channels.
+    const seenLiveGifts = new Set<string>();
+    const countLiveGift = (id: unknown) => {
+      if (typeof id !== 'string' || !id || seenLiveGifts.has(id)) return;
+      seenLiveGifts.add(id);
+      setLiveGiftCount((c) => c + 1);
+    };
     // Gift events published on the main socket room by the economy service.
     sock.on('gift_received', (giftPayload: any) => {
       if (!alive || giftPayload?.streamId !== rid) return;
       const tx = giftPayload?.transaction || giftPayload;
-      setLiveGiftCount((c) => c + 1);
+      countLiveGift(tx?.id || giftPayload?.id);
       enqueueGiftAnimation({
         ...tx,
         senderId: tx?.senderId || giftPayload?.senderId, senderName: tx?.senderName || giftPayload?.senderName,
@@ -736,8 +743,8 @@ export default function GoLivePage() {
       gsock.on('connect', () => gsock.emit('join:stream', rid));
       gsock.on('gift:received', (giftPayload: any) => {
         if (!alive) return;
-        if (giftPayload?.receiverId || giftPayload?.streamId) {
-          setLiveGiftCount((c) => c + 1);
+        if (giftPayload?.streamId === rid) {
+          countLiveGift(giftPayload?.id || giftPayload?.transaction?.id);
           enqueueGiftAnimation({
             ...giftPayload, senderId: giftPayload.senderId, senderName: giftPayload.senderName,
             giftId: giftPayload.giftId, giftName: giftPayload.giftName, amount: giftPayload.amount,

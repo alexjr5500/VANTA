@@ -68,6 +68,8 @@ jest.mock('../services/livekit.service', () => ({
     generateRoomName: jest.fn().mockReturnValue('vanta_host1_test'),
     createRoom: jest.fn().mockResolvedValue({ roomName: 'vanta_host1_test' }),
     generateHostToken: jest.fn().mockReturnValue('host-token'),
+    generateViewerToken: jest.fn().mockResolvedValue('viewer-token'),
+    removeParticipant: jest.fn().mockResolvedValue(undefined),
     closeRoom: jest.fn().mockResolvedValue(undefined),
   },
 }));
@@ -206,6 +208,43 @@ describe('LiveService', () => {
       (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(null);
 
       await expect(liveService.getStream('nonexistent')).resolves.toBeNull();
+    });
+  });
+
+  describe('direct live access and host controls', () => {
+    test('rejects direct viewer token for followers-only stream when not following', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(mockStream);
+      (prisma.userSettings.findMany as jest.Mock).mockResolvedValue([{ userId: 'host1', liveStreamVisibility: 'followers' }]);
+      await expect(liveService.getViewerToken('stream1', 'viewer1')).rejects.toThrow('Stream not found');
+      expect(liveKitService.generateViewerToken).not.toHaveBeenCalled();
+    });
+    test('allows an authorized follower to obtain a viewer token', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(mockStream);
+      (prisma.userSettings.findMany as jest.Mock).mockResolvedValue([{ userId: 'host1', liveStreamVisibility: 'followers' }]);
+      (prisma.follow.findMany as jest.Mock).mockResolvedValue([{ followingId: 'host1' }]);
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue({ username: 'viewer' });
+      await expect(liveService.getViewerToken('stream1', 'viewer1')).resolves.toBe('viewer-token');
+    });
+    test('rejects direct room join when visibility is disabled', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(mockStream);
+      (prisma.userSettings.findMany as jest.Mock).mockResolvedValue([{ userId: 'host1', liveStreamVisibility: 'nobody' }]);
+      await expect(liveService.joinStream('stream1', 'viewer1')).rejects.toThrow('Stream not found');
+      expect(prisma.streamViewer.create).not.toHaveBeenCalled();
+    });
+    test('rejects viewer broadcast state authority', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(mockStream);
+      await expect(liveService.assertBroadcastHost('stream1', 'viewer1')).rejects.toThrow('Unauthorized');
+    });
+    test('rejects protected stream settings and invalid values', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(mockStream);
+      await expect(liveService.updateStreamSettings('stream1', 'host1', { hostId: 'viewer1' })).rejects.toThrow('Unsupported stream setting');
+      await expect(liveService.updateStreamSettings('stream1', 'host1', { allowGuests: 'yes' })).rejects.toThrow('Invalid stream setting');
+      expect(prisma.liveStream.update).not.toHaveBeenCalled();
+    });
+    test('rejects ended host token issuance', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, active: false, status: 'ENDED' });
+      await expect(liveService.getHostToken('stream1', 'host1')).rejects.toThrow('no longer live');
+      expect(liveKitService.generateHostToken).not.toHaveBeenCalled();
     });
   });
 

@@ -91,9 +91,10 @@ export const getStream = async (req: AuthRequest, res: Response): Promise<void> 
   }
 };
 
-export const getStreamChat = async (req: Request, res: Response): Promise<void> => {
+export const getStreamChat = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const streamId = getParamString(req.params.streamId);
+    await liveService.assertLiveAccess(streamId, req.user?.userId, false);
     const messages = await liveService.getStreamChat(streamId);
     res.status(200).json({ messages });
   } catch (error) {
@@ -496,6 +497,7 @@ export const getStreamFollowing = async (req: AuthRequest, res: Response): Promi
 export const getGuests = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const streamId = getParamString(req.params.streamId);
+    await liveService.assertLiveAccess(streamId, req.user?.userId);
     const state = await liveService.getGuestState(streamId);
     res.status(200).json(state);
   } catch (error) {
@@ -512,6 +514,7 @@ export const getGuestToken = async (req: AuthRequest, res: Response): Promise<vo
       res.status(401).json({ error: 'Unauthorized' });
       return;
     }
+    await liveService.assertLiveAccess(streamId, userId);
     const role = await liveService.isStageParticipant(streamId, userId);
     if (role !== 'guest') {
       res.status(403).json({ error: 'You are not an approved guest on this stage' });

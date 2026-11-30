@@ -43,7 +43,7 @@ const router = Router();
 
 // Static routes must be registered before /:streamId.
 router.get('/categories', getCategories);
-router.get('/discover', getDiscoveryStreams);
+router.get('/discover', optionallyAuthenticateJWT, getDiscoveryStreams);
 router.get('/trending', optionallyAuthenticateJWT, getTrendingStreams);
 router.get('/recently-ended', getRecentlyEnded);
 router.get('/popular-creators', getPopularCreators);
@@ -51,8 +51,8 @@ router.get('/history', authenticateJWT, getStreamHistory);
 router.get('/scheduled', authenticateJWT, getScheduledStreams);
 router.get('/stats', authenticateJWT, getHostStats);
 router.get('/following', authenticateJWT, getFollowingStreams);
-router.get('/', getActiveStreams);
-router.get('/:streamId/chat', getStreamChat);
+router.get('/', optionallyAuthenticateJWT, getActiveStreams);
+router.get('/:streamId/chat', optionallyAuthenticateJWT, getStreamChat);
 router.get('/:streamId/viewer-token', authenticateJWT, getViewerToken);
 router.get('/:streamId/host-token', authenticateJWT, getHostToken);
 router.get('/:streamId/analytics', authenticateJWT, getStreamAnalytics);
