@@ -20,6 +20,8 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.Vanta">
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_vanta_notification" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="vanta_notifications" />
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
