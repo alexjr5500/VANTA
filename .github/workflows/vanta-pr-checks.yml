@@ -106,6 +106,7 @@ jobs:
           src/__tests__/finance-provider-boundaries.test.ts
           src/__tests__/fireblocks-readonly.service.test.ts
           src/__tests__/fireblocks-sandbox-custody.service.test.ts
+          src/__tests__/fireblocks-sandbox-journal.service.test.ts
           src/__tests__/shop-card.config.test.ts
           src/__tests__/shop-custom-quantity.config.test.ts
           src/__tests__/shop-card.service.test.ts
@@ -235,6 +236,11 @@ jobs:
           VANTA_CI_MAINTENANCE_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
           VANTA_CI_SHARDING_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
         run: npm --prefix backend run test -- --runInBand src/__tests__/durable-queue.postgres.integration.test.ts src/__tests__/database-replica.postgres.integration.test.ts src/__tests__/distributed-maintenance.postgres.integration.test.ts src/__tests__/sharding-assessment.postgres.integration.test.ts src/__tests__/chat-media-expiry.postgres.integration.test.ts
+      - name: Test isolated Fireblocks sandbox journal concurrency and recovery
+        env:
+          VANTA_CI_CUSTODY_JOURNAL: '1'
+          NODE_ENV: test
+        run: npm --prefix backend run test -- --runInBand src/__tests__/fireblocks-sandbox-journal.postgres.integration.test.ts
       - name: Verify withdrawal replay registry migration
         env:
           DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
