@@ -1,3 +1,4 @@
+import { validMilestoneTimeZone } from './milestone-calendar';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { prisma } from '../prisma';
@@ -873,10 +874,15 @@ export class UserService {
 
   async updateNotificationPreferences(userId: string, data: any) {
     const updates: any = {};
-    for (const key of ['emailAlerts','pushAlerts','chatAlerts','liveAlerts','likesAlerts','commentsAlerts','mentionsAlerts','followersAlerts','groupAlerts','channelAlerts','liveInteractionsAlerts','followingOnlySocialAlerts','chatRequestAlerts','muteSocialAlerts'] as const) {
+    for (const key of ['emailAlerts','pushAlerts','chatAlerts','liveAlerts','likesAlerts','commentsAlerts','mentionsAlerts','followersAlerts','groupAlerts','channelAlerts','liveInteractionsAlerts','followingOnlySocialAlerts','chatRequestAlerts','muteSocialAlerts','birthdayAlerts','anniversaryAlerts'] as const) {
       if (data[key] === undefined) continue;
       if (typeof data[key] !== 'boolean') throw new Error('Invalid boolean notification preference: ' + key);
       updates[key] = data[key];
+    }
+
+    if (data.milestoneTimeZone !== undefined) {
+      if (!validMilestoneTimeZone(data.milestoneTimeZone)) throw new Error('Invalid celebration time zone');
+      updates.milestoneTimeZone = data.milestoneTimeZone;
     }
 
     return prisma.notificationPreferences.upsert({

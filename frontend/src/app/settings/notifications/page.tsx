@@ -48,6 +48,8 @@ interface BackendPrefs {
   followingOnlySocialAlerts: boolean;
   chatRequestAlerts: boolean;
   muteSocialAlerts: boolean;
+  birthdayAlerts: boolean;
+  anniversaryAlerts: boolean;
 }
 
 const BACKEND_DEFAULTS: BackendPrefs = {
@@ -65,6 +67,8 @@ const BACKEND_DEFAULTS: BackendPrefs = {
   followingOnlySocialAlerts: false,
   chatRequestAlerts: true,
   muteSocialAlerts: false,
+  birthdayAlerts: true,
+  anniversaryAlerts: true,
 };
 
 type BackendKey = keyof BackendPrefs;
@@ -282,6 +286,10 @@ export default function NotificationSettingsPage() {
           </SettingsGroup>
 
           {/* â”€â”€ Social Activity â”€â”€ */}
+          <SettingsGroup title="Celebrations" description="Private cards and reminders follow your last active device's time zone. Device push remains controlled by your push preference.">
+            <ToggleRow icon={BellRing} title="Birthday cards and reminders" description="Private countdowns and birthday wishes from VANTA." checked={backend.birthdayAlerts} onChange={v => toggleBackend('birthdayAlerts', v)} disabled={loadError || saving.includes('birthdayAlerts')} saved={savedKey === 'birthdayAlerts'} />
+            <ToggleRow icon={BellRing} title="VANTA anniversaries" description="Celebrate another year with VANTA." checked={backend.anniversaryAlerts} onChange={v => toggleBackend('anniversaryAlerts', v)} disabled={loadError || saving.includes('anniversaryAlerts')} saved={savedKey === 'anniversaryAlerts'} />
+          </SettingsGroup>
           <SettingsGroup title="Filters" description="Control new social notifications">
             <ToggleRow icon={UserPlus} title="Only accounts you follow" description="Only receive new likes, comments, mentions and follower notifications from accounts you follow. Does not affect chats, payments or security alerts."
               checked={backend.followingOnlySocialAlerts}

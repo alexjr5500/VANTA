@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { apiGet } from '@/lib/apiClient';
+import { apiGet, apiPut } from '@/lib/apiClient';
 import { rememberNotificationId } from '@/lib/notificationIdentity';
 import { createSocket } from '@/lib/socketClient';
 import { emitProfileMediaUpdate, ProfileMediaUpdate, versionProfileMediaUpdate } from '@/lib/profileMedia';
@@ -60,6 +60,22 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     setUnreadCount(0);
     setNotificationRevision(0);
   }, [userId]);
+
+  const savedCelebrationZone = useRef('');
+  useEffect(() => {
+    if (!token || !userId) { savedCelebrationZone.current = ''; return; }
+    const sync = () => {
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+      const key = userId + ':' + zone;
+      if (savedCelebrationZone.current === key) return;
+      savedCelebrationZone.current = key;
+      void apiPut('/api/settings/notifications', { milestoneTimeZone: zone }, token).catch(() => {
+        if (savedCelebrationZone.current === key) savedCelebrationZone.current = '';
+      });
+    };
+    sync(); window.addEventListener('focus', sync);
+    return () => window.removeEventListener('focus', sync);
+  }, [token, userId]);
 
   const reconcileUnreadCount = useCallback(async () => {
     if (!token || !userId) { setUnreadCount(0); return; }

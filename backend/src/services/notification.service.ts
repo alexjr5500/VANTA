@@ -1,3 +1,4 @@
+import { eligibleAdult, type MilestoneEvent } from './milestone-calendar';
 import { prisma } from "../prisma";
 import { finishCursorPage } from "./feed-read-optimization";
 import { canReceiveMention } from "../security/privacyPermissions";
@@ -253,7 +254,14 @@ export class NotificationService {
       : typeof metadata?.senderId === "string"
         ? metadata.senderId
         : typeof metadata?.followerId === "string" ? metadata.followerId : undefined;
-    const allowed = await this.shouldDeliver(userId, type, actorId);
+    const celebration = type === "milestone" && !actorId && (metadata?.milestone === "birthday" || metadata?.milestone === "anniversary") && typeof metadata?.referenceKey === "string";
+    let allowed: boolean;
+    if (celebration) {
+      const owner = await prisma.user.findUnique({ where: { id: userId }, select: { status: true, dateOfBirth: true } });
+      if (!owner || owner.status !== "ACTIVE" || !eligibleAdult(owner.dateOfBirth, new Date())) return null;
+      const prefs = await prisma.notificationPreferences.findUnique({ where: { userId } });
+      allowed = metadata.milestone === "birthday" ? prefs?.birthdayAlerts !== false : prefs?.anniversaryAlerts !== false;
+    } else allowed = await this.shouldDeliver(userId, type, actorId);
     if (!allowed) return null;
     const normalizedType = normalizeType(type);
     if (actorId === userId && !["system", "wallet_deposit", "wallet_transfer_sent", "gift"].includes(normalizedType)) return null;
@@ -263,8 +271,7 @@ export class NotificationService {
 
     let notification;
     try {
-      notification = await prisma.notification.create({
-        data: {
+      const data = {
           userId,
           actorId,
           type,
@@ -274,8 +281,13 @@ export class NotificationService {
           entityId,
           referenceKey,
           data: metadata ? JSON.stringify(metadata) : null,
-        },
-      });
+      };
+      if (celebration && referenceKey) {
+        notification = await prisma.$transaction(async tx => {
+          await tx.milestoneDelivery.create({ data: { userId, referenceKey } });
+          return tx.notification.create({ data });
+        });
+      } else notification = await prisma.notification.create({ data });
     } catch (error: any) {
       // A transaction reference is an idempotency key. A retry returns the
       // durable notification instead of producing another unread item.
@@ -454,29 +466,23 @@ export class NotificationService {
     );
   }
 
-  async notifyBirthday(userId: string, year: number) {
-    return this.createNotification(
-      userId,
-      "milestone",
-      "Happy Birthday!",
-      "Today is your special day! Everyone at VANTA wishes you happiness, success, and an amazing year ahead. Enjoy your day!",
-      { destination: "/profile", milestone: "birthday", year, referenceKey: `birthday:${year}` }
-    );
-  }
-
-  /**
-   * Annual account anniversary; createNotification's unique referenceKey makes
-   * this idempotent even if the scheduled sweep runs multiple times.
-   */
-  async notifyAnniversary(userId: string, years: number, year: number) {
-    const yearLabel = years === 1 ? "1 year" : `${years} years`;
-    return this.createNotification(
-      userId,
-      "milestone",
-      "Happy VANTA Anniversary!",
-      `You've been part of VANTA for ${yearLabel} today! Thank you for being part of our community. Here's to many more years together.`,
-      { destination: "/profile", milestone: "anniversary", years, year, referenceKey: `anniversary:${year}` }
-    );
+  async notifyCelebration(userId: string, event: MilestoneEvent) {
+    let title: string, body: string;
+    if (event.phase === 'reminder') {
+      title = event.daysUntil === 1 ? 'Tomorrow is your birthday!' : 'Your birthday is coming!';
+      body = event.daysUntil === 1 ? 'Your special day is almost here. Team VANTA is celebrating with you!' : `Only ${event.daysUntil} days until your special day!`;
+    } else if (event.kind === 'anniversary') {
+      title = 'Happy VANTA Anniversary!';
+      body = `Thank you for being part of VANTA for ${event.years} ${event.years === 1 ? 'year' : 'years'}!`;
+    } else {
+      title = event.phase === 'belated' ? 'Happy Belated Birthday!' : 'Happy Birthday!';
+      body = 'Everyone at VANTA wishes you happiness, success and unforgettable moments. Thank you for being part of our community.';
+    }
+    return this.createNotification(userId, 'milestone', title, body, {
+      destination: '/notifications', route: '/notifications', milestone: event.kind,
+      phase: event.phase, year: event.year, daysUntil: event.daysUntil, years: event.years,
+      referenceKey: event.referenceKey,
+    });
   }
 
   async notifyMilestone(userId: string, milestone: string, value: number) {
