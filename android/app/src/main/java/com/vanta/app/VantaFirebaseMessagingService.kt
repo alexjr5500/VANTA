@@ -22,6 +22,7 @@ class VantaFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
+        if (VantaCallNotifications.handle(this, message)) return
         val title = message.notification?.title
             ?: message.data["title"]
             ?: "VANTA"
