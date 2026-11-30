@@ -8,6 +8,7 @@ const { randomUUID } = require('node:crypto');
 assert.equal(process.env.GITHUB_ACTIONS, 'true');
 assert.equal(process.env.VANTA_LIVEKIT_ISOLATED_CI, '1');
 assert.equal(process.env.LIVEKIT_HOST, 'http://127.0.0.1:7880');
+assert.equal(process.env.DATABASE_URL, 'postgresql://test:test@127.0.0.1:5432/vanta_live_test');
 assert.match(process.env.LIVEKIT_API_KEY || '', /^ci_[a-f0-9]{24}$/);
 assert.match(process.env.LIVEKIT_API_SECRET || '', /^[a-f0-9]{64}$/);
 const tools = process.env.VANTA_LIVE_BROWSER_PATH;
@@ -15,6 +16,9 @@ assert.equal(tools, path.join(process.env.RUNNER_TEMP, 'vanta-live-browser/node_
 const { chromium } = require(tools);
 require('ts-node/register/transpile-only');
 const { LiveKitService } = require('../src/services/livekit.service.ts');
+const { createLiveMediaGateway } = require('../src/services/live-media-gateway.ts');
+const { authorizeMediaAdmission } = require('../src/security/live-media-admission.ts');
+const { prisma } = require('../src/prisma.ts');
 const { RoomServiceClient } = require('livekit-server-sdk');
 const service = new LiveKitService();
 const admin = new RoomServiceClient(process.env.LIVEKIT_HOST, process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET);
@@ -28,7 +32,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
     fs.createReadStream(bundle).pipe(res);
   } else {
-    res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Security-Policy': "default-src 'self'; connect-src 'self' ws://127.0.0.1:7880 http://127.0.0.1:7880; media-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'" });
+    res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Security-Policy': "default-src 'self'; connect-src 'self' ws://127.0.0.1:7444 http://127.0.0.1:7444; media-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'" });
     res.end('<!doctype html><html><body><script src="/sdk.js"></script></body></html>');
   }
 });
@@ -68,7 +72,7 @@ async function makeClient(browser, origin, token) {
         for (const el of track.detach()) el.remove();
         delete window.received[id];
       });
-      await room.connect('ws://127.0.0.1:7880', token, { autoSubscribe: true, rtcConfig: { iceServers: [] } });
+      await room.connect('ws://127.0.0.1:7444', token, { autoSubscribe: true, rtcConfig: { iceServers: [] } });
     }, token);
     return { context, page };
   } catch (err) {
@@ -110,11 +114,18 @@ async function media(client, identity) {
 async function main() {
   const room = 'ci-live-' + randomUUID();
   let browser;
+  const gateway = createLiveMediaGateway({ key: process.env.LIVEKIT_API_KEY, secret: process.env.LIVEKIT_API_SECRET,
+    upstream: process.env.LIVEKIT_HOST, authorize: request => authorizeMediaAdmission(prisma, request) });
   const results = [];
   try {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const origin = 'http://127.0.0.1:' + server.address().port;
     browser = await chromium.launch({ headless: true, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
+    await new Promise(resolve => gateway.listen(7444, '127.0.0.1', resolve));
+    await prisma.$executeRawUnsafe('CREATE TABLE "LiveStream" (id text PRIMARY KEY, "liveKitRoom" text UNIQUE, "hostId" text NOT NULL, active boolean NOT NULL, status text NOT NULL, "moderationRemovedAt" timestamp, "bannedUsers" text, "approvedGuests" text, "allowGuests" boolean NOT NULL)');
+    await prisma.$executeRawUnsafe('CREATE TABLE "UserSettings" (id text PRIMARY KEY, "userId" text UNIQUE, "liveStreamVisibility" text, "privacyLiveStream" text)');
+    await prisma.$executeRawUnsafe('CREATE TABLE "Follow" (id text PRIMARY KEY, "followerId" text NOT NULL, "followingId" text NOT NULL, UNIQUE("followerId","followingId"))');
+    await prisma.$executeRawUnsafe('INSERT INTO "LiveStream" (id,"liveKitRoom","hostId",active,status,"approvedGuests","allowGuests") VALUES ($1,$2,$3,true,$4,$5,true)', room, room, 'host', 'LIVE', '["guest"]');
     await service.createRoom(room);
     const hostToken = await service.generateHostToken(room, 'host', 'host');
     const viewerToken = await service.generateViewerToken(room, 'viewer', 'viewer');
@@ -161,6 +172,7 @@ async function main() {
     await media(viewer, 'host');
     results.push('PASS full client reconnect and resumed host media');
     // Prove removal, not merely successful return from the application's wrapper.
+    await prisma.$executeRawUnsafe('UPDATE "LiveStream" SET "approvedGuests"=$1 WHERE id=$2', '[]', room);
     await service.removeParticipant(room, 'guest');
     await guest.page.waitForFunction(() => window.room.state === 'disconnected', undefined, { timeout: 15000 });
     await until(async () => !(await admin.listParticipants(room)).some(p => p.identity === 'guest'), 'removed guest absent');
@@ -180,10 +192,30 @@ async function main() {
     results.push('PASS authorized control viewer still receives host media after removal');
     results.push(replayAccepted ? 'FAIL previously issued guest token was accepted after removal' : 'PASS previously issued guest token rejected after removal');
     assert.equal(replayAccepted, false, 'Strict token-replay gate failed; do not merge until deployment-specific revocation is verified');
+    assert.ok(!(await admin.listParticipants(room)).some(p => p.identity === 'guest'), 'Rejected guest must not reach media server');
+    // A revoked guest may legitimately return as a viewer using a fresh,
+    // subscribe-only token, but a banned viewer may not replay even that grant.
+    const guestViewerToken = await service.generateViewerToken(room, 'guest', 'guest');
+    const demoted = await makeClient(browser, origin, guestViewerToken);
+    await media(demoted, 'host');
+    results.push('PASS demoted guest can return only with a viewer grant');
+    await prisma.$executeRawUnsafe('UPDATE "LiveStream" SET "bannedUsers"=$1 WHERE id=$2', '["guest"]', room);
+    await service.removeParticipant(room, 'guest');
+    await demoted.context.close();
+    let bannedReplay;
+    try { bannedReplay = await makeClient(browser, origin, guestViewerToken); } catch { /* expected denial */ }
+    if (bannedReplay) await bannedReplay.context.close();
+    assert.equal(bannedReplay, undefined, 'Banned viewer token replay must be denied');
+    assert.ok(!(await admin.listParticipants(room)).some(p => p.identity === 'guest'));
+    await media(control, 'host');
+    results.push('PASS banned viewer token replay denied, authorized media continues');
   } finally {
     for (const result of results) console.log(result);
     if (browser) await browser.close();
     await service.closeRoom(room);
+    await prisma.$disconnect();
+    gateway.closeAllConnections();
+    await new Promise(resolve => gateway.close(resolve));
     await new Promise(resolve => server.close(resolve));
   }
 }

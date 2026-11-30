@@ -447,6 +447,22 @@ jobs:
     # Playwright 1.56.1 supports Ubuntu 24.04, not the moving ubuntu-latest image.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_live_test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: vanta_live_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d vanta_live_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -456,6 +472,7 @@ jobs:
         run: |
           npm ci
           npm --prefix backend install
+          cd backend && npx prisma generate
       - name: Install isolated browser test tools
         run: |
           npm install --prefix "$RUNNER_TEMP/vanta-live-browser" --no-save --no-package-lock playwright@1.56.1
@@ -478,7 +495,7 @@ jobs:
           config="$RUNNER_TEMP/vanta-livekit-ci.yaml"
           umask 077
           printf 'port: 7880\nbind_addresses: ["127.0.0.1"]\nrtc:\n  node_ip: "%s"\n  use_external_ip: false\n  tcp_port: 7881\n  udp_port: 7882\nkeys:\n  "%s": "%s"\n' "$node_ip" "$key" "$secret" > "$config"
-          docker run --detach --name vanta-livekit-ci --network host --mount "type=bind,src=$config,dst=/livekit-ci.yaml,readonly" livekit/livekit-server:v1.13.9 --config /livekit-ci.yaml
+          docker run --detach --name vanta-livekit-ci --network host --mount "type=bind,src=$config,dst=/livekit-ci.yaml,readonly" livekit/livekit-server:v1.13.9@sha256:d0c04791bf63ca8dcea123571827d56ba9504bd57c8d5de60ee03b5408cc3154 --config /livekit-ci.yaml
           for attempt in $(seq 1 30); do
             if curl --silent --fail --max-time 2 http://127.0.0.1:7880/ >/dev/null; then exit 0; fi
             sleep 1
