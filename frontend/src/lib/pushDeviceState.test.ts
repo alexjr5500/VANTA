@@ -19,6 +19,14 @@ describe('native notification state', () => {
     expect(sameNativePushState(initial, parseNativePushState({ token, permission: 'denied' }))).toBe(false);
     expect(sameNativePushState(initial, parseNativePushState({ token: token + '2', permission: 'granted' }))).toBe(false);
   });
+  it('negotiates native calls only from explicit capability and detects upgrades', () => {
+    const legacy = parseNativePushState({ token, permission: 'granted' });
+    const upgraded = parseNativePushState({ token, permission: 'granted', nativeCalls: true });
+    expect(upgraded.nativeCalls).toBe(true);
+    expect(parseNativePushState({ token, nativeCalls: 'true' }).nativeCalls).toBeUndefined();
+    expect(sameNativePushState(legacy, upgraded)).toBe(false);
+    expect(sameNativePushState(upgraded, { ...upgraded })).toBe(true);
+  });
   it('persists opt-out per account, including across reads, and supports explicit re-enable', () => {
     const data = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => data.set(key, value), removeItem: (key: string) => data.delete(key) });
