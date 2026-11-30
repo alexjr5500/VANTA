@@ -1,4 +1,4 @@
-// Local-only real media A/B baseline. No VANTA accounts, credentials or production data.
+// Local real media A/B or explicitly authorized dedicated Cloud 720p benchmark. No VANTA accounts or production data.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -7,9 +7,24 @@ const { randomUUID } = require('node:crypto');
 const { performance } = require('node:perf_hooks');
 assert.equal(process.env.GITHUB_ACTIONS,'true');
 assert.equal(process.env.VANTA_LIVE_PERFORMANCE_CI,'1');
-assert.equal(process.env.LIVEKIT_HOST,'http://127.0.0.1:7880');
-assert.match(process.env.LIVEKIT_API_KEY || '',/^ci_[a-f0-9]{24}$/);
-assert.match(process.env.LIVEKIT_API_SECRET || '',/^[a-f0-9]{64}$/);
+assert.equal(process.env.DATABASE_URL,undefined);
+const cloud=process.env.VANTA_LIVEKIT_CLOUD_PERFORMANCE==='yes';
+function directCloud(value){
+  const u=new URL(value);
+  assert.ok(['https:','wss:'].includes(u.protocol)&&/^[a-z0-9-]+\.livekit\.cloud$/i.test(u.hostname)&&!u.username&&!u.password&&!u.port&&u.pathname==='/'&&!u.search&&!u.hash,'Direct LiveKit Cloud project endpoint required');
+  return u.hostname.toLowerCase();
+}
+let signalEndpoint='ws://127.0.0.1:7880';
+if(cloud){
+  const host=directCloud(process.env.LIVEKIT_HOST);
+  assert.notEqual(host,directCloud(process.env.VANTA_LIVEKIT_PRODUCTION_HOST),'Dedicated nonproduction project required');
+  assert.ok(process.env.LIVEKIT_API_KEY&&process.env.LIVEKIT_API_SECRET,'Dedicated test keys required');
+  signalEndpoint='wss://'+host;
+}else{
+  assert.equal(process.env.LIVEKIT_HOST,'http://127.0.0.1:7880');
+  assert.match(process.env.LIVEKIT_API_KEY || '',/^ci_[a-f0-9]{24}$/);
+  assert.match(process.env.LIVEKIT_API_SECRET || '',/^[a-f0-9]{64}$/);
+}
 const toolPath=path.join(process.env.RUNNER_TEMP,'vanta-live-browser/node_modules/playwright');
 const { chromium }=require(toolPath);
 require('ts-node/register/transpile-only');
@@ -23,13 +38,13 @@ assert.match(path.basename(bundle),/^livekit-client\.umd(?:\.min)?\.js$/);
 const server=http.createServer((req,res)=>{
   if(req.url==='/sdk.js'){res.writeHead(200,{'Content-Type':'application/javascript'});fs.createReadStream(bundle).pipe(res);return;}
   if(req.url!=='/'){res.writeHead(404).end();return;}
-  res.writeHead(200,{'Content-Type':'text/html','Content-Security-Policy':"default-src 'self'; connect-src 'self' ws://127.0.0.1:7880 http://127.0.0.1:7880; media-src 'self' blob:; script-src 'self'"});
+  res.writeHead(200,{'Content-Type':'text/html','Content-Security-Policy':cloud?"default-src 'self'; connect-src 'self' https://*.livekit.cloud wss://*.livekit.cloud; media-src 'self' blob:; script-src 'self'":"default-src 'self'; connect-src 'self' ws://127.0.0.1:7880 http://127.0.0.1:7880; media-src 'self' blob:; script-src 'self'"});
   res.end('<!doctype html><html><body><script src="/sdk.js"></script></body></html>');
 });
 const ms=n=>Math.round(n*10)/10;
 const sleep=n=>new Promise(r=>setTimeout(r,n));
 const profiles={
-  legacy:{tier:'1080p',degradation:'maintain-resolution'},
+  ...(cloud?{}:{legacy:{tier:'1080p',degradation:'maintain-resolution'}}),
   balanced:{tier:liveCaptureQuality('auto'),degradation:'balanced'}
 };
 async function client(browser,origin,token,profile) {
@@ -37,7 +52,7 @@ async function client(browser,origin,token,profile) {
   const page=await context.newPage();
   try {
     await page.goto(origin);
-    await page.evaluate(async ({token,profile})=>{
+    await page.evaluate(async ({token,profile,signalEndpoint,cloud})=>{
       const lk=window.LivekitClient;
       const preset=profile.tier==='1080p'?lk.VideoPresets.h1080:lk.VideoPresets.h720;
       const room=new lk.Room({adaptiveStream:false,dynacast:true,videoCaptureDefaults:{resolution:preset.resolution},
@@ -56,9 +71,9 @@ async function client(browser,origin,token,profile) {
         delete window.tracks[p.identity+':'+track.kind];
       });
       const start=performance.now();
-      await room.connect('ws://127.0.0.1:7880',token,{autoSubscribe:true,rtcConfig:{iceServers:[]}});
+      await room.connect(signalEndpoint,token,{autoSubscribe:true,...(cloud?{}:{rtcConfig:{iceServers:[]}})});
       window.signalMs=performance.now()-start;
-    },{token,profile});
+    },{token,profile,signalEndpoint,cloud});
     return {context,page};
   } catch(err){await context.close();throw err;}
 }
@@ -160,7 +175,7 @@ async function main(){
     // Alternate order to reduce warm-cache/order bias. Five measured joins per
     // profile is a smoke baseline, not a statistically robust field p95.
     for(let i=0;i<5;i++){
-      for(const p of i%2?['balanced','legacy']:['legacy','balanced']){
+      for(const p of cloud?['balanced']:(i%2?['balanced','legacy']:['legacy','balanced'])){
         const result=await trial(browser,origin,p,i+1);
         results.push(result);console.log('VANTA_MEDIA_TRIAL '+JSON.stringify(result));
       }
@@ -171,7 +186,7 @@ async function main(){
       const stats=Object.fromEntries(metrics.map(key=>{const values=valid.map(r=>r[key]).filter(Number.isFinite);return [key,{n:values.length,p50:percentile(values,.5),p95:percentile(values,.95)}];}));
       console.log('VANTA_MEDIA_SUMMARY '+JSON.stringify({profile,attempts:rows.length,successful:valid.length,metrics:stats}));
     }
-    assert.equal(results.filter(r=>r.ok).length,10,'All ten isolated media trials must succeed');
+    assert.equal(results.filter(r=>r.ok).length,cloud?5:10,'All isolated media trials must succeed');
   }finally{
     if(browser)await browser.close();
     await new Promise(r=>server.close(r));

@@ -7,6 +7,11 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      livekit_cloud_performance:
+        description: 'Run five real 720p joins in a dedicated nonproduction LiveKit Cloud project'
+        type: boolean
+        required: false
+        default: false
       agora_cloud_acceptance:
         description: 'Run real Agora media in a dedicated approved test project (may use service minutes)'
         type: boolean
@@ -533,3 +538,31 @@ jobs:
           VANTA_TEST_AGORA_APP_CERTIFICATE: ${{ secrets.VANTA_TEST_AGORA_APP_CERTIFICATE }}
           VANTA_PRODUCTION_AGORA_APP_ID: ${{ vars.VANTA_PRODUCTION_AGORA_APP_ID }}
         run: node backend/scripts/agora-sdk-acceptance.cjs
+
+  livekit-cloud-performance:
+    name: Explicitly authorized dedicated LiveKit Cloud 720p benchmark
+    if: github.event_name == 'workflow_dispatch' && inputs.livekit_cloud_performance == true
+    environment: vanta-livekit-acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install locked SDKs and isolated browser
+        run: |
+          npm ci
+          npm --prefix backend install
+          npm install --prefix "$RUNNER_TEMP/vanta-live-browser" --no-save --no-package-lock playwright@1.56.1
+          "$RUNNER_TEMP/vanta-live-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Run five hosted 720p media trials
+        env:
+          TS_NODE_PROJECT: backend/tsconfig.json
+          VANTA_LIVE_PERFORMANCE_CI: '1'
+          VANTA_LIVEKIT_CLOUD_PERFORMANCE: 'yes'
+          LIVEKIT_HOST: ${{ vars.VANTA_TEST_LIVEKIT_HOST }}
+          VANTA_LIVEKIT_PRODUCTION_HOST: ${{ vars.VANTA_PRODUCTION_LIVEKIT_HOST }}
+          LIVEKIT_API_KEY: ${{ secrets.VANTA_TEST_LIVEKIT_API_KEY }}
+          LIVEKIT_API_SECRET: ${{ secrets.VANTA_TEST_LIVEKIT_API_SECRET }}
+        run: node backend/scripts/livekit-performance-baseline.cjs

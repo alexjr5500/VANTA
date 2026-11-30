@@ -31,9 +31,11 @@ const credentials={host:issue(channel,'host'),viewer:issue(channel,'viewer'),gue
 for(const value of Object.values(credentials)) assert.ok(value.token.startsWith('007'));
 const entry=path.join(root,'entry.ts');
 const adapter=path.resolve(__dirname,'../../frontend/src/lib/agoraPrototype.ts');
+const sessionModule=path.resolve(__dirname,'../../frontend/src/lib/mediaSession.ts');
 fs.writeFileSync(entry,`
 import AgoraRTC from 'agora-rtc-sdk-ng';
 import {createAgoraPrototype} from ${JSON.stringify(adapter)};
+import {createMediaSession} from ${JSON.stringify(sessionModule)};
 AgoraRTC.setLogLevel(4);
 AgoraRTC.disableLogUpload();
 (window as any).makeAgora=()=>{
@@ -47,7 +49,8 @@ AgoraRTC.disableLogUpload();
     get remoteUsers(){return client.remoteUsers;},
     subscribe:(uid,kind)=>client.subscribe(uid,kind)
   });
-  return {client,adapter,sdk:AgoraRTC};
+  const lifecycle=createMediaSession({agora:()=>adapter});
+  return {client,adapter,lifecycle,sdk:AgoraRTC};
 };
 `);
 const bundle=path.join(root,'bundle.js');
@@ -66,7 +69,7 @@ async function open(browser,origin,credential){
  try{
    await page.goto(origin);await page.waitForFunction(()=>typeof window.makeAgora==='function');
    await page.evaluate(()=>{window.session=window.makeAgora();window.localTracks=[];window.remote={};});
-   if(credential) await page.evaluate(c=>window.session.adapter.join(c),credential);
+   if(credential) await page.evaluate(c=>window.session.lifecycle.join(c),credential);
    return {context,page};
  }catch(error){await context.close();throw error;}
 }
@@ -98,7 +101,7 @@ async function receive(c,uid,render=true){
 }
 async function close(c){
  if(!c)return;
- try{await c.page.evaluate(async()=>{try{await window.session.adapter.leave();}finally{for(const t of window.localTracks||[]){try{t.stop();t.close();}catch{}}}});}
+ try{await c.page.evaluate(async()=>{try{await window.session.lifecycle.leave();}finally{for(const t of window.localTracks||[]){try{t.stop();t.close();}catch{}}}});}
  finally{await c.context.close();}
 }
 async function main(){
