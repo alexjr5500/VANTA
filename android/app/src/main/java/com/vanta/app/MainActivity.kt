@@ -546,6 +546,7 @@ class MainActivity : Activity() {
             val payload = JSONObject().apply {
                 put("token", token ?: JSONObject.NULL)
                 put("permission", if (allowed) "granted" else "denied")
+                put("nativeCalls", true)
             }
             target.evaluateJavascript("window.__VANTA_NATIVE_PUSH_STATE__ = " + payload.toString() +
                 ";window.__VANTA_NATIVE_FCM_TOKEN__ = window.__VANTA_NATIVE_PUSH_STATE__.token;" +
