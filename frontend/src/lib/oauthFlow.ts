@@ -101,6 +101,7 @@ export const oauthAuthorizeEndpoint = (provider: OAuthProviderName, redirect?: s
 };
 
 export interface OAuthCreateAccountPayload {
+  campaignCode?: string;
   ticket: string;
   username: string;
   fullName?: string;
