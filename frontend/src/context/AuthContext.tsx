@@ -494,6 +494,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       return;
     }
 
+    if (token && accountStatus === 'ACTIVE' && (user?.ageEligibility === 'required' || user?.ageEligibility === 'underage') && !accountRoute && !['/terms', '/privacy', '/community-guidelines'].includes(pathname)) {
+      router.replace('/account/age-eligibility');
+      return;
+    }
+
     // Legal documents remain accessible to both signed-in and signed-out
     // users. Only anonymous/auth-entry routes bounce an authenticated user
     // into the product; redirecting /terms, /privacy and /community-guidelines

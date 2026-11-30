@@ -1,3 +1,4 @@
+import { ageEligibility } from './ageEligibility';
 /**
  * Enterprise WebSocket security for VANTA.
  * Secures real-time communication with authentication,
@@ -51,7 +52,7 @@ export async function authenticateSocket(
     // (re)establish a socket connection.
     const session = await prisma.session.findUnique({
       where: { token: token as string },
-      include: { user: { select: { status: true, role: true } } },
+      include: { user: { select: { status: true, role: true, dateOfBirth: true } } },
     });
 
     if (!session || session.userId !== decoded.userId) {
@@ -73,7 +74,7 @@ export async function authenticateSocket(
       return next(new Error('Session expired'));
     }
 
-    if (!session.user || session.user.status !== 'ACTIVE') {
+    if (!session.user || session.user.status !== 'ACTIVE' || ageEligibility(session.user.dateOfBirth) !== 'adult') {
       return next(new Error('Session invalid or account restricted'));
     }
 

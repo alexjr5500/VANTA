@@ -1,4 +1,5 @@
-import { createHash } from "crypto";
+import { ageEligibility } from '../../security/ageEligibility';
+import { createHash, randomUUID } from "crypto";
 import { prisma } from "../../prisma";
 import { DurableQueueClient, DurableQueueRepository } from "../durable-queue.repository";
 import { metricsCollector } from "../monitoring.service";
@@ -200,10 +201,9 @@ export class PushNotificationService {
    * Deliver a push to every ACTIVE device belonging to `userId`.
    *
    * @param opts.onlyIfOffline When true (default), pushes are suppressed for
-   *   users with a live Socket.IO connection — their in-app realtime UI already
-   *   surfaced the event, so an OS notification would be a duplicate. Call and
-   *   other high-priority flows pass false; the service worker performs the
-   *   foreground dedup at the device instead.
+   *   browser devices when the user has a live Socket.IO connection. Android
+   *   FCM still delivers because socket presence cannot prove foreground visibility.
+   *   Call and other high-priority flows pass false.
    */
   async sendToUser(
     userId: string,
@@ -211,18 +211,37 @@ export class PushNotificationService {
     opts: { onlyIfOffline?: boolean } = {}
   ): Promise<PushSendResult[]> {
     if (!payload.eventId) throw new Error("PushNotificationPayload.eventId is required (idempotency)");
-    if (opts.onlyIfOffline !== false && presenceRegistry.isConnected(userId)) {
-      return [];
-    }
+    // A user-level socket may belong to another device or a backgrounded
+    // Android WebView. Keep browser dedup, but never use it to silence Android.
+    const suppressWeb = opts.onlyIfOffline !== false && presenceRegistry.isConnected(userId);
     if (!this.throttleAllowed(userId)) {
       console.warn(JSON.stringify({ event: "push_send_throttled", userId, type: payload.type }));
       return [];
     }
 
     const devices = await prisma.pushDevice.findMany({ where: { userId, isActive: true }, take: MAX_DEVICES_PER_USER });
-    if (!devices.length) return [];
+    const targets = suppressWeb ? devices.filter(device => device.platform === "android" && device.provider === "fcm") : devices;
+    return Promise.all(targets.map((device) => this.deliver(device, payload)));
+  }
 
-    return Promise.all(devices.map((device) => this.deliver(device, payload)));
+  /** Fixed-content test for a single active Android device owned by the caller. */
+  async sendAndroidTest(userId: string, deviceId: string): Promise<"sent" | "paused" | "not-found" | "failed"> {
+    const prefs = await prisma.notificationPreferences.findUnique({ where: { userId }, select: { pushAlerts: true } });
+    if (prefs?.pushAlerts === false) return "paused";
+    const device = await prisma.pushDevice.findFirst({
+      where: { id: deviceId, userId, isActive: true, platform: "android", provider: "fcm" },
+    });
+    if (!device) return "not-found";
+    const result = await this.deliver(device, {
+      eventId: `device-test:${randomUUID()}`,
+      type: "system",
+      title: "VANTA notifications",
+      body: "Your device can receive VANTA notifications.",
+      data: { type: "system", route: "/settings/notifications" },
+      priority: "high",
+      ttlSeconds: 60,
+    }, false);
+    return result.status === "SENT" ? "sent" : "failed";
   }
 
   async sendToDevices(devices: PushDeviceRecord[], payload: PushNotificationPayload): Promise<PushSendResult[]> {
@@ -343,6 +362,11 @@ async sendToToken(
 
   private async deliver(device: PushDeviceRecord, payload: PushNotificationPayload, scheduleRetry = true): Promise<PushSendResult> {
     try {
+      // Gate every delivery, including queued retries and manually targeted pushes.
+      const owner = await prisma.user.findUnique({ where: { id: device.userId }, select: { dateOfBirth: true, status: true } });
+      if (!owner || owner.status !== 'ACTIVE' || ageEligibility(owner.dateOfBirth) !== 'adult') {
+        return { deviceId: device.id, platform: device.platform, provider: device.provider, status: "SKIPPED" };
+      }
       // Idempotency: if this event already reached this device with a terminal
       // outcome, do not push again (retries, multiple workers, FCM redelivery).
       const prior = await prisma.pushDelivery.findUnique({

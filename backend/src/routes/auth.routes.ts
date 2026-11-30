@@ -5,6 +5,7 @@ import {
   register,
   login,
   completeLogin2FA,
+  declareAccountAge,
   logout,
   refreshToken,
   getMe,
@@ -75,6 +76,7 @@ router.post('/phone/verify-otp', rateLimiter.otp, phoneVerifyOTP);
 // Session management
 router.post('/logout', authenticate, logout);
 router.get('/me', authenticate, getMe);
+router.post('/age-declaration', authenticate, rateLimiter.createLimiter({ windowMs: 60_000, max: 3, failClosed: true, message: 'Try again in a minute.' }), declareAccountAge);
 router.get('/sessions', authenticate, getSessions);
 router.delete('/sessions/:sessionId', authenticate, revokeSession);
 router.post('/sessions/revoke-all', authenticate, revokeAllSessions);

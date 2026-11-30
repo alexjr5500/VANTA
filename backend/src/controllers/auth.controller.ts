@@ -1,3 +1,4 @@
+import { ageEligibility, parseBirthDate } from '../security/ageEligibility';
 import { Request, Response } from 'express';
 import { randomBytes } from 'crypto';
 import { AuthenticatedRequest, CryptoUtils, SecurityValidator, sessionManager, twoFactorAuth, auditLog, botProtection, GDPRCompliance, config } from '../security';
@@ -22,18 +23,14 @@ export const register = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const parsedDateOfBirth = typeof dateOfBirth === 'string' && dateOfBirth.trim() ? new Date(dateOfBirth) : null;
+    const parsedDateOfBirth = parseBirthDate(dateOfBirth);
     if (dateOfBirth && (!parsedDateOfBirth || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth) || Number.isNaN(parsedDateOfBirth.getTime()) || parsedDateOfBirth.toISOString().slice(0, 10) !== dateOfBirth)) {
       res.status(400).json({ error: 'Enter a valid date of birth' });
       return;
     }
-    if (parsedDateOfBirth) {
-      const today = new Date();
-      const minimumBirthDate = new Date(today.getFullYear() - 13, today.getMonth(), today.getDate());
-      if (parsedDateOfBirth > minimumBirthDate) {
-        res.status(400).json({ error: 'You must be at least 13 years old to create a VANTA account' });
-        return;
-      }
+    if (ageEligibility(parsedDateOfBirth) !== 'adult') {
+      res.status(400).json({ error: 'You must be at least 18 years old to create a VANTA account' });
+      return;
     }
 
     if (!SecurityValidator.isValidEmail(normalizedEmail)) {
@@ -286,7 +283,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       expiresIn: tokenPair.expiresIn,
       suspicious: isSuspicious,
       accountStatus: user.status,
-      user: { id: user.id, email: user.email, username: user.username, fullName: user.fullName, role: user.role, status: user.status },
+      user: { id: user.id, email: user.email, username: user.username, fullName: user.fullName, role: user.role, status: user.status, ageEligibility: ageEligibility(user.dateOfBirth) },
     });
   } catch (error) {
     console.error('[Auth] Login processing failed', error instanceof Error ? error.message : error);
@@ -328,7 +325,7 @@ export const completeLogin2FA = async (req: Request, res: Response): Promise<voi
 
     const user = await prisma.user.findUnique({
       where: { id: challenge.userId },
-      select: { id: true, email: true, username: true, fullName: true, role: true, status: true, twoFactorEnabled: true, twoFactorSecret: true, emailVerified: true, lockedUntil: true },
+      select: { id: true, email: true, username: true, fullName: true, role: true, status: true, twoFactorEnabled: true, twoFactorSecret: true, emailVerified: true, lockedUntil: true, dateOfBirth: true },
     });
 
     if (!user) {
@@ -403,7 +400,7 @@ export const completeLogin2FA = async (req: Request, res: Response): Promise<voi
       expiresIn: finalPair.expiresIn,
       twoFactorVerified: true,
       accountStatus: user.status,
-      user: { id: user.id, email: user.email, username: user.username, fullName: user.fullName, role: user.role, status: user.status },
+      user: { id: user.id, email: user.email, username: user.username, fullName: user.fullName, role: user.role, status: user.status, ageEligibility: ageEligibility(user.dateOfBirth) },
     });
   } catch (error) {
     console.error('[Auth] 2FA login completion failed', error instanceof Error ? error.message : error);
@@ -502,6 +499,7 @@ export const getMe = async (req: AuthenticatedRequest, res: Response): Promise<v
         // owner so the suspended/banned screens can render reason and dates
         // the account holder is permitted to see.
         status: user.status,
+        ageEligibility: ageEligibility(user.dateOfBirth),
         suspendedAt: user.suspendedAt,
         suspendedReason: user.suspendedReason,
         suspendedUntil: user.suspendedUntil,
@@ -967,5 +965,27 @@ export const recordConsent = async (req: AuthenticatedRequest, res: Response): P
     res.status(200).json({ message: 'Consent recorded' });
   } catch (error) {
     res.status(400).json({ error: 'Failed to record consent' });
+  }
+};
+/** One-time declaration by an authenticated legacy account with no birth date.
+ * Record even an underage declaration, so repeated attempts cannot bypass it.
+ * Existing recorded dates are never overwritten by this route.
+ */
+export const declareAccountAge = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  if (!req.user) { res.status(401).json({ error: 'Unauthorized' }); return; }
+  const birthDate = parseBirthDate(req.body?.dateOfBirth);
+  if (!birthDate) { res.status(400).json({ error: 'Enter a valid date of birth.' }); return; }
+  try {
+    const changed = await prisma.user.updateMany({
+      where: { id: req.user.userId, status: 'ACTIVE', dateOfBirth: null },
+      data: { dateOfBirth: birthDate },
+    });
+    if (changed.count !== 1) {
+      res.status(409).json({ error: 'A date of birth is already recorded or the account is restricted. Contact support for corrections.' }); return;
+    }
+    await auditLog.log({ userId: req.user.userId, action: 'ACCOUNT_AGE_DECLARED', severity: 'INFO' });
+    res.json({ ageEligibility: ageEligibility(birthDate) });
+  } catch {
+    res.status(503).json({ error: 'Could not record age eligibility. Try again.' });
   }
 };

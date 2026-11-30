@@ -1,3 +1,4 @@
+import { ageEligibility, parseBirthDate } from '../security/ageEligibility';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../prisma';
@@ -511,6 +512,12 @@ export const buildAuthorizeRequest = async (provider: OAuthProvider, redirectUnk
 
 const exchangeAuthorizationCode = async (provider: OAuthProvider, code: string, codeVerifier: string | undefined) => {
   const { clientId, clientSecret, redirectUri } = providerClientConfig(provider);
+  // Telegram authorization requests always use S256. A missing or damaged
+  // server-side verifier cannot complete the exchange; never retry without it.
+  if (provider === 'telegram' && (!codeVerifier || !/^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier))) {
+    console.warn('[OAuth] token exchange(telegram) rejected: invalid stored PKCE verifier');
+    throw new OAuthError('invalid-state', 'The sign-in request could not be verified. Please try again.');
+  }
   const params = new URLSearchParams({
     grant_type: 'authorization_code',
     code,
@@ -538,7 +545,12 @@ const exchangeAuthorizationCode = async (provider: OAuthProvider, code: string, 
     throw new OAuthError('provider-unavailable', 'The sign-in provider could not be reached. Please try again.');
   }
   const payload = await response.json().catch(() => ({} as Record<string, unknown>));
-  if (!response.ok || typeof payload.id_token !== 'string' || !payload.id_token) {
+  if (!response.ok || typeof payload?.id_token !== 'string' || !payload.id_token) {
+    // Never log the response body, code, token, state or client secret.
+    const knownErrors = ['invalid_client', 'invalid_grant', 'invalid_request', 'unauthorized_client', 'unsupported_grant_type', 'invalid_scope', 'server_error', 'temporarily_unavailable'];
+    const reason = typeof payload?.error === 'string' && knownErrors.includes(payload.error)
+      ? payload.error : response.ok ? 'missing_id_token' : 'unknown_provider_error';
+    console.warn(`[OAuth] token exchange(${provider}) rejected: HTTP ${response.status}; reason=${reason}`);
     throw new OAuthError('login-failed', 'The sign-in could not be completed. Please try again.');
   }
   return String(payload.id_token);
@@ -664,6 +676,7 @@ export const sanitizeUserShape = (user: any) => ({
   avatar: user.avatar || user.profile?.avatarUrl,
   role: user.role,
   status: user.status,
+  ageEligibility: ageEligibility(user.dateOfBirth),
   verified: user.verified,
   emailVerified: user.emailVerified,
   premium: user.premium,
@@ -893,13 +906,11 @@ export const completeOAuthRegistration = async (
     typeof payload.fullName === 'string' && payload.fullName.trim() ? payload.fullName : ticket.name || ''
   ) || null;
   const rawDateOfBirth = typeof payload.dateOfBirth === 'string' ? payload.dateOfBirth : '';
-  const dateOfBirth = new Date(rawDateOfBirth + 'T00:00:00');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(rawDateOfBirth) || Number.isNaN(dateOfBirth.getTime()) || dateOfBirth.toISOString().slice(0, 10) !== rawDateOfBirth) {
+  const dateOfBirth = parseBirthDate(rawDateOfBirth);
+  if (!dateOfBirth) {
     throw new OAuthError('invalid-date-of-birth', 'Enter a valid date of birth.');
   }
-  const today = new Date();
-  const minimumBirthDate = new Date(today.getFullYear() - 13, today.getMonth(), today.getDate());
-  if (dateOfBirth > minimumBirthDate) throw new OAuthError('invalid-date-of-birth', 'You must be at least 13 years old to create a VANTA account.');
+  if (ageEligibility(dateOfBirth) !== 'adult') throw new OAuthError('invalid-date-of-birth', 'You must be at least 18 years old to create a VANTA account.');
 
   let user: any;
   try {

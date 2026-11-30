@@ -631,7 +631,7 @@ export default function PrivacyPage() {
           </section>
           <section>
             <h2 className="text-xl font-bold text-white mb-4">23. CHILDREN AND MINORS</h2>
-            <p>VANTA is not intended for children below the minimum age permitted under applicable law.</p>
+            <p>VANTA is intended for adults aged 18 or older. Users under 18 are not permitted to register or use VANTA.</p>
             <p>We do not knowingly collect personal information from children where doing so is prohibited by applicable law.</p>
             <p>
               If you believe a child has provided personal information to VANTA in violation of applicable requirements,

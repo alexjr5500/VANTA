@@ -126,7 +126,7 @@ describe('/api/analytics authorization (VANTA-002)', () => {
       expiresAt: new Date(Date.now() + 60_000),
     };
     (prisma.session.findUnique as jest.Mock).mockResolvedValue(session);
-    (prisma.user.findUnique as jest.Mock).mockResolvedValue({ id: userId, status: 'ACTIVE', role });
+    (prisma.user.findUnique as jest.Mock).mockResolvedValue({ id: userId, status: 'ACTIVE', role, dateOfBirth: new Date('1990-01-01T00:00:00Z') });
     (prisma.session.update as jest.Mock).mockResolvedValue(session);
   }
 

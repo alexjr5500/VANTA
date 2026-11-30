@@ -664,19 +664,15 @@ export class UserService {
       }
     }
 
-    if (data.dateOfBirth !== undefined) {
-      const value = data.dateOfBirth;
-      if (value === null || value === '') updates.dateOfBirth = null;
-      else {
-        if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error('Date of birth must be a valid calendar date');
-        const parsed = new Date(`${value}T00:00:00.000Z`);
-        if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value || value > new Date().toISOString().slice(0, 10)) throw new Error('Date of birth must be a valid date that is not in the future');
-        updates.dateOfBirth = parsed;
-      }
-    }
-
     const existingUser = await prisma.user.findUnique({ where: { id: userId }, include: { profile: true } });
     if (!existingUser) throw new Error('User not found');
+    // Ordinary profile edits must never erase or change age eligibility.
+    // Permit an unchanged date from older clients, but no new date.
+    if (data.dateOfBirth !== undefined) {
+      const existingDate = existingUser.dateOfBirth?.toISOString().slice(0, 10) || null;
+      const submitted = data.dateOfBirth === '' ? null : data.dateOfBirth;
+      if (submitted !== existingDate) throw new Error('Date of birth cannot be changed here. Contact support for corrections.');
+    }
 
     const profileUsername = updates.username || existingUser.username;
     const profileFullName = updates.fullName ?? existingUser.fullName ?? undefined;
@@ -910,13 +906,13 @@ export class UserService {
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true, passwordHash: true },
+      select: { id: true, email: true, passwordHash: true, emailVerified: true },
     });
     if (!user) throw new Error('Account not found');
     if (!user.passwordHash || !(await CryptoUtils.verifyPassword(user.passwordHash, currentPassword))) {
       throw new Error('Current password is incorrect');
     }
-    if (normalized === (user.email || '').toLowerCase()) {
+    if (normalized === (user.email || '').toLowerCase() && user.emailVerified) {
       throw new Error('That is already your current email address');
     }
 

@@ -200,7 +200,7 @@ useEffect(() => { if (!isLoading && token) router.replace(destination); }, [isLo
       else if (availability === 'taken' || availability === 'checking') nextErrors.username = 'Please choose an available username.';
       if (!fullName.trim()) nextErrors.fullName = 'Enter your display name.';
       if (!dateOfBirth) nextErrors.terms = 'Enter your date of birth.';
-      else { const dob = new Date(dateOfBirth + 'T00:00:00'); const cutoff = new Date(); cutoff.setFullYear(cutoff.getFullYear() - 13); if (Number.isNaN(dob.getTime()) || dob > cutoff) nextErrors.terms = 'You must be at least 13 years old to join VANTA.'; }
+      else { const dob = new Date(dateOfBirth + 'T00:00:00'); const cutoff = new Date(); cutoff.setFullYear(cutoff.getFullYear() - 18); if (Number.isNaN(dob.getTime()) || dob > cutoff) nextErrors.terms = 'You must be at least 18 years old to join VANTA.'; }
       if (!terms) nextErrors.terms = 'Please agree before creating your account.';
       if (Object.keys(nextErrors).length) { setFieldErrors(nextErrors); return; }
       setBusy(true);
@@ -230,7 +230,7 @@ useEffect(() => { if (!isLoading && token) router.replace(destination); }, [isLo
       if (!password) nextErrors.password = 'Create a password.';
       else if (password.length < 8) nextErrors.password = 'Use at least 8 characters.';
       if (!dateOfBirth) nextErrors.terms = 'Enter your date of birth.';
-      else { const dob = new Date(dateOfBirth + 'T00:00:00'); const cutoff = new Date(); cutoff.setFullYear(cutoff.getFullYear() - 13); if (Number.isNaN(dob.getTime()) || dob > cutoff) nextErrors.terms = 'You must be at least 13 years old to join VANTA.'; }
+      else { const dob = new Date(dateOfBirth + 'T00:00:00'); const cutoff = new Date(); cutoff.setFullYear(cutoff.getFullYear() - 18); if (Number.isNaN(dob.getTime()) || dob > cutoff) nextErrors.terms = 'You must be at least 18 years old to join VANTA.'; }
       if (!terms) nextErrors.terms = 'Please agree before creating your account.';
     }
     if (!register && !password) nextErrors.password = 'Enter your password.';
@@ -333,11 +333,11 @@ return (
               {oauthSignup && oauth.email && <div className="auth-oauth-email"><Mail size={15} /><span>{oauth.email}</span></div>}
               {oauthSignup && <Field id="username" label="Username" value={username} onChange={setUsername} placeholder="Choose a username" status={availability} error={fieldErrors.username} />}
               {oauthSignup && <Field id="fullName" label="Display name" value={fullName} onChange={setFullName} placeholder="How should people know you?" error={fieldErrors.fullName} />}
-              {oauthSignup && <div className="auth-field"><label htmlFor="oauthDateOfBirth">Date of birth</label><div className="auth-input-wrap"><input id="oauthDateOfBirth" type="date" className="auth-input" value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} max={new Date(new Date().setFullYear(new Date().getFullYear() - 13)).toISOString().slice(0, 10)} required /></div>{fieldErrors.terms && <span className="auth-field-error"><X size={12} />{fieldErrors.terms}</span>}</div>}
+              {oauthSignup && <div className="auth-field"><label htmlFor="oauthDateOfBirth">Date of birth (18+)</label><div className="auth-input-wrap"><input id="oauthDateOfBirth" type="date" className="auth-input" value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} max={new Date(new Date().setFullYear(new Date().getFullYear() - 18)).toISOString().slice(0, 10)} required /></div>{fieldErrors.terms && <span className="auth-field-error"><X size={12} />{fieldErrors.terms}</span>}</div>}
               {register && !oauthSignup && signupStep === 1 && <Field id="email" label="Email address" value={email} onChange={setEmail} placeholder="you@example.com" type="email" error={fieldErrors.email} />}
               {register && !oauthSignup && signupStep >= 2 && <Field id="username" label="Username" value={username} onChange={setUsername} placeholder="Choose a username" status={availability} error={fieldErrors.username} />}
               {register && !oauthSignup && signupStep === 3 && <Field id="fullName" label="Display name" value={fullName} onChange={setFullName} placeholder="How should people know you?" error={fieldErrors.fullName} />}
-              {register && !oauthSignup && signupStep === 3 && <div className="auth-field"><label htmlFor="dateOfBirth">Date of birth</label><div className="auth-input-wrap"><input id="dateOfBirth" type="date" className="auth-input" value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} max={new Date(new Date().setFullYear(new Date().getFullYear() - 13)).toISOString().slice(0, 10)} required /></div>{fieldErrors.terms && <span className="auth-field-error"><X size={12} />{fieldErrors.terms}</span>}</div>}
+              {register && !oauthSignup && signupStep === 3 && <div className="auth-field"><label htmlFor="dateOfBirth">Date of birth (18+)</label><div className="auth-input-wrap"><input id="dateOfBirth" type="date" className="auth-input" value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} max={new Date(new Date().setFullYear(new Date().getFullYear() - 18)).toISOString().slice(0, 10)} required /></div>{fieldErrors.terms && <span className="auth-field-error"><X size={12} />{fieldErrors.terms}</span>}</div>}
               {!register && <Field id="identifier" label="Email or username" value={identifier} onChange={setIdentifier} placeholder="Email address or username" type="text" error={fieldErrors.identifier} />}
               {(!register || signupStep === 2 || oauthSignup) && !oauthSignup && (
               <div className="auth-field">

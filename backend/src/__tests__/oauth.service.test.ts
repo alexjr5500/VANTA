@@ -507,6 +507,81 @@ describe('handleProviderCallback', () => {
     });
   });
 
+  describe('Telegram callback token exchange', () => {
+    const stateId = 'A1b2C3d4E5f6G7h8I9j0K1';
+    const verifier = 'abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJKLMNOP';
+    beforeEach(() => {
+      (prisma.oAuthState.findUnique as jest.Mock).mockResolvedValue({
+        id: stateId, provider: 'telegram', nonce: 'nonce-1', redirect: '/reels',
+        codeVerifier: verifier, linkingUserId: null, consumedAt: null,
+        expiresAt: new Date(Date.now() + 300_000),
+      });
+      globalThis.fetch = jest.fn()
+        .mockResolvedValueOnce(mockFetchJson({ id_token: signTelegramIdToken() }))
+        .mockResolvedValue(mockFetchJson({ keys: [publicJwk] }));
+    });
+
+    test('exchanges the code using Telegram Basic authentication and stored PKCE, then offers registration', async () => {
+      const { handleProviderCallback } = await import('../services/oauth.service');
+      const result = await handleProviderCallback('telegram', 'synthetic-code', stateId, requestLike() as any);
+      expect(result.kind).toBe('new');
+      expect(result.registrationTicket).toBeTruthy();
+      const [url, options] = (globalThis.fetch as jest.Mock).mock.calls[0];
+      expect(url).toBe('https://oauth.telegram.org/token');
+      expect(options.method).toBe('POST');
+      expect(options.headers.Authorization).toBe('Basic ' + Buffer.from('test-telegram-bot:test-telegram-secret').toString('base64'));
+      const body = new URLSearchParams(options.body);
+      expect(body.get('grant_type')).toBe('authorization_code');
+      expect(body.get('code')).toBe('synthetic-code');
+      expect(body.get('client_id')).toBe('test-telegram-bot');
+      expect(body.get('redirect_uri')).toBe(process.env.TELEGRAM_OAUTH_REDIRECT_URI);
+      expect(body.get('code_verifier')).toBe(verifier);
+      expect(body.has('client_secret')).toBe(false);
+      expect(prisma.providerAccount.create).not.toHaveBeenCalled();
+    });
+
+    test('signs in an already linked Telegram identity', async () => {
+      const { handleProviderCallback } = await import('../services/oauth.service');
+      (prisma.providerAccount.findUnique as jest.Mock).mockResolvedValue({
+        id: 'pa-telegram', userId: 'user-1', provider: 'telegram', providerAccountId: '123456789',
+      });
+      const result = await handleProviderCallback('telegram', 'synthetic-code', stateId, requestLike() as any);
+      expect(result.kind).toBe('linked');
+      expect(result.exchangeCode).toBeTruthy();
+    });
+
+    test('rejects a callback missing the stored PKCE verifier before contacting Telegram', async () => {
+      const { handleProviderCallback } = await import('../services/oauth.service');
+      (prisma.oAuthState.findUnique as jest.Mock).mockResolvedValueOnce({
+        id: stateId, provider: 'telegram', nonce: 'nonce-1', redirect: '/reels',
+        codeVerifier: null, linkingUserId: null, consumedAt: null,
+        expiresAt: new Date(Date.now() + 300_000),
+      });
+      await expect(handleProviderCallback('telegram', 'synthetic-code', stateId, requestLike() as any))
+        .rejects.toMatchObject({ code: 'invalid-state' });
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    });
+
+    test('reports only the protocol error category for a rejected token exchange', async () => {
+      const { handleProviderCallback } = await import('../services/oauth.service');
+      globalThis.fetch = jest.fn().mockResolvedValue({
+        ok: false, status: 401,
+        json: async () => ({ error: 'invalid_client', error_description: 'synthetic-private-detail' }),
+      });
+      const warning = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        await expect(handleProviderCallback('telegram', 'synthetic-code', stateId, requestLike() as any))
+          .rejects.toMatchObject({ code: 'login-failed' });
+        expect(warning).toHaveBeenCalledWith('[OAuth] token exchange(telegram) rejected: HTTP 401; reason=invalid_client');
+        expect(JSON.stringify(warning.mock.calls)).not.toContain('synthetic-private-detail');
+        expect(JSON.stringify(warning.mock.calls)).not.toContain('synthetic-code');
+        expect(prisma.providerAccount.create).not.toHaveBeenCalled();
+      } finally {
+        warning.mockRestore();
+      }
+    });
+  });
+
   describe('redeemExchangeCode', () => {
     test('returns the token pair and marks the code used (single use)', async () => {
       const { redeemExchangeCode } = await import('../services/oauth.service');
@@ -578,7 +653,7 @@ describe('completeOAuthRegistration', () => {
     test('creates a full VANTA account, links the provider, and issues a session', async () => {
       const { completeOAuthRegistration } = await import('../services/oauth.service');
       (prisma.user.create as jest.Mock).mockResolvedValue(mockUser());
-      const result = await completeOAuthRegistration({ ticket: makeTicket(), username: '@GoogleUser' }, requestLike() as any);
+      const result = await completeOAuthRegistration({ ticket: makeTicket(), username: '@GoogleUser', dateOfBirth: '1995-06-15' }, requestLike() as any);
       expect(result.user.username).toBe('googleuser');
       expect(prisma.user.create).toHaveBeenCalledWith(expect.objectContaining({
         data: expect.objectContaining({
@@ -594,6 +669,14 @@ describe('completeOAuthRegistration', () => {
         data: expect.objectContaining({ provider: 'google', providerAccountId: 'google-sub-123', userId: 'user-1' }),
       }));
       expect(result.token).toBeTruthy();
+    });
+
+    test.each([undefined, 'not-a-date', '2999-01-01', `${new Date().getUTCFullYear() - 17}-01-01`])('rejects missing, invalid or underage registration date: %s', async (dateOfBirth) => {
+      const { completeOAuthRegistration } = await import('../services/oauth.service');
+      await expect(completeOAuthRegistration({ ticket: makeTicket(), username: 'newuser', dateOfBirth }, requestLike() as any))
+        .rejects.toMatchObject({ code: 'invalid-date-of-birth' });
+      expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(prisma.providerAccount.create).not.toHaveBeenCalled();
     });
 
     test('rejects an invalid/expired ticket', async () => {
@@ -628,7 +711,7 @@ describe('completeOAuthRegistration', () => {
     test('does not create incomplete users: wallet/settings/prefs/profile are always created', async () => {
       const { completeOAuthRegistration } = await import('../services/oauth.service');
       (prisma.user.create as jest.Mock).mockResolvedValue(mockUser());
-      const result = await completeOAuthRegistration({ ticket: makeTicket(), username: 'completeuser' }, requestLike() as any);
+      const result = await completeOAuthRegistration({ ticket: makeTicket(), username: 'completeuser', dateOfBirth: '1995-06-15' }, requestLike() as any);
       expect(result.user).toBeTruthy();
       const calls = (prisma.user.create as jest.Mock).mock.calls;
       const createdData = calls[0][0]?.data ?? {};

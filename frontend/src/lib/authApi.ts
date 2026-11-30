@@ -23,6 +23,7 @@ export interface AuthUser {
   twoFactorEnabled?: boolean;
   // Account moderation + notice metadata (returned to the authenticated owner).
   status?: string;
+  ageEligibility?: 'adult' | 'underage' | 'required';
   suspendedAt?: string | null;
   suspendedReason?: string | null;
   suspendedUntil?: string | null;
