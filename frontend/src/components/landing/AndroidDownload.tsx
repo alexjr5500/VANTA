@@ -42,7 +42,7 @@ export default function AndroidDownload({ release }: { release: AndroidRelease |
         <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-white/75">
           <li>Download the official APK above using your Android browser.</li>
           <li>Open the downloaded file. If Android requests permission, allow installation from that browser temporarily.</li>
-          <li>Follow Android's installation prompt. Keep Play Protect enabled and do not bypass security warnings.</li>
+          <li>Follow Android&apos;s installation prompt. Keep Play Protect enabled and do not bypass security warnings.</li>
           <li>Turn off the temporary installation permission, then open VANTA and sign in or create an account.</li>
         </ol>
         <p className="text-sm text-white/70">For an update, install over your existing VANTA app. If Android rejects the update, do not uninstall or bypass the warning; contact support.</p>
