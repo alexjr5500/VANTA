@@ -122,6 +122,22 @@ export const fcmProvider: PushProvider = {
     };
 
     if (device.platform === "android") {
+      // Both the FCM launcher intent and the foreground service read this route.
+      // Keep older APKs compatible and only derive an internal route from a valid ID.
+      const androidData = stringifyData(payload.data || {});
+      if (!androidData.route && androidData.conversationId && /^[A-Za-z0-9_-]{1,200}$/.test(androidData.conversationId)) {
+        androidData.route = `/chat?conversation=${encodeURIComponent(androidData.conversationId)}`;
+      }
+      const nativeCallEvents = new Set(["incoming_call", "call_cancelled", "call_answered", "call_declined", "call_ended", "missed_call"]);
+      // Only APKs that explicitly registered support may receive data-only calls.
+      // Legacy clients still depend on Android's automatic notification display.
+      if (device.appVersion === "android-call-v1" && nativeCallEvents.has(payload.type)) {
+        delete message.notification;
+        const data = { ...androidData, type: payload.type, title: payload.title, body: payload.body };
+        message.data = data;
+        message.android = { priority: "high", ttl: ttl * 1000, data };
+      } else {
+      message.data = androidData;
       message.android = {
         // Admin SDK accepts only lower-case high/normal and milliseconds.
         priority: payload.priority === "high" ? "high" : "normal",
@@ -132,10 +148,12 @@ export const fcmProvider: PushProvider = {
           channelId: "vanta_notifications",
           // Android icons are drawable resource names, not web asset URLs.
           ...(payload.icon && /^[a-z][a-z0-9_]*$/.test(payload.icon) ? { icon: payload.icon } : {}),
-          ...(payload.sound ? { sound: payload.sound } : {}),
+          // Web sound URLs are not Android raw resource names.
+          ...(payload.sound && /^[a-z][a-z0-9_]*$/.test(payload.sound) ? { sound: payload.sound } : {}),
         },
-        ...(payload.data ? { data: stringifyData(payload.data) } : {}),
+        data: androidData,
       };
+      }
     } else if (device.platform === "ios") {
       // APNs payload is limited to 4KB — keep data minimal.
       message.ios = {

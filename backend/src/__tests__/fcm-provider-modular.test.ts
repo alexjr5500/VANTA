@@ -123,6 +123,41 @@ describe("FCM modular SDK integration", () => {
     }
   );
 
+  it("routes Android chat pushes to the intended conversation without overriding explicit routes", async () => {
+    process.env.FIREBASE_PROJECT_ID = "synthetic-project";
+    process.env.FIREBASE_CREDENTIALS_JSON = JSON.stringify({ client_email: "synthetic@example.invalid", private_key: "test-only" });
+    const provider = load();
+    const android = { ...device, platform: "android" };
+    await provider.send(android, { ...payload, data: { type: "message", conversationId: "conv-123" } });
+    expect(sendEachForMulticast).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: { type: "message", conversationId: "conv-123", route: "/chat?conversation=conv-123" },
+      android: expect.objectContaining({ data: { type: "message", conversationId: "conv-123", route: "/chat?conversation=conv-123" } }),
+    }));
+    await provider.send(android, { ...payload, data: { conversationId: "conv-123", route: "/chat/requests" } });
+    expect(sendEachForMulticast).toHaveBeenLastCalledWith(expect.objectContaining({ data: { conversationId: "conv-123", route: "/chat/requests" } }));
+    await provider.send(android, { ...payload, data: { conversationId: "../invalid" } });
+    expect(sendEachForMulticast).toHaveBeenLastCalledWith(expect.objectContaining({ data: { conversationId: "../invalid" } }));
+  });
+
+  it.each(["incoming_call", "call_cancelled", "call_answered", "call_declined", "call_ended", "missed_call"])(
+    "sends %s as a high-priority data-only push only for upgraded Android devices",
+    async (type) => {
+      process.env.FIREBASE_PROJECT_ID = "synthetic-project";
+      process.env.FIREBASE_CREDENTIALS_JSON = JSON.stringify({ client_email: "synthetic@example.invalid", private_key: "test-only" });
+      const provider = load();
+      const call = { ...payload, type, ttlSeconds: 90, data: { callId: "call-123", type } };
+      await provider.send({ ...device, platform: "android", appVersion: "android-call-v1" }, call);
+      const native = sendEachForMulticast.mock.calls.at(-1)?.[0];
+      expect(native.notification).toBeUndefined();
+      expect(native.android.notification).toBeUndefined();
+      expect(native.android).toMatchObject({ priority: "high", ttl: 90000, data: { type, callId: "call-123", title: payload.title, body: payload.body } });
+      await provider.send({ ...device, platform: "android", appVersion: "android" }, call);
+      const legacy = sendEachForMulticast.mock.calls.at(-1)?.[0];
+      expect(legacy.notification).toEqual({ title: payload.title, body: payload.body });
+      expect(legacy.android.notification.channelId).toBe("vanta_notifications");
+    }
+  );
+
   it("does not deactivate a device on ambiguous invalid-argument responses", async () => {
     process.env.FIREBASE_PROJECT_ID = "synthetic-project";
     process.env.FIREBASE_CREDENTIALS_JSON = JSON.stringify({ client_email: "synthetic@example.invalid", private_key: "test-only" });

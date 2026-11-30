@@ -545,6 +545,9 @@ const answerCallFromPush = useCallback(async (intent: CallAnswerIntent) => {
     if (!sessionData || !sessionData.offerSdp) {
       return { ok: false, reason: sessionData ? 'unavailable' : 'network' };
     }
+    if (sessionData.status !== 'RINGING' || sessionData.callId !== intent.callId ||
+        sessionData.conversationId !== intent.conversationId || sessionData.callerId !== intent.callerId ||
+        sessionData.calleeId !== userNow.id) return { ok: false, reason: 'unavailable' };
 
     let stream: MediaStream;
     try {

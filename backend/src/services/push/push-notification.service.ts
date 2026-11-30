@@ -318,7 +318,7 @@ async sendToToken(
         { action: "answer", title: "Answer" },
         { action: "decline", title: "Decline" },
       ],
-      data: { type: "incoming_call", callId: session.callId, callerId: session.callerId, conversationId: session.conversationId, callType: session.type },
+      data: { type: "incoming_call", callId: session.callId, callerId: session.callerId, conversationId: session.conversationId, callType: session.type, callerName },
     }, { onlyIfOffline: false });
   }
 

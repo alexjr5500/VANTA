@@ -215,6 +215,7 @@ class MainActivity : Activity() {
                 ))
             }
         }
+        VantaCallNotifications.createChannel(this)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4111)
         }
@@ -254,6 +255,10 @@ class MainActivity : Activity() {
                 "delegation_invite" -> "/settings/security/delegation"
                 else -> intent?.getStringExtra("route") ?: intent?.getStringExtra("url")
             }
+        val callId = intent?.getStringExtra(VantaCallNotifications.EXTRA_CALL_ID)
+        if (callId != null && intent?.action in setOf("com.vanta.app.CALL_ANSWER", "com.vanta.app.CALL_DECLINE")) {
+            VantaCallNotifications.dismiss(this, callId)
+        }
         return route?.takeIf { it.startsWith("/") && !it.startsWith("//") && !it.contains('\\') && it.none { char -> char.isISOControl() } }
     }
 
@@ -546,6 +551,7 @@ class MainActivity : Activity() {
             val payload = JSONObject().apply {
                 put("token", token ?: JSONObject.NULL)
                 put("permission", if (allowed) "granted" else "denied")
+                put("nativeCalls", true)
             }
             target.evaluateJavascript("window.__VANTA_NATIVE_PUSH_STATE__ = " + payload.toString() +
                 ";window.__VANTA_NATIVE_FCM_TOKEN__ = window.__VANTA_NATIVE_PUSH_STATE__.token;" +

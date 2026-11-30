@@ -361,9 +361,11 @@ export const handleChatSocket = (io: Server, cluster?: { ready: () => boolean })
       if (!peer || peer !== to) return;
       // Authoritative transition: only a still-RINGING call can be answered, so
       // a push answer + an in-app answer racing each other never double-answer.
+      const session = await callSessionService.getSession(callId).catch(() => null);
+      if (!session || session.calleeId !== userId || session.callerId !== to || session.conversationId !== conversationId || session.expiresAt <= new Date()) return;
       const result = await callSessionService.transition(callId, ['RINGING'], 'ANSWERED', { answeredBy: userId }).catch(() => null);
-      io.to(`user_${to}`).emit('call_accepted', { callId, conversationId, signal, by: userId });
       if (result?.changed) {
+        io.to(`user_${to}`).emit('call_accepted', { callId, conversationId, signal, by: userId });
         // Stop the ring on the callee's OTHER connected devices.
         io.to(`user_${userId}`).emit('call_ringing_stopped', { callId, conversationId, reason: 'answered' });
         void pushNotificationService.notifyCallResolution(userId, callId, 'call_answered').catch(() => undefined);
@@ -376,9 +378,11 @@ export const handleChatSocket = (io: Server, cluster?: { ready: () => boolean })
       if (!to || !conversationId || !callId) return;
       const peer = await getDirectCallPeer(conversationId, userId);
       if (!peer || peer !== to) return;
+      const session = await callSessionService.getSession(callId).catch(() => null);
+      if (!session || session.calleeId !== userId || session.callerId !== to || session.conversationId !== conversationId) return;
       const result = await callSessionService.transition(callId, ['RINGING'], 'DECLINED').catch(() => null);
-      io.to(`user_${to}`).emit('call_declined', { callId, conversationId, by: userId });
       if (result?.changed) {
+        io.to(`user_${to}`).emit('call_declined', { callId, conversationId, by: userId });
         io.to(`user_${userId}`).emit('call_ringing_stopped', { callId, conversationId, reason: 'declined' });
         void pushNotificationService.notifyCallResolution(userId, callId, 'call_declined').catch(() => undefined);
       }
