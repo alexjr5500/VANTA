@@ -3,6 +3,7 @@ import { analyticsController } from '../controllers/analytics.controller';
 import { authenticateJWT, optionallyAuthenticateJWT } from '../middleware/auth.middleware';
 import { requireRole, AuthenticatedRequest } from '../security/authMiddleware';
 import { Role } from '../security/rbac';
+import { androidLaunchSummary, isReservedAndroidEvent, parseAndroidLaunch, recordAndroidLaunch } from '../services/android-launch-analytics';
 
 const router = Router();
 
@@ -138,7 +139,7 @@ function validateTrackPayload(events: unknown[]): boolean {
     events.every((e) => {
       if (!e || typeof e !== 'object') return false;
       const eventType = (e as any).eventType;
-      if (typeof eventType !== 'string' || eventType.length === 0 || eventType.length > 120) {
+      if (typeof eventType !== 'string' || eventType.length === 0 || eventType.length > 120 || isReservedAndroidEvent(eventType)) {
         return false;
       }
       const body = JSON.stringify(e);
@@ -228,6 +229,22 @@ router.get('/dashboard/snapshot', ...requirePlatformAnalytics, analyticsControll
 // ============================================================
 // Event Tracking (no auth required for basic client telemetry, bounded)
 // ============================================================
+router.get('/android/summary', ...requirePlatformAnalytics, async (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try { res.json({ success: true, data: await androidLaunchSummary() }); }
+  catch { res.status(503).json({ success: false, error: 'Android analytics unavailable' }); }
+});
+router.post('/android/launch', optionallyAuthenticateJWT, requireAnalyticsConsent, async (req: Request, res: Response) => {
+  const input = parseAndroidLaunch(req.body);
+  if (!input || !/VANTAAndroid/.test(req.get('user-agent') || '')) {
+    res.status(400).json({ success: false, error: 'Invalid Android observation' });
+    return;
+  }
+  try {
+    await recordAndroidLaunch(input, (req as AuthenticatedRequest).user?.userId);
+    res.json({ success: true });
+  } catch { res.status(503).json({ success: false, error: 'Android analytics unavailable' }); }
+});
 router.post('/track', optionallyAuthenticateJWT, (req: Request, res: Response, next: NextFunction) => {
   const event = req.body;
   if (!validateTrackPayload([event])) {
