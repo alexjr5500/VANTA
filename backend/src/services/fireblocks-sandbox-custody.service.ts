@@ -5,8 +5,8 @@ import { createHash, createPrivateKey, randomUUID, sign } from 'crypto';
 // the only POST allowed is an estimate. There is deliberately no transaction creation.
 const ORIGIN = 'https://sandbox-api.fireblocks.io';
 const CHAIN_ID = 11155111; // Ethereum Sepolia; no production chain is accepted.
-const MAX_TEST_AMOUNT = 10000000000000000n; // 0.01 test ETH
-const MAX_TEST_FEE = 1000000000000000n; // 0.001 test ETH
+const MAX_TEST_AMOUNT = BigInt('10000000000000000'); // 0.01 test ETH
+const MAX_TEST_FEE = BigInt('1000000000000000'); // 0.001 test ETH
 const id = (value: unknown) => {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(value)) throw new Error('Invalid sandbox identifier');
   return value;
@@ -27,7 +27,7 @@ function decimal(wei: bigint) {
 function toWei(value: unknown): bigint {
   if (typeof value !== 'string' || !/^(0|[1-9][0-9]{0,12})(\.[0-9]{1,18})?$/.test(value)) throw new Error('Invalid provider decimal');
   const [whole, fraction = ''] = value.split('.');
-  return BigInt(whole) * 10n ** 18n + BigInt(fraction.padEnd(18, '0'));
+  return BigInt(whole) * BigInt('10') ** BigInt('18') + BigInt(fraction.padEnd(18, '0'));
 }
 function object(value: unknown): Record<string, any> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid sandbox response');
@@ -113,7 +113,7 @@ export function createSandboxCustodyAdapter(config: {
       // A fee estimate is not a signing-time maximum. Only accept an exact
       // decimal-string networkFee; otherwise require operator review.
       const fee = toWei(estimate.medium?.networkFee);
-      if (fee <= 0n || fee > BigInt(p.maxFeeAtomic)) throw new Error('Sandbox fee estimate outside cap');
+      if (fee <= BigInt('0') || fee > BigInt(p.maxFeeAtomic)) throw new Error('Sandbox fee estimate outside cap');
       return { ...p, estimatedFeeAtomic: fee.toString(), submissionEnabled: false as const };
     },
     async reconcile(intent: SandboxIntent) {
@@ -126,7 +126,7 @@ export function createSandboxCustodyAdapter(config: {
         tx.operation !== 'TRANSFER' || toWei(tx.amountInfo?.amount) !== BigInt(p.amountAtomic)) throw new Error('Sandbox transaction binding mismatch');
       const hash = typeof tx.txHash === 'string' && /^0x[0-9a-f]{64}$/i.test(tx.txHash) ? tx.txHash : null;
       const fee = tx.feeInfo?.networkFee === undefined ? null : toWei(tx.feeInfo.networkFee);
-      const feeWithinCap = fee !== null && fee > 0n && fee <= BigInt(p.maxFeeAtomic);
+      const feeWithinCap = fee !== null && fee > BigInt('0') && fee <= BigInt(p.maxFeeAtomic);
       return { externalTxId: p.externalTxId, providerStatus: id(tx.status), transactionHash: hash,
         feeWithinCap, requiresIndependentChainVerification: true as const, settlementVerified: false as const,
         submissionEnabled: false as const };
