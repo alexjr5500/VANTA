@@ -1,6 +1,20 @@
 "use client";
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { API_BASE_URL } from '@/lib/api';
+
+function recordGoMineDownloadClick() {
+  try {
+    if (new URLSearchParams(window.location.search).get('utm_source') !== 'gomine' ||
+        localStorage.getItem('vanta_cookie_analytics_consent') !== 'granted' ||
+        localStorage.getItem('vanta_cookie_marketing_consent') !== 'granted') return;
+    void fetch(`${API_BASE_URL}/api/analytics/track`, {
+      method: 'POST', keepalive: true, credentials: 'omit',
+      headers: { 'Content-Type': 'application/json', 'x-vanta-analytics-consent': 'granted', 'x-vanta-marketing-consent': 'granted' },
+      body: JSON.stringify({ eventType: 'gomine.apk_download_click', source: 'gomine', path: '/download' }),
+    }).catch(() => {});
+  } catch { /* Never interrupt the APK download. */ }
+}
 import { Download, ShieldCheck, Smartphone } from 'lucide-react';
 import VantaLogo from '@/components/ui/VantaLogo';
 import { useNativeSettings } from '@/lib/nativeSettings';
@@ -29,7 +43,7 @@ export default function AndroidDownload({ release }: { release: AndroidRelease |
         </div>}
         {apple ? <p role="status" className="text-sm text-white/80">APK files are for Android only. Continue using VANTA on the web on your Apple device.</p>
           : current ? <p role="status" className="text-sm text-white/80">Your installed VANTA app is up to date.</p>
-          : release ? <a className="gold-button w-full" href={release.url} referrerPolicy="no-referrer"><Download size={18} aria-hidden="true" />{android ? 'Download latest Android update' : 'Download VANTA for Android'}</a>
+          : release ? <a className="gold-button w-full" href={release.url} onClick={recordGoMineDownloadClick} referrerPolicy="no-referrer"><Download size={18} aria-hidden="true" />{android ? 'Download latest Android update' : 'Download VANTA for Android'}</a>
           : <p role="status" className="text-sm text-white/80">An approved Android release is currently unavailable. Please check again later or continue on the web.</p>}
         <Link className="secondary-button w-full" href="/login">Continue on the web</Link>
         {release && <details className="text-xs text-white/70">
