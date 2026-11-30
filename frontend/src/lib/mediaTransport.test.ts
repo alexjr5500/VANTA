@@ -14,7 +14,7 @@ describe('provider-independent connection contract', () => {
   it('rejects other providers and incomplete credentials without a network call', async () => {
     const room = {connect:vi.fn(async()=>{}),disconnect:vi.fn()};
     const transport = createLiveKitTransport(room);
-    await expect(transport.join({provider:'agora',appId:'test',channel:'room',uid:1,token:'synthetic'})).rejects.toThrow('provider mismatch');
+    await expect(transport.join({provider:'agora',appId:'test',channel:'room',uid:1,token:'synthetic',role:'viewer'})).rejects.toThrow('provider mismatch');
     await expect(transport.join({provider:'livekit',endpoint:'',token:'synthetic',room:'room'})).rejects.toThrow('Incomplete');
     expect(room.connect).not.toHaveBeenCalled();
   });
