@@ -89,6 +89,10 @@ const nextConfig = {
         ],
       },
       {
+        source: '/gomine-visit.html',
+        headers: [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }, { key: 'Content-Security-Policy', value: "frame-ancestors 'self'; sandbox allow-scripts; default-src 'none'; script-src https://app.gomine.social; connect-src https://app.gomine.social; img-src https://app.gomine.social" }],
+      },
+      {
         source: '/images/:path*',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
       },
