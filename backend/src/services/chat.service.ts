@@ -811,6 +811,9 @@ export class ChatService {
         select: { userId: true },
       });
       const senderUsername = message?.sender?.username || "Someone";
+      const senderName = typeof message?.sender?.fullName === "string"
+        ? message.sender.fullName.trim().slice(0, 80) || senderUsername
+        : senderUsername;
       await Promise.all(participants
         .filter(participant => participant.userId !== senderId)
         .map(participant =>
@@ -819,7 +822,7 @@ export class ChatService {
               participant.userId,
               notificationType,
               conversationType === "GROUP" || conversationType === "CHANNEL" ? "Group Activity" : "New Message",
-              `${senderUsername} sent a message`,
+              `${senderName} sent a message`,
               { actorId: senderId, conversationId, senderUsername, entityType: "conversation", entityId: conversationId, messageId, referenceKey: messageId ? `message:${messageId}` : undefined }
             )
             .catch((error: any) => console.error(`[chat] notification failed for ${participant.userId}:`, error?.message || error))
@@ -839,7 +842,7 @@ export class ChatService {
             mentioned.id,
             "mention",
             "You were mentioned",
-            `${senderUsername} mentioned you in a message`,
+            `${senderName} mentioned you in a message`,
             { actorId: senderId, conversationId, messageId, senderUsername, entityType: "conversation", entityId: conversationId, referenceKey: `mention:${messageId}:${mentioned.id}` }
           ).catch((error: any) => console.error(`[chat] mention notification failed for ${mentioned.id}:`, error?.message || error))
         ));
