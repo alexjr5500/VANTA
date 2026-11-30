@@ -1,3 +1,4 @@
+import { recordGoMineAccount } from '../services/gomine-analytics';
 import { ageEligibility, parseBirthDate } from '../security/ageEligibility';
 import { Request, Response } from 'express';
 import { randomBytes } from 'crypto';
@@ -101,6 +102,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
     await auditLog.log({ userId: user.id, action: 'REGISTER_SUCCESS', ipAddress, userAgent });
     await botProtection.recordLegitimateActivity(ipAddress || '');
 
+    await recordGoMineAccount(user.id, req.body.campaignCode);
     res.status(201).json({
       message: 'User registered successfully',
       token: finalTokenPair.accessToken,

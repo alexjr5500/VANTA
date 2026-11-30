@@ -50,6 +50,7 @@ export interface AuthResponse extends ApiResponse {
 }
 
 export interface RegisterPayload {
+  campaignCode?: string;
   email: string;
   username: string;
   password: string;
