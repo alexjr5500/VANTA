@@ -15,6 +15,7 @@ import { CANONICAL_DOMAIN, SOCIAL_IMAGE_URL } from "@/lib/i18n/seo";
 import { ContentCreationProvider } from "@/components/create/ContentCreationContext";
 import { cookies } from "next/headers";
 import AnalyticsWrapper from "@/components/AnalyticsWrapper";
+import AndroidUpdateNotice from "@/components/AndroidUpdateNotice";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { NotificationProvider } from "@/context/NotificationContext";
 import { ChatUnreadProvider } from "@/context/ChatUnreadContext";
@@ -146,6 +147,7 @@ export default async function RootLayout({
               <AuthProvider>
                 <AccountSettingsSync />
                 <AnalyticsWrapper />
+                <AndroidUpdateNotice />
                 <PushProvider>
                   <CallProvider>
                   <ToastProvider>
