@@ -72,6 +72,7 @@ const mainNavItems = [
   { href: '/balance', icon: WalletCards, label: 'VANTA Shop', group: 'Creator & Shop' },
   { href: '/gifts', icon: Gift, label: 'Gifts', group: 'Creator & Shop' },
   { href: '/settings', icon: Settings, label: 'Settings', group: 'Account' },
+  { href: '/download', icon: Sparkles, label: 'Get VANTA app', group: 'Account' },
 ];
 
 // Keep the shell quiet; content and creators provide the visual focus.
@@ -488,7 +489,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('vanta:open-menu', open);
   }, []);
 
-  const isAuthPage = ['/login', '/register', '/forgot-password', '/terms', '/privacy', '/community-guidelines', '/'].includes(pathname || '');
+  const isAuthPage = ['/login', '/register', '/forgot-password', '/terms', '/privacy', '/community-guidelines', '/download', '/'].includes(pathname || '');
   // Chat is a separate application surface with /chat as its only route.
   const isChatPage = pathname?.startsWith('/chat');
   // Conversation view (direct, group, or channel) is immersive; keep the
