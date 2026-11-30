@@ -6,6 +6,7 @@ import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { API_BASE_URL } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import AndroidLaunchTelemetry from "@/components/AndroidLaunchTelemetry";
 
 const ANALYTICS_KEY = "vanta_cookie_analytics_consent";
 const MARKETING_KEY = "vanta_cookie_marketing_consent";
@@ -216,6 +217,7 @@ export default function AnalyticsWrapper() {
 
   return (
     <>
+      <AndroidLaunchTelemetry consent={!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted"} token={token} />
       {!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <Analytics />}
       {!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <SpeedInsights />}
       {pathname === "/login" && !token && promptReady && !authLoading && !promptChoice && (

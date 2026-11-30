@@ -163,6 +163,10 @@ class AnalyticsAPI {
   // Dashboards
   // ============================================================
 
+  async getAndroidLaunchSummary(): Promise<{ firstSeen: number; versionSeen: number; days: number; versions: { versionCode: string | null; count: number }[] }> {
+    return unwrap(`${this.baseUrl}/android/summary`);
+  }
+
   async getDashboardExecutive(): Promise<any> {
     return unwrap<any>(`${this.baseUrl}/dashboard/executive`);
   }

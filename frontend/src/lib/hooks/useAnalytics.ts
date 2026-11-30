@@ -84,6 +84,10 @@ export function useRealtimeMetrics(): AnalyticsState<any> & { subscribe: () => (
   return { data: metrics, metrics, loading, error, subscribe };
 }
 
+export function useAndroidLaunchSummary() {
+  return useAnalyticsData(() => analyticsApi.getAndroidLaunchSummary());
+}
+
 export function useExecutiveDashboard(): AnalyticsState<any> & { refresh: RefreshCallback } {
   return useAnalyticsData(() => analyticsApi.getDashboardExecutive());
 }

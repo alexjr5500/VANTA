@@ -21,6 +21,7 @@ jest.mock('../prisma', () => ({
       findUnique: jest.fn(),
     },
     consentRecord: { findFirst: jest.fn() },
+    analyticsEvent: { createMany: jest.fn(), count: jest.fn(), groupBy: jest.fn() },
   },
 }));
 
@@ -71,6 +72,7 @@ describe('/api/analytics telemetry identity (VANTA-007)', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    (prisma.analyticsEvent.createMany as jest.Mock).mockResolvedValue({ count: 2 });
     (prisma.session.findUnique as jest.Mock).mockResolvedValue({
       id: 'session-authenticated',
       userId: 'real-user',
@@ -165,4 +167,45 @@ describe('/api/analytics telemetry identity (VANTA-007)', () => {
     expect(response.status).toBe(401);
     expect(analyticsEventsService.track).not.toHaveBeenCalled();
   });
+  const install = 'ad7233a4-8b54-4e62-b1de-8a451c1f859a';
+  function launch(body: unknown, consent = 'granted', ua = 'VANTAAndroid') {
+    return fetch(baseUrl + '/api/analytics/android/launch', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-vanta-analytics-consent': consent, 'User-Agent': ua },
+      body: JSON.stringify(body),
+    });
+  }
+
+  test('Android observation requires consent, validates fields and refuses ordinary browser', async () => {
+    expect((await launch({ installation: install, versionCode: 3 }, 'denied')).status).toBe(204);
+    expect((await launch({ installation: install, versionCode: 3 }, 'granted', 'Chrome')).status).toBe(400);
+    expect((await launch({ installation: install, versionCode: -1 })).status).toBe(400);
+    expect((await launch({ installation: install, versionCode: 3, userId: 'victim' })).status).toBe(400);
+    expect(prisma.analyticsEvent.createMany).not.toHaveBeenCalled();
+  });
+
+  test('Android observation uses stable atomic deduplication keys and no raw ID or IP', async () => {
+    expect((await launch({ installation: install, versionCode: 3 })).status).toBe(200);
+    expect((await launch({ installation: install, versionCode: 3 })).status).toBe(200);
+    expect((await launch({ installation: install, versionCode: 4 })).status).toBe(200);
+    const calls = (prisma.analyticsEvent.createMany as jest.Mock).mock.calls as any[];
+    expect(calls[0][0]).toEqual(calls[1][0]);
+    expect(calls[0][0].skipDuplicates).toBe(true);
+    expect(calls[0][0].data[0].id).toBe(calls[2][0].data[0].id);
+    expect(calls[0][0].data[1].id).not.toBe(calls[2][0].data[1].id);
+    expect(JSON.stringify(calls)).not.toContain(install);
+    expect(calls[0][0].data[0].ipAddress).toBeUndefined();
+  });
+
+  test('Android summary requires admin and reserved events cannot use generic telemetry', async () => {
+    expect((await fetch(baseUrl + '/api/analytics/android/summary')).status).toBe(401);
+    const token = signToken('real-user', 'session-authenticated');
+    expect((await fetch(baseUrl + '/api/analytics/android/summary', { headers: { Authorization: 'Bearer ' + token } })).status).toBe(403);
+    const response = await fetch(baseUrl + '/api/analytics/track', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-vanta-analytics-consent': 'granted' },
+      body: JSON.stringify({ eventType: 'android.release.first_seen' }),
+    });
+    expect(response.status).toBe(400);
+    expect(prisma.analyticsEvent.count).not.toHaveBeenCalled();
+  });
+
 });
