@@ -20,8 +20,8 @@ suite('Live roster concurrency against disposable PostgreSQL', () => {
     await pool.query(`
       CREATE TABLE "LiveStream" (id text primary key, "hostId" text NOT NULL, active boolean NOT NULL, status text NOT NULL, "moderationRemovedAt" timestamp, "bannedUsers" text, "peakViewers" int NOT NULL DEFAULT 0, "viewerCount" int NOT NULL DEFAULT 0, "totalViewers" int NOT NULL DEFAULT 0, "updatedAt" timestamp NOT NULL DEFAULT now());
       CREATE TABLE "StreamViewer" (id text primary key, "streamId" text NOT NULL REFERENCES "LiveStream"(id), "userId" text NOT NULL, "joinedAt" timestamp NOT NULL DEFAULT now(), UNIQUE("streamId","userId"));
-      CREATE TABLE "UserSettings" ("userId" text primary key, "liveStreamVisibility" text, "privacyLiveStream" text);
-      CREATE TABLE "Follow" ("followerId" text, "followingId" text);
+      CREATE TABLE "UserSettings" (id text primary key, "userId" text NOT NULL UNIQUE, "liveStreamVisibility" text, "privacyLiveStream" text);
+      CREATE TABLE "Follow" (id text primary key, "followerId" text NOT NULL, "followingId" text NOT NULL, UNIQUE("followerId","followingId"));
     `);
   });
   afterAll(async () => {
@@ -45,9 +45,9 @@ suite('Live roster concurrency against disposable PostgreSQL', () => {
     expect(await metrics()).toEqual({ viewerCount:2, peakViewers:3, totalViewers:4 });
   });
   test('rejects privacy-restricted, banned and ended joins without altering counts', async () => {
-    await pool.query('INSERT INTO "UserSettings" VALUES ($1,$2,$3)',['host','followers','everyone']);
+    await pool.query('INSERT INTO "UserSettings" (id,"userId","liveStreamVisibility","privacyLiveStream") VALUES ($1,$2,$3,$4)',['settings-host','host','followers','everyone']);
     await expect(change(a,'viewer1')).rejects.toThrow('Stream not found');
-    await pool.query('INSERT INTO "Follow" VALUES ($1,$2)',['viewer1','host']);
+    await pool.query('INSERT INTO "Follow" (id,"followerId","followingId") VALUES ($1,$2,$3)',['follow-viewer1-host','viewer1','host']);
     await expect(change(a,'viewer1')).resolves.toBe(1);
     await pool.query('UPDATE "LiveStream" SET "bannedUsers"=$1 WHERE id=$2',['["viewer1"]','live']);
     await expect(change(b,'viewer1')).rejects.toThrow('banned');

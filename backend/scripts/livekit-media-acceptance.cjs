@@ -18,14 +18,17 @@ const { LiveKitService } = require('../src/services/livekit.service.ts');
 const { RoomServiceClient } = require('livekit-server-sdk');
 const service = new LiveKitService();
 const admin = new RoomServiceClient(process.env.LIVEKIT_HOST, process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET);
-const bundle = path.resolve(__dirname, '../../node_modules/livekit-client/dist/livekit-client.umd.min.js');
+// Resolve the installed SDK's public CommonJS/UMD export from the actual
+// frontend workspace. Do not assume a CDN-generated .min.js exists on disk.
+const bundle = require.resolve('livekit-client', { paths: [path.resolve(__dirname, '../../frontend')] });
+assert.match(path.basename(bundle), /^livekit-client\.umd(?:\.min)?\.js$/);
 assert.ok(fs.existsSync(bundle), 'Locked LiveKit browser bundle missing');
 const server = http.createServer((req, res) => {
   if (req.url === '/sdk.js') {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
     fs.createReadStream(bundle).pipe(res);
   } else {
-    res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Security-Policy': "default-src 'self'; connect-src 'self' ws://127.0.0.1:7880; media-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'" });
+    res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Security-Policy': "default-src 'self'; connect-src 'self' ws://127.0.0.1:7880 http://127.0.0.1:7880; media-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'" });
     res.end('<!doctype html><html><body><script src="/sdk.js"></script></body></html>');
   }
 });
