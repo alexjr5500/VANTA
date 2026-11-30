@@ -1,7 +1,8 @@
 import { prisma } from '../prisma';
+import type { Prisma } from '@prisma/client';
 
 /** Shared fresh audience authorization for direct media, chat and gift ingress. */
-export async function assertLiveAudience(stream: { hostId: string; bannedUsers?: string | null }, userId?: string) {
+export async function assertLiveAudience(stream: { hostId: string; bannedUsers?: string | null }, userId?: string, db: Pick<Prisma.TransactionClient, 'userSettings' | 'follow'> = prisma) {
   if (userId) {
     let banned: unknown = [];
     if (stream.bannedUsers) {
@@ -12,8 +13,8 @@ export async function assertLiveAudience(stream: { hostId: string; bannedUsers?:
   }
   if (userId === stream.hostId) return;
   const [settings, follows] = await Promise.all([
-    prisma.userSettings.findMany({ where: { userId: { in: [stream.hostId] } }, select: { userId: true, liveStreamVisibility: true, privacyLiveStream: true } }),
-    userId ? prisma.follow.findMany({ where: { followerId: userId, followingId: { in: [stream.hostId] } }, select: { followingId: true } }) : [],
+    db.userSettings.findMany({ where: { userId: { in: [stream.hostId] } }, select: { userId: true, liveStreamVisibility: true, privacyLiveStream: true } }),
+    userId ? db.follow.findMany({ where: { followerId: userId, followingId: { in: [stream.hostId] } }, select: { followingId: true } }) : [],
   ]);
   const modes = settings.flatMap(s => [s.liveStreamVisibility, s.privacyLiveStream]).filter(Boolean).map(s => String(s).toLowerCase());
   if (modes.some(s => ['nobody', 'noone', 'none'].includes(s)) ||

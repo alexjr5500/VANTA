@@ -110,11 +110,11 @@ describe('LiveService', () => {
     // standalone `liveStream.findFirst` for any test that still references it.
     const tx = (prisma as any).$transaction as jest.Mock;
     tx.mockImplementation(async (txFn: any) => txFn({
-      liveStream: {
-        create: (prisma.liveStream.create as jest.Mock),
-        findFirst: (prisma.liveStream.findFirst as jest.Mock),
-        update: (prisma.liveStream.update as jest.Mock),
-      },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'stream1' }]),
+      liveStream: prisma.liveStream,
+      streamViewer: prisma.streamViewer,
+      userSettings: prisma.userSettings,
+      follow: prisma.follow,
     }));
     (prisma.liveStream.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.userSettings.findMany as jest.Mock).mockResolvedValue([]);
@@ -328,6 +328,7 @@ describe('LiveService', () => {
 
   describe('leaveStream', () => {
     test('should decrement viewer count on leave', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(mockStream);
       (prisma.streamViewer.deleteMany as jest.Mock).mockResolvedValue({ count: 1 });
       (prisma.streamViewer.count as jest.Mock).mockResolvedValue(4);
       (prisma.liveStream.updateMany as jest.Mock).mockResolvedValue({ count: 1 });

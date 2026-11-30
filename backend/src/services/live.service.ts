@@ -1,6 +1,7 @@
 import { getReceivedGiftMetrics, hostedLiveWhere } from './creator.service';
 import { prisma } from "../prisma";
 import { assertLiveAudience } from '../security/liveAudience';
+import { changeLiveViewerRoster } from './live-viewer-roster';
 import { cacheService, CACHE_KEYS, CACHE_TTL } from "./cache.service";
 import { dbPerformanceTracker } from "./monitoring.service";
 import { liveKitService } from "./livekit.service";
@@ -464,55 +465,14 @@ export class LiveService {
   }
 
   async joinStream(streamId: string, userId: string) {
-    const target = await prisma.liveStream.findUnique({
-      where: { id: streamId, moderationRemovedAt: null },
-      select: { hostId: true, active: true, status: true, bannedUsers: true, peakViewers: true },
-    });
-    if (!target || !target.active || target.status !== 'LIVE') {
-      throw new Error('Stream is not live');
-    }
-    await this.assertVisibleTo(target, userId);
-
-    // Check if already joined
-    const existing = await prisma.streamViewer.findUnique({
-      where: { streamId_userId: { streamId, userId } },
-    });
-
-    if (!existing) {
-      await prisma.streamViewer.create({
-        data: { streamId, userId },
-      });
-
-      // Update viewer counts
-      const count = await prisma.streamViewer.count({ where: { streamId } });
-      await prisma.liveStream.update({
-        where: { id: streamId, moderationRemovedAt: null },
-        data: { 
-          viewerCount: count,
-          totalViewers: { increment: 1 },
-          peakViewers: Math.max(count, target.peakViewers),
-        },
-      });
-    }
-
-    cacheService.del(CACHE_KEYS.LIVE_STREAM(streamId)).catch(() => undefined);
-
-    return this.countViewers(streamId);
+    const count = await changeLiveViewerRoster(prisma, streamId, userId, 'join');
+    await Promise.all([cacheService.del(CACHE_KEYS.LIVE_STREAMS), cacheService.del(CACHE_KEYS.LIVE_STREAM(streamId))]).catch(() => undefined);
+    return count;
   }
 
   async leaveStream(streamId: string, userId: string) {
-    await prisma.streamViewer.deleteMany({
-      where: { streamId, userId },
-    });
-
-    const count = await prisma.streamViewer.count({ where: { streamId } });
-    await prisma.liveStream.updateMany({
-      where: { id: streamId, active: true },
-      data: { viewerCount: count },
-    });
-
-    cacheService.del(CACHE_KEYS.LIVE_STREAM(streamId)).catch(() => undefined);
-
+    const count = await changeLiveViewerRoster(prisma, streamId, userId, 'leave');
+    await Promise.all([cacheService.del(CACHE_KEYS.LIVE_STREAMS), cacheService.del(CACHE_KEYS.LIVE_STREAM(streamId))]).catch(() => undefined);
     return count;
   }
 
