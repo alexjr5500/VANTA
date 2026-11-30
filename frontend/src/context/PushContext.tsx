@@ -116,7 +116,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
           pendingPassive.current = true;
           return { ok: false, reason: 'state-changed' };
         }
-        const device = await registerDevice(native.token, { platform: 'android', provider: 'fcm', deviceModel: navigator.userAgent.slice(0, 120), appVersion: 'android' }, token);
+        const device = await registerDevice(native.token, { platform: 'android', provider: 'fcm', deviceModel: navigator.userAgent.slice(0, 120), appVersion: native.nativeCalls ? 'android-call-v1' : 'android' }, token);
         if (!current()) {
           if (device?.isActive) await unregisterDeviceByToken(native.token, token);
           return { ok: false, reason: 'state-changed' };
