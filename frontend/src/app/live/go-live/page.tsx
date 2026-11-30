@@ -67,6 +67,7 @@ import { captureLivePreviewFrame } from '@/lib/livePreviewFrame';
 import { API_BASE_URL, authHeaders } from '@/lib/api';
 import { createSocket, type Socket } from '@/lib/socketClient';
 import { useLiveKit, getLiveKitToken } from '@/lib/hooks/useLiveKit';
+import { beginLiveBenchmark, observeLivePlayback, type LiveBenchmark } from '@/lib/liveBenchmark';
 import { useLiveCamera, type LiveCameraError } from '@/lib/hooks/useLiveCamera';
 import { lockVantaPortrait, unlockVantaPortrait } from '@/lib/orientationLock';
 import { useContentCreation } from '@/components/create/ContentCreationContext';
@@ -211,7 +212,7 @@ const HOST_CHAT_RECONCILE = {
 };
 
 /** Camera <video> that attaches the real device MediaStream. */
-function CameraFeed({ stream, mirror, muted, ariaLabel }: { stream: MediaStream | null; mirror?: boolean; muted?: boolean; ariaLabel?: string }) {
+function CameraFeed({ stream, mirror, muted, ariaLabel, benchmark }: { stream: MediaStream | null; mirror?: boolean; muted?: boolean; ariaLabel?: string; benchmark?: LiveBenchmark }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const video = videoRef.current;
@@ -224,6 +225,10 @@ function CameraFeed({ stream, mirror, muted, ariaLabel }: { stream: MediaStream 
     if (video.srcObject !== stream) video.srcObject = stream;
     video.play().catch(() => undefined);
   }, [stream]);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (video && stream && benchmark) return observeLivePlayback(video, benchmark);
+  }, [stream, benchmark]);
   if (!stream) {
     return (
       <div className="absolute inset-0 grid place-items-center bg-[#050505]">
@@ -314,6 +319,7 @@ export default function GoLivePage() {
   const endLiveRef = useRef<() => void>(() => undefined);
   const endedRef = useRef(false);
   const liveAttemptRef = useRef(false);
+  const hostBenchmark = useRef<LiveBenchmark | undefined>(undefined);
 
   useEffect(() => { phaseRef.current = phase; }, [phase]);
   useEffect(() => { streamIdRef.current = streamData?.id ?? null; }, [streamData?.id]);
@@ -452,6 +458,9 @@ export default function GoLivePage() {
       return;
     }
 
+    hostBenchmark.current?.finish('ended');
+    const benchmark = beginLiveBenchmark('host');
+    hostBenchmark.current = benchmark;
     setPhase('CONNECTING_TO_LIVE');
     setConnectError(null);
     setBusy(true);
@@ -490,6 +499,7 @@ export default function GoLivePage() {
         throw micError;
       }
 
+      benchmark?.mark('capture-ready');
       const { stream: created } = await apiPost<{ stream: StreamDetail }>(
         '/api/live/start',
         { title: title.trim(), category: category || 'Just Chatting', description: `${mode} live`, allowGifts, allowGuests },
@@ -501,7 +511,9 @@ export default function GoLivePage() {
       setStreamData(created);
       streamIdRef.current = created.id;
 
+      benchmark?.mark('room-ready');
       const hostToken = await getLiveKitToken(created.id, token, 'host');
+      benchmark?.mark('token-ready');
 
       // LiveKit acquires the same hardware the preview used and stops the
       // preview tracks, so the on-screen source becomes the published room feed.
@@ -522,11 +534,13 @@ export default function GoLivePage() {
         cameraDeviceId: previewDeviceId || undefined,
         microphoneDeviceId: previewMicDeviceId || undefined,
         mediaStream: state || undefined,
+        benchmark,
       });
 
       setPhase('LIVE');
       toast.success('You are live!');
     } catch (err: any) {
+      benchmark?.finish('failed');
       console.error('Start live failed:', err);
       const mapped: LiveCameraError = err?.code
         ? (err as LiveCameraError)
@@ -1020,9 +1034,9 @@ export default function GoLivePage() {
           animations z-[100]. Never raise the <video> above z-10 or the next
           edit will re-hide the entire Go-Live UI behind the camera feed. */}
       {isLiveRoom && hostStageTiles.length >= 2 ? (
-        <LiveParticipantGrid participants={hostStageTiles} />
+        <LiveParticipantGrid participants={hostStageTiles} benchmark={roomVideo ? hostBenchmark.current : undefined} />
       ) : (
-        <CameraFeed stream={isLiveRoom ? roomVideo || cam.stream : cam.stream} mirror={feedMirror} ariaLabel={isLiveRoom ? 'Live broadcast' : 'Camera preview'} />
+        <CameraFeed stream={isLiveRoom ? roomVideo || cam.stream : cam.stream} mirror={feedMirror} ariaLabel={isLiveRoom ? 'Live broadcast' : 'Camera preview'} benchmark={isLiveRoom && roomVideo ? hostBenchmark.current : undefined} />
       )}
 
       {/* Screen-edge glow so overlay controls stay legible over bright video. */}

@@ -25,6 +25,8 @@ import VerificationBadge from '@/components/ui/VerificationBadge';
 import type { VerificationType } from '@/types/verification';
 import { MicOff, VideoOff } from 'lucide-react';
 import { MAX_STAGE_PARTICIPANTS, stageLayoutFor } from './liveStageLayout';
+import { sameMediaTracks } from '@/lib/livePerformance';
+import { observeLivePlayback, type LiveBenchmark } from '@/lib/liveBenchmark';
 
 export interface StageParticipant {
   id: string;
@@ -47,7 +49,7 @@ export interface StageParticipant {
   speaking?: boolean;
 }
 
-function StageVideo({ stream, muted = false, fit = 'cover' }: { stream: MediaStream | null; muted?: boolean; fit?: 'cover' | 'contain' }) {
+function StageVideo({ stream, muted = false, fit = 'cover', benchmark }: { stream: MediaStream | null; muted?: boolean; fit?: 'cover' | 'contain'; benchmark?: LiveBenchmark }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const video = videoRef.current;
@@ -64,6 +66,10 @@ function StageVideo({ stream, muted = false, fit = 'cover' }: { stream: MediaStr
     video.muted = muted;
     video.play().catch(() => undefined);
   }, [stream, muted]);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (video && stream && benchmark) return observeLivePlayback(video, benchmark);
+  }, [stream, benchmark]);
   useEffect(() => {
     // Browsers may defer audible autoplay until the first user interaction.
     // Retry the same way the Reels feed does: as soon as the user touches/keys
@@ -98,7 +104,7 @@ function StageVideo({ stream, muted = false, fit = 'cover' }: { stream: MediaStr
     </>
   );
 }
-function Tile({ p, fit = 'cover' }: { p: StageParticipant; fit?: 'cover' | 'contain' }) {
+function Tile({ p, fit = 'cover', benchmark }: { p: StageParticipant; fit?: 'cover' | 'contain'; benchmark?: LiveBenchmark }) {
   const noVideo = !p.stream || !p.cameraOn;
   return (
     <div className="absolute inset-0">
@@ -107,7 +113,7 @@ function Tile({ p, fit = 'cover' }: { p: StageParticipant; fit?: 'cover' | 'cont
           through this element — an avatar overlays the black video surface. */}
       {p.stream && (
         <div className="absolute inset-0">
-          <StageVideo stream={p.stream} muted={p.muted === true} fit={fit} />
+          <StageVideo stream={p.stream} muted={p.muted === true} fit={fit} benchmark={benchmark} />
         </div>
       )}
       {noVideo && (
@@ -161,7 +167,7 @@ function Tile({ p, fit = 'cover' }: { p: StageParticipant; fit?: 'cover' | 'cont
     </div>
   );
 }
-export default function LiveParticipantGrid({ participants }: { participants: StageParticipant[] }) {
+export default function LiveParticipantGrid({ participants, benchmark }: { participants: StageParticipant[]; benchmark?: LiveBenchmark }) {
   const tiles = participants.length > 0 ? participants : [];
   const layout = stageLayoutFor(Math.min(tiles.length, MAX_STAGE_PARTICIPANTS));
 
@@ -188,18 +194,21 @@ export default function LiveParticipantGrid({ participants }: { participants: St
   // underlying browser track instances) is reused across ticks so playback is
   // never interrupted; a genuinely new track (re-subscribe / new mic) produces
   // a fresh MediaStream automatically.
-  const streamCache = useRef(new Map<string, { signature: string; stream: MediaStream }>());
+  const streamCache = useRef(new Map<string, MediaStream>());
   const stabilize = (id: string, stream: MediaStream | null): MediaStream | null => {
     if (!stream) {
       streamCache.current.delete(id);
       return null;
     }
-    const signature = stream.getTracks().map((t) => t.id ?? t).join('::');
     const cached = streamCache.current.get(id);
-    if (cached && cached.signature === signature) return cached.stream;
-    streamCache.current.set(id, { signature, stream });
+    if (cached && sameMediaTracks(cached.getTracks(), stream.getTracks())) return cached;
+    streamCache.current.set(id, stream);
     return stream;
   };
+
+  // Discard departed participants' cached streams without stopping tracks
+  // owned by the provider. The cache stays bounded by the live stage.
+  for (const id of streamCache.current.keys()) if (!ordered.some(p => p.id === id)) streamCache.current.delete(id);
 
   // Two-person rooms use a portrait-friendly stacked layout on phones so
   // neither participant is squeezed into a narrow half-width column. On
@@ -244,7 +253,7 @@ export default function LiveParticipantGrid({ participants }: { participants: St
               data-host={p.isHost ? 'true' : undefined}
               data-speaking={p.speaking ? 'true' : undefined}
             >
-              <Tile p={{ ...p, stream: stabilize(p.id, p.stream) }} fit={soloContain ? 'contain' : 'cover'} />
+              <Tile p={{ ...p, stream: stabilize(p.id, p.stream) }} fit={soloContain ? 'contain' : 'cover'} benchmark={p.isHost ? benchmark : undefined} />
             </motion.div>
           );
         })}

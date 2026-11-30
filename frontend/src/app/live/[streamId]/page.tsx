@@ -43,6 +43,7 @@ import { useAuth } from '@/context/AuthContext';
 import { apiGet, apiPost } from '@/lib/apiClient';
 import { useLiveKit, getLiveKitToken } from '@/lib/hooks/useLiveKit';
 import { reconcileLiveMedia } from '@/lib/livePerformance';
+import { beginLiveBenchmark, observeLivePlayback, type LiveBenchmark } from '@/lib/liveBenchmark';
 import { useLiveCamera, type LiveCameraError } from '@/lib/hooks/useLiveCamera';
 import { lockVantaPortrait, unlockVantaPortrait } from '@/lib/orientationLock';
 import { createSocket, type Socket } from '@/lib/socketClient';
@@ -141,7 +142,7 @@ const CHAT_RECONCILE: { idOf: (l: ChatLineLike) => unknown; fingerprintOf: (l: C
 };
 
 /** Attaches a MediaStream (remote host video + audio) to a <video>. */
-function ViewerVideo({ stream, muted = false }: { stream: MediaStream | null; muted?: boolean }) {
+function ViewerVideo({ stream, muted = false, benchmark }: { stream: MediaStream | null; muted?: boolean; benchmark?: LiveBenchmark }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const video = videoRef.current;
@@ -155,6 +156,10 @@ function ViewerVideo({ stream, muted = false }: { stream: MediaStream | null; mu
     video.muted = muted;
     video.play().catch(() => undefined);
   }, [stream, muted]);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (video && stream && benchmark) return observeLivePlayback(video, benchmark);
+  }, [stream, benchmark]);
   useEffect(() => {
     // Browsers defer audible autoplay until the first interaction. On any
     // pointer/touch/key, retry the deferred remote audio (mirrors Reels).
@@ -249,6 +254,7 @@ export default function LiveViewerPage() {
   const phaseRef = useRef<ViewerPhase>('LOADING');
   const guestStatusRef = useRef(guestStatus);
   const loadStreamRef = useRef<() => Promise<void>>(async () => undefined);
+  const viewerBenchmark = useRef<LiveBenchmark | undefined>(undefined);
 
   const EMOJI_PALETTE = ['❤️', '💜', '🔥', '💙', '😂', '😍', '🎉', '👍', '🙌', '👏', '😭', '🥳', '✨', '💎', '🚀'];
 
@@ -595,19 +601,25 @@ socket.on('guest_state', (d: any) => {
   const loadStream = useCallback(async () => {
     if (!token || !streamIdRef.current) return;
     loadStreamRef.current = loadStream;
+    viewerBenchmark.current?.finish('ended');
+    const benchmark = beginLiveBenchmark('viewer');
+    viewerBenchmark.current = benchmark;
     setPhase('LOADING');
     setConnectError(null);
     try {
       const data = await apiGet<StreamDetail>(`/api/live/${streamIdRef.current}`, token);
+      benchmark?.mark('room-ready');
       setStream(data);
       if (!data || !data.active || data.status !== 'LIVE' || !data.liveKitRoom) {
+        benchmark?.finish('ended');
         setPhase('ENDED');
         return;
       }
       setViewers(data.viewerCount ?? 0);
 
       const viewerToken = await getLiveKitToken(streamIdRef.current, token, 'viewer');
-      await connect(viewerToken, data.liveKitRoom, { camera: false, microphone: false });
+      benchmark?.mark('token-ready');
+      await connect(viewerToken, data.liveKitRoom, { camera: false, microphone: false, benchmark });
 
       apiGet<any>(`/api/live/${streamIdRef.current}/chat`, token, { skipCache: true })
         .then((d) => {
@@ -630,6 +642,7 @@ socket.on('guest_state', (d: any) => {
       setupSocket(streamIdRef.current, token);
       setPhase('LIVE');
     } catch (err: any) {
+      benchmark?.finish('failed');
       console.error('Viewer load failed:', err);
       setConnectError(err?.message || 'Unable to connect to the live stream');
       setPhase('ERROR');
@@ -955,9 +968,9 @@ const sendComment = useCallback(() => {
       {/* The live video is the primary interface — full screen. */}
       <div className="absolute inset-0 z-[2]" onClick={handleStageTap}>
         {stageActive ? (
-          <LiveParticipantGrid participants={stageTiles} />
+          <LiveParticipantGrid participants={stageTiles} benchmark={viewerBenchmark.current} />
         ) : remoteVideo ? (
-          <ViewerVideo stream={remoteVideo} muted={isOwn} />
+          <ViewerVideo stream={remoteVideo} muted={isOwn} benchmark={viewerBenchmark.current} />
         ) : (
           <div className="relative flex h-full w-full items-center justify-center bg-[#050505]">
             <span className="pointer-events-none flex flex-col items-center gap-3">

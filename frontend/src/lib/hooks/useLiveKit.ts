@@ -5,10 +5,11 @@ import { Room, RoomEvent, RemoteParticipant, LocalParticipant, ConnectionState, 
 import { apiGet } from '@/lib/apiClient';
 import { applyContinuousAutofocus } from '@/lib/cameraCapture';
 import { liveEncodingTier } from '@/lib/livePerformance';
+import type { LiveBenchmark } from '@/lib/liveBenchmark';
 
 function encodingFor(settings?: MediaTrackSettings | null) {
   const tier = liveEncodingTier(settings);
-  return tier === '1080p' ? VideoPresets.h1080.encoding : tier === '480p' ? VideoPresets.h480.encoding : VideoPresets.h720.encoding;
+  return tier === '1080p' ? VideoPresets.h1080.encoding : tier === '480p' ? VideoPresets.h540.encoding : VideoPresets.h720.encoding;
 }
 
 interface UseLiveKitOptions {
@@ -23,6 +24,7 @@ interface PublishOptions {
   cameraDeviceId?: string;
   microphoneDeviceId?: string;
   mediaStream?: MediaStream;
+  benchmark?: LiveBenchmark;
 }
 
 interface UseLiveKitReturn {
@@ -62,6 +64,7 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
   const [participantCount, setParticipantCount] = useState(0);
 
   const roomRef = useRef<Room | null>(null);
+  const benchmarkRef = useRef<LiveBenchmark | undefined>(undefined);
 
   /** Last camera options used to publish — reused if the user toggles the camera
    *  back on, so re-acquired capture keeps the preview's native orientation
@@ -81,6 +84,8 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
     setIsConnecting(true);
     setError(null);
     setLiveKitToken(token);
+    const benchmark = publish?.benchmark;
+    benchmarkRef.current = benchmark;
 
     try {
       // Create new room if needed
@@ -188,10 +193,12 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
         });
 
         newRoom.on(RoomEvent.Reconnecting, () => {
+          if (roomRef.current === newRoom) benchmarkRef.current?.reconnecting();
           setIsConnecting(true);
         });
 
         newRoom.on(RoomEvent.Reconnected, () => {
+          if (roomRef.current === newRoom) benchmarkRef.current?.reconnected();
           setIsConnecting(false);
         });
       }
@@ -205,13 +212,16 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
       const liveKitUrl = getLiveKitUrl();
       let lastConnectError: unknown;
 
+      benchmark?.mark('signal-start');
       for (let attempt = 0; attempt < 3; attempt += 1) {
         if (attempt > 0) {
           const backoff = attempt === 1 ? 400 : 1200;
           await new Promise((resolve) => setTimeout(resolve, backoff));
         }
         try {
+          benchmark?.attempt();
           await roomRef.current.connect(liveKitUrl, token);
+          benchmark?.mark('connected');
           lastConnectError = null;
           break;
         } catch (err) {
@@ -329,6 +339,7 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
         }
       }
       
+      if (publish?.camera || publish?.microphone) benchmark?.mark('published');
       setLocalParticipant(roomRef.current.localParticipant);
       updateParticipants(roomRef.current);
 
@@ -338,6 +349,7 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
       setIsMicrophoneOn(mic);
 
     } catch (err: any) {
+      benchmark?.finish('failed');
       console.error('LiveKit connection error:', err);
       setError(err.message || 'Failed to connect to the stream');
       setIsConnecting(false);
@@ -347,6 +359,8 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
   }, [updateParticipants]);
 
   const disconnect = useCallback(() => {
+    benchmarkRef.current?.finish('ended');
+    benchmarkRef.current = undefined;
     if (roomRef.current) {
       roomRef.current.disconnect();
     }
@@ -410,6 +424,8 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
   // Cleanup on unmount
   useEffect(() => {
     return () => {
+      benchmarkRef.current?.finish('ended');
+      benchmarkRef.current = undefined;
       if (roomRef.current) {
         roomRef.current.disconnect();
         roomRef.current = null;
