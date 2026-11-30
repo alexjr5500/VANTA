@@ -441,3 +441,55 @@ jobs:
         run: |
           docker run --rm --entrypoint sh vanta-api-ci -ec 'test -s backend/dist/index.js; test -s backend/dist/deploy/migrate-deploy.js; node --version; ffprobe -version; age --version; cd backend; node -e "require(\"sharp\"); require(\"@prisma/client\")"'
           docker run --rm -e DATABASE_URL=postgresql://test:test@127.0.0.1:5432/vanta_test --entrypoint sh vanta-api-ci -ec 'cd backend; ./node_modules/.bin/prisma validate --schema prisma/schema.prisma'
+
+  livekit-media-integration:
+    name: Disposable LiveKit real media and security gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install locked client and backend SDKs
+        run: |
+          npm ci
+          npm --prefix backend install
+      - name: Install isolated browser test tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/vanta-live-browser" --no-save --no-package-lock playwright@1.56.1
+          "$RUNNER_TEMP/vanta-live-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Start disposable loopback LiveKit
+        shell: bash
+        run: |
+          set -euo pipefail
+          key="ci_$(openssl rand -hex 12)"
+          secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$key"
+          echo "::add-mask::$secret"
+          echo "LIVEKIT_API_KEY=$key" >> "$GITHUB_ENV"
+          echo "LIVEKIT_API_SECRET=$secret" >> "$GITHUB_ENV"
+          echo "LIVEKIT_HOST=http://127.0.0.1:7880" >> "$GITHUB_ENV"
+          echo "VANTA_LIVEKIT_ISOLATED_CI=1" >> "$GITHUB_ENV"
+          echo "VANTA_LIVE_BROWSER_PATH=$RUNNER_TEMP/vanta-live-browser/node_modules/playwright" >> "$GITHUB_ENV"
+          node_ip="$(hostname -I | awk '{print $1}')"
+          test -n "$node_ip"
+          config="$RUNNER_TEMP/vanta-livekit-ci.yaml"
+          umask 077
+          printf 'port: 7880\nbind_addresses: ["127.0.0.1"]\nrtc:\n  node_ip: "%s"\n  use_external_ip: false\n  tcp_port: 7881\n  udp_port: 7882\nkeys:\n  "%s": "%s"\n' "$node_ip" "$key" "$secret" > "$config"
+          docker run --detach --name vanta-livekit-ci --network host --mount "type=bind,src=$config,dst=/livekit-ci.yaml,readonly" livekit/livekit-server:v1.13.9 --config /livekit-ci.yaml
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail --max-time 2 http://127.0.0.1:7880/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "LiveKit loopback readiness failed"
+          exit 1
+      - name: Verify real host-to-viewer media, permissions, reconnect and token replay
+        env:
+          TS_NODE_PROJECT: backend/tsconfig.json
+        run: node backend/scripts/livekit-media-acceptance.cjs
+      - name: Tear down isolated server and credentials
+        if: always()
+        run: |
+          docker rm -f vanta-livekit-ci >/dev/null 2>&1 || true
+          rm -f "$RUNNER_TEMP/vanta-livekit-ci.yaml"
