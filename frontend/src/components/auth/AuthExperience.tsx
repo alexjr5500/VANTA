@@ -77,6 +77,7 @@ export default function AuthExperience({ mode }: Props) {
   const [identifier, setIdentifier] = useState('');
   const [fullName, setFullName] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
+  const [campaignCode, setCampaignCode] = useState('');
   const [signupStep, setSignupStep] = useState(1);
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -210,6 +211,7 @@ useEffect(() => { if (!isLoading && token) router.replace(destination); }, [isLo
           username: username.trim().replace(/^@/, ''),
           fullName: fullName.trim() || undefined,
           dateOfBirth,
+          campaignCode: campaignCode === 'GOMINE' ? campaignCode : undefined,
         });
         if (!response.user || !response.token) throw new Error('Invalid authentication response');
         await login(response.user, response.token, response.refreshToken);
@@ -238,7 +240,7 @@ useEffect(() => { if (!isLoading && token) router.replace(destination); }, [isLo
     setBusy(true);
     try {
       const response = register
-        ? await authRegister({ email: email.trim(), username: username.trim().replace(/^@/, ''), password, fullName: fullName.trim() || undefined, dateOfBirth })
+        ? await authRegister({ email: email.trim(), username: username.trim().replace(/^@/, ''), password, fullName: fullName.trim() || undefined, dateOfBirth, campaignCode: campaignCode === 'GOMINE' ? campaignCode : undefined })
         : await authLogin({ identifier: identifier.trim(), password, rememberMe: remember });
       // The backend holds the login for two-factor verification (it never
       // issues a token until the authenticator/backup code is confirmed).
@@ -312,6 +314,7 @@ return (
       <div className="auth-atmosphere" aria-hidden="true"><VantaLogo size={260} /></div>
       <section className="auth-shell" aria-labelledby="auth-title">
         <Logo />
+        {register && <label className="block text-sm">Optional campaign code (allows VANTA to count this new account toward the campaign)<input className="block w-full rounded border p-2" value={campaignCode} maxLength={6} onChange={e => setCampaignCode(e.target.value.toUpperCase())} placeholder="Campaign code" /></label>}
         <header className="auth-header">
           <span className="auth-kicker">VANTA / {register ? 'JOIN' : 'SIGN IN'}</span>
           <h1 id="auth-title">{register ? (oauthSignup ? 'Finish your profile' : signupStep === 1 ? 'Create your account' : signupStep === 2 ? 'Secure your account' : 'Tell us about yourself') : 'Welcome back'}</h1>
