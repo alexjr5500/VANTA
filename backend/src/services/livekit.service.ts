@@ -11,6 +11,20 @@ const LIVEKIT_HOST = process.env.LIVEKIT_HOST || 'http://localhost:7880';
 // Self-hosted removal is not proof of immediate revocation; verify at release.
 export const LIVEKIT_INITIAL_TOKEN_TTL = '5m';
 
+export function isLiveKitCloudHost(host: string): boolean {
+  try {
+    const url = new URL(host);
+    return url.protocol === 'https:' && url.hostname.endsWith('.livekit.cloud') &&
+      !url.username && !url.password && !url.port && url.pathname === '/' && !url.search && !url.hash;
+  } catch { return false; }
+}
+
+/** Cloud compares nbf strictly before the cutoff. Advance one whole second
+ * so a token issued in the same second as the removal is not exempt. */
+export function cloudRevocationCutoff(now = Date.now()): bigint {
+  return BigInt(Math.floor(now / 1000) + 1);
+}
+
 export class LiveKitNotConfiguredError extends Error {
   constructor() {
     super(
@@ -152,7 +166,15 @@ export class LiveKitService {
    */
   async removeParticipant(roomName: string, identity: string): Promise<void> {
     try {
-      await getRoomService().removeParticipant(roomName, identity);
+      const client = getRoomService();
+      if (isLiveKitCloudHost(LIVEKIT_HOST)) {
+        // Native Cloud revocation (supported by SDK >= 2.15.4). Do not use
+        // the default provider clock leeway for security-sensitive removals.
+        await client.removeParticipant(roomName, identity, { revokeTokenTs: cloudRevocationCutoff() });
+      } else {
+        // Self-hosted signaling still requires the separately verified gateway.
+        await client.removeParticipant(roomName, identity);
+      }
     } catch (error) {
       console.error('Error removing participant:', error);
     }
