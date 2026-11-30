@@ -135,6 +135,8 @@ android {
 
 dependencies {
     implementation("androidx.browser:browser:1.8.0")
+    // CallStyle requires AndroidX Core 1.10+; do not rely on the browser transitive dependency.
+    implementation("androidx.core:core:1.15.0")
     implementation(platform("com.google.firebase:firebase-bom:34.5.0"))
     implementation("com.google.firebase:firebase-messaging")
     // Prefer Google fused location; retain Android LocationManager fallback.
