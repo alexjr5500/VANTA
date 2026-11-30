@@ -71,14 +71,6 @@ export default function IncomingCallBanner({
       return;
     }
 
-    // Upgraded Android shells use the OS call channel instead of a second
-    // simultaneous HTML ringtone. Browser and legacy APK behavior is unchanged.
-    const native = (window as Window & { __VANTA_NATIVE_PUSH_STATE__?: { nativeCalls?: boolean; permission?: string } }).__VANTA_NATIVE_PUSH_STATE__;
-    if (native?.nativeCalls === true && native.permission === 'granted') {
-      stopRingtone();
-      return;
-    }
-
     // Lazy single instance. `useEffect` never runs during SSR, so Audio is only
     // ever constructed in the browser.
     if (!audioRef.current) {
