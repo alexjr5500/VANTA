@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback } from 'react';
+import AndroidLaunchMetrics from '@/components/analytics/AndroidLaunchMetrics';
 import { motion } from 'framer-motion';
 import {
   TrendingUp, BarChart3, Users, DollarSign, Activity, Target,
@@ -160,6 +161,7 @@ export default function AnalyticsPage() {
       {/* ======================== EXECUTIVE DASHBOARD ======================== */}
       {activeTab === 'executive' && (
         <div className="space-y-6">
+          <AndroidLaunchMetrics />
           {/* KPI Cards */}
           <div className="grid grid-cols-2  gap-3">
             <MetricCard label="Daily Active Users" value={formatNumber(executive.data?.kpis.dau || 0)} icon={<Users size={18} className="text-white" />} color="from-[#151517]0 to-[#68686c]" loading={executive.loading} />
