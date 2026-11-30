@@ -2,12 +2,23 @@ name: Android production release
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_public_apk:
+        description: 'Publish an approved production APK to the public download center (main only)'
+        type: boolean
+        default: false
+        required: true
 
 permissions:
   contents: read
 
+concurrency:
+  group: android-production-release
+  cancel-in-progress: false
+
 jobs:
   build-release:
+    if: github.ref == 'refs/heads/main'
     name: Build signed production APK and AAB
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -73,3 +84,64 @@ jobs:
         if: always()
         shell: bash
         run: rm -f -- "$ANDROID_KEYSTORE_PATH"
+
+  publish-public-apk:
+    name: Publish approved production APK
+    needs: build-release
+    if: github.ref == 'refs/heads/main' && inputs.publish_public_apk == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified production artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: vanta-android-production
+          path: release-artifact
+      - name: Validate and publish versioned APK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          version="$GITHUB_RUN_NUMBER"
+          [[ "$version" =~ ^[1-9][0-9]*$ ]]
+          tag="vanta-android-$version"
+          name="VANTA-Android-$version.apk"
+          mapfile -t apks < <(find release-artifact -type f -name '*.apk')
+          mapfile -t info < <(find release-artifact -type f -name release-build-info.txt)
+          mapfile -t sums < <(find release-artifact -type f -name release-sha256.txt)
+          test "${#apks[@]}" -eq 1
+          test "${#info[@]}" -eq 1
+          test "${#sums[@]}" -eq 1
+          grep -Fxq "commit=$GITHUB_SHA" "${info[0]}"
+          grep -Fxq "run=$GITHUB_RUN_ID" "${info[0]}"
+          grep -Fxq "versionCode=$version" "${info[0]}"
+          grep -Fxq 'package=com.vanta.app' "${info[0]}"
+          grep -Eq '^signerSha256=[a-f0-9]{64}$' "${info[0]}"
+          expected=$(awk '$2 ~ /^android\/app\/build\/outputs\/apk\/release\/[^/]+\.apk$/ {print $1}' "${sums[0]}")
+          [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+          actual=$(sha256sum "${apks[0]}" | cut -d ' ' -f 1)
+          test "$actual" = "$expected"
+          # Never replace an existing tag or publish an older Android version.
+          tags=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name')
+          while IFS= read -r previous; do
+            if [[ "$previous" =~ ^vanta-android-([1-9][0-9]{0,9})$ ]]; then
+              if (( BASH_REMATCH[1] >= version )); then
+                echo 'Refusing to reuse or downgrade an Android release version.'
+                exit 1
+              fi
+            fi
+          done <<< "$tags"
+          mkdir -p publish
+          cp "${apks[0]}" "publish/$name"
+          printf '%s  %s\n' "$expected" "$name" > "publish/$name.sha256"
+          cp "${info[0]}" publish/release-build-info.txt
+          gh release create "$tag" --draft --target "$GITHUB_SHA" \
+            --title "VANTA Android 0.1.$version" \
+            --notes "Official production Android APK. Package: com.vanta.app. Version code: $version. Build commit: $GITHUB_SHA. SHA-256: $expected." \
+            "publish/$name" "publish/$name.sha256" publish/release-build-info.txt
+          gh release edit "$tag" --draft=false --latest
