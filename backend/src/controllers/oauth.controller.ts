@@ -1,3 +1,4 @@
+import { recordGoMineAccount } from '../services/gomine-analytics';
 import { Request, Response } from 'express';
 import { auditLog } from '../security';
 import {
@@ -174,6 +175,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
   }
   try {
     const result = await completeOAuthRegistration({ ticket, username, fullName, dateOfBirth }, req);
+    await recordGoMineAccount(result.user.id, req.body.campaignCode);
     res.status(200).json({
       message: 'Account created successfully',
       token: result.token,
