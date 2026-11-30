@@ -86,7 +86,7 @@ export function createSandboxCustodyAdapter(config: {
     // Bind the reference to the invoice, not the amount or attempt. Changes must
     // never create a second provider reference for the same invoice.
     const externalTxId = 'vanta-sbx-' + createHash('sha256').update(invoiceId).digest('hex').slice(0, 40);
-    return { externalTxId, amountAtomic: amount.toString(), maxFeeAtomic: fee.toString(),
+    return { externalTxId, blockchainId: mapping.blockchainId, amountAtomic: amount.toString(), maxFeeAtomic: fee.toString(),
       transaction: { operation: 'TRANSFER', assetId: mapping.assetId,
         source: { type: 'VAULT_ACCOUNT', id: mapping.sourceVaultId },
         destination: { type: 'VAULT_ACCOUNT', id: mapping.treasuryVaultId },
