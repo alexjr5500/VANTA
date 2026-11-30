@@ -175,15 +175,7 @@ export default function AnalyticsWrapper() {
     };
   }, [token, accountId, authLoading, revision]);
 
-  useEffect(() => {
-    if (sensitiveRoute || !consentIsCurrent || consentLoading || marketingConsent !== "granted") return;
-    const script = document.createElement("script");
-    script.src = "https://app.gomine.social/api/visit/v.js";
-    script.async = true;
-    script.dataset.vantaMarketingConsent = "true";
-    document.head.appendChild(script);
-    return () => script.remove();
-  }, [consentIsCurrent, consentLoading, marketingConsent, sensitiveRoute]);
+
 
   const saveConsent = async (analytics: boolean, marketing: boolean) => {
     if (token) {
@@ -217,10 +209,13 @@ export default function AnalyticsWrapper() {
 
   return (
     <>
+      {pathname === "/download" && !token && consentIsCurrent && !consentLoading && marketingConsent === "granted" && (
+        <iframe title="GoMine visit measurement" sandbox="allow-scripts" hidden src="/gomine-visit.html" referrerPolicy="origin" />
+      )}
       <AndroidLaunchTelemetry consent={!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted"} token={token} />
       {!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <Analytics />}
       {!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <SpeedInsights />}
-      {pathname === "/login" && !token && promptReady && !authLoading && !promptChoice && (
+      {(pathname === "/login" || pathname === "/download") && !token && promptReady && !authLoading && !promptChoice && (
         <aside
           role="dialog"
           aria-label="Cookie preferences"
