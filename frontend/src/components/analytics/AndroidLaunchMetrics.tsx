@@ -14,7 +14,7 @@ export default function AndroidLaunchMetrics() {
         <div><p className="text-xs">Distinct app/version observations</p><p className="text-2xl font-semibold">{summary.data.versionSeen.toLocaleString()}</p></div>
       </div>
       <h3 className="mt-4 text-sm font-medium">Observed versions (top 20)</h3>
-      <ul className="mt-2 space-y-1 text-sm">{summary.data.versions.map(v => <li key={v.versionCode} className="flex justify-between"><span>0.1.{v.versionCode}</span><span>{v.count.toLocaleString()}</span></li>)}</ul>
+      <ul className="mt-2 space-y-1 text-sm">{summary.data.versions.map(v => <li key={v.versionCode ?? "unknown"} className="flex justify-between"><span>{v.versionCode ? "0.1." + v.versionCode : "Unknown"}</span><span>{v.count.toLocaleString()}</span></li>)}</ul>
     </>}
     <p className="mt-3 text-xs text-[var(--text-secondary)]">Consent-based, self-reported app observations, not verified installs or unique people. WebView storage resets can count again. APK asset downloads are reported separately in GitHub Releases.</p>
   </section>;
