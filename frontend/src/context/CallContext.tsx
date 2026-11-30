@@ -91,7 +91,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // notification. Params: vantaCall, callId, conversation, caller, type, name.
   // --------------------------------------------------------------------------
   useEffect(() => {
-    if (!token || !user) return;
+    // A cold start must wait for the authenticated signaling socket instance.
+    if (!token || !user || !socket) return;
     const params = new URLSearchParams(window.location.search);
     const intent = params.get('vantaCall');
     if (intent !== 'answer' && intent !== 'decline') return;
@@ -137,7 +138,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     url.searchParams.delete('name');
     window.history.replaceState(null, '', url.toString());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, user]);
+  }, [token, user, socket]);
 
   const value = useMemo<CallContextValue>(
     () => ({ chatCalls, setCallTarget }),
