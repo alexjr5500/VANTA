@@ -1,3 +1,4 @@
+import { GOMINE_ACCOUNT, gomineSummary } from '../services/gomine-analytics';
 import { NextFunction, Request, Response, Router } from 'express';
 import { analyticsController } from '../controllers/analytics.controller';
 import { authenticateJWT, optionallyAuthenticateJWT } from '../middleware/auth.middleware';
@@ -139,7 +140,7 @@ function validateTrackPayload(events: unknown[]): boolean {
     events.every((e) => {
       if (!e || typeof e !== 'object') return false;
       const eventType = (e as any).eventType;
-      if (typeof eventType !== 'string' || eventType.length === 0 || eventType.length > 120 || isReservedAndroidEvent(eventType)) {
+      if (typeof eventType !== 'string' || eventType.length === 0 || eventType.length > 120 || eventType === GOMINE_ACCOUNT || isReservedAndroidEvent(eventType)) {
         return false;
       }
       const body = JSON.stringify(e);
@@ -229,6 +230,11 @@ router.get('/dashboard/snapshot', ...requirePlatformAnalytics, analyticsControll
 // ============================================================
 // Event Tracking (no auth required for basic client telemetry, bounded)
 // ============================================================
+router.get('/gomine/summary', ...requirePlatformAnalytics, async (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try { res.json({ success: true, data: await gomineSummary() }); }
+  catch { res.status(503).json({ success: false, error: 'Campaign analytics unavailable' }); }
+});
 router.get('/android/summary', ...requirePlatformAnalytics, async (_req: Request, res: Response) => {
   res.setHeader('Cache-Control', 'no-store');
   try { res.json({ success: true, data: await androidLaunchSummary() }); }
