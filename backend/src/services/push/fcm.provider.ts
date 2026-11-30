@@ -128,6 +128,15 @@ export const fcmProvider: PushProvider = {
       if (!androidData.route && androidData.conversationId && /^[A-Za-z0-9_-]{1,200}$/.test(androidData.conversationId)) {
         androidData.route = `/chat?conversation=${encodeURIComponent(androidData.conversationId)}`;
       }
+      const nativeCallEvents = new Set(["incoming_call", "call_cancelled", "call_answered", "call_declined", "call_ended", "missed_call"]);
+      // Only APKs that explicitly registered support may receive data-only calls.
+      // Legacy clients still depend on Android's automatic notification display.
+      if (device.appVersion === "android-call-v1" && nativeCallEvents.has(payload.type)) {
+        delete message.notification;
+        const data = { ...androidData, type: payload.type, title: payload.title, body: payload.body };
+        message.data = data;
+        message.android = { priority: "high", ttl: ttl * 1000, data };
+      } else {
       message.data = androidData;
       message.android = {
         // Admin SDK accepts only lower-case high/normal and milliseconds.
@@ -144,6 +153,7 @@ export const fcmProvider: PushProvider = {
         },
         data: androidData,
       };
+      }
     } else if (device.platform === "ios") {
       // APNs payload is limited to 4KB — keep data minimal.
       message.ios = {
