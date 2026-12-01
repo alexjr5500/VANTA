@@ -3817,6 +3817,33 @@ html.light .vanta-direct-chat .vanta-bubble-own,
 html.light .vanta-direct-chat .vanta-bubble-own :is([class~="text-white"],[class~="text-white/75"],[class~="text-white/85"],[class~="text-white/60"],[class~="text-white/50"],[class~="text-white/40"]) { color: #fff; }
 .vanta-direct-chat :is(button,textarea):focus-visible { outline: 2px solid #a78bfa; outline-offset: 1px; }
 
+/* Full-width expression panel replaces the keyboard in the reserved footer.
+   The visible viewport variable also bounds the panel when search opens the IME. */
+.vanta-direct-chat .vanta-chat-emoji-panel {
+  margin: 8px -10px 0;
+  height: min(300px, calc(var(--chat-viewport-height, 100dvh) * .42));
+  max-height: max(0px, calc(var(--chat-viewport-height, 100dvh) - 200px));
+  background: var(--chat-chrome);
+  color: var(--chat-ink);
+  border-color: var(--chat-border);
+}
+.vanta-direct-chat .vanta-chat-expression-search {
+  background: var(--chat-input);
+  color: var(--chat-ink);
+  border: 1px solid var(--chat-border);
+}
+.vanta-direct-chat .vanta-chat-expression-search::placeholder { color: var(--chat-muted); }
+.vanta-direct-chat .vanta-chat-expression-tab[aria-pressed="true"],
+.vanta-direct-chat .vanta-chat-expression-option:hover {
+  color: var(--chat-ink);
+  background: rgba(114,54,201,.22);
+}
+.vanta-direct-chat .vanta-chat-expression-option { color: var(--chat-ink); }
+.vanta-direct-chat .vanta-composer-emoji[aria-expanded="true"] {
+  background: rgba(114,54,201,.22);
+  color: #a78bfa;
+}
+
 /* Floating reaction picker lives in the history pane, not the action footer. */
 .vanta-direct-chat .vanta-chat-reaction-picker {
   width: min(320px, calc(100% - 16px));
