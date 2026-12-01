@@ -77,7 +77,15 @@ export async function getCommunityInsights(kind: CommunityKind, id: string, user
         select: { id: true, type: true, createdAt: true, _count: { select: { channelViews: true, channelComments: true, reactions: true } } },
       }),
     ]);
-    return { views, comments, reactions, topPosts };
+    // Seven bounded, non-overlapping 24-hour windows; membership history
+    // records only current participants, not departures or historical net growth.
+    const joins = await Promise.all(Array.from({ length: 7 }, async (_, index) => {
+      const start = new Date(since.getTime() + index * 86400000);
+      const end = new Date(start.getTime() + 86400000);
+      const count = await prisma.participant.count({ where: { conversationId, createdAt: { gte: start, lt: end } } });
+      return { start, end, count };
+    }));
+    return { views, comments, reactions, topPosts, joins };
   })() : null;
   return { members: entity._count.members, messagesLast7Days: messages, currentMembersJoinedLast7Days: recentMembers, asOf: now, auditEnabled: config.auditLog.enabled, recentActions: rows.map(row => safeCommunityAction(kind, id, row)).filter(Boolean), ...(kind === "channel" ? { channelEngagement } : {}) };
 }
