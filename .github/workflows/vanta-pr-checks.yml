@@ -576,7 +576,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      VANTA_QA_KEYSTORE_PATH: ${{ runner.temp }}/vanta-liveqa.jks
+      VANTA_QA_KEYSTORE_PATH: ${{ github.workspace }}/vanta-liveqa-ci.jks
       VANTA_QA_KEYSTORE_PASSWORD: disposable-ci-only
       VANTA_QA_KEY_ALIAS: liveqa-ci
       VANTA_QA_KEY_PASSWORD: disposable-ci-only
