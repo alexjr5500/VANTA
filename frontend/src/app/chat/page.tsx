@@ -37,7 +37,9 @@ import { useNotifications } from '@/context/NotificationContext';
 import VideoTrimModal from '@/components/video/VideoTrimModal';
 import type { VideoTrimResult } from '@/components/video/VideoTrimEditor';
 import { VoiceNotePlayer, VideoFullscreenPlayer } from '@/components/messages/ChatMediaPlayer';
-import EmojiPicker from '@/components/create/EmojiPicker';
+import ChatEmojiPanel from '@/components/messages/ChatEmojiPanel';
+import { insertChatEmoji } from '@/lib/chatEmojiSearch';
+import { chatMediaFile, type ChatPanelMedia } from '@/lib/chatPanelMedia';
 import { activeReplyFor, createReply, type ReplyState } from '@/lib/replyState';
 import { hasVisibleReadReceipt, outgoingReceiptState, shouldRefreshReadReceipts } from '@/lib/messageReceipt';
 import { isSecureMediaContext, mapMediaError } from '@/lib/mediaPermissions';
@@ -590,6 +592,15 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [chatGalleryStatus, setChatGalleryStatus] = useState<NativeGalleryStatus>('unavailable');
   const [chatPickingMediaId, setChatPickingMediaId] = useState<string | null>(null);
   const [composerEmojiOpen, setComposerEmojiOpen] = useState(false);
+  const emojiCaretRef = useRef<{ start: number; end: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!composerEmojiOpen || !messageInputRef.current) return;
+    const input = messageInputRef.current;
+    input.style.height = 'auto';
+    input.style.height = `${Math.min(input.scrollHeight, 100)}px`;
+    const caret = emojiCaretRef.current;
+    if (caret) input.setSelectionRange(caret.start, caret.end);
+  }, [composerEmojiOpen, messageInput]);
   useEffect(() => {
     if (!showAttachmentSheet) return;
     const refresh = () => {
@@ -1387,6 +1398,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     setReplyingTo(null);
     setEditingMessage(null);
     setMessageInput('');
+    setComposerEmojiOpen(false);
+    emojiCaretRef.current = null;
     if (activeConversationRef.current) socketRef.current?.emit('leave_conversation', activeConversationRef.current);
     entityInfoRequestRef.current += 1;
     managementSearchRequestRef.current += 1;
@@ -1440,6 +1453,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     setEditingMessage(null);
     closeMessageSelection();
     setMessageInput('');
+    setComposerEmojiOpen(false);
+    emojiCaretRef.current = null;
     setActiveConversation(null);
     setMessages([]);
     setShowMobileList(true);
@@ -1532,6 +1547,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         setReplyingTo(null);
         setEditingMessage(null);
         setMessageInput('');
+        setComposerEmojiOpen(false);
+        emojiCaretRef.current = null;
         setShowMobileList(true);
         setDetailsOpen(false);
         setEditEntityOpen(false);
@@ -2120,6 +2137,31 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     }
   };
 
+  const toggleComposerEmoji = () => {
+    if (recordingState !== 'idle') return;
+    if (composerEmojiOpen) { setComposerEmojiOpen(false); return; }
+    const input = messageInputRef.current;
+    emojiCaretRef.current = { start: input?.selectionStart ?? messageInput.length, end: input?.selectionEnd ?? messageInput.length };
+    input?.blur();
+    setShowAttachmentSheet(false);
+    setComposerEmojiOpen(true);
+  };
+
+  const insertComposerEmoji = (emoji: string) => {
+    const caret = emojiCaretRef.current ?? { start: messageInput.length, end: messageInput.length };
+    const result = insertChatEmoji(messageInput, emoji, caret.start, caret.end);
+    emojiCaretRef.current = { start: result.caret, end: result.caret };
+    setMessageInput(result.text);
+  };
+
+  const attachChatPanelMedia = (media: ChatPanelMedia) => {
+    if (!activeConversation || editingMessage || recordingState !== 'idle' || isUploadingAttachment || hasBusyDraft(attachmentDrafts)) return;
+    const file = chatMediaFile(media);
+    const previewUrl = URL.createObjectURL(file);
+    setAttachmentDrafts(previous => addDrafts(previous, [{ file, fileType: 'IMAGE' }], () => previewUrl));
+    setComposerEmojiOpen(false);
+  };
+
   const sendComposer = () => {
     if (!activeConversation || (!messageInput.trim() && !attachmentDrafts.length)) return;
     const hasReadyOrFailed = attachmentDrafts.some(item => item.status === 'ready' || item.status === 'failed');
@@ -2133,6 +2175,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       void sendCurrentMessage();
     }
     // Collapse the auto-expanding composer back to a single line after sending.
+    setComposerEmojiOpen(false);
+    emojiCaretRef.current = null;
     resetComposerHeight();
   };
 
@@ -2231,7 +2275,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     longPressTimerRef.current = setTimeout(() => {
       swipeStartRef.current = null;
       longPressedMessageRef.current = message.id;
-      if (directConversation) messageInputRef.current?.blur();
+      if (directConversation) { messageInputRef.current?.blur(); setComposerEmojiOpen(false); }
       setSelectedMessageIds(current => current.size ? new Set([...current, message.id]) : new Set([message.id]));
       if ('vibrate' in navigator) navigator.vibrate(18);
     }, 420);
@@ -3727,15 +3771,6 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   </section>
                 </>
               )}
-              {composerEmojiOpen && (
-                <div className="absolute bottom-[calc(100%+6px)] left-2 z-[65] max-w-[calc(100vw-16px)]">
-                  <EmojiPicker onEmojiSelect={emoji => {
-                    setMessageInput(current => current + emoji);
-                    setComposerEmojiOpen(false);
-                    messageInputRef.current?.focus({ preventScroll: true });
-                  }} onClose={() => setComposerEmojiOpen(false)} className="max-w-full" />
-                </div>
-              )}
               <div className={cn("flex items-center gap-1.5 bg-transparent px-0 py-0", activeConv.type === 'direct' && 'vanta-direct-input-row')}>
                 {/* Hidden native pickers — each invokes a distinct real device capability */}
                 <input ref={attachmentInputRef} type="file" className="hidden" accept="image/*,video/*" multiple onChange={handleAttachment} />
@@ -3746,7 +3781,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 <button onClick={() => { setComposerEmojiOpen(false); setShowAttachmentSheet(value => !value); }} disabled={isUploadingAttachment || hasBusyDraft(attachmentDrafts)} className="vanta-composer-attachment btn-icon h-10 w-10 shrink-0 rounded-full bg-white/[0.045] disabled:opacity-50" aria-label="Add attachment">{isUploadingAttachment ? <Loader2 size={17} className="animate-spin" /> : <Paperclip size={22} />}</button>
                 )}
                 {activeConv.type === 'direct' && (
-                  <button type="button" aria-label="Choose emoji" aria-expanded={composerEmojiOpen} onClick={() => { setShowAttachmentSheet(false); setComposerEmojiOpen(value => !value); }}
+                  <button type="button" aria-label={composerEmojiOpen ? "Close expression picker" : "Choose emoji, GIF or sticker"} aria-expanded={composerEmojiOpen} disabled={recordingState !== 'idle'} onPointerDown={event => event.preventDefault()} onClick={toggleComposerEmoji}
                     className="vanta-composer-emoji grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/65 hover:text-white"><Smile size={23}/></button>
                 )}
                 <div className="flex-1 relative">
@@ -3756,6 +3791,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     ref={messageInputRef}
                     rows={1}
                     value={messageInput}
+                    onFocus={() => { if (composerEmojiOpen) setComposerEmojiOpen(false); }}
                     onClick={e => mentions.syncCaret(e.currentTarget)}
                     onKeyUp={e => mentions.syncCaret(e.currentTarget)}
                     onChange={e => {
@@ -3851,6 +3887,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   </motion.button>
                 )}
               </div>
+              {activeConv.type === 'direct' && composerEmojiOpen && (
+                <ChatEmojiPanel key={activeConversation} onEmoji={insertComposerEmoji} onMedia={attachChatPanelMedia} onClose={() => setComposerEmojiOpen(false)} onKeyboard={() => { setComposerEmojiOpen(false); messageInputRef.current?.focus({ preventScroll: true }); }} mediaDisabled={Boolean(editingMessage) || recordingState !== 'idle' || isUploadingAttachment || hasBusyDraft(attachmentDrafts)} />
+              )}
             </div> : <div className="shrink-0 border-t border-white/[0.06] bg-[#1F2630] px-3 pb-[max(8px,env(safe-area-inset-bottom))] pt-2"><p className="text-center text-xs text-white/55">Only channel administrators can publish posts.</p><div className="mt-1 flex justify-center gap-3"><button type="button" onClick={()=>setMessageSearchOpen(true)} className="flex min-h-11 flex-1 items-center justify-center gap-2 text-xs text-white/85"><Search size={16}/>Search</button><button type="button" onClick={()=>void toggleMute()} className="flex min-h-11 flex-1 items-center justify-center gap-2 text-xs text-white/85">{activeConv.muted?<Bell size={16}/>:<BellOff size={16}/>} {activeConv.muted?'Unmute':'Mute'}</button></div></div>}
           </>
         ) : (
