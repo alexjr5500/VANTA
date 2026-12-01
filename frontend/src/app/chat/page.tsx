@@ -552,6 +552,7 @@ export default function MessagesPage() {
   const [specialSending, setSpecialSending] = useState(false);
   const specialSendLockRef = useRef(false);
   const pollSubmitLockRef = useRef(false);
+  const [pollSubmitting, setPollSubmitting] = useState(false);
   const musicInputRef = useRef<HTMLInputElement>(null);
   const [createName, setCreateName] = useState('');
   const [createDescription, setCreateDescription] = useState('');
@@ -1559,7 +1560,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       if (leaveDialog) return handled(() => setLeaveDialog(false));
       if (photoCrop) return handled(() => setPhotoCrop(null));
       if (createModalOpen) return handled(() => createBackRef.current());
-      if (pollDraft) return handled(() => setPollDraft(null));
+      if (pollDraft) return handled(() => { if (!pollSubmitLockRef.current) setPollDraft(null); });
       if (selectedMessageIds.size > 0) return handled(() => closeMessageSelection());
       if (memberBrowserOpen && !mediaViewer && !editEntityOpen) return handled(() => setMemberBrowserOpen(false));
       if (mediaViewer || detailsOpen || editEntityOpen || searchParams.get('view')) {
@@ -1683,7 +1684,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     try {
       const result = await apiPost<any>('/api/messages/send', { conversationId: activeConversation, content: JSON.stringify(payload), type, attachments }, token);
       const saved = normalizeMessage(result.data ?? result.message ?? result);
-      setMessages(previous => [...previous.filter(item => item.id !== pendingId && item.id !== saved.id), saved]);
+      if (activeConversationRef.current === activeConversation) setMessages(previous => [...previous.filter(item => item.id !== pendingId && item.id !== saved.id), saved]);
       fetchConversations();
       setSpecialSending(false);
       specialSendLockRef.current = false;
@@ -1753,34 +1754,37 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const submitPoll = async () => {
-    if (!pollDraft || pollSubmitLockRef.current) return;
+    if (!pollDraft || !token || !activeConversation || pollSubmitLockRef.current || specialSendLockRef.current) return;
+    const draft = pollDraft;
+    const conversationId = activeConversation;
+    const question = draft.question.trim();
+    const options = draft.options.map(option => option.trim()).filter(Boolean);
+    if (!question) { showToast?.({ type: 'error', title: 'Add a question', message: 'Enter a question before creating the poll.' }); return; }
+    if (options.length < 2) { showToast?.({ type: 'error', title: 'Add more options', message: 'A poll needs at least two non-empty options.' }); return; }
     pollSubmitLockRef.current = true;
-    const question = pollDraft.question.trim();
-    const options = pollDraft.options.map(option => option.trim()).filter(Boolean);
-    if (!question) { pollSubmitLockRef.current = false; showToast?.({ type: 'error', title: 'Add a question', message: 'Enter a question before creating the poll.' }); return; }
-    if (options.length < 2) { pollSubmitLockRef.current = false; showToast?.({ type: 'error', title: 'Add more options', message: 'A poll needs at least two non-empty options.' }); return; }
-    let imageUrl: string | undefined;
-    let imageAttachment: any[] = [];
-    if (pollDraft.imageFile) {
-      if (!token || !activeConversation) { pollSubmitLockRef.current = false; return; }
-      try {
+    setPollSubmitting(true);
+    try {
+      let imageUrl: string | undefined;
+      let imageAttachment: any[] = [];
+      if (draft.imageFile) {
         const form = new FormData();
-        form.append('file', pollDraft.imageFile);
-        form.append('conversationId', activeConversation);
+        form.append('file', draft.imageFile);
+        form.append('conversationId', conversationId);
         const uploaded = await apiUpload<any>('/api/upload/message', form, token);
         imageUrl = uploaded.url ?? uploaded.data?.url;
         const fileId = uploaded.fileId ?? uploaded.id ?? uploaded.data?.fileId;
         if (!imageUrl || !fileId) throw new Error('Upload did not return a usable image attachment');
-        imageAttachment = [{ fileId, url: imageUrl, fileType: 'IMAGE', fileName: pollDraft.imageFile.name, fileSize: pollDraft.imageFile.size }];
-      } catch (err: any) {
-        showToast?.({ type: 'error', title: 'Poll image upload failed', message: errorMessage(err, { action: 'upload the poll image', context: 'photo', fallback: 'Please choose another image.' }) });
-        pollSubmitLockRef.current = false;
-        return;
+        imageAttachment = [{ fileId, url: imageUrl, fileType: 'IMAGE', fileName: draft.imageFile.name, fileSize: draft.imageFile.size }];
       }
+      if (activeConversationRef.current !== conversationId) return;
+      const sent = await sendSpecialMessage('POLL', { question, options, allowMultiple: draft.allowMultiple, ...(imageUrl ? { imageUrl } : {}), votes: [] }, 'Poll', imageAttachment);
+      if (sent && activeConversationRef.current === conversationId) { setPollDraft(null); setShowAttachmentSheet(false); }
+    } catch (err: any) {
+      if (activeConversationRef.current === conversationId) showToast?.({ type: 'error', title: 'Poll image upload failed', message: errorMessage(err, { action: 'upload the poll image', context: 'photo', fallback: 'Please choose another image.' }) });
+    } finally {
+      pollSubmitLockRef.current = false;
+      setPollSubmitting(false);
     }
-    const sent = await sendSpecialMessage('POLL', { question, options, allowMultiple: pollDraft.allowMultiple, ...(imageUrl ? { imageUrl } : {}), votes: [] }, 'Poll', imageAttachment);
-    if (sent) { setPollDraft(null); setShowAttachmentSheet(false); }
-    pollSubmitLockRef.current = false;
   };
 
   const voteOnPoll = async (message: Message, optionIndex: number) => {
@@ -3800,7 +3804,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       <button type="button" onClick={() => { setShowAttachmentSheet(false); window.requestAnimationFrame(() => fileInputRef.current?.click()); }} className="flex min-w-[70px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white"><FileText size={24}/>File</button>
                       <button type="button" onClick={() => { setShowAttachmentSheet(false); openWallet(); }} disabled={specialSending} className="flex min-w-[70px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white disabled:opacity-40"><WalletIcon size={24}/>Money</button>
                       <button type="button" onClick={() => { setShowAttachmentSheet(false); sendLocationMessage(); }} disabled={specialSending} className="flex min-w-[80px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white disabled:opacity-40"><MapPin size={24}/>Location</button>
-                      <button type="button" onClick={() => { setShowAttachmentSheet(false); setPollDraft({ question: '', options: ['', ''], allowMultiple: false, imageFile: null }); }} disabled={specialSending} className="flex min-w-[75px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white disabled:opacity-40"><BarChart3 size={24}/>Poll</button>
+                      <button type="button" onClick={() => { setShowAttachmentSheet(false); setPollDraft({ question: '', options: ['', ''], allowMultiple: false, imageFile: null }); }} disabled={specialSending || pollSubmitting} className="flex min-w-[75px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white disabled:opacity-40"><BarChart3 size={24}/>Poll</button>
                       <button type="button" onClick={() => { setShowAttachmentSheet(false); setContactPickerOpen(true); }} disabled={specialSending} className="flex min-w-[80px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white disabled:opacity-40"><User size={24}/>Contact</button>
                       <button type="button" onClick={() => { setShowAttachmentSheet(false); musicInputRef.current?.click(); }} disabled={specialSending} className="flex min-w-[70px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white disabled:opacity-40"><Music2 size={24}/>Music</button>
                     </nav>
@@ -3810,11 +3814,12 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               {pollDraft && (
                 <>
                   <section role="dialog" aria-modal="true" aria-label="Create a poll" className="fixed inset-0 z-[90] flex h-[var(--chat-viewport-height,100dvh)] w-screen flex-col overflow-y-auto overscroll-contain bg-[#1F2630] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]">
-                    <header className="sticky top-0 z-10 -mx-4 mb-5 flex h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#1F2630]/95 px-4 backdrop-blur-xl">
-                      <button type="button" onClick={() => setPollDraft(null)} className="grid h-10 w-10 place-items-center rounded-full text-white/75 hover:bg-white/[0.06]" aria-label="Back to chat"><ArrowLeft size={19}/></button>
+                    <header className="sticky top-0 z-10 -mx-4 mb-5 flex h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#1F2630] px-4">
+                      <button type="button" disabled={pollSubmitting} onClick={() => setPollDraft(null)} className="grid h-10 w-10 place-items-center rounded-full text-white/75 hover:bg-white/[0.06]" aria-label="Back to chat"><ArrowLeft size={19}/></button>
                       <h3 className="text-sm font-semibold text-white">Create a poll</h3>
-                      <button type="button" onClick={() => setPollDraft(null)} className="text-xs font-medium text-white/55">Cancel</button>
+                      <button type="button" disabled={pollSubmitting} onClick={() => setPollDraft(null)} className="text-xs font-medium text-white/55">Cancel</button>
                     </header>
+                    <fieldset disabled={pollSubmitting || specialSending} className="min-w-0">
                     <input value={pollDraft.question} onChange={event => setPollDraft(draft => draft ? { ...draft, question: event.target.value } : draft)} maxLength={200} placeholder="Ask a question" className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#161616] px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#d6a83f]/40" />
                     <div className="mt-3 flex items-center gap-3">
                       <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg bg-white/[0.06] px-3 text-xs font-medium text-white/80 hover:bg-white/[0.1]">
@@ -3838,7 +3843,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       ))}
                       {pollDraft.options.length < 10 && <button type="button" onClick={() => setPollDraft(draft => draft ? { ...draft, options: [...draft.options, ''] } : draft)} className="self-start text-[11px] font-semibold text-[#f2c75c]">+ Add option</button>}
                     </div>
-                    <button type="button" onClick={() => void submitPoll()} disabled={specialSending} className="btn-gold sticky bottom-0 mt-6 h-12 w-full shrink-0 rounded-xl text-sm font-semibold disabled:opacity-50">{specialSending ? <><Loader2 size={16} className="mr-2 inline animate-spin"/>Creating poll…</> : "Create poll"}</button>
+                    </fieldset>
+                    <button type="button" onClick={() => void submitPoll()} disabled={specialSending || pollSubmitting || !pollDraft.question.trim() || pollDraft.options.filter(option => option.trim()).length < 2} className="btn-gold sticky bottom-0 mt-6 h-12 w-full shrink-0 rounded-xl text-sm font-semibold disabled:opacity-50">{specialSending || pollSubmitting ? <><Loader2 size={16} className="mr-2 inline animate-spin"/>Creating poll…</> : "Create poll"}</button>
                   </section>
                 </>
               )}
