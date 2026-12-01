@@ -2883,14 +2883,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     } finally { entitySaveInFlightRef.current = false; setIsSavingEntity(false); }
   };
 
-  const confirmOwnershipTransfer = async () => {
-    if (!token || !activeConv || !editEntityId || !ownershipConfirm || activeConv.type === 'direct' || !isManagedOwner || managementBusy || !ownershipConfirm.userId || ownershipConfirm.userId === user?.id || (activeConv.type === 'channel' && !ownershipAcknowledged)) return;
+  const confirmOwnershipTransfer = async (password?: string, code?: string) => {
+    if (!token || !activeConv || !editEntityId || !ownershipConfirm || activeConv.type === 'direct' || !isManagedOwner || managementBusy || !ownershipConfirm.userId || ownershipConfirm.userId === user?.id || (activeConv.type === 'channel' && (!ownershipAcknowledged || !password || !code || !/^\d{6}$/.test(code)))) return;
     const conversationId = activeConv.id;
     const requestId = entityInfoRequestRef.current;
     setManagementBusy('ownership');
     try {
       const endpoint = activeConv.type === 'group' ? 'groups' : 'channels';
-      const updated = await apiPost<any>(`/api/${endpoint}/${editEntityId}/transfer-ownership`, { targetUserId: ownershipConfirm.userId }, token);
+      const updated = await apiPost<any>(`/api/${endpoint}/${editEntityId}/transfer-ownership`, { targetUserId: ownershipConfirm.userId, ...(activeConv.type === 'channel' ? {password, code} : {}) }, token);
       if (entityInfoRequestRef.current !== requestId || activeConversationRef.current !== conversationId) return;
       setManagedEntity(updated);
       setOwnershipConfirm(null);
@@ -4021,10 +4021,15 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                         <p className="mt-1.5 text-[10px] leading-relaxed text-white/40">After confirming, they become the owner and can manage members, permissions and settings. This only takes effect after you confirm.</p>
                       </div>
                       {activeConv.type === 'channel' && <label className="mt-4 flex min-h-12 items-start gap-3 rounded-xl border border-[#d6a83f]/30 p-3 text-sm"><input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-[#d6a83f]" checked={ownershipAcknowledged} onChange={event=>setOwnershipAcknowledged(event.target.checked)}/><span>I understand that I will no longer own this channel and cannot reverse the transfer myself.</span></label>}
-                      <div className="mt-3 flex items-center gap-2">
-                        <button type="button" onClick={() => {setOwnershipConfirm(null);setOwnershipAcknowledged(false);}} disabled={managementBusy === 'ownership'} className="btn-ghost h-9 flex-1 text-xs disabled:opacity-50">Cancel</button>
-                        <button type="button" onClick={() => void confirmOwnershipTransfer()} disabled={managementBusy === 'ownership' || (activeConv.type === 'channel' && !ownershipAcknowledged)} className="btn-gold h-12 flex-1 text-xs disabled:opacity-60">{managementBusy === 'ownership' ? <Loader2 size={14} className="animate-spin"/> : 'Confirm transfer'}</button>
-                      </div>
+                      {activeConv.type === 'channel' ? <form key={ownershipConfirm.userId} className="mt-4 space-y-3" onSubmit={event=>{event.preventDefault();const form=event.currentTarget;const values=new FormData(form);const password=String(values.get('currentPassword')||'');const code=String(values.get('authenticatorCode')||'');form.reset();void confirmOwnershipTransfer(password,code);}}>
+                        <h3 className="text-sm font-semibold">Verify your identity</h3><p className="vanta-channel-muted text-xs leading-relaxed">A current VANTA password and enabled two-step verification are required. Enter a fresh authenticator code; reused codes are rejected.</p>
+                        <label className="block text-sm">Current password<input name="currentPassword" type="password" autoComplete="current-password" required maxLength={1024} className="vanta-channel-panel mt-1 block min-h-12 w-full rounded-xl border px-3 outline-none" disabled={managementBusy==='ownership'}/></label>
+                        <label className="block text-sm">Authenticator code<input name="authenticatorCode" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required className="vanta-channel-panel mt-1 block min-h-12 w-full rounded-xl border px-3 outline-none" disabled={managementBusy==='ownership'}/></label>
+                        <div className="flex gap-2"><button type="button" onClick={()=>{setOwnershipConfirm(null);setOwnershipAcknowledged(false);}} disabled={managementBusy==='ownership'} className="vanta-channel-action min-h-12 flex-1 rounded-xl border text-sm">Cancel</button><button type="submit" disabled={!ownershipAcknowledged||managementBusy==='ownership'} className="min-h-12 flex-1 rounded-xl bg-[#d6a83f] px-2 text-sm font-semibold text-black disabled:opacity-50">{managementBusy==='ownership'?'Verifying…':'Verify and transfer'}</button></div>
+                      </form> : <div className="mt-3 flex items-center gap-2">
+                        <button type="button" onClick={() => setOwnershipConfirm(null)} disabled={managementBusy === 'ownership'} className="btn-ghost h-9 flex-1 text-xs disabled:opacity-50">Cancel</button>
+                        <button type="button" onClick={() => void confirmOwnershipTransfer()} disabled={managementBusy === 'ownership'} className="btn-gold h-12 flex-1 text-xs disabled:opacity-60">{managementBusy === 'ownership' ? <Loader2 size={14} className="animate-spin"/> : 'Confirm transfer'}</button>
+                      </div>}
                     </div>
                   ) : (
                     <div className="mt-3 space-y-0.5">
