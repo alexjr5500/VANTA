@@ -3917,7 +3917,6 @@ html.light .vanta-direct-chat .vanta-bubble-own :is([class~="text-white"],[class
 .vanta-call-screen[data-call-status="ended"] { padding-block: max(16px,var(--chat-safe-top)) max(16px,var(--chat-safe-bottom)); overflow-y: auto; }
 .vanta-direct-chat .vanta-chat-expression-tab { min-height: var(--chat-target); }
 .vanta-direct-chat .vanta-chat-expression-option { min-height: var(--chat-target); }
-.vanta-direct-chat .vanta-chat-reaction-chip { min-height: 36px; padding-inline: 9px; }
 .vanta-direct-chat .vanta-chat-reaction-option { min-height: var(--chat-target); }
 .vanta-direct-chat .vanta-direct-selection-header > button:first-child { min-width: var(--chat-target); }
 .vanta-direct-chat .vanta-direct-selection-actions > button:disabled { opacity: .5; }
@@ -4063,19 +4062,21 @@ html.vanta-keyboard-overlap .vanta-direct-chat .vanta-chat-emoji-panel > div:las
 
 /* Floating reaction picker lives in the history pane, not the action footer. */
 .vanta-direct-chat .vanta-chat-reaction-picker {
-  width: min(320px, calc(100% - 16px));
+  width: min(336px, calc(100% - 16px));
   max-height: min(224px, calc(100% - 16px));
   background: var(--chat-chrome);
   border-color: var(--chat-border);
   color: var(--chat-ink);
   scrollbar-width: thin;
 }
+.vanta-direct-chat .vanta-chat-reaction-picker > div { grid-template-columns: repeat(auto-fit,minmax(44px,1fr)); }
 .vanta-direct-chat .vanta-chat-reaction-option:hover,
 .vanta-direct-chat .vanta-chat-reaction-option[aria-pressed="true"] {
   background: rgba(114,54,201,.22);
 }
 .vanta-direct-chat .vanta-chat-reaction-chip {
-  min-height: 30px;
+  min-height: 36px;
+  padding-inline: 9px;
   background: var(--chat-input);
   border-color: var(--chat-border);
   color: var(--chat-ink);
