@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { authenticateJWT } from "../middleware/auth.middleware";
+import { rateLimiter } from "../security";
 import {
   createChannel,
   getChannels,
@@ -28,7 +29,7 @@ router.post("/:id/join", authenticateJWT, joinChannel);
 router.post("/:id/leave", authenticateJWT, leaveChannel);
 router.post("/:id/messages", authenticateJWT, sendChannelMessage);
 router.get("/:id/messages", authenticateJWT, getChannelMessages);
-router.post("/:id/transfer-ownership", authenticateJWT, transferChannelOwnership);
+router.post("/:id/transfer-ownership", authenticateJWT, rateLimiter.login2fa, transferChannelOwnership);
 router.delete("/:id", authenticateJWT, deleteChannel);
 
 export default router;
