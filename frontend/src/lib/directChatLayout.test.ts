@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
+const chat = read('src/app/chat/page.tsx');
+const css = read('src/app/globals.css');
+
+describe('Direct messaging in-flow layout contract', () => {
+  it('uses an explicit visible viewport height and an independent history scroller', () => {
+    expect(chat).toContain('vanta-direct-screen h-[var(--chat-viewport-height,100dvh)] bottom-auto');
+    expect(chat).toMatch(/ref=\{messagesViewportRef\}[^\n]+min-h-0 flex-1[^\n]+overflow-y-auto/);
+    expect(chat).toContain("activeConv.type === 'direct' ? 'vanta-direct-composer relative' : 'sticky bottom-0'");
+    expect(chat).toContain("activeConv.type === 'direct' ? 'vanta-direct-selection-footer relative' : 'sticky bottom-0'");
+  });
+
+  it('removes the overlapping floating chat architecture', () => {
+    for (const old of ['vanta-floating-chat', '--chat-header-overlap', '--chat-composer-overlap']) {
+      expect(chat).not.toContain(old);
+      expect(css).not.toContain(old);
+    }
+    expect(css).toMatch(/\.vanta-direct-chat \.vanta-direct-wallpaper\s*\{[^}]*margin:\s*0;/);
+    expect(css).toMatch(/\.vanta-direct-chat \.vanta-direct-selection-footer\s*\{[^}]*flex-shrink:\s*0;[^}]*margin:\s*0;/);
+  });
+
+  it('reserves native direct chat insets at the pane boundary and drops the keyboard-covered bottom inset', () => {
+    expect(css).toMatch(/html\.vanta-native-chat-edge \.vanta-direct-chat\s*\{\s*padding-top:\s*var\(--vanta-chat-safe-top, 0px\);\s*padding-bottom:\s*var\(--vanta-chat-safe-bottom, 0px\);/);
+    expect(css).toContain('html.vanta-native-chat-edge.vanta-keyboard-overlap .vanta-direct-chat { padding-bottom: 0; }');
+    expect(css).toContain('html:not(.vanta-native-android) .vanta-direct-chat');
+  });
+
+  it('only follows layout resize when the reader is already near the latest messages', () => {
+    expect(chat).toContain('const observer = new ResizeObserver(');
+    expect(chat).toContain('if (initialScrollDoneRef.current && wasNearBottomRef.current) viewport.scrollTop = viewport.scrollHeight;');
+    expect(chat).toContain('return () => observer.disconnect();');
+  });
+});
