@@ -4,7 +4,8 @@ import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 import ChannelPostEngagement from '@/components/messages/ChannelPostEngagement';
 import ChannelMediaGallery, { type ChannelAlbumItem } from '@/components/messages/ChannelMediaGallery';
 
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react';
+import { captureChatAnchor, restoreChatAnchor, isChatNearBottom, scrollChatMessage } from '@/lib/chatScroll';
 import { useChatSystemBars } from '@/lib/nativeSettings';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -538,6 +539,8 @@ export default function MessagesPage() {
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesViewportRef = useRef<HTMLDivElement>(null);
+  const messagesContentRef = useRef<HTMLDivElement>(null);
+  const prependAnchorRef = useRef<{ conversationId: string; anchor: NonNullable<ReturnType<typeof captureChatAnchor>> } | null>(null);
   const messageInputRef = useRef<HTMLTextAreaElement>(null);
   const mentions = useMentionSuggestions({ value: messageInput, onChange: setMessageInput, token, inputRef: messageInputRef });
   const previousLastMessageIdRef = useRef<string | null>(null);
@@ -547,6 +550,8 @@ const initialScrollDoneRef = useRef(false);
 const wasNearBottomRef = useRef(true);
 const [firstUnreadId, setFirstUnreadId] = useState<string | null>(null);
 const [pendingNewMessage, setPendingNewMessage] = useState(false);
+  const [awayFromLatest, setAwayFromLatest] = useState(false);
+  const directConversation = conversations.some(c => c.id === activeConversation && c.type === 'direct');
 
   const avatarInputRef = useRef<HTMLInputElement>(null);
   // Source of truth for the temporary create-modal image so cleanup (cancel /
@@ -685,9 +690,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   // Live auto-scroll: only follow the newest message when the user is already
   // at (or near) the bottom. When they are reading older messages, keep their
   // position and surface the "New messages" jump indicator instead.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const viewport = messagesViewportRef.current;
-    if (!viewport) { wasNearBottomRef.current = true; return; }
+    if (!viewport) return;
     const lastMessageId = messages.at(-1)?.id ?? null;
     const previousLastMessageId = previousLastMessageIdRef.current;
     previousLastMessageIdRef.current = lastMessageId;
@@ -697,25 +702,27 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     // appends once the reader already has an established position in the thread.
     if (!previousLastMessageId) return;
 
-    const isNearBottom = () => (viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight) < 140;
-    const near = wasNearBottomRef.current && isNearBottom();
+    const near = wasNearBottomRef.current && (directConversation || isChatNearBottom(viewport));
     const newest = messages[messages.length - 1];
     const isIncoming = newest?.id !== previousLastMessageId && Boolean(newest) &&
       (newest.sender?.id !== user?.id) && !newest.isOwn;
 
     if (near) {
       // Already reading the latest region → follow the new message.
-      const frame = window.requestAnimationFrame(() => {
-        const target = messagesViewportRef.current;
-        target?.scrollTo({ top: target.scrollHeight, behavior: 'smooth' });
-      });
       setPendingNewMessage(false);
       wasNearBottomRef.current = true;
+      if (directConversation) {
+        viewport.scrollTop = viewport.scrollHeight;
+        setAwayFromLatest(false);
+      } else {
+        const frame = window.requestAnimationFrame(() => viewport.scrollTo({ top: viewport.scrollHeight, behavior: 'smooth' }));
+        return () => window.cancelAnimationFrame(frame);
+      }
     } else if (isIncoming) {
       // Reading older messages → never yank the user back down; show pill.
       setPendingNewMessage(true);
     }
-  }, [messages, user?.id]);
+  }, [messages, user?.id, directConversation]);
 
   // Track proximity to the bottom so live auto-scroll knows when to engage and
   // so the "New messages" pill clears once the user scrolls back down.
@@ -723,43 +730,41 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     const viewport = messagesViewportRef.current;
     if (!viewport) return;
     const onScroll = () => {
-      const near = (viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight) < 140;
+      const near = isChatNearBottom(viewport);
       wasNearBottomRef.current = near;
+      if (directConversation) setAwayFromLatest(!near);
       if (near) setPendingNewMessage(false);
     };
     viewport.addEventListener('scroll', onScroll, { passive: true });
     return () => viewport.removeEventListener('scroll', onScroll);
-  }, [activeConversation]);
+  }, [activeConversation, directConversation, showMobileList, loading]);
 
   // One-time anchor when a conversation opens: land on the latest unread area
   // (with a subtle "New messages" divider) or the bottom when everything is read.
-  useEffect(() => {
-    if (!activeConversation || messages.length === 0 || initialScrollDoneRef.current) return;
+  useLayoutEffect(() => {
+    if (!activeConversation || messages.length === 0 || initialScrollDoneRef.current || !messagesViewportRef.current) return;
     // Wait until fetched messages belong to the conversation we just opened.
     if (!messages.some(item => item.conversationId === activeConversation)) return;
-    initialScrollDoneRef.current = true;
-
     const unreadList = messages.filter(mg => !mg.isOwn && !(mg.reads || []).some(r => r.userId === user?.id));
     const firstUnread = unreadList[0] || null;
     setFirstUnreadId(firstUnread ? firstUnread.id : null);
     if (!firstUnread) setPendingNewMessage(false);
 
-    const frame = window.requestAnimationFrame(() => {
-      const viewport = messagesViewportRef.current;
-      if (!viewport) return;
-      if (firstUnread) {
-        const el = document.getElementById(`message-${firstUnread.id}`);
-        if (el) el.scrollIntoView({ block: 'start', behavior: 'auto' });
-        else viewport.scrollTop = viewport.scrollHeight;
-      } else {
-        viewport.scrollTop = viewport.scrollHeight;
-      }
-      // Reflect the actual position after anchoring so subsequent live appends
-      // only auto-follow when the reader is genuinely at the newest region.
-      wasNearBottomRef.current = (viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight) < 140;
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [activeConversation, messages, user?.id]);
+    const viewport = messagesViewportRef.current;
+    if (!viewport) return;
+    if (!firstUnread || !scrollChatMessage(viewport, document.getElementById(`message-${firstUnread.id}`), 'start')) viewport.scrollTop = viewport.scrollHeight;
+    initialScrollDoneRef.current = true;
+    wasNearBottomRef.current = isChatNearBottom(viewport);
+    if (directConversation) setAwayFromLatest(!wasNearBottomRef.current);
+  }, [activeConversation, messages, user?.id, directConversation, showMobileList, loading]);
+
+  useLayoutEffect(() => {
+    const pending = prependAnchorRef.current;
+    if (!pending || pending.conversationId !== activeConversation) return;
+    prependAnchorRef.current = null;
+    const viewport = messagesViewportRef.current;
+    if (viewport) restoreChatAnchor(viewport, pending.anchor);
+  }, [messages, activeConversation]);
 
   useEffect(() => {
     // Chat owns the viewport. Lock the document even on the list screen so
@@ -774,7 +779,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       root.style.setProperty('--chat-viewport-height', 'var(--vanta-vh, 100dvh)');
       root.style.setProperty('--chat-viewport-offset', 'var(--vanta-vh-offset, 0px)');
 
-      if (document.activeElement === messageInputRef.current) {
+      if (!messagesViewportRef.current?.classList.contains('vanta-direct-wallpaper') && document.activeElement === messageInputRef.current) {
         // Only follow to the newest message when the reader was already near the
         // bottom. If they are browsing older messages, the keyboard resize must
         // not yank them back down — keep their position (the composer stays put).
@@ -1027,13 +1032,20 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       const older = (data?.messages ?? [])
         .map((msg: any) => normalizeMessageRecord(msg, user?.id))
         .filter((msg: Message) => !msg.deletedAt);
+      const currentViewport = messagesViewportRef.current;
+      const directHistory = currentViewport?.classList.contains('vanta-direct-wallpaper');
+      // Capture after the fetch because the reader may have scrolled meanwhile.
+      if (directHistory && currentViewport) {
+        const anchor = captureChatAnchor(currentViewport);
+        if (anchor) prependAnchorRef.current = { conversationId, anchor };
+      }
       setMessages(previous => {
         const existing = new Set(previous.map(message => message.id));
         return [...older.filter((message: Message) => !existing.has(message.id)), ...previous];
       });
       setMessageCursor(data?.nextCursor ?? null);
       // Preserve the reader's scroll position after prepending older messages.
-      window.requestAnimationFrame(() => {
+      if (!directHistory) window.requestAnimationFrame(() => {
         if (activeConversationRef.current !== conversationId) return;
         const target = messagesViewportRef.current;
         if (target) target.scrollTop = (target.scrollHeight - prevScrollHeight) + prevScrollTop;
@@ -1380,6 +1392,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     activeConversationRef.current = id;
     previousLastMessageIdRef.current = null;
     initialScrollDoneRef.current = false;
+    wasNearBottomRef.current = true;
+    prependAnchorRef.current = null;
+    setAwayFromLatest(false);
     setFirstUnreadId(null);
     setPendingNewMessage(false);
     setActiveConversation(id);
@@ -1415,6 +1430,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     activeConversationRef.current = null;
     previousLastMessageIdRef.current = null;
     initialScrollDoneRef.current = false;
+    wasNearBottomRef.current = true;
+    prependAnchorRef.current = null;
+    setAwayFromLatest(false);
     setFirstUnreadId(null);
     setPendingNewMessage(false);
     setReplyingTo(null);
@@ -1502,6 +1520,12 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         socketRef.current?.emit('leave_conversation', activeConversationRef.current);
         activeConversationRef.current = null;
         previousLastMessageIdRef.current = null;
+        initialScrollDoneRef.current = false;
+        wasNearBottomRef.current = true;
+        prependAnchorRef.current = null;
+        setAwayFromLatest(false);
+        setPendingNewMessage(false);
+        setFirstUnreadId(null);
         setActiveConversation(null);
         setMessages([]);
         setReplyingTo(null);
@@ -2568,13 +2592,18 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     const viewport = messagesViewportRef.current;
     if (activeConv?.type !== 'direct' || !viewport || showMobileList || typeof ResizeObserver === 'undefined') return;
     let previousHeight = viewport.clientHeight;
+    let previousScrollHeight = viewport.scrollHeight;
     const observer = new ResizeObserver(() => {
       const height = viewport.clientHeight;
-      if (!height || height === previousHeight) return;
+      const scrollHeight = viewport.scrollHeight;
+      if (!height || (height === previousHeight && scrollHeight === previousScrollHeight)) return;
       previousHeight = height;
+      previousScrollHeight = scrollHeight;
       if (initialScrollDoneRef.current && wasNearBottomRef.current) viewport.scrollTop = viewport.scrollHeight;
+      if (initialScrollDoneRef.current) setAwayFromLatest(!isChatNearBottom(viewport));
     });
     observer.observe(viewport);
+    if (messagesContentRef.current) observer.observe(messagesContentRef.current);
     return () => observer.disconnect();
   }, [activeConversation, activeConv?.type, showMobileList]);
   useEffect(()=>{
@@ -3187,10 +3216,12 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
             {activeConv.type !== 'direct' && activeCommunitySettings?.welcome && user?.id && <MemberWelcomeNotice key={activeCommunitySettings.welcome.membershipId} {...activeCommunitySettings.welcome} userId={user.id}/>}
             {messageSearchOpen && <div className="border-b border-white/[0.08] bg-[#101010] px-4 py-2"><form onSubmit={event => { event.preventDefault(); void searchWithinChat(); }} className="flex items-center gap-2"><Search size={14} className="shrink-0 text-white/35" /><input autoFocus value={messageSearchQuery} onChange={event => setMessageSearchQuery(event.target.value)} placeholder="Search this chat" className="min-w-0 flex-1 bg-transparent text-xs text-white outline-none placeholder:text-white/30" /><button type="submit" disabled={!messageSearchQuery.trim() || searchingMessages} className="text-[11px] font-medium text-white disabled:text-white/25">Search</button><button type="button" onClick={() => { setMessageSearchOpen(false); setMessageSearchQuery(''); setMessageSearchResults([]); }} aria-label="Close chat search" className="text-white/40"><X size={14}/></button></form></div>}
 
-            {(searchingMessages || messageSearchResults.length > 0) && <div className="border-b border-white/[0.08] bg-[#101010] px-4 py-2"><div className="flex items-center justify-between"><span className="text-[10px] text-white/40">{searchingMessages ? 'Searching chat...' : `${messageSearchResults.length} result${messageSearchResults.length === 1 ? '' : 's'}`}</span><button onClick={() => setMessageSearchResults([])} className="text-white/40" aria-label="Close search results"><X size={13}/></button></div>{messageSearchResults.slice(0, 5).map(result => <button key={result.id} onClick={() => document.getElementById(`message-${result.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })} className="mt-1 block w-full truncate rounded bg-white/[0.03] px-2 py-1 text-left text-[10px] text-white/60">@{result.sender.username}: {result.text}</button>)}</div>}
+            {(searchingMessages || messageSearchResults.length > 0) && <div className="border-b border-white/[0.08] bg-[#101010] px-4 py-2"><div className="flex items-center justify-between"><span className="text-[10px] text-white/40">{searchingMessages ? 'Searching chat...' : `${messageSearchResults.length} result${messageSearchResults.length === 1 ? '' : 's'}`}</span><button onClick={() => setMessageSearchResults([])} className="text-white/40" aria-label="Close search results"><X size={13}/></button></div>{messageSearchResults.slice(0, 5).map(result => <button key={result.id} onClick={() => scrollChatMessage(messagesViewportRef.current, document.getElementById(`message-${result.id}`), 'center')} className="mt-1 block w-full truncate rounded bg-white/[0.03] px-2 py-1 text-left text-[10px] text-white/60">@{result.sender.username}: {result.text}</button>)}</div>}
 
-            {/* Messages */}
+            {/* Messages: the jump control is outside the scrolling content. */}
+            <div className="relative flex min-h-0 flex-1 flex-col">
             <div ref={messagesViewportRef} className={cn("relative min-h-0 flex-1 touch-pan-y overscroll-contain overflow-x-hidden overflow-y-auto scrollbar-hide bg-[#050505] px-3 py-4 pb-6 [overflow-anchor:none] [-webkit-overflow-scrolling:touch]", activeConv.type === 'direct' && 'vanta-direct-wallpaper', selectedMessageIds.size > 0 && "pt-4 pb-4")}>
+              <div ref={messagesContentRef} className={activeConv.type === 'direct' ? 'min-h-full' : 'contents'}>
               {messageCursor && <div className="flex justify-center"><button onClick={loadOlderMessages} disabled={loadingOlder} className="rounded-full bg-white/[0.05] px-3 py-1 text-[10px] text-white/50 disabled:opacity-50">{loadingOlder ? 'Loading…' : 'Load older messages'}</button></div>}
               {messages.length === 0 && (messageLoad?.id !== activeConv.id || messageLoad.state === 'loading') ? (
                 <div role="status" className="flex h-full items-center justify-center gap-2 text-sm text-white/60"><Loader2 size={18} className="animate-spin text-[#dfbd55]" /> Loading messages…</div>
@@ -3236,6 +3267,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   return <div key={msg.id} className={activeConv.type === 'channel' ? 'mb-2' : inSameRun ? 'mt-[3px]' : ''}>{showDate && <div className="my-4 flex justify-center"><span className="vanta-chat-date rounded-full bg-[#243646]/95 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-sm">{dateLabel}</span></div>}{msg.id === firstUnreadId && <div className="my-4 flex items-center gap-3"><span className="h-px flex-1 bg-[#d6a83f]/25"/><span className="rounded-full border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#f2c75c]">New messages</span><span className="h-px flex-1 bg-[#d6a83f]/25"/></div>}
                   <div
                     id={`message-${msg.id}`}
+                    data-chat-message-row=""
                     data-channel-post={activeConv.type === 'channel' && !msg.pending && !msg.deletedAt ? msg.id : undefined}
                     className={cn('flex relative scroll-mt-24 transition-shadow touch-pan-y select-none will-change-transform', activeConv.type === 'channel' ? 'justify-center' : msg.isOwn ? 'justify-end' : 'justify-start', selectedMessageIds.size > 0 && 'cursor-pointer -mx-3 w-[calc(100%+1.5rem)] py-1.5 pl-[3.25rem] pr-3 transition-colors duration-150 [&_*]:pointer-events-none select-none', selectedMessageIds.has(msg.id) && 'bg-[#d6a83f]/[0.14] shadow-[inset_3px_0_0_#d6a83f]')}
                     style={swipeOffset?.id === msg.id ? { transform: `translateX(${swipeOffset.offset}px)` } : undefined}
@@ -3364,7 +3396,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                           </div>
                         ) : (
                           <>
-                          {msg.replyTo && <div className="mx-3 mt-2 mb-0.5 flex min-w-0 max-w-[min(100%,360px)] flex-col border-l-2 border-[#d6a83f] rounded-sm bg-black/20 pr-2 pl-2 pt-1.5 pb-1.5"><button type="button" className="min-w-0 max-w-full text-left" onClick={() => { const original = document.getElementById(`message-${msg.replyTo.id}`); original?.scrollIntoView({ behavior: 'smooth', block: 'center' }); original?.classList.add('ring-1', 'ring-[#d6a83f]/70'); window.setTimeout(() => original?.classList.remove('ring-1', 'ring-[#d6a83f]/70'), 1200); }}><strong className="block truncate text-[9px] text-[#f2c75c]">{msg.replyTo.sender?.fullName || `@${msg.replyTo.sender?.username || 'user'}`}</strong><span className="block truncate text-[10px] text-white/55">{msg.replyTo.content || msg.replyTo.text || 'Attachment'}</span></button></div>}
+                          {msg.replyTo && <div className="mx-3 mt-2 mb-0.5 flex min-w-0 max-w-[min(100%,360px)] flex-col border-l-2 border-[#d6a83f] rounded-sm bg-black/20 pr-2 pl-2 pt-1.5 pb-1.5"><button type="button" className="min-w-0 max-w-full text-left" onClick={() => { const original = document.getElementById(`message-${msg.replyTo.id}`); scrollChatMessage(messagesViewportRef.current, original, 'center'); original?.classList.add('ring-1', 'ring-[#d6a83f]/70'); window.setTimeout(() => original?.classList.remove('ring-1', 'ring-[#d6a83f]/70'), 1200); }}><strong className="block truncate text-[9px] text-[#f2c75c]">{msg.replyTo.sender?.fullName || `@${msg.replyTo.sender?.username || 'user'}`}</strong><span className="block truncate text-[10px] text-white/55">{msg.replyTo.content || msg.replyTo.text || 'Attachment'}</span></button></div>}
                           {(() => {
                             const allAtts: GridAttachment[] = ((msg.attachments ?? []) as any[]).map(a => ({ ...a, url: (a && (a.url || a.previewUrl)) as string, previewUrl: undefined }));
                             const mediaAtts = allAtts.filter(a => a.fileType === 'IMAGE' || a.fileType === 'VIDEO');
@@ -3435,7 +3467,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   </div>})
               )}
               <div ref={messagesEndRef} />
-              {pendingNewMessage && (
+              </div>
+              {activeConv.type !== 'direct' && pendingNewMessage && (
                 <div className="sticky bottom-3 z-20 mt-3 flex justify-center">
                   <button
                     type="button"
@@ -3451,6 +3484,16 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   </button>
                 </div>
               )}
+            </div>
+            {activeConv.type === 'direct' && awayFromLatest && !selectedMessageIds.size && (
+              <button type="button" aria-label="Jump to latest message" className="absolute bottom-3 right-4 z-20 flex min-h-11 items-center gap-2 rounded-full border border-white/15 bg-[#262039] px-3 text-sm font-semibold text-white shadow-lg" onClick={() => {
+                const viewport = messagesViewportRef.current;
+                if (viewport) viewport.scrollTop = viewport.scrollHeight;
+                wasNearBottomRef.current = true;
+                setAwayFromLatest(false);
+                setPendingNewMessage(false);
+              }}>{pendingNewMessage ? 'New messages ↓' : 'Latest ↓'}</button>
+            )}
             </div>
 
             {/* Message Input */}
@@ -3470,7 +3513,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               </div>
             ) : canPublish ? <div className={cn("vanta-chat-composer z-30 shrink-0 bg-transparent px-2.5 pb-[max(8px,env(safe-area-inset-bottom))] pt-2", activeConv.type === 'direct' ? 'vanta-direct-composer relative' : 'sticky bottom-0')}>
               {editingMessage && <div className="mb-2 flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-white/70"><span>Editing message</span><button onClick={() => { setEditingMessage(null); setMessageInput(''); }} aria-label="Cancel editing"><X size={14} /></button></div>}
-              {activeReply && <div className="mb-1.5 flex items-center gap-2 border-l-2 border-[#d6a83f] pr-2 pl-2 py-1"><button type="button" className="min-w-0 flex-1 truncate text-left text-[11px]" onClick={() => { const original = document.getElementById(`message-${activeReply.id}`); original?.scrollIntoView({ behavior: 'smooth', block: 'center' }); original?.classList.add('ring-1', 'ring-[#d6a83f]/70'); window.setTimeout(() => original?.classList.remove('ring-1', 'ring-[#d6a83f]/70'), 1200); }}><span className="font-semibold text-[#f2c75c]">@{activeReply.sender?.username || 'user'}</span><span className="text-white/45"> · {activeReply.text || activeReply.content || 'Attachment'}</span></button><button className="grid h-6 w-6 shrink-0 place-items-center rounded text-white/40" onClick={() => setReplyingTo(null)} aria-label="Cancel reply"><X size={12} /></button></div>}
+              {activeReply && <div className="mb-1.5 flex items-center gap-2 border-l-2 border-[#d6a83f] pr-2 pl-2 py-1"><button type="button" className="min-w-0 flex-1 truncate text-left text-[11px]" onClick={() => { const original = document.getElementById(`message-${activeReply.id}`); scrollChatMessage(messagesViewportRef.current, original, 'center'); original?.classList.add('ring-1', 'ring-[#d6a83f]/70'); window.setTimeout(() => original?.classList.remove('ring-1', 'ring-[#d6a83f]/70'), 1200); }}><span className="font-semibold text-[#f2c75c]">@{activeReply.sender?.username || 'user'}</span><span className="text-white/45"> · {activeReply.text || activeReply.content || 'Attachment'}</span></button><button className="grid h-6 w-6 shrink-0 place-items-center rounded text-white/40" onClick={() => setReplyingTo(null)} aria-label="Cancel reply"><X size={12} /></button></div>}
               {(recordingState === 'recording' || recordingState === 'ready' || recordingState === 'uploading') && (
                 <div className="mb-2 flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#27313d] px-3 py-3">
                   <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#c9a227]/15 text-[#f2c75c]">
