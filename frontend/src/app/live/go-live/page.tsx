@@ -75,7 +75,7 @@ import VerificationBadge from '@/components/ui/VerificationBadge';
 import { useToast } from '@/components/ui/Toast';
 import { cn, formatNumber } from '@/lib/utils';
 import GiftAnimationOverlay from '@/components/gifts/GiftAnimationOverlay';
-import { useGiftAnimationQueue } from '@/components/gifts/useGiftAnimationQueue';
+import { useLiveGiftAnimationQueue } from '@/components/gifts/useGiftAnimationQueue';
 import LiveParticipantGrid, { type StageParticipant } from '@/components/live/LiveParticipantGrid';
 import { reconcileLiveMedia } from '@/lib/liveMediaIdentity';
 import { reconcileLiveChat } from '@/lib/liveChatDedupe';
@@ -274,7 +274,7 @@ export default function GoLivePage() {
   const { user, token } = useAuth();
   const cam = useLiveCamera();
   const lk = useLiveKit();
-  const { giftAnimations, enqueueGiftAnimation } = useGiftAnimationQueue();
+  const { giftAnimations, enqueueGiftAnimation } = useLiveGiftAnimationQueue();
 
   const [phase, setPhase] = useState<Phase>('IDLE');
   const [title, setTitle] = useState('');
@@ -1069,7 +1069,7 @@ export default function GoLivePage() {
       </div>
 
       {/* Gift animations from any viewer */}
-      <GiftAnimationOverlay events={giftAnimations} />
+      <GiftAnimationOverlay events={giftAnimations} live />
 
       {/* *********************************************************************
           GO LIVE / PRE-LIVE SURFACE

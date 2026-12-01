@@ -54,7 +54,7 @@ import GiftPicker from '@/components/social/GiftPicker';
 import GiftPickerBoundary from '@/components/social/GiftPickerBoundary';
 import { normalizeGiftCatalog, type GiftCatalogItem } from '@/lib/giftCatalog';
 import GiftAnimationOverlay from '@/components/gifts/GiftAnimationOverlay';
-import { useGiftAnimationQueue } from '@/components/gifts/useGiftAnimationQueue';
+import { useLiveGiftAnimationQueue } from '@/components/gifts/useGiftAnimationQueue';
 import LiveParticipantGrid, { type StageParticipant } from '@/components/live/LiveParticipantGrid';
 import { reconcileLiveMedia } from '@/lib/liveMediaIdentity';
 import { reconcileLiveChat, type ChatLineLike } from '@/lib/liveChatDedupe';
@@ -219,9 +219,10 @@ export default function LiveViewerPage() {
   const [giftGifts, setGiftGifts] = useState<GiftCatalogItem[]>([]);
   const [giftBalance, setGiftBalance] = useState(0);
   const [giftLoading, setGiftLoading] = useState(false);
+  const giftRequest = useRef<AbortController | null>(null);
   const [giftLoadError, setGiftLoadError] = useState<string | null>(null);
 
-  const { giftAnimations, enqueueGiftAnimation } = useGiftAnimationQueue();
+  const { giftAnimations, enqueueGiftAnimation } = useLiveGiftAnimationQueue();
   const giftSocketRef = useRef<Socket | null>(null);
 
   // Guest stage (kept functional — opened via the More sheet).
@@ -728,27 +729,43 @@ const sendComment = useCallback(() => {
   }, [comment, sendingComment, chatPaused, toast]);
 
   const openGift = useCallback(async () => {
-    if (!token) return;
+    if (!token || giftRequest.current) return;
     setSheet('gift');
-    if (giftGifts.length) return;
     setGiftLoading(true);
     setGiftLoadError(null);
+    const controller = new AbortController();
+    giftRequest.current = controller;
     try {
       const [g, w] = await Promise.all([
-        apiGet<any[]>('/api/monetization/gifts', token),
-        apiGet<any>('/api/monetization/wallet', token),
+        apiGet<any[]>('/api/monetization/gifts', token, { cacheTTL: 30_000, signal: controller.signal }),
+        apiGet<any>('/api/monetization/wallet', token, { skipCache: true, signal: controller.signal }),
       ]);
-      setGiftGifts(normalizeGiftCatalog(g));
+      if (controller.signal.aborted) return;
       const bal = Number(w?.coinBalance);
-      setGiftBalance(Number.isFinite(bal) ? bal : 0);
+      if (!Number.isSafeInteger(bal) || bal < 0) throw new Error('Wallet balance unavailable.');
+      setGiftGifts(normalizeGiftCatalog(g));
+      setGiftBalance(bal);
     } catch (err: any) {
-      setGiftLoadError(err?.message || 'Gifts could not be loaded.');
+      if (!controller.signal.aborted) setGiftLoadError(err?.message || 'Gifts could not be loaded.');
     } finally {
-      setGiftLoading(false);
+      if (giftRequest.current === controller) {
+        giftRequest.current = null;
+        setGiftLoading(false);
+      }
     }
-  }, [token, giftGifts.length]);
+  }, [token]);
 
-  const closeGift = useCallback(() => setSheet('none'), []);
+  const closeGift = useCallback(() => {
+    giftRequest.current?.abort();
+    giftRequest.current = null;
+    setGiftLoading(false);
+    setSheet('none');
+  }, []);
+
+  useEffect(() => () => {
+    giftRequest.current?.abort();
+    giftRequest.current = null;
+  }, [token, streamId]);
 
   const reportMessage = useCallback(async (msg: ChatMessage) => {
     if (!token || reportBusy) return;
@@ -1045,7 +1062,7 @@ const sendComment = useCallback(() => {
       </div>
 
       {/* Gift animations from any viewer */}
-      <GiftAnimationOverlay events={giftAnimations} />
+      <GiftAnimationOverlay events={giftAnimations} live />
 
       <header className="absolute inset-x-0 top-0 z-30 px-3 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+8px)]">
         <div className="flex min-w-0 items-center gap-2">
@@ -1405,6 +1422,7 @@ const sendComment = useCallback(() => {
         {sheet === 'gift' && (
           <GiftPickerBoundary onClose={closeGift}>
             <GiftPicker
+              live
               gifts={giftGifts}
               balance={giftBalance}
               recipient={{ id: stream.host.id, username: stream.host.username, avatar: stream.host.avatar || undefined }}

@@ -64,16 +64,17 @@ function particleMotion(family: EffectFamily, n: number, count: number, radius: 
   }
 }
 
-export default function GiftAnimationOverlay({ events }: { events: GiftEvent[] }) {
+export default function GiftAnimationOverlay({ events, live = false }: { events: GiftEvent[]; live?: boolean }) {
   const reducedMotion = useReducedMotion();
   // Cap concurrent hero animations so gift spam can never destroy the live UI.
-  const active = events.slice(-3);
-  return <div className="pointer-events-none fixed inset-0 z-[100] overflow-hidden" aria-live="polite"><AnimatePresence>{active.map((event, i) => {
+  const active = events.slice(live ? -2 : -3);
+  const elements = active.map((event, i) => {
     const key = event.id || `${event.giftId}-${i}`;
     const tier = resolveGiftTier(event);
     const cfg = TIER_CONFIG[tier];
     const family = resolveGiftEffect(event.giftSlug || event.giftName?.toLowerCase().replace(/\s+/g, '-'));
-    const heroSize = tier === 'luxury' && (event.impactLevel || 0) >= 5 ? 300 : cfg.size;
+    const heroSize = live ? Math.min(cfg.size, 184) : tier === 'luxury' && (event.impactLevel || 0) >= 5 ? 300 : cfg.size;
+    const particles = live ? Math.min(cfg.particles, tier === 'luxury' ? 8 : 4) : cfg.particles;
     const durationS = giftAnimationDurationMs(event) / 1000;
     const glow = event.glowColor || '#d6a83f';
     const particle = event.particleColor || '#f2c75c';
@@ -87,27 +88,28 @@ export default function GiftAnimationOverlay({ events }: { events: GiftEvent[] }
       animate={reducedMotion ? { opacity: [0, 1, 1, 0], x: '-50%' } : { opacity: [0, 1, 1, 0], y: ['26vh', '1vh', '-5vh', cfg.rise], x: '-50%', scale: [0.4, 1, cfg.peak, tier === 'normal' ? 0.85 : 0.7], rotate: tier === 'normal' ? 0 : [-11, 0, cfg.spin * 0.4, cfg.spin] }}
       exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: '-32vh', scale: tier === 'normal' ? 0.9 : 1.28 }}
       transition={{ duration: durationS, times: [0, 0.18, 0.66, 1], ease: 'easeInOut' }}
-      className={`absolute top-1/2 ${lanes[i % lanes.length]} flex flex-col items-center`}
+      className={`absolute top-1/2 ${live ? (active.length === 1 ? 'left-1/2' : i === 0 ? 'left-[30%]' : 'left-[70%]') : lanes[i % lanes.length]} flex flex-col items-center`}
     >
-      {tier === 'luxury' && <motion.div className="pointer-events-none fixed inset-0 -z-10" initial={{ opacity: 0 }} animate={{ opacity: [0, 0.55, 0.4, 0] }} transition={{ duration: durationS, times: [0, 0.2, 0.7, 1] }} style={{ background: `radial-gradient(circle at 50% 44%, ${glow}55, transparent 62%)` }} />}
+      {!live && !reducedMotion && tier === 'luxury' && <motion.div className="pointer-events-none fixed inset-0 -z-10" initial={{ opacity: 0 }} animate={{ opacity: [0, 0.55, 0.4, 0] }} transition={{ duration: durationS, times: [0, 0.2, 0.7, 1] }} style={{ background: `radial-gradient(circle at 50% 44%, ${glow}55, transparent 62%)` }} />}
       <div className="relative">
-        <div className="absolute inset-0 scale-150 rounded-full blur-3xl" style={{ background: glow, opacity: cfg.glow }} />
-        {!reducedMotion && Array.from({ length: cfg.particles }, (_, n) => {
+        {!live && !reducedMotion && <div className="absolute inset-0 scale-150 rounded-full blur-3xl" style={{ background: glow, opacity: cfg.glow }} />}
+        {!reducedMotion && Array.from({ length: particles }, (_, n) => {
           const particleSize = family === 'petal' ? 7 : family === 'flight' ? 3 : 5;
           return <motion.i key={n} aria-hidden="true" className="absolute left-1/2 top-1/2"
-            style={{ width: family === 'flight' ? particleSize * 5 : particleSize, height: particleSize, background: particle, borderRadius: family === 'crystal' ? 1 : family === 'petal' ? '70% 25%' : '999px', boxShadow: '0 0 8px ' + particle }}
+            style={{ width: family === 'flight' ? particleSize * 5 : particleSize, height: particleSize, background: particle, borderRadius: family === 'crystal' ? 1 : family === 'petal' ? '70% 25%' : '999px', boxShadow: live ? undefined : '0 0 8px ' + particle }}
             initial={{ opacity: 0, scale: .3 }}
-            animate={{ ...particleMotion(family, n, cfg.particles, cfg.ring + (n % 3) * 14), opacity: [0, .85, 0], scale: [.3, 1, .2] }}
+            animate={{ ...particleMotion(family, n, particles, cfg.ring + (n % 3) * 14), opacity: [0, .85, 0], scale: [.3, 1, .2] }}
             transition={{ duration: Math.min(durationS, 3.5), delay: (n % 5) * .06, ease: 'easeOut' }} />;
         })}
-        <GiftArtwork slug={event.giftSlug} name={event.giftName} artworkType={event.artworkType} assetUrl={asset} size={heroSize} animate={!reducedMotion} quality={giftVisualQuality({ price: event.amount, rarity: event.rarity, impactLevel: event.impactLevel, isLegendary: event.isLegendary })} />
+        <GiftArtwork slug={event.giftSlug} name={event.giftName} artworkType={event.artworkType} assetUrl={asset} size={heroSize} animate={!reducedMotion && (!live || tier === 'luxury')} quality={giftVisualQuality({ price: event.amount, rarity: event.rarity, impactLevel: event.impactLevel, isLegendary: event.isLegendary })} />
       </div>
-      <div className="mt-3 max-w-[calc(100vw-24px)] rounded-full border border-white/12 bg-black/55 px-3.5 py-1.5 text-center shadow-xl backdrop-blur-md">
+      <div className={`mt-3 rounded-full border border-white/12 bg-black/75 px-3 py-1.5 text-center ${live ? "max-w-[44vw]" : "max-w-[calc(100vw-24px)] shadow-xl backdrop-blur-md"}`}>
         <b className={`block truncate font-semibold text-white ${cfg.label}`}>
           {event.senderName || 'Someone'} <span className="font-normal text-white/60">sent</span> {event.giftName || 'a gift'}
           {combo > 1 && <strong className="ml-1.5 text-[var(--vanta-gold-bright)]">×{combo}</strong>}
         </b>
       </div>
     </motion.div>;
-  })}</AnimatePresence></div>;
+  });
+  return <div className="pointer-events-none fixed inset-0 z-[100] overflow-hidden" aria-live="polite">{live ? elements : <AnimatePresence>{elements}</AnimatePresence>}</div>;
 }

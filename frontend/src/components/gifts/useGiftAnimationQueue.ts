@@ -48,3 +48,40 @@ export function useGiftAnimationQueue() {
   useEffect(() => () => { for (const timer of timers.current.values()) clearTimeout(timer); }, []);
   return { giftAnimations: events, enqueueGiftAnimation: enqueue };
 }
+
+/** Live-only bounded presentation queue. Timers are scheduled outside React state updaters. */
+export function useLiveGiftAnimationQueue() {
+  const [events, setEvents] = useState<GiftEvent[]>([]);
+  const active = useRef<GiftEvent[]>([]);
+  const seen = useRef(new Map<string, number>());
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const enqueue = useCallback((payload: any) => {
+    const incoming = (payload?.transaction || payload) as GiftEvent | undefined;
+    if (!incoming || !incoming.giftId) return;
+    const now = Date.now();
+    const id = incoming.id || `${incoming.giftId}-${incoming.senderId || incoming.senderName}-${incoming.createdAt || now}`;
+    for (const [key, timestamp] of seen.current) if (now - timestamp > SEEN_TTL_MS) seen.current.delete(key);
+    if (seen.current.has(id)) return;
+    seen.current.set(id, now);
+    while (seen.current.size > 512) { const key = seen.current.keys().next().value; if (key === undefined) break; seen.current.delete(key); }
+    const quantity = Math.max(1, incoming.comboCount || incoming.quantity || 1);
+    const existing = incoming.senderId && !incoming.isAnon ? active.current.find(e => !e.isAnon && e.senderId === incoming.senderId && e.giftId === incoming.giftId && e.streamId === incoming.streamId && now - (e.receivedAt || 0) <= COMBO_WINDOW_MS) : undefined;
+    const event: GiftEvent = existing ? { ...existing, amount: (existing.amount || 0) + (incoming.amount || 0), comboCount: (existing.comboCount || 1) + quantity, receivedAt: now } : { ...incoming, id, receivedAt: now, comboCount: quantity };
+    const displayId = event.id!;
+    const next = [...active.current.filter(e => e.id !== displayId), event].slice(-2);
+    const keep = new Set(next.map(e => e.id));
+    for (const [key, timer] of timers.current) if (!keep.has(key) || key === displayId) { clearTimeout(timer); timers.current.delete(key); }
+    active.current = next;
+    setEvents(next);
+    timers.current.set(displayId, setTimeout(() => {
+      timers.current.delete(displayId);
+      active.current = active.current.filter(e => e.id !== displayId);
+      setEvents(active.current);
+    }, giftAnimationDurationMs(event)));
+  }, []);
+  useEffect(() => () => {
+    for (const timer of timers.current.values()) clearTimeout(timer);
+    timers.current.clear(); active.current = []; seen.current.clear();
+  }, []);
+  return { giftAnimations: events, enqueueGiftAnimation: enqueue };
+}
