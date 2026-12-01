@@ -16,9 +16,49 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Regenerate lockfile from npm registry
+      - name: Regenerate lockfile using registry metadata and npm
+        shell: bash
         run: |
-          npm pkg set 'overrides.@typescript-eslint/typescript-estree.minimatch=11.0.8' 'overrides.engine.io-client.ws=8.23.1' 'overrides.webpack-bundle-analyzer.ws=7.5.14'
+          set -euo pipefail
+          cp package-lock.json /tmp/vanta-pr365-original-lock.json
+          node <<'NODE'
+          const fs = require('node:fs');
+          const {execFileSync} = require('node:child_process');
+          const p = JSON.parse(fs.readFileSync('package.json','utf8'));
+          p.overrides['@typescript-eslint/typescript-estree'].minimatch = '11.0.8';
+          p.overrides['engine.io-client'] = {ws:'8.23.1'};
+          p.overrides['webpack-bundle-analyzer'] = {ws:'7.5.14'};
+          fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');
+          const l = JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          for (const [key,name,version] of [
+            ['node_modules/ws','ws','8.23.1'],
+            ['node_modules/webpack-bundle-analyzer/node_modules/ws','ws','7.5.14'],
+            ['node_modules/@typescript-eslint/typescript-estree/node_modules/minimatch','minimatch','11.0.8']
+          ]) {
+            if (!l.packages[key]) throw new Error('Missing lock entry '+key);
+            const m=JSON.parse(execFileSync('npm',['view',name+'@'+version,'--json','--registry=https://registry.npmjs.org'],{encoding:'utf8'}));
+            if (m.name!==name || m.version!==version || !m.dist?.integrity?.startsWith('sha512-') || !m.dist.tarball.startsWith('https://registry.npmjs.org/')) throw new Error('Invalid registry metadata '+name);
+            const e=l.packages[key];
+            e.version=m.version; e.resolved=m.dist.tarball; e.integrity=m.dist.integrity;
+            for(const f of ['license','dependencies','optionalDependencies','engines','funding','peerDependencies','peerDependenciesMeta','bin']) {
+              if(m[f]!==undefined) e[f]=m[f]; else delete e[f];
+            }
+            console.log('REGISTRY_ENTRY '+JSON.stringify({key,entry:e}));
+          }
+          fs.writeFileSync('package-lock.json',JSON.stringify(l,null,2)+'\n');
+          NODE
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          git diff -- package.json package-lock.json
+          node <<'NODE'
+          const fs=require('node:fs');
+          const a=JSON.parse(fs.readFileSync('/tmp/vanta-pr365-original-lock.json','utf8'));
+          const b=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          for(const k of Object.keys(a)) if(k!=='packages' && JSON.stringify(a[k])!==JSON.stringify(b[k])) throw new Error('Unexpected top level change '+k);
+          for(const k of Object.keys(b)) if(k!=='packages' && !(k in a)) throw new Error('Unexpected top level key '+k);
+          const delta={};
+          for(const k of new Set([...Object.keys(a.packages),...Object.keys(b.packages)])) if(JSON.stringify(a.packages[k])!==JSON.stringify(b.packages[k])) delta[k]=b.packages[k]??null;
+          console.log('LOCK_DELTA '+JSON.stringify(delta));
+          console.log('LOCK_ORDER '+JSON.stringify(Object.keys(b.packages)));
+          console.log('LOCK_HASH '+require('node:crypto').createHash('sha256').update(fs.readFileSync('package-lock.json')).digest('hex'));
+          console.log('MANIFEST_HASH '+require('node:crypto').createHash('sha256').update(fs.readFileSync('package.json')).digest('hex'));
+          NODE
           npm audit --workspace=frontend --audit-level=high
