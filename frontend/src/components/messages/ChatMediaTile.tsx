@@ -22,7 +22,9 @@ export default function ChatMediaTile({ url, fileType, fileName, contain = false
     if (!node || (saver && !url?.startsWith('blob:'))) return;
     if (typeof IntersectionObserver === 'undefined') { setNear(true); return; }
     const observer = new IntersectionObserver(entries => {
-      setNear(entries.some(entry => entry.isIntersecting));
+      const visible = entries.some(entry => entry.isIntersecting);
+      setNear(visible);
+      if (!visible) setReady(false);
     }, { rootMargin: '100px', threshold: 0 });
     observer.observe(node);
     return () => observer.disconnect();
