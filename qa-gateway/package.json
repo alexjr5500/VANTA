@@ -1,0 +1,13 @@
+{
+  "name": "vanta-live-qa-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "test": "node --test gateway.test.mjs",
+    "start": "node server.mjs"
+  }
+}
