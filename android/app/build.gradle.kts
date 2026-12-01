@@ -4,7 +4,30 @@ import java.util.zip.ZipFile
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    id("com.google.gms.google-services")
+    id("com.google.gms.google-services") apply false
+}
+
+// QA is an explicit, isolated Gradle invocation. It does not apply the
+// production Google Services plugin and cannot assemble debug/release variants.
+val liveQaEnabled = providers.gradleProperty("vantaLiveQa").orNull == "true"
+if (!liveQaEnabled) apply(plugin = "com.google.gms.google-services")
+
+val liveQaOrigin = providers.gradleProperty("vantaLiveQaOrigin").orNull
+val liveQaKeystorePath = System.getenv("VANTA_QA_KEYSTORE_PATH")
+val liveQaKeystorePassword = System.getenv("VANTA_QA_KEYSTORE_PASSWORD")
+val liveQaKeyAlias = System.getenv("VANTA_QA_KEY_ALIAS")
+val liveQaKeyPassword = System.getenv("VANTA_QA_KEY_PASSWORD")
+
+if (liveQaEnabled) {
+    val url = URI(requireNotNull(liveQaOrigin) { "QA requires an explicit isolated preview origin" })
+    require(url.scheme == "https" && url.host?.endsWith("-vanta-73db.vercel.app") == true &&
+        url.port == -1 && url.rawPath.isNullOrEmpty() && url.rawQuery == null &&
+        url.rawFragment == null && url.userInfo == null) { "Invalid VANTA QA preview origin" }
+    require(listOf(liveQaKeystorePath, liveQaKeystorePassword, liveQaKeyAlias, liveQaKeyPassword)
+        .all { !it.isNullOrBlank() }) { "Separate QA signing configuration required" }
+    require(file(requireNotNull(liveQaKeystorePath)).isFile) { "QA keystore not found" }
+    require(listOf("ANDROID_KEYSTORE_PATH", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD", "ANDROID_KEYSTORE_BASE64")
+        .all { System.getenv(it).isNullOrBlank() }) { "Production signing variables must not be present in QA mode" }
 }
 
 val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
@@ -96,9 +119,16 @@ android {
         versionCode = releaseVersionCode
         versionName = "0.1.$releaseVersionCode"
         buildConfigField("String", "VANTA_ORIGIN", "\"https://vanta-nu.vercel.app\"")
+        buildConfigField("boolean", "VANTA_LIVE_QA", "false")
     }
 
     signingConfigs {
+        if (liveQaEnabled) create("liveQa") {
+            storeFile = file(requireNotNull(liveQaKeystorePath))
+            storePassword = liveQaKeystorePassword
+            keyAlias = liveQaKeyAlias
+            keyPassword = liveQaKeyPassword
+        }
         create("release") {
             if (!releaseKeystorePath.isNullOrBlank()) storeFile = file(releaseKeystorePath)
             storePassword = releaseKeystorePassword
@@ -108,6 +138,16 @@ android {
     }
 
     buildTypes {
+        if (liveQaEnabled) create("liveQa") {
+            applicationIdSuffix = ".liveqa"
+            versionNameSuffix = "-liveqa"
+            isDebuggable = false
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("liveQa")
+            buildConfigField("String", "VANTA_ORIGIN", "\"$liveQaOrigin\"")
+            buildConfigField("boolean", "VANTA_LIVE_QA", "true")
+            matchingFallbacks += listOf("release")
+        }
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
@@ -131,6 +171,12 @@ android {
     }
 
     kotlinOptions { jvmTarget = "17" }
+}
+
+androidComponents {
+    beforeVariants(selector().all()) { variant ->
+        if (liveQaEnabled && variant.buildType != "liveQa") variant.enable = false
+    }
 }
 
 dependencies {
