@@ -74,7 +74,7 @@ export default function GiftPicker({ gifts, balance, recipient, token, streamId,
         <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-[#e5c35a]/25 bg-[#d8b44b]/[0.09] px-3 py-1.5 text-sm font-bold tabular-nums text-[var(--text-primary)]">
           <VantaCoinIcon size={14} className="text-[var(--vanta-gold)]" />{number(balance)}
         </span>
-        <button aria-label="Close gift picker" disabled={sending} onClick={onClose} className="-mr-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"><X size={19} /></button>
+        <button aria-label="Close gift picker" disabled={sending} onClick={onClose} className="-mr-1 grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"><X size={19} /></button>
       </header>
       <AnimatePresence mode="wait">{sent && selected ? <motion.div key="success" initial={{ opacity: 0, scale: .9 }} animate={{ opacity: 1, scale: 1 }} className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden p-8 text-center">
         <motion.div initial={{ y: 30, scale: .5 }} animate={{ y: [0, -6, 0], scale: 1 }} className="relative flex h-44 w-44 items-center justify-center"><Visual gift={selected} preview size={168} /></motion.div>
@@ -89,10 +89,10 @@ export default function GiftPicker({ gifts, balance, recipient, token, streamId,
         <div className="shrink-0 space-y-3 border-b border-[var(--border)] bg-[var(--background-secondary)] px-3.5 py-3.5 sm:px-4">
           <div className="relative">
             <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-            <input value={query} onChange={event => { setQuery(event.target.value); setLimit(24); }} placeholder="Search gifts..." className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-[13px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] transition focus:border-[#d6b34f]/50 focus:bg-[var(--surface-hover)]" />
+            <input value={query} onChange={event => { setQuery(event.target.value); setLimit(24); }} disabled={sending} aria-label="Search gifts" placeholder="Search gifts..." className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-[13px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] transition focus:border-[#d6b34f]/50 focus:bg-[var(--surface-hover)]" />
           </div>
           <div className="-mx-0.5 flex items-center gap-1.5 overflow-x-auto px-0.5 scrollbar-hide">
-            {categories.map(tab => <button key={tab.id} aria-pressed={category === tab.id} onClick={() => { setCategory(tab.id); setLimit(24); }} className={`shrink-0 rounded-full border px-3.5 py-2 text-[11px] font-semibold transition-all ${category === tab.id ? 'border-[#e8c85f]/70 bg-gradient-to-b from-[#f2d777] to-[#c49a2f] text-[#17130a] shadow-[0_3px_14px_rgba(201,162,39,.16)]' : 'border-white/[0.06] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-white/15 hover:bg-white/[0.07] hover:text-[var(--text-primary)]'}`}>{tab.label}</button>)}
+            {categories.map(tab => <button key={tab.id} aria-pressed={category === tab.id} disabled={sending} onClick={() => { setCategory(tab.id); setLimit(24); }} className={`shrink-0 rounded-full border px-3.5 py-2 text-[11px] font-semibold transition-all ${category === tab.id ? 'border-[#e8c85f]/70 bg-gradient-to-b from-[#f2d777] to-[#c49a2f] text-[#17130a] shadow-[0_3px_14px_rgba(201,162,39,.16)]' : 'border-white/[0.06] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-white/15 hover:bg-white/[0.07] hover:text-[var(--text-primary)]'}`}>{tab.label}</button>)}
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3 pt-3 sm:px-4">

@@ -15,7 +15,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { useParams, useRouter } from 'next/navigation';
 import {
   AlertTriangle,
@@ -215,6 +215,7 @@ export default function LiveViewerPage() {
   const [sendingComment, setSendingComment] = useState(false);
   const [sheet, setSheet] = useState<SheetId>('none');
   const [chatPaused, setChatPaused] = useState(false);
+  useEffect(() => { if (sheet !== 'none' || phase !== 'LIVE') setChatEditing(false); }, [sheet, phase]);
 
   const [giftGifts, setGiftGifts] = useState<GiftCatalogItem[]>([]);
   const [giftBalance, setGiftBalance] = useState(0);
@@ -984,6 +985,7 @@ const sendComment = useCallback(() => {
   const streamClock = `${eHrs > 0 ? `${eHrs}:` : ''}${String(eMins).padStart(2, '0')}:${String(eSecs).padStart(2, '0')}`;
 
   return (
+    <MotionConfig reducedMotion="user">
     <main data-dark-surface className="fixed inset-0 z-40 overflow-hidden bg-black text-white">
       {/* The live video is the primary interface — full screen. */}
       <div className="absolute inset-0 z-[2]" onClick={handleStageTap}>
@@ -994,10 +996,10 @@ const sendComment = useCallback(() => {
         ) : (
           <div className="relative flex h-full w-full items-center justify-center bg-[#050505]">
             <span className="pointer-events-none flex flex-col items-center gap-3">
-              <span className="grid h-16 w-16 place-items-center rounded-full border border-[#F2C75C]/25 bg-black/45 shadow-xl backdrop-blur-md">
+              <span className="grid h-16 w-16 place-items-center rounded-full border border-[#F2C75C]/25 bg-black/45 shadow-xl">
                 <Loader2 size={24} className="animate-spin text-[#F2C75C]" />
               </span>
-              <span className="rounded-full border border-white/10 bg-black/45 px-3.5 py-1.5 text-[11px] font-semibold text-white/80 shadow backdrop-blur-md">
+              <span className="rounded-full border border-white/10 bg-black/45 px-3.5 py-1.5 text-[11px] font-semibold text-white/80 shadow">
                 Connecting to {stream.host.username}&apos;s live&hellip;
               </span>
             </span>
@@ -1104,7 +1106,7 @@ const sendComment = useCallback(() => {
       <LiveChatFeed key={streamId} messages={messages} hostId={stream.host.id} hidden={chatEditing || sheet !== 'none'} />
 
       {/* Bottom-right: floating glass action cluster */}
-      <div className={cn("absolute bottom-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+var(--vanta-kb,0px)+72px)] right-3 z-20 flex flex-col items-center gap-2", chatEditing && "hidden")}>
+      <div className={cn("absolute bottom-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+var(--vanta-kb,0px)+72px)] right-3 z-20 flex flex-col items-center gap-2", (chatEditing || sheet !== "none") && "hidden")}>
         <RailButton onPress={() => sendReaction('❤️')} label="Like">
           <Heart size={20} />
         </RailButton>
@@ -1195,12 +1197,12 @@ const sendComment = useCallback(() => {
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 40, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative max-h-[55vh] w-full rounded-t-3xl border-t border-white/10 bg-[#101013]/95 pb-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+12px)] text-white backdrop-blur-2xl"
+              className="relative mx-auto max-h-[min(55dvh,var(--vanta-vh,100dvh))] w-full max-w-lg rounded-t-3xl border-t border-white/10 bg-[#101013] pb-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+12px)] text-white"
             >
               <div className="mx-auto mb-1 mt-2 h-1 w-10 rounded-full bg-white/20" />
               <div className="flex items-center justify-between px-4 py-2">
                 <h2 className="text-sm font-bold">Viewers <span className="text-white/40">({formatNumber(viewerCount)})</span></h2>
-                <button type="button" onClick={() => setSheet('none')} aria-label="Close" className="grid h-8 w-8 place-items-center rounded-full bg-white/[0.06] text-white/60"><X size={15} /></button>
+                <button type="button" onClick={() => setSheet('none')} aria-label="Close" className="grid h-11 w-11 place-items-center rounded-full bg-white/[0.06] text-white/60"><X size={15} /></button>
               </div>
               <div className="max-h-[42vh] overflow-y-auto px-2 pb-2">
                 {viewersList.length === 0 ? (
@@ -1223,7 +1225,7 @@ const sendComment = useCallback(() => {
       <AnimatePresence>
         {sheet === 'chat' && (
           <div className="absolute inset-0 z-[80] flex items-end" onClick={() => setSheet('none')}>
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-black/60 backdrop-blur-[2px]" />
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-black/60" />
             <motion.div
               initial={{ y: 60, opacity: 0.6 }}
               animate={{ y: 0, opacity: 1 }}
@@ -1236,8 +1238,8 @@ const sendComment = useCallback(() => {
               <div className="flex items-center justify-between px-4 pb-2">
                 <h2 className="text-sm font-bold">Live chat {chatPaused && <span className="ml-2 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">Paused</span>}</h2>
                 <div className="flex items-center gap-1.5">
-                  <button type="button" onClick={() => setSheet('viewers')} aria-label="Viewers" className="grid h-8 w-8 place-items-center rounded-full bg-white/[0.06] text-white/70"><Users size={15} /></button>
-                  <button type="button" onClick={() => setSheet('none')} aria-label="Close chat" className="grid h-8 w-8 place-items-center rounded-full bg-white/[0.06] text-white/70"><X size={15} /></button>
+                  <button type="button" onClick={() => setSheet('viewers')} aria-label="Viewers" className="grid h-11 w-11 place-items-center rounded-full bg-white/[0.06] text-white/70"><Users size={15} /></button>
+                  <button type="button" onClick={() => setSheet('none')} aria-label="Close chat" className="grid h-11 w-11 place-items-center rounded-full bg-white/[0.06] text-white/70"><X size={15} /></button>
                 </div>
               </div>
 
@@ -1292,7 +1294,7 @@ const sendComment = useCallback(() => {
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0 }}
-                    className="absolute bottom-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+76px)] right-4 z-20 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/60 px-3 py-1.5 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md"
+                    className="absolute bottom-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+76px)] right-4 z-20 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/60 px-3 py-1.5 text-[11px] font-semibold text-white shadow-lg"
                   >
                     New messages <ArrowDown size={13} />
                   </motion.button>
@@ -1300,7 +1302,7 @@ const sendComment = useCallback(() => {
               </AnimatePresence>
 
               <div className="mt-2 flex items-center gap-2 px-3 pt-1">
-                <button type="button" onClick={() => sendReaction('❤️')} aria-label="Send heart" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/12 bg-black/55 text-lg shadow-md backdrop-blur-md transition active:scale-110">❤️</button>
+                <button type="button" onClick={() => sendReaction('❤️')} aria-label="Send heart" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/12 bg-black/55 text-lg shadow-md transition active:scale-110">❤️</button>
                 <input
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
@@ -1351,19 +1353,19 @@ const sendComment = useCallback(() => {
       <AnimatePresence>
         {sheet === 'more' && (
           <div className="absolute inset-0 z-[80] flex items-end" onClick={() => setSheet('none')}>
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-black/55" />
             <motion.div
               initial={{ y: 60, opacity: 0.6 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 60, opacity: 0 }}
               transition={{ type: 'spring', damping: 28, stiffness: 320 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full rounded-t-3xl border-t border-white/10 bg-[#101013]/95 px-4 pb-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+12px)] pt-2 text-white shadow-2xl backdrop-blur-2xl"
+              className="relative mx-auto max-h-[calc(var(--vanta-vh,100dvh)-12px)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/10 bg-[#101013] px-4 pb-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+12px)] pt-2 text-white shadow-2xl"
             >
               <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20" />
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold">More options</h2>
-                <button type="button" onClick={() => setSheet('none')} aria-label="Close" className="grid h-8 w-8 place-items-center rounded-full bg-white/[0.06] text-white/70"><X size={15} /></button>
+                <button type="button" onClick={() => setSheet('none')} aria-label="Close" className="grid h-11 w-11 place-items-center rounded-full bg-white/[0.06] text-white/70"><X size={15} /></button>
               </div>
               <div className="mt-3 space-y-1.5">
                 {!isOwn && guestStatus === 'idle' && (
@@ -1442,6 +1444,7 @@ const sendComment = useCallback(() => {
         )}
       </AnimatePresence>
     </main>
+    </MotionConfig>
   );
 }
 

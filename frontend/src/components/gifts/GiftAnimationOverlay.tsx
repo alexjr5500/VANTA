@@ -70,6 +70,7 @@ export default function GiftAnimationOverlay({ events, live = false }: { events:
   const active = events.slice(live ? -2 : -3);
   const elements = active.map((event, i) => {
     const key = event.id || `${event.giftId}-${i}`;
+    const animationKey = live ? `${key}-${event.receivedAt || 0}` : key;
     const tier = resolveGiftTier(event);
     const cfg = TIER_CONFIG[tier];
     const family = resolveGiftEffect(event.giftSlug || event.giftName?.toLowerCase().replace(/\s+/g, '-'));
@@ -83,7 +84,7 @@ export default function GiftAnimationOverlay({ events, live = false }: { events:
     // ships one; GiftArtwork gracefully falls back to WebGL/SVG on failure.
     const asset = tier === 'normal' ? event.thumbnailUrl : event.animationUrl || event.thumbnailUrl;
     return <motion.div
-      key={key}
+      key={animationKey}
       initial={reducedMotion ? { opacity: 0, x: '-50%' } : { opacity: 0, y: '26vh', x: '-50%', scale: 0.4, rotate: tier === 'normal' ? 0 : -11 }}
       animate={reducedMotion ? { opacity: [0, 1, 1, 0], x: '-50%' } : { opacity: [0, 1, 1, 0], y: ['26vh', '1vh', '-5vh', cfg.rise], x: '-50%', scale: [0.4, 1, cfg.peak, tier === 'normal' ? 0.85 : 0.7], rotate: tier === 'normal' ? 0 : [-11, 0, cfg.spin * 0.4, cfg.spin] }}
       exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: '-32vh', scale: tier === 'normal' ? 0.9 : 1.28 }}

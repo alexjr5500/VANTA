@@ -16,7 +16,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
@@ -258,7 +258,7 @@ function RoundChip({ onPress, active, label, children, className }: { onPress: (
       onClick={onPress}
       aria-label={label}
       className={cn(
-        'grid h-10 w-10 place-items-center rounded-full border backdrop-blur-md transition active:scale-95',
+        'grid h-10 w-10 place-items-center rounded-full border transition active:scale-95',
         active ? 'border-[#D6A83F]/70 bg-[#D6A83F]/30 text-[#F2C75C]' : 'border-white/15 bg-black/40 text-white/90 hover:bg-black/60',
         className,
       )}
@@ -287,6 +287,7 @@ export default function GoLivePage() {
   const [sheet, setSheet] = useState<SheetId>('none');
   const [chatOpen, setChatOpen] = useState(false);
   const [chatEditing, setChatEditing] = useState(false);
+  useEffect(() => { if (!chatOpen || phase !== 'LIVE') setChatEditing(false); }, [chatOpen, phase]);
   const [chatLines, setChatLines] = useState<ChatLine[]>([]);
   const [chatInput, setChatInput] = useState('');
   const hostChatRef = useRef<HTMLTextAreaElement>(null);
@@ -1028,6 +1029,7 @@ export default function GoLivePage() {
   }, [isLiveRoom, user?.id, user?.verified, displayName, avatar, roomVideo, cam.stream, lk.isCameraOn, lk.isMicrophoneOn, stageGuests]);
 
   return (
+    <MotionConfig reducedMotion="user">
     <main data-vanta-page="go-live" className="fixed inset-0 z-40 overflow-hidden bg-black text-white">
       {/* The stage: a solo host keeps the full-bleed camera; with guests the
           existing split grid shows HOST + GUEST with real media tracks. */}
@@ -1269,7 +1271,7 @@ export default function GoLivePage() {
 
           {/* Bottom-right: circular control rail — Share lives in “More”; the rail is
               docked above the composer so the bottom chat composer is never covered */}
-          <div className={cn("absolute bottom-[calc(var(--vanta-kb,0px)+var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+68px)] right-3 z-10 flex flex-col items-center gap-2", chatEditing && "hidden")}>
+          <div className={cn("absolute bottom-[calc(var(--vanta-kb,0px)+var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+68px)] right-3 z-10 flex flex-col items-center gap-2", (chatEditing || sheet !== "none") && "hidden")}>
             <LiveAction onPress={() => { if (chatOpen) { hostChatRef.current?.blur(); setChatEditing(false); } setChatOpen((v) => !v); }} label="Chat" badge={chatLines.length} active={chatOpen}>
               <MessageCircle size={20} />
             </LiveAction>
@@ -1320,7 +1322,7 @@ export default function GoLivePage() {
           LIVE ENDED — post-live summary over a dark screen
           ********************************************************************* */}
       {isEnded && (
-        <div className="absolute inset-0 z-[60] flex flex-col items-center justify-center bg-black/80 px-6 backdrop-blur-md">
+        <div className="absolute inset-0 z-[60] flex flex-col items-center justify-center bg-black/80 px-6">
           <div className="grid h-14 w-14 place-items-center rounded-full bg-emerald-500/15">
             <Check size={26} className="text-emerald-400" />
           </div>
@@ -1358,7 +1360,7 @@ export default function GoLivePage() {
           ERROR + RECOVERY
           ********************************************************************* */}
       {isError && connectError && (
-        <div className="absolute inset-0 z-[60] flex flex-col items-center justify-center bg-black/70 px-6 backdrop-blur-md">
+        <div className="absolute inset-0 z-[60] flex flex-col items-center justify-center bg-black/70 px-6">
           <div className="grid h-14 w-14 place-items-center rounded-full bg-rose-500/15">
             <AlertTriangle size={26} className="text-rose-400" />
           </div>
@@ -1448,14 +1450,14 @@ export default function GoLivePage() {
       <AnimatePresence>
         {guestRequest && (
           <div className="absolute inset-0 z-[90] flex items-center justify-center px-6" onClick={() => setGuestRequest(null)}>
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-black/70" />
             <motion.div
               initial={{ opacity: 0, scale: 0.92, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 8 }}
               transition={{ type: 'spring', damping: 26, stiffness: 340 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-[320px] overflow-hidden rounded-3xl border border-white/10 bg-[#121216]/97 p-5 text-center shadow-2xl backdrop-blur-2xl"
+              className="relative w-full max-w-[320px] overflow-hidden rounded-3xl border border-white/10 bg-[#121216]/97 p-5 text-center shadow-2xl"
             >
               <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#D6A83F]/15 to-transparent" />
               <div className="relative flex flex-col items-center">
@@ -1516,7 +1518,7 @@ export default function GoLivePage() {
               <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20" />
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold">{sheetTitle(sheet)}</h2>
-                <button type="button" onClick={() => setSheet('none')} aria-label="Close panel" className="grid h-8 w-8 place-items-center rounded-full bg-white/[0.06] text-white/70 hover:bg-white/[0.12]">
+                <button type="button" onClick={() => setSheet('none')} aria-label="Close panel" className="grid h-11 w-11 place-items-center rounded-full bg-white/[0.06] text-white/70 hover:bg-white/[0.12]">
                   <X size={15} />
                 </button>
               </div>
@@ -1796,6 +1798,7 @@ export default function GoLivePage() {
         )}
       </AnimatePresence>
     </main>
+    </MotionConfig>
   );
 }
 /* -------------------------------------------------------------------------
@@ -1825,7 +1828,7 @@ function CameraControl({ onPress, label, active, children }: { onPress: () => vo
       )}
     >
       <span className={cn(
-        'grid h-11 w-11 place-items-center rounded-full border backdrop-blur-md shadow-lg',
+        'grid h-11 w-11 place-items-center rounded-full border shadow-lg',
         active ? 'border-[#D6A83F]/70 bg-[#D6A83F]/30 text-[#F2C75C]' : 'border-white/20 bg-black/45 text-white/95 hover:bg-black/65',
       )}>
         {children}

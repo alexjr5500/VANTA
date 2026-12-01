@@ -55,7 +55,7 @@ export default function LivePage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
-  const load = useCallback(async (active: LiveTab, silent = false) => {
+  const load = useCallback(async (active: LiveTab, silent = false, force = false) => {
     if (!sectionReady) return;
     if (silent && activeRequest.current) return;
     activeRequest.current?.abort();
@@ -77,7 +77,7 @@ export default function LivePage() {
       const endpoint = active === 'following'
         ? '/api/live/following?limit=24'
         : `/api/live/discover?limit=24&sort=${active === 'popular' ? 'popular' : 'trending'}`;
-      const data = await apiGet<any>(endpoint, token, { skipCache: silent, cacheTTL: 15_000, signal: controller.signal });
+      const data = await apiGet<any>(endpoint, token, { skipCache: silent || force, cacheTTL: 15_000, signal: controller.signal });
       const items: LiveStream[] = Array.isArray(data)
         ? data
         : data?.items || data?.streams || data?.data || [];
@@ -153,7 +153,7 @@ export default function LivePage() {
       </div>
 
       {busy && (
-        <div role="status" aria-label="Loading live streams" aria-busy="true" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <div role="status" aria-label="Loading live streams" aria-busy="true" className="grid grid-cols-2 gap-3 max-[320px]:grid-cols-1 lg:grid-cols-3">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="motion-safe:animate-pulse">
               <div className="aspect-[3/4] rounded-xl bg-[var(--surface-active)]" />
@@ -169,7 +169,7 @@ export default function LivePage() {
           <WifiOff size={22} className="text-white/35" />
           <h2 className="mt-4 text-base font-semibold text-white">Live isn’t available right now</h2>
           <p className="mt-1.5 max-w-xs text-sm text-[var(--text-secondary)]">Check your connection and try again.</p>
-          <button type="button" onClick={() => void load(tab)} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 py-2.5 text-xs font-bold text-black transition hover:bg-white/90">
+          <button type="button" onClick={() => void load(tab, false, true)} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 py-2.5 text-xs font-bold text-black transition hover:bg-white/90">
             <RefreshCw size={13} /> Try again
           </button>
         </section>
@@ -196,9 +196,9 @@ export default function LivePage() {
         <section aria-label="Live now">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-white">Live now</h2>
-            <span className="flex items-center gap-2"><span className="text-[11px] tabular-nums text-white/50">{visibleStreams.length} {visibleStreams.length === 1 ? 'stream' : 'streams'}</span><button type="button" aria-label="Refresh live streams" onClick={() => void load(tab, true)} className="grid h-9 w-9 place-items-center rounded-full bg-[var(--surface)] text-white/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D6A83F]"><RefreshCw size={15} /></button></span>
+            <span className="flex items-center gap-2"><span className="text-[11px] tabular-nums text-white/50">{visibleStreams.length} {visibleStreams.length === 1 ? 'stream' : 'streams'}</span><button type="button" aria-label="Refresh live streams" onClick={() => void load(tab, true)} className="grid h-11 w-11 place-items-center rounded-full bg-[var(--surface)] text-white/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D6A83F]"><RefreshCw size={15} /></button></span>
           </div>
-          <div className="grid grid-cols-2 gap-x-3 gap-y-5 lg:grid-cols-3">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-5 max-[320px]:grid-cols-1 lg:grid-cols-3">
             {visibleStreams.map((stream) => (
               <LiveStreamCard key={stream.id} stream={stream} portrait />
             ))}

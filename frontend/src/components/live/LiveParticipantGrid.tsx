@@ -119,7 +119,7 @@ function Tile({ p, fit = 'cover' }: { p: StageParticipant; fit?: 'cover' | 'cont
 
       {/* Camera-off chip */}
       {noVideo && (
-        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-1 text-[9px] font-medium text-white/75 backdrop-blur-md">
+        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-1 text-[9px] font-medium text-white/75">
           <VideoOff size={11} aria-hidden /> Camera off
         </span>
       )}
@@ -138,7 +138,7 @@ function Tile({ p, fit = 'cover' }: { p: StageParticipant; fit?: 'cover' | 'cont
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
           {p.speaking && (
             <span
-              className="inline-flex h-5 items-center gap-[2px] rounded-full bg-black/55 px-1.5 backdrop-blur-md"
+              className="inline-flex h-5 items-center gap-[2px] rounded-full bg-black/55 px-1.5"
               title="Speaking"
               role="status"
               aria-label={`${p.username} is speaking`}
