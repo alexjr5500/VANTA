@@ -135,13 +135,13 @@ export function VoiceNotePlayer({ src, name, sentAt, isOwn = false, fileSize }: 
       onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)}
       onEnded={() => { setIsPlaying(false); setProgress(0); if (audioRef.current) audioRef.current.currentTime = 0; }}
       onError={() => setError('Playback unavailable. Tap to retry.')}/>
-    <button type="button" onClick={() => void togglePlay()} aria-label={label} className="vanta-voice-play grid h-11 w-11 shrink-0 place-items-center rounded-full">
+    <button type="button" onClick={() => void togglePlay()} aria-label={label} className="vanta-voice-play bg-[#d6a83f]/15 text-[#f2c75c] grid h-11 w-11 shrink-0 place-items-center rounded-full">
       {isPlaying ? <Pause size={18}/> : <Play size={18} className="ml-0.5 fill-current"/>}
     </button>
     <div className="min-w-0 flex-1">
       <div className="relative flex h-8 items-center">
         <div className="flex h-full w-full items-center justify-between gap-[2px]" aria-hidden="true">
-          {(waveform ?? Array(WAVEFORM_BINS).fill(.35)).map((bar, i) => <span key={i} className={cn('min-w-[2px] flex-1 rounded-full vanta-wave-bar', i < activeBars && 'vanta-wave-played')} style={{ height: Math.max(10, bar * 100) + '%' }}/>)}
+          {(waveform ?? Array(WAVEFORM_BINS).fill(.35)).map((bar, i) => <span key={i} className={cn('min-w-[2px] flex-1 rounded-full vanta-wave-bar', i < activeBars ? 'vanta-wave-played bg-[#d6a83f]' : 'bg-white/[0.14]')} style={{ height: Math.max(10, bar * 100) + '%' }}/>)}
         </div>
         <input type="range" min={0} max={duration || 1} step={0.1} value={seekTime(progress, duration)} disabled={duration <= 0} onChange={event => seek(Number(event.target.value))} aria-label="Seek voice note" aria-valuetext={mediaTime(progress) + ' of ' + mediaTime(duration)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0 focus-visible:opacity-100 disabled:cursor-default"/>
       </div>
@@ -151,7 +151,7 @@ export function VoiceNotePlayer({ src, name, sentAt, isOwn = false, fileSize }: 
       </div>
       {error && <p className="mt-1 text-[10px]" role="status">{error}</p>}
     </div>
-    <button type="button" onClick={changeSpeed} aria-label={`Playback speed ${speed} times; change speed`} className="vanta-voice-speed min-h-11 shrink-0 rounded-lg px-1 text-xs font-semibold">{speed}×</button>
+    <button type="button" onClick={changeSpeed} aria-label={`Playback speed ${speed} times; change speed`} className="vanta-voice-speed text-[#f2c75c] min-h-11 shrink-0 rounded-lg px-1 text-xs font-semibold">{speed}×</button>
   </div>;
 }
 // ============================================================================
