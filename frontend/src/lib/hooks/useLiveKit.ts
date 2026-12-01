@@ -7,6 +7,7 @@ import { applyContinuousAutofocus } from '@/lib/cameraCapture';
 import { liveEncodingTier } from '@/lib/livePerformance';
 import type { LiveBenchmark } from '@/lib/liveBenchmark';
 import { createLiveKitTransport } from '@/lib/mediaTransport';
+import { observeViewerQuality } from '@/lib/liveKitViewerQuality';
 
 function encodingFor(settings?: MediaTrackSettings | null) {
   const tier = liveEncodingTier(settings);
@@ -66,6 +67,12 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
 
   const roomRef = useRef<Room | null>(null);
   const benchmarkRef = useRef<LiveBenchmark | undefined>(undefined);
+  const experimentalViewerRoom = useRef<Room | null>(null);
+
+  useEffect(() => {
+    if (!room || experimentalViewerRoom.current !== room) return;
+    return observeViewerQuality(room, () => roomRef.current === room && experimentalViewerRoom.current === room && benchmarkRef.current?.role === 'viewer');
+  }, [room]);
 
   /** Last camera options used to publish — reused if the user toggles the camera
    *  back on, so re-acquired capture keeps the preview's native orientation
@@ -110,8 +117,13 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
               frameRate: previewSettings.frameRate ?? 30,
             }
           : VideoPresets.h720.resolution;
+        // Opt-in A/B candidate only. The application currently assigns raw
+        // MediaStreams rather than using SDK video attachment for sizing.
+        // Keep SDK default adaptation for every ordinary session and publisher.
+        const experiment = benchmark?.role === 'viewer' && !publish?.camera && !publish?.microphone &&
+          typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('liveAdaptive') === '1';
         const newRoom = new Room({
-          adaptiveStream: true,
+          adaptiveStream: !experiment,
           dynacast: true,
           videoCaptureDefaults: {
             resolution: captureResolution,
@@ -132,6 +144,7 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
         });
 
         roomRef.current = newRoom;
+        experimentalViewerRoom.current = experiment ? newRoom : null;
         setRoom(newRoom);
 
         // Setup event listeners
@@ -373,6 +386,7 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
     // participant/engine state that drops the newly published microphone
     // track even though the camera publishes fine.
     roomRef.current = null;
+    experimentalViewerRoom.current = null;
     setRoom(null);
     setParticipants([]);
     setLocalParticipant(null);
