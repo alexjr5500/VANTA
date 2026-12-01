@@ -687,6 +687,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         {chatCalls.status !== 'idle' && chatCalls.status !== 'incoming' && (
           <ChatCallOverlay
             status={chatCalls.status}
+            reconnecting={chatCalls.reconnecting}
             callType={chatCalls.callType}
             peerName={chatCalls.peerName}
             peerAvatar={chatCalls.peerAvatar}

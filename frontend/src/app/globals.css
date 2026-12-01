@@ -3528,58 +3528,6 @@ html.vanta-native-android .vanta-entity-create footer {
 }
 
 
-/* Direct messages: floating mobile controls and Telegram-style low-contrast
-   doodle wallpaper. Group/channel surfaces intentionally retain their UI. */
-.vanta-direct-chat { background: #102230; }
-.vanta-direct-wallpaper {
-  background-color: #122332 !important;
-  background-image: url('/media/chat-doodles.svg') !important;
-  background-size: 320px 320px !important;
-  background-repeat: repeat !important;
-}
-.vanta-direct-header {
-  height: 74px !important;
-  min-height: 74px !important;
-  padding: 8px 10px !important;
-  gap: 8px;
-  border-bottom: 0 !important;
-  background: #102230 !important;
-}
-.vanta-direct-header > div:first-child { flex: 1 1 auto; min-width: 0; gap: 7px; }
-.vanta-direct-header > div:first-child > button:first-child {
-  flex: 0 0 50px; width: 50px; height: 54px; border-radius: 999px;
-  background: #263446; color: white;
-}
-.vanta-direct-header > div:first-child > button:nth-child(2) {
-  flex: 1 1 auto; min-width: 0; height: 54px;
-  gap: 9px; padding: 0 9px; border-radius: 999px;
-  background: #263446;
-}
-.vanta-direct-header > div:first-child > button:nth-child(2) > div:last-child { flex: 1 1 auto; min-width: 0; }
-.vanta-direct-header > div:first-child > button:nth-child(2) p:first-child { font-size: 16px; line-height: 1.25; }
-.vanta-direct-header > div:first-child > button:nth-child(2) p:last-child { font-size: 12px; }
-.vanta-direct-header > div:last-child {
-  flex: 0 0 auto; min-width: 80px; height: 54px; padding: 0 4px;
-  border-radius: 999px; background: #263446;
-}
-.vanta-direct-header > div:last-child .btn-icon { width: 35px; height: 44px; color: #fff; }
-.vanta-direct-chat .chat-bubble-text { padding: 2px 4px; }
-.vanta-direct-chat .chat-bubble-text > p { line-height: 1.35; }
-.vanta-direct-composer { background: #102230; }
-.vanta-direct-input-row { min-height: 52px; }
-.vanta-direct-input-row > div.relative.flex-1 textarea {
-  background: #263648; border-radius: 999px;
-  min-height: 48px; padding-top: 13px; padding-bottom: 11px;
-}
-@media (max-width: 380px) {
-  .vanta-direct-header { padding-left: 6px !important; padding-right: 6px !important; gap: 5px; }
-  .vanta-direct-header > div:first-child > button:first-child { flex-basis: 44px; width: 44px; }
-  .vanta-direct-header > div:last-child { min-width: 73px; }
-  .vanta-direct-header > div:last-child .btn-icon { width: 31px; }
-  .vanta-direct-input-row { gap: 4px; }
-  .vanta-direct-input-row > button { width: 32px !important; }
-}
-
 /* Keep published mentions and hashtags gold even when a generic anchor style wins. */
 a.vanta-inline-tag, a.vanta-inline-tag:visited, a.vanta-inline-tag:hover, a.vanta-inline-tag:active {
   color: #dfbd55 !important;
@@ -3770,73 +3718,96 @@ html.vanta-native-android .vanta-creator-bottom-nav { padding-bottom: 0; }
 }
 
 
-/* Floating direct conversation surfaces. Keep selection and search in normal
-   flow, and overlap only the base composer row so expanded drafts/replies
-   retain their natural height. The final message has matching scroll space. */
-.vanta-direct-chat {
-  --chat-wall: #122332;
-  --chat-glass: rgba(37, 52, 68, .84);
-  --chat-glass-border: rgba(255,255,255,.13);
-  --chat-ink: #f5f7fa;
-  --chat-muted: #aebdcb;
-  --chat-peer: #263849;
-  --chat-header-overlap: 74px;
-  --chat-composer-overlap: 54px;
-  background: var(--chat-wall);
+/* Direct conversations: one in-flow header, one scrollable history and one
+   in-flow composer/selection footer. No guessed chrome overlap or spacers. */
+.vanta-messaging-theme,
+.vanta-direct-info-shell,
+.vanta-call-screen,
+.vanta-call-banner,
+.vanta-direct-media-viewer {
+  --chat-wall: #0b0b13;
+  --chat-chrome: #11111b;
+  --chat-input: #222231;
+  --chat-border: rgba(255,255,255,.12);
+  --chat-ink: #f5f5fa;
+  --chat-muted: #b8b8ca;
+  --chat-peer: #23232f;
+  --chat-accent: #7236c9;
+  --chat-accent-ink: #c4a7ff;
+  --chat-accent-soft: rgba(114,54,201,.22);
+  --chat-danger: #ffabb4;
+  --chat-focus: #c4a7ff;
+  --chat-target: 44px;
+  --chat-radius: 16px;
+  --chat-safe-top: env(safe-area-inset-top, 0px);
+  --chat-safe-bottom: env(safe-area-inset-bottom, 0px);
+  color-scheme: dark;
+}
+.vanta-direct-chat { background: var(--chat-wall); }
+html.vanta-native-global-edge :is(.vanta-messaging-theme,.vanta-direct-info-shell,.vanta-call-screen,.vanta-call-banner,.vanta-direct-media-viewer) {
+  --chat-safe-top: var(--vanta-edge-safe-top, 0px);
+  --chat-safe-bottom: var(--vanta-edge-safe-bottom, 0px);
+}
+html.vanta-native-android:not(.vanta-native-global-edge) :is(.vanta-messaging-theme,.vanta-direct-info-shell,.vanta-call-screen,.vanta-call-banner,.vanta-direct-media-viewer) {
+  --chat-safe-top: 0px;
+  --chat-safe-bottom: 0px;
 }
 html.light .vanta-direct-chat {
-  --chat-wall: #e6edf3;
-  --chat-glass: rgba(250,252,255,.88);
-  --chat-glass-border: rgba(37,58,83,.18);
-  --chat-ink: #172b40;
-  --chat-muted: #506478;
+  --chat-wall: #f2eff8;
+  --chat-chrome: #faf8ff;
+  --chat-input: #eae5f4;
+  --chat-border: rgba(47,31,80,.16);
+  --chat-ink: #211a32;
+  --chat-muted: #625873;
   --chat-peer: #fff;
 }
 .vanta-direct-chat .vanta-direct-wallpaper {
   background-color: var(--chat-wall) !important;
-  background-size: 208px 208px !important;
+  background-image: radial-gradient(ellipse at 100% 0%, rgba(111,54,194,.12), transparent 48%) !important;
+  margin: 0;
+  padding: 16px 12px 20px;
+  scroll-padding: 12px 0;
+  overflow-anchor: auto;
 }
-.vanta-direct-chat .vanta-direct-header {
-  background: transparent !important;
+.vanta-direct-chat .vanta-direct-header,
+.vanta-direct-chat .vanta-direct-selection-header {
+  flex-shrink: 0;
+  height: 64px;
+  min-height: 64px;
+  padding: 6px 10px;
+  gap: 6px;
+  background: var(--chat-chrome) !important;
+  border-bottom: 1px solid var(--chat-border);
+  color: var(--chat-ink);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  pointer-events: none;
 }
-.vanta-direct-header > div:first-child > button,
-.vanta-direct-header > div:last-child {
-  pointer-events: auto;
-  background: var(--chat-glass) !important;
-  border: 1px solid var(--chat-glass-border);
-  box-shadow: 0 3px 14px rgba(10,23,38,.12);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
+.vanta-direct-header > div:first-child { flex: 1 1 auto; min-width: 0; gap: 6px; }
+.vanta-direct-header > div:first-child > button:first-child {
+  flex: 0 0 44px; width: 44px; height: 44px; border-radius: 999px;
+  color: var(--chat-ink);
 }
-.vanta-direct-header > div:first-child > button:first-child,
-.vanta-direct-header > div:last-child .btn-icon,
-.vanta-direct-header > div:first-child > button:nth-child(2) p:first-child { color: var(--chat-ink); }
-.vanta-direct-header > div:first-child > button:nth-child(2) p:last-child { color: var(--chat-muted); }
-.vanta-floating-chat .vanta-direct-wallpaper {
-  margin-top: calc(-1 * var(--chat-header-overlap));
-  padding-top: calc(var(--chat-header-overlap) + 12px);
-  scroll-padding-top: var(--chat-header-overlap);
+.vanta-direct-header > div:first-child > button:nth-child(2) {
+  flex: 1 1 auto; min-width: 0; min-height: 44px; gap: 8px;
 }
-.vanta-floating-chat:has(> .vanta-direct-composer) .vanta-direct-wallpaper {
-  padding-bottom: calc(var(--chat-composer-overlap) + 20px);
-  scroll-padding-bottom: calc(var(--chat-composer-overlap) + 12px);
+.vanta-direct-header > div:first-child > button:nth-child(2) > div:last-child { flex: 1 1 auto; min-width: 0; }
+.vanta-direct-header > div:first-child > button:nth-child(2) p:first-child { color: var(--chat-ink); font-size: 15px; line-height: 1.3; }
+.vanta-direct-header > div:first-child > button:nth-child(2) p:last-child { color: var(--chat-muted); font-size: 12px; }
+.vanta-direct-header > div:last-child { flex: 0 0 auto; gap: 0; }
+.vanta-direct-header > div:last-child .btn-icon { width: 44px; height: 44px; color: var(--chat-ink); }
+.vanta-direct-chat .vanta-direct-composer,
+.vanta-direct-chat .vanta-direct-selection-footer {
+  flex-shrink: 0;
+  margin: 0;
+  background: var(--chat-chrome) !important;
+  border-top: 1px solid var(--chat-border);
 }
-.vanta-floating-chat .vanta-direct-wallpaper > .sticky { bottom: calc(var(--chat-composer-overlap) + 12px); }
-.vanta-direct-chat .vanta-direct-composer { background: transparent; }
-.vanta-floating-chat .vanta-direct-composer { margin-top: calc(-1 * var(--chat-composer-overlap)); }
 .vanta-direct-input-row {
   min-height: 50px;
-  border-radius: 28px;
-  border: 1px solid var(--chat-glass-border);
-  background: var(--chat-glass);
+  border-radius: 26px;
+  border: 1px solid var(--chat-border);
+  background: var(--chat-input);
   padding: 3px 4px;
   gap: 2px;
-  box-shadow: 0 4px 18px rgba(10,23,38,.14);
-  /* A filter on this row would establish a containing block for popovers.
-     The composer is already translucent without changing their positioning. */
 }
 .vanta-direct-input-row > div.relative.flex-1 { min-width: 0; }
 .vanta-direct-input-row > div.relative.flex-1 > div:not(.absolute),
@@ -3852,55 +3823,303 @@ html.light .vanta-direct-chat {
 .vanta-direct-input-row textarea::placeholder { color: var(--chat-muted); }
 .vanta-direct-input-row > button { width: 44px !important; min-width: 44px; height: 44px !important; }
 .vanta-direct-input-row > :is(.vanta-composer-attachment,.vanta-composer-emoji) { color: var(--chat-muted); background: transparent; }
-.vanta-direct-chat .chat-bubble-text { padding: 2px 3px; font-size: 14px; border-radius: 14px; }
-.vanta-direct-chat .chat-bubble-text > p { line-height: 1.35; }
+.vanta-direct-chat .vanta-direct-primary-action { background: var(--chat-accent); color: white; }
+.vanta-direct-chat .vanta-direct-primary-action:hover { background: #5f2eae; }
+.vanta-direct-chat .chat-bubble-text { padding: 2px 3px; font-size: 15px; border-radius: var(--chat-radius); overflow-wrap: anywhere; }
+.vanta-direct-chat .chat-bubble-text > p { line-height: 1.45; }
 .vanta-direct-chat .vanta-bubble-peer { background: var(--chat-peer); color: var(--chat-ink); }
-/* An inset tail corner avoids clipping embedded media and keeps long text safe. */
-.vanta-direct-chat .vanta-bubble-tail.vanta-bubble-own { border-bottom-right-radius: 2px; }
-.vanta-direct-chat .vanta-bubble-tail.vanta-bubble-peer { border-bottom-left-radius: 2px; }
+.vanta-direct-chat .vanta-bubble-own { background: linear-gradient(135deg,#7134c6,#5426a1); color: #fff; }
+.vanta-direct-chat .vanta-bubble-tail.vanta-bubble-own { border-bottom-right-radius: 3px; }
+.vanta-direct-chat .vanta-bubble-tail.vanta-bubble-peer { border-bottom-left-radius: 3px; }
+.vanta-direct-chat .vanta-message-time { font-size: 11px; }
+.vanta-direct-chat .vanta-bubble-peer .vanta-message-time { color: var(--chat-muted); }
+.vanta-direct-chat .vanta-chat-date { background: var(--chat-input); color: var(--chat-muted); }
 html.light .vanta-direct-chat .vanta-bubble-own,
 html.light .vanta-direct-chat .vanta-bubble-own :is([class~="text-white"],[class~="text-white/75"],[class~="text-white/85"],[class~="text-white/60"],[class~="text-white/50"],[class~="text-white/40"]) { color: #fff; }
-.vanta-direct-chat :is(button,textarea):focus-visible { outline: 2px solid #d6a83f; outline-offset: 1px; }
-@media (max-width: 380px) {
-  .vanta-direct-input-row { gap: 1px; }
-  .vanta-direct-input-row > button { width: 44px !important; }
+.vanta-messaging-theme :is(button,a,input,textarea,[role="checkbox"]):focus-visible,
+:is(.vanta-direct-info-shell,.vanta-call-screen,.vanta-call-banner,.vanta-direct-media-viewer) :is(button,a,input):focus-visible {
+  outline: 2px solid var(--chat-focus);
+  outline-offset: -2px;
+}
+.vanta-direct-chat .vanta-direct-input-row { gap: 2px; }
+.vanta-direct-chat .vanta-direct-input-row textarea { caret-color: var(--chat-ink) !important; }
+.vanta-direct-chat .vanta-message-search {
+  background: var(--chat-chrome);
+  border-color: var(--chat-border);
+  color: var(--chat-ink);
+}
+.vanta-direct-chat .vanta-message-search input { font-size: 16px; min-height: var(--chat-target); color: var(--chat-ink); }
+.vanta-direct-chat .vanta-message-search button { min-height: var(--chat-target); min-width: var(--chat-target); color: var(--chat-ink); }
+.vanta-direct-chat .vanta-message-search input::placeholder { color: var(--chat-muted); }
+.vanta-direct-chat .vanta-direct-call-menu,
+.vanta-messaging-theme .vanta-direct-action-sheet,
+.vanta-direct-chat .vanta-chat-attachment-sheet {
+  background: var(--chat-chrome);
+  color: var(--chat-ink);
+  border-color: var(--chat-border);
+}
+.vanta-direct-chat .vanta-direct-call-menu button { min-height: var(--chat-target); font-size: 14px; }
+.vanta-direct-chat .vanta-direct-call-menu svg,
+.vanta-messaging-theme .vanta-direct-action-sheet :is(button,a):not([class*="text-red"]) svg { color: var(--chat-accent-ink); }
+.vanta-messaging-theme .vanta-direct-action-sheet {
+  max-height: calc(var(--chat-viewport-height, 100dvh) - var(--chat-safe-top) - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: max(18px, var(--chat-safe-bottom));
+}
+.vanta-direct-chat .vanta-chat-attachment-sheet { max-height: calc(var(--chat-viewport-height, 100dvh) - var(--chat-safe-top)); }
+.vanta-direct-chat .vanta-chat-attachment-tabs { background: var(--chat-input); padding-bottom: max(8px, var(--chat-safe-bottom)) !important; }
+.vanta-direct-chat .vanta-chat-attachment-tabs > button:first-child { background: var(--chat-accent-soft); color: var(--chat-accent-ink); }
+.vanta-direct-chat :is(.vanta-direct-compose-notice,.vanta-direct-recording-strip,.vanta-direct-draft-strip,.vanta-direct-reply-strip) {
+  background: var(--chat-input);
+  border-color: var(--chat-border);
+  color: var(--chat-ink);
+}
+.vanta-direct-chat .vanta-direct-reply-strip { border-left-color: var(--chat-accent-ink); }
+.vanta-direct-chat .vanta-direct-reply-strip button:last-child,
+.vanta-direct-chat .vanta-direct-compose-notice button,
+.vanta-direct-chat .vanta-direct-recording-strip > button { min-height: var(--chat-target); min-width: var(--chat-target); }
+.vanta-direct-chat :is(.vanta-direct-reply-strip,.vanta-direct-recording-strip) [class*="text-[#f2c75c]"] { color: var(--chat-accent-ink); }
+.vanta-direct-chat .vanta-unread-divider > span { background: var(--chat-accent-soft); border-color: var(--chat-accent-soft); color: var(--chat-accent-ink); }
+.vanta-direct-chat .vanta-direct-primary-action { border-color: transparent; }
+.vanta-direct-chat .vanta-direct-selection-actions { display: grid; grid-template-columns: repeat(auto-fit,minmax(44px,1fr)); }
+.vanta-direct-chat .vanta-direct-selection-actions > button { overflow-wrap: anywhere; }
+.vanta-direct-chat .vanta-direct-input-row .vanta-composer-emoji svg { width: 21px; height: 21px; }
+.vanta-direct-chat .vanta-direct-input-row > button:last-child svg { width: 19px; height: 19px; }
+.vanta-direct-chat .vanta-direct-selected { outline-offset: -2px; }
+@media (max-width: 360px) {
+  .vanta-direct-chat .vanta-direct-header { padding-inline: 4px; gap: 2px; }
+  .vanta-direct-chat .vanta-direct-wallpaper { padding-inline: 8px; }
+  .vanta-direct-chat .vanta-direct-composer { padding-inline: 6px; }
+  .vanta-direct-chat .vanta-chat-emoji-panel { margin-inline: -6px; }
+  .vanta-direct-info-tab { gap: 3px; }
+  .vanta-direct-info-tab svg { display: none; }
+}
+@media (max-height: 450px) and (orientation: landscape) {
+  .vanta-direct-chat .vanta-chat-emoji-panel { min-height: 92px; max-height: 36vh; }
+  .vanta-direct-chat .vanta-direct-header { height: 52px; min-height: 52px; }
+  .vanta-call-screen .vanta-call-controls { padding-top: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.vanta-messaging-theme,.vanta-direct-info-shell,.vanta-call-screen,.vanta-call-banner,.vanta-direct-media-viewer),
+  :is(.vanta-messaging-theme,.vanta-direct-info-shell,.vanta-call-screen,.vanta-call-banner,.vanta-direct-media-viewer) * {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
-/* Native opt-in supplies CSS-pixel insets only for a normal direct chat.
-   Older APKs never receive this class and keep their original layout. */
+/* The fixed call/gallery surfaces own their insets, not their parent chat. */
+.vanta-direct-media-viewer > header { padding-top: max(12px,var(--chat-safe-top)); }
+.vanta-direct-media-viewer > footer { padding-bottom: max(12px,var(--chat-safe-bottom)); }
+.vanta-call-screen { color: var(--chat-ink); }
+.vanta-call-screen[data-call-status="ended"] { padding-block: max(16px,var(--chat-safe-top)) max(16px,var(--chat-safe-bottom)); overflow-y: auto; }
+.vanta-direct-chat .vanta-chat-expression-tab { min-height: var(--chat-target); }
+.vanta-direct-chat .vanta-chat-expression-option { min-height: var(--chat-target); }
+.vanta-direct-chat .vanta-chat-reaction-option { min-height: var(--chat-target); }
+.vanta-direct-chat .vanta-direct-selection-header > button:first-child { min-width: var(--chat-target); }
+.vanta-direct-chat .vanta-direct-selection-actions > button:disabled { opacity: .5; }
+.vanta-direct-chat .vanta-bubble-peer :is([class~="text-white/40"],[class~="text-white/45"],[class~="text-white/50"],[class~="text-white/55"],[class~="text-white/60"]) { color: var(--chat-muted); }
+.vanta-direct-chat .vanta-bubble-own :is([class~="text-white/40"],[class~="text-white/45"],[class~="text-white/50"],[class~="text-white/55"]) { color: rgba(255,255,255,.86); }
+.vanta-direct-chat .vanta-direct-reply-strip [class~="text-white/45"] { color: var(--chat-muted); }
+.vanta-direct-chat .vanta-direct-header > div:first-child > button:nth-child(2) p { min-width: 0; }
+.vanta-direct-chat .vanta-direct-header > div:first-child > button:nth-child(2) > div:first-child { flex-shrink: 0; }
+html:not(.vanta-native-android) .vanta-direct-chat { padding-bottom: 0; }
+html.vanta-native-global-edge:not(.vanta-native-chat-edge) .vanta-direct-screen > .vanta-direct-chat { padding-block: 0; }
+html.vanta-native-android:not(.vanta-native-global-edge):not(.vanta-native-chat-edge) .vanta-direct-chat .vanta-direct-selection-footer { padding-bottom: 8px; }
+
+/* Stable media dimensions before network or image decoding completes. */
+.vanta-direct-chat .vanta-direct-media-grid { width: min(288px, 67vw); max-width: 100%; }
+.vanta-direct-chat .vanta-voice-note { color: var(--chat-ink); }
+.vanta-direct-chat .vanta-voice-play, .vanta-direct-chat .vanta-voice-speed {
+  color: var(--chat-ink);
+  background: rgba(139,92,246,.20);
+}
+.vanta-direct-chat .vanta-wave-bar { background: rgba(167,139,250,.38); }
+.vanta-direct-chat .vanta-wave-played { background: #a78bfa; }
+.vanta-direct-chat .vanta-bubble-own .vanta-voice-note { color: #fff; }
+.vanta-direct-chat .vanta-bubble-own .vanta-voice-play,
+.vanta-direct-chat .vanta-bubble-own .vanta-voice-speed { background: rgba(255,255,255,.18); color: #fff; }
+.vanta-direct-chat .vanta-bubble-own .vanta-wave-bar { background: rgba(255,255,255,.38); }
+.vanta-direct-chat .vanta-bubble-own .vanta-wave-played { background: #fff; }
+.vanta-direct-chat .vanta-voice-note input:focus-visible { outline: 2px solid #a78bfa; outline-offset: 2px; }
+
+/* Direct conversation profile: independent from legacy group/channel info. */
+.vanta-direct-info-shell {
+  --info-bg: var(--chat-wall);
+  --info-surface: var(--chat-chrome);
+  --info-control: var(--chat-input);
+  --info-ink: var(--chat-ink);
+  --info-muted: var(--chat-muted);
+  --info-accent: var(--chat-accent-ink);
+  --info-border: var(--chat-border);
+  --info-danger: var(--chat-danger);
+  background: var(--info-bg);
+  color: var(--info-ink);
+  min-height: 0;
+  padding-top: var(--chat-safe-top);
+  padding-bottom: var(--chat-safe-bottom);
+}
+html.light .vanta-direct-info-shell {
+  --info-bg: #f2eff8;
+  --info-surface: #fff;
+  --info-control: #eee8f7;
+  --info-ink: #211a32;
+  --info-muted: #625873;
+  --info-accent: #6330ac;
+  --info-border: rgba(47,31,80,.14);
+  --info-danger: #a4233e;
+}
+.vanta-direct-info-header { background: var(--info-surface); border-color: var(--info-border); }
+.vanta-direct-info-muted { color: var(--info-muted); }
+.vanta-direct-info-card {
+  background: var(--info-surface);
+  border: 1px solid var(--info-border);
+  border-radius: 18px;
+}
+.vanta-direct-info-card .border-b,
+.vanta-direct-info-card .divide-y > * + * { border-color: var(--info-border); }
+.vanta-direct-info-icon, .vanta-direct-info-shortcut, .vanta-direct-info-thumb {
+  background: var(--info-control);
+  color: var(--info-accent);
+}
+.vanta-direct-info-shortcut {
+  display: flex;
+  min-width: 0;
+  min-height: 68px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 14px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.vanta-direct-info-shortcut:disabled, .vanta-direct-info-load:disabled { opacity: .5; }
+.vanta-direct-info-tab { color: var(--info-muted); }
+.vanta-direct-info-tab[aria-pressed="true"] { color: var(--info-accent); border-bottom-color: var(--info-accent); }
+.vanta-direct-info-row {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  color: var(--info-ink);
+}
+.vanta-direct-info-danger { color: var(--info-danger); }
+.vanta-direct-info-load {
+  min-height: 44px;
+  padding: 8px 14px;
+  color: var(--info-accent);
+  background: var(--info-control);
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.vanta-direct-info-switch { display: flex; align-items: center; width: 44px; height: 26px; border-radius: 999px; background: #615c70; padding: 3px; flex-shrink: 0; }
+.vanta-direct-info-switch[data-on="true"] { background: #7236c9; justify-content: flex-end; }
+.vanta-direct-info-switch > span { width: 20px; height: 20px; border-radius: 50%; background: white; }
+.vanta-direct-info button:focus-visible, .vanta-direct-info a:focus-visible { outline: 2px solid var(--info-accent); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  .vanta-direct-info-shell, .vanta-direct-info-shell * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* Full-width expression panel replaces the keyboard in the reserved footer.
+   The visible viewport variable also bounds the panel when search opens the IME. */
+.vanta-direct-chat .vanta-chat-emoji-panel {
+  margin: 8px -10px 0;
+  height: min(300px, calc(var(--chat-viewport-height, 100dvh) * .42));
+  max-height: max(0px, calc(var(--chat-viewport-height, 100dvh) - 200px));
+  background: var(--chat-chrome);
+  color: var(--chat-ink);
+  border-color: var(--chat-border);
+}
+html.vanta-keyboard-overlap .vanta-direct-chat .vanta-chat-emoji-panel {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+html.vanta-keyboard-overlap .vanta-direct-chat .vanta-chat-emoji-panel > div:last-child {
+  flex: 1 0 auto;
+  min-height: 44px;
+}
+.vanta-direct-chat .vanta-chat-expression-search {
+  background: var(--chat-input);
+  color: var(--chat-ink);
+  border: 1px solid var(--chat-border);
+}
+.vanta-direct-chat .vanta-chat-expression-search::placeholder { color: var(--chat-muted); }
+.vanta-direct-chat .vanta-chat-expression-tab[aria-pressed="true"],
+.vanta-direct-chat .vanta-chat-expression-option:hover {
+  color: var(--chat-ink);
+  background: rgba(114,54,201,.22);
+}
+.vanta-direct-chat .vanta-chat-expression-option { color: var(--chat-ink); }
+.vanta-direct-chat .vanta-composer-emoji[aria-expanded="true"] {
+  background: rgba(114,54,201,.22);
+  color: #a78bfa;
+}
+
+/* Floating reaction picker lives in the history pane, not the action footer. */
+.vanta-direct-chat .vanta-chat-reaction-picker {
+  width: min(336px, calc(100% - 16px));
+  max-height: min(224px, calc(100% - 16px));
+  background: var(--chat-chrome);
+  border-color: var(--chat-border);
+  color: var(--chat-ink);
+  scrollbar-width: thin;
+}
+.vanta-direct-chat .vanta-chat-reaction-picker > div { grid-template-columns: repeat(auto-fit,minmax(44px,1fr)); }
+.vanta-direct-chat .vanta-chat-reaction-option:hover,
+.vanta-direct-chat .vanta-chat-reaction-option[aria-pressed="true"] {
+  background: rgba(114,54,201,.22);
+}
+.vanta-direct-chat .vanta-chat-reaction-chip {
+  min-height: 36px;
+  padding-inline: 9px;
+  background: var(--chat-input);
+  border-color: var(--chat-border);
+  color: var(--chat-ink);
+}
+.vanta-direct-chat .vanta-chat-reaction-mine {
+  background: rgba(114,54,201,.22);
+  border-color: #a78bfa;
+}
+
+/* Selection does not change bubble widths or row padding in direct messages. */
+.vanta-direct-chat .vanta-direct-selected {
+  background: rgba(114,54,201,.18);
+  box-shadow: inset 0 0 0 1px rgba(167,139,250,.55);
+}
+.vanta-direct-chat .vanta-direct-selection-header p:first-child { color: var(--chat-ink); }
+.vanta-direct-chat .vanta-direct-selection-header p:last-child { color: var(--chat-muted); }
+.vanta-direct-chat .vanta-direct-selection-header > button { color: var(--chat-ink); min-height: 44px; }
+.vanta-direct-chat .vanta-direct-selection-actions > button {
+  background: var(--chat-input);
+  color: var(--chat-ink);
+  font-size: 11px;
+  min-width: 0;
+  min-height: 48px;
+}
+.vanta-direct-chat .vanta-direct-selection-actions > button:last-child:has(svg.lucide-trash-2) {
+  background: #4a2c32;
+  color: #ffb9bd;
+}
+html.light .vanta-direct-chat .vanta-direct-selected {
+  background: rgba(114,54,201,.12);
+}
+
+/* Native chat edge opt-in supplies actual CSS-pixel insets. Reserve them at
+   the pane boundary once, for both the normal and selection layouts. Older
+   APKs reserve system bars natively and must not get a second web inset. */
 html.vanta-native-chat-edge .vanta-direct-chat {
-  --chat-header-overlap: calc(74px + var(--vanta-chat-safe-top, 0px));
-  --chat-composer-overlap: calc(54px + var(--vanta-chat-safe-bottom, 0px));
+  padding-top: var(--vanta-chat-safe-top, 0px);
+  padding-bottom: var(--vanta-chat-safe-bottom, 0px);
 }
-html.vanta-native-chat-edge .vanta-direct-chat .vanta-direct-header {
-  height: var(--chat-header-overlap) !important;
-  min-height: var(--chat-header-overlap) !important;
-  padding-top: calc(8px + var(--vanta-chat-safe-top, 0px)) !important;
-}
-html.vanta-native-android.vanta-native-chat-edge .vanta-direct-chat .vanta-direct-composer {
-  padding-bottom: calc(6px + var(--vanta-chat-safe-bottom, 0px)) !important;
-}
-/* Use a non-interactive glass backing so fixed call-menu dismiss layers
-   and mention popovers do not acquire a filtered containing block. */
-.vanta-direct-header > div:last-child, .vanta-direct-input-row {
-  position: relative;
-  isolation: isolate;
-  background: transparent !important;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-.vanta-direct-header > div:last-child::before, .vanta-direct-input-row::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  background: var(--chat-glass);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-}
-
+html.vanta-native-chat-edge.vanta-keyboard-overlap .vanta-direct-chat { padding-bottom: 0; }
+html.vanta-native-android.vanta-native-chat-edge .vanta-direct-chat .vanta-direct-selection-footer { padding-bottom: 8px; }
+html:not(.vanta-native-android) .vanta-direct-chat { padding-top: env(safe-area-inset-top, 0px); }
+html.vanta-keyboard-overlap .vanta-direct-chat :is(.vanta-direct-composer,.vanta-direct-selection-footer) { padding-bottom: 8px; }
 
 /* Native edge-to-edge rollout: the updated APK supplies actual system-bar
    insets after the web surface opts in. Existing browser and APK layouts are
@@ -4087,33 +4306,24 @@ html.reduced-motion :where(*, *::before, *::after) {
 /* Preserve usable text and targets without forcing every inline icon to grow. */
 html.high-contrast :where(.form-input, .form-textarea, .form-select) { border-color: var(--border-strong); }
 
-
 /* Channel Phase 1 — isolated from group and direct-message styling. */
 .vanta-channel-screen, .vanta-channel-info, .vanta-channel-settings {
-  --channel-bg: #0d0d0f;
-  --channel-card: #171719;
-  --channel-text: #f5f5f7;
-  --channel-muted: #b0afb5;
-  --channel-border: rgba(255,255,255,.13);
-  --channel-accent: #f2c75c;
+  --channel-bg: var(--background);
+  --channel-card: var(--surface);
+  --channel-text: var(--text-primary);
+  --channel-muted: var(--text-secondary);
+  --channel-border: var(--border);
+  --channel-accent: var(--active);
   background: var(--channel-bg) !important;
   color: var(--channel-text);
 }
-html.light :is(.vanta-channel-screen,.vanta-channel-info,.vanta-channel-settings) {
-  --channel-bg: #f5f4f1;
-  --channel-card: #fff;
-  --channel-text: #222126;
-  --channel-muted: #5b5961;
-  --channel-border: rgba(32,30,26,.16);
-  --channel-accent: #805d12;
-  color-scheme: light;
-}
+html.light :is(.vanta-channel-screen,.vanta-channel-info,.vanta-channel-settings) { color-scheme: light; }
 .vanta-channel-header, .vanta-channel-feed-tools, .vanta-channel-viewport {
   background: var(--channel-bg) !important;
   border-color: var(--channel-border) !important;
 }
 .vanta-channel-identity {
-  background: radial-gradient(ellipse at 100% 0%, rgba(214,168,63,.19), transparent 72%), var(--channel-card);
+  background: var(--channel-card);
   color: var(--channel-text);
   border-color: var(--channel-border);
 }
@@ -4128,9 +4338,9 @@ html.light :is(.vanta-channel-screen,.vanta-channel-info,.vanta-channel-settings
 .vanta-channel-action:focus-visible { outline-color: var(--channel-accent); }
 .vanta-channel-action:hover { border-color: var(--channel-accent); }
 .vanta-channel-action.vanta-channel-primary {
-  background: linear-gradient(135deg,#f6d67d,#d6a449);
-  color: #211709;
-  border-color: #d6a449;
+  background: var(--active);
+  color: var(--active-foreground);
+  border-color: var(--active);
 }
 .vanta-channel-screen .vanta-channel-post,
 .vanta-channel-info .vanta-community-card {
@@ -4144,8 +4354,8 @@ html.light :is(.vanta-channel-screen,.vanta-channel-info,.vanta-channel-settings
   border-top: 1px solid var(--channel-border);
 }
 .vanta-channel-composer [aria-label="Publish post"] {
-  background: linear-gradient(135deg,#f6d67d,#d6a449);
-  color: #211709;
+  background: var(--active);
+  color: var(--active-foreground);
 }
 .vanta-channel-info > .vanta-community-compact-header {
   background: var(--channel-bg) !important;
@@ -4202,3 +4412,7 @@ html.light .vanta-channel-settings :is([class~="text-[#f2c75c]"],[class~="text-[
 @media (prefers-reduced-motion: reduce) {
   :is(.vanta-channel-screen,.vanta-channel-info,.vanta-channel-settings) button { transition: none !important; }
 }
+
+/* Channel chrome inherits VANTA semantic tokens in both themes. */
+.vanta-channel-screen .vanta-channel-composer :is(textarea,[class~="bg-[#27313d]"],[class~="bg-[#354252]"]) { background: var(--surface-secondary); color: var(--text-primary); }
+:is(.vanta-channel-screen,.vanta-channel-info,.vanta-channel-settings) :is([class~="text-[#f2c75c]"],[class~="text-[#d6a83f]"]) { color: var(--active); }
