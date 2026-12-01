@@ -1,8 +1,9 @@
 import { prisma } from "../prisma";
 import { chatService } from "./chat.service";
-import { conflict } from "../utils/api-error";
+import { AppError, conflict } from "../utils/api-error";
 import { auditLog } from "../security/auditLog";
 import { mergeCommunitySettings } from "./community-settings";
+import type { ChannelTransferProof } from "./channel-transfer-auth";
 
 /** Parses the JSON permission blob stored on the linked Conversation. */
 function parsePermissions(value: string | null | undefined): Record<string, boolean> {
@@ -333,7 +334,7 @@ export class ChannelService {
    * Only the current owner may transfer, and only to an existing member. The
    * change is persisted, audited, and the caller broadcasts a realtime refresh.
    */
-  async transferOwnership(channelId: string, requesterId: string, targetUserId: string) {
+  async transferOwnership(channelId: string, requesterId: string, targetUserId: string, proof: ChannelTransferProof) {
     const normalizedTarget = typeof targetUserId === "string" ? targetUserId.trim() : "";
     if (!normalizedTarget) throw new Error("Please choose a member to transfer ownership to.");
     if (normalizedTarget === requesterId) throw new Error("You are already the owner of this channel");
@@ -349,6 +350,10 @@ export class ChannelService {
     if (!target) throw new Error("The selected member is no longer part of this channel");
 
     await prisma.$transaction(async tx => {
+      if (!proof?.sessionId || !proof.passwordHash || !proof.twoFactorSecret) throw new AppError(403, "FORBIDDEN", "Fresh identity verification is required.");
+      const account = await tx.user.updateMany({ where: { id: requesterId, passwordHash: proof.passwordHash, twoFactorEnabled: true, twoFactorSecret: proof.twoFactorSecret, status: "ACTIVE", OR: [{ lockedUntil: null }, { lockedUntil: { lte: new Date() } }] }, data: { twoFactorEnabled: true } });
+      const session = await tx.session.findFirst({ where: { id: proof.sessionId, userId: requesterId, expiresAt: { gt: new Date() } }, select: { id: true } });
+      if (account.count !== 1 || !session) throw new AppError(403, "FORBIDDEN", "Account security or session changed. Verify your identity again.");
       // Compare-and-swap prevents a stale owner from overwriting a completed
       // concurrent transfer. Require both memberships to still exist; any
       // failed update aborts the transaction rather than splitting ownership.
