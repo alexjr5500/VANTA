@@ -84,3 +84,32 @@ HD readiness, freezes, received frame rate/bitrate, audio continuity, recovery
 after a 10-second outage, and 30-minute battery/thermal evidence. Include failed
 attempts and distinguish SDK signaling from presented-frame recovery. Do not
 claim superiority, release readiness or battery savings from policy unit tests.
+
+## Host startup capture reuse A/B experiment
+Use only the verified isolated app preview. Host control uses liveBenchmark=1;
+candidate uses liveBenchmark=1&liveReuseCapture=1. Both require the existing
+authenticated room creation, host token and SDK connection before publishing.
+The candidate clones only enabled, live, explicitly requested preview sources,
+then publishes with camera/microphone source labels. It does not request new
+devices or grant roles. The originals stop only after both required publications
+are verified. On error, stop owned clones and tear down the candidate room;
+never automatically retry with reacquisition or a different provider after
+publication failure. Ordinary host and guest publication paths remain unchanged
+except for actual camera-enabled state and stale microphone handling.
+
+The host preview now reconciles identical tracks rather than recreating a
+MediaStream, listens to local publication and recovery events, and limits
+fallback polling to twelve attempts per event. Measure capture-ready,
+room-ready, token-ready, connected, publish-start, published and presented
+frame separately. The host's local presentation is not remote viewer readiness.
+The current experiment does not change token issuance or signaling retries.
+
+Compare paired physical Android attempts with identical camera, mic, resolution,
+network and user gestures. Verify both camera/microphone mute and unmute,
+permission denial, camera-off audio-only broadcast, partial publication failure,
+device interruption, network recovery, foreground/background, end-live and
+hardware release indicators. Cloned externally supplied tracks may have
+different SDK mute/restart behavior; do not enable the candidate by default
+until all device lifecycle and privacy acceptance tests pass. Also measure
+first remote presented frame, incoming audio, 30-minute thermal/battery data
+and publication success, including failures. No claimed speedup before results.
