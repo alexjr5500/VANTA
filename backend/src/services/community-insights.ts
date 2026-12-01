@@ -61,5 +61,31 @@ export async function getCommunityInsights(kind: CommunityKind, id: string, user
       select: { id: true, action: true, metadata: true, createdAt: true, user: { select: { username: true } } },
     }) : Promise.resolve([]),
   ]);
-  return { members: entity._count.members, messagesLast7Days: messages, currentMembersJoinedLast7Days: recentMembers, asOf: now, auditEnabled: config.auditLog.enabled, recentActions: rows.map(row => safeCommunityAction(kind, id, row)).filter(Boolean) };
+  // Engagement records are scoped to visible posts in this channel. View counts
+  // are distinct viewer/post pairs, not unique channel reach. Current reactions
+  // and comments can disappear after deletion; do not label them lifetime totals.
+  const channelEngagement = kind === "channel" && conversationId ? await (async () => {
+    const visiblePost = { conversationId, deletedAt: null, moderationRemovedAt: null };
+    const [views, comments, reactions, topPosts] = await Promise.all([
+      prisma.channelPostView.count({ where: { message: visiblePost, viewedAt: { gte: since, lte: now } } }),
+      prisma.channelPostComment.count({ where: { message: visiblePost, createdAt: { gte: since, lte: now } } }),
+      prisma.messageReaction.count({ where: { message: visiblePost, createdAt: { gte: since, lte: now } } }),
+      prisma.message.findMany({
+        where: { ...visiblePost, createdAt: { gte: since, lte: now } },
+        orderBy: [{ channelViews: { _count: "desc" } }, { id: "asc" }],
+        take: 5,
+        select: { id: true, type: true, createdAt: true, _count: { select: { channelViews: true, channelComments: true, reactions: true } } },
+      }),
+    ]);
+    // Seven bounded, non-overlapping 24-hour windows; membership history
+    // records only current participants, not departures or historical net growth.
+    const joins = await Promise.all(Array.from({ length: 7 }, async (_, index) => {
+      const start = new Date(since.getTime() + index * 86400000);
+      const end = new Date(start.getTime() + 86400000);
+      const count = await prisma.participant.count({ where: { conversationId, createdAt: { gte: start, lt: end } } });
+      return { start, end, count };
+    }));
+    return { views, comments, reactions, topPosts, joins };
+  })() : null;
+  return { members: entity._count.members, messagesLast7Days: messages, currentMembersJoinedLast7Days: recentMembers, asOf: now, auditEnabled: config.auditLog.enabled, recentActions: rows.map(row => safeCommunityAction(kind, id, row)).filter(Boolean), ...(kind === "channel" ? { channelEngagement } : {}) };
 }
