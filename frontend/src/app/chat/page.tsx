@@ -4031,6 +4031,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           onLoadMore={() => void loadOlderMessages()} onRetry={() => void fetchMessages(activeConv.id)}
         />
         </> : <div className="mx-auto w-full max-w-2xl space-y-3 px-4 pb-[max(24px,env(safe-area-inset-bottom))] pt-3">
+          {activeConv.type === 'channel' && <header className="vanta-community-compact-header sticky top-0 z-10 -mx-4 -mt-3 flex items-center gap-3 border-b border-[var(--border)] bg-[var(--header-surface)] px-3">
+            <button type="button" onClick={closeProfileToChat} aria-label="Back to channel feed" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--text-primary)]"><ArrowLeft size={20}/></button>
+            <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-[var(--text-primary)]">Channel Info</h2>
+          </header>}
           {activeConv.type === 'channel' ? <ChannelIdentity name={managedEntity?.name || activeConv.name} avatar={managedEntity?.avatar || activeConv.avatar} description={managedEntity?.description || activeConv.description} count={profileMemberCount} handle={managedEntity?.handle || activeConv.handle} badge={activeConv.verified && activeConv.verificationType ? <VerificationBadge verified type={activeConv.verificationType} size="sm"/> : undefined}/> : <div className="flex flex-col items-center px-3 text-center">
             <Avatar src={managedEntity?.avatar || activeConv.avatar} alt={activeConv.name} size="xl" wrapperClassName="!h-24 !w-24" className="!h-24 !w-24"/>
             <h3 className="mt-3 break-words text-xl font-semibold text-white">{managedEntity?.name || activeConv.name}</h3>
@@ -4043,7 +4047,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               {canEditEntity && <ChannelAction onClick={() => void openEntityEditor()}><Pencil size={16}/>Manage</ChannelAction>}
               <ChannelAction pressed={Boolean(activeConv.muted)} onClick={() => void toggleMute()}>{activeConv.muted ? <Bell size={16}/> : <BellOff size={16}/>} {activeConv.muted ? 'Unmute' : 'Mute'}</ChannelAction>
               <ChannelAction onClick={openProfileSearch}><Search size={16}/>Search</ChannelAction>
-              {!profileIsOwner && <ChannelAction onClick={() => setLeaveDialog(true)}><UserMinus size={16}/><span className="text-red-400">Leave</span></ChannelAction>}
+              {!profileIsOwner && <ChannelAction onClick={() => setLeaveDialog(true)}><UserMinus size={16}/><span className="text-[var(--error)]">Leave</span></ChannelAction>}
             </div>
             <div className="vanta-channel-metrics grid grid-cols-3 gap-1 rounded-2xl border p-3 text-center" aria-label="Loaded channel content">
               {[{label:'Posts',value:profileMessages.length},{label:'Media',value:profileMedia.length},{label:'Links',value:profileLinks.length}].map(item => <div key={item.label} className="min-w-0"><p className="text-lg font-semibold tabular-nums">{item.value.toLocaleString()}</p><p className="vanta-channel-muted text-xs">{item.label}</p></div>)}
