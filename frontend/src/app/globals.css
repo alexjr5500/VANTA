@@ -3746,6 +3746,7 @@ html.light .vanta-direct-chat {
   margin: 0;
   padding: 16px 12px 20px;
   scroll-padding: 12px 0;
+  overflow-anchor: auto;
 }
 .vanta-direct-chat .vanta-direct-header,
 .vanta-direct-chat .vanta-direct-selection-header {
