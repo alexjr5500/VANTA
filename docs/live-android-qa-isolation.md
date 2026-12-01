@@ -113,3 +113,26 @@ different SDK mute/restart behavior; do not enable the candidate by default
 until all device lifecycle and privacy acceptance tests pass. Also measure
 first remote presented frame, incoming audio, 30-minute thermal/battery data
 and publication success, including failures. No claimed speedup before results.
+
+## Automated capture lifecycle acceptance
+The existing disposable loopback LiveKit/Chromium job now also runs three
+alternating control/reuse pairs at the balanced profile. It transpiles the
+actual frontend previewCaptureReuse helper for use in Chromium, with fake
+camera and microphone inputs and synthetic host/viewer identities. No Cloud
+credentials or application accounts are used. Both modes acquire a preview,
+publish after joining, verify original capture tracks ended, verify remote
+presented video and increasing incoming audio/video RTP byte counters,
+exercise camera and microphone mute/unmute individually with remote publication
+state checks, and require all observed original/clone/replacement tracks to
+end after disconnect. Each room and browser context is disposed. Any failed
+trial fails acceptance. The existing hosted benchmark is unchanged.
+
+Reports distinguish preview capture and publication timings from remote media
+observed after publication returns. The remote timings include publication
+completion and observation scheduling; they are not exact first-arrival
+measurements. The harness calls the SDK and shared clone helper directly, not
+the full React application, so application cancellation, Android WebView
+permissions, actual hardware release/privacy indicators and battery/thermal
+behavior remain separate gates. Six loopback trials cannot establish a field
+p95 or production speed improvement. Run the dedicated QA deployment and
+paired physical device acceptance before default-enabling capture reuse.
