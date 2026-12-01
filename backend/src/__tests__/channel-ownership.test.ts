@@ -4,7 +4,8 @@ jest.mock('../prisma', () => ({ prisma: {
   participant: { updateMany: jest.fn() },
   conversation: { findUnique: jest.fn(), update: jest.fn() },
   channelMessage: { findMany: jest.fn() },
-  user: { count: jest.fn() },
+  user: { count: jest.fn(), updateMany: jest.fn() },
+  session: { findFirst: jest.fn() },
   userSettings: { findUnique: jest.fn() },
   follow: { findUnique: jest.fn() },
   $transaction: jest.fn(),
@@ -18,6 +19,7 @@ import { chatService } from '../services/chat.service';
 
 const db = prisma as jest.Mocked<typeof prisma>;
 const service = new ChannelService();
+const proof = { sessionId: 'session-test', passwordHash: 'fixture-hash', twoFactorSecret: 'fixture-secret' };
 
 const makeChannel = (overrides: any = {}) => ({
   id: 'channel-1',
@@ -35,6 +37,8 @@ const makeChannel = (overrides: any = {}) => ({
 describe('ChannelService ownership transfer', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (db.user.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    (db.session.findFirst as jest.Mock).mockResolvedValue({ id: proof.sessionId });
     (db.$transaction as jest.Mock).mockImplementation((callback: any) => callback(db));
   });
 
@@ -56,7 +60,7 @@ describe('ChannelService ownership transfer', () => {
       handle: 'test', visibility: 'PUBLIC', permissions: '{}',
     });
 
-    const result = await service.transferOwnership('channel-1', 'owner-1', 'member-1');
+    const result = await service.transferOwnership('channel-1', 'owner-1', 'member-1', proof);
 
     expect(db.$transaction).toHaveBeenCalledTimes(1);
     expect(db.channel.updateMany).toHaveBeenCalledWith({ where: { id: 'channel-1', ownerId: 'owner-1' }, data: { ownerId: 'member-1' } });
@@ -69,22 +73,34 @@ describe('ChannelService ownership transfer', () => {
     expect(result.ownerId).toBe('member-1');
   });
 
+  it('rejects a changed credential state before any ownership mutation', async () => {
+    (db.channel.findUnique as jest.Mock).mockResolvedValue(makeChannel());
+    (db.user.updateMany as jest.Mock).mockResolvedValue({ count: 0 });
+    await expect(service.transferOwnership('channel-1', 'owner-1', 'member-1', proof)).rejects.toThrow('Account security or session changed');
+    expect(db.channel.updateMany).not.toHaveBeenCalled();
+  });
+  it('rejects an expired session before any ownership mutation', async () => {
+    (db.channel.findUnique as jest.Mock).mockResolvedValue(makeChannel());
+    (db.session.findFirst as jest.Mock).mockResolvedValue(null);
+    await expect(service.transferOwnership('channel-1', 'owner-1', 'member-1', proof)).rejects.toThrow('Account security or session changed');
+    expect(db.channel.updateMany).not.toHaveBeenCalled();
+  });
   it('rejects a stale owner before modifying member roles', async () => {
     (db.channel.findUnique as jest.Mock).mockResolvedValue(makeChannel());
     (db.channel.updateMany as jest.Mock).mockResolvedValue({ count: 0 });
-    await expect(service.transferOwnership('channel-1', 'owner-1', 'member-1')).rejects.toThrow('Only the current channel owner');
+    await expect(service.transferOwnership('channel-1', 'owner-1', 'member-1', proof)).rejects.toThrow('Only the current channel owner');
     expect(db.channelMember.updateMany).not.toHaveBeenCalled();
   });
   it('aborts the transaction if a target membership disappears', async () => {
     (db.channel.findUnique as jest.Mock).mockResolvedValue(makeChannel());
     (db.channel.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
     (db.channelMember.updateMany as jest.Mock).mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
-    await expect(service.transferOwnership('channel-1', 'owner-1', 'member-1')).rejects.toThrow('Channel membership changed');
+    await expect(service.transferOwnership('channel-1', 'owner-1', 'member-1', proof)).rejects.toThrow('Channel membership changed');
     expect(db.participant.updateMany).not.toHaveBeenCalled();
   });
   it('rejects a non-owner transferring ownership', async () => {
     (db.channel.findUnique as jest.Mock).mockResolvedValue(makeChannel());
-    await expect(service.transferOwnership('channel-1', 'member-1', 'owner-1')).rejects.toThrow(
+    await expect(service.transferOwnership('channel-1', 'member-1', 'owner-1', proof)).rejects.toThrow(
       'Only the channel owner can transfer ownership'
     );
     expect(db.$transaction).not.toHaveBeenCalled();
@@ -92,7 +108,7 @@ describe('ChannelService ownership transfer', () => {
 
   it('rejects transferring to a non-member', async () => {
     (db.channel.findUnique as jest.Mock).mockResolvedValue(makeChannel());
-    await expect(service.transferOwnership('channel-1', 'owner-1', 'outsider-1')).rejects.toThrow(
+    await expect(service.transferOwnership('channel-1', 'owner-1', 'outsider-1', proof)).rejects.toThrow(
       'The selected member is no longer part of this channel'
     );
     expect(db.$transaction).not.toHaveBeenCalled();
