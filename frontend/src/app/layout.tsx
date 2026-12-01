@@ -146,8 +146,8 @@ export default async function RootLayout({
             <ThemeProvider>
               <AuthProvider>
                 <AccountSettingsSync />
-                <AnalyticsWrapper />
-                <AndroidUpdateNotice />
+                {process.env.NEXT_PUBLIC_VANTA_LIVE_QA !== '1' && <AnalyticsWrapper />}
+                {process.env.NEXT_PUBLIC_VANTA_LIVE_QA !== '1' && <AndroidUpdateNotice />}
                 <PushProvider>
                   <CallProvider>
                   <ToastProvider>

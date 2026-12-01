@@ -1,5 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "npm install",
-  "buildCommand": "NODE_OPTIONS=--max-old-space-size=6144 npm run build"
+  "installCommand": "npm ci",
+  "buildCommand": "node scripts/verify-live-qa-build.mjs && NODE_OPTIONS=--max-old-space-size=6144 npm run build"
 }

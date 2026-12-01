@@ -17,3 +17,7 @@ jobs:
           node-version: '22'
       - run: node --check frontend/next.config.mjs
       - run: node --test frontend/scripts/live-qa-config.test.mjs
+      - run: node --check frontend/scripts/verify-live-qa-build.mjs
+      - name: Refuse build without explicit QA marker
+        run: |
+          if node frontend/scripts/verify-live-qa-build.mjs; then exit 1; fi

@@ -29,7 +29,22 @@ interface PushContextValue {
 }
 const PushContext = createContext<PushContextValue | undefined>(undefined);
 
+const qaDisabledPush: PushContextValue = {
+  supported: false, status: 'disabled', permission: 'default', deviceId: null,
+  configIssue: 'Push delivery is disabled in Live QA.', busy: false,
+  refresh: async () => ({ ok: false, reason: 'live-qa-disabled' }),
+  enablePush: async () => ({ ok: false, reason: 'live-qa-disabled' }),
+  disablePush: async () => ({ ok: true }),
+};
+
 export function PushProvider({ children }: { children: ReactNode }) {
+  if (process.env.NEXT_PUBLIC_VANTA_LIVE_QA === '1') {
+    return <PushContext.Provider value={qaDisabledPush}>{children}</PushContext.Provider>;
+  }
+  return <ActivePushProvider>{children}</ActivePushProvider>;
+}
+
+function ActivePushProvider({ children }: { children: ReactNode }) {
   const { token, user } = useAuth();
   const userId = user?.id;
   const [supported, setSupported] = useState(false);
