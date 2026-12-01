@@ -16,7 +16,7 @@ test('locked and authenticated HTTP + WebSocket rejection; only permitted traffi
   const url=await listen(active);
   const upgrade=(base,cookie,from=origin)=>new Promise((resolve,reject)=>{const req=http.request(base+'/socket.io/?EIO=4&transport=websocket',{headers:{Origin:from,Connection:'Upgrade',Upgrade:'websocket',...(cookie?{Cookie:cookie}:{})}},r=>{r.resume();resolve(r.statusCode)});req.on('upgrade',(_,s)=>{s.destroy();resolve(101)});req.on('error',reject);req.end()});
   try{
-    assert.equal((await fetch(lock+'/gateway-health')).status,200);
+    assert.equal((await fetch(lock+'/gateway_health')).status,200);
     assert.equal((await fetch(lock+'/api/live',{headers:{Origin:origin}})).status,403);
     assert.equal(await upgrade(lock),403);
     assert.equal((await fetch(url+'/api/live',{headers:{Origin:origin}})).status,401);

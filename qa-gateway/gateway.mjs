@@ -33,7 +33,7 @@ export function createGateway({upstream,origin,secret,enabled=false}){
   const cors=(res)=>{res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Access-Control-Allow-Credentials','true');res.setHeader('Vary','Origin');res.setHeader('Cache-Control','no-store')};
   const server=http.createServer((req,res)=>{
     const path=parsePath(req.url);
-    if(path==='/gateway-health'&&req.method==='GET'){
+    if(path==='/gateway_health'&&req.method==='GET'){
       const check=http.get(new URL('/health/ready',target),{timeout:3000},r=>{r.resume();res.writeHead(r.statusCode===200?200:503,{'Cache-Control':'no-store'});res.end(r.statusCode===200?'ready':'not ready')});
       check.on('timeout',()=>check.destroy());check.on('error',()=>{if(!res.headersSent){res.writeHead(503);res.end('not ready')}});return;
     }
