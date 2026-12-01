@@ -3933,6 +3933,10 @@ html.vanta-native-android:not(.vanta-native-global-edge):not(.vanta-native-chat-
 
 /* Stable media dimensions before network or image decoding completes. */
 .vanta-direct-chat .vanta-direct-media-grid { width: min(288px, 67vw); max-width: 100%; }
+.vanta-direct-chat .vanta-direct-media-grid.vanta-compact-expression-grid { width: 104px; max-width: 100%; border-radius: 8px; }
+.vanta-direct-chat .chat-bubble-text.vanta-compact-expression { background: transparent; box-shadow: none; color: var(--chat-ink); }
+.vanta-direct-chat .vanta-compact-expression .vanta-message-time { color: var(--chat-muted); }
+.vanta-direct-chat .vanta-direct-call-menu { backdrop-filter: none; }
 .vanta-direct-chat .vanta-voice-note { color: var(--chat-ink); }
 .vanta-direct-chat .vanta-voice-play, .vanta-direct-chat .vanta-voice-speed {
   color: var(--chat-ink);
