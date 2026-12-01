@@ -2772,7 +2772,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const canEditEntity = activeConv?.type === 'group'
     ? isGroupPrivileged || managedEntity?.permissions?.changeGroupInfo === true || managedEntity?.permissions?.addMembers === true
     : activeConv?.type === 'channel' && ['OWNER', 'ADMIN', 'MODERATOR'].includes(activeConv.currentRole || '')
-      && (isManagedOwner || managedEntity?.permissions?.manageChannelInfo !== false || managedEntity?.permissions?.manageSubscribers !== false);
+      && (isManagedOwner || ['OWNER', 'ADMIN'].includes(activeConv.currentRole || '') || managedEntity?.permissions?.manageChannelInfo !== false || managedEntity?.permissions?.manageSubscribers !== false);
   const canEditEntityInfo = activeConv?.type === 'group'
     ? isGroupPrivileged || managedEntity?.permissions?.changeGroupInfo === true
     : activeConv?.type === 'channel' && ['OWNER', 'ADMIN', 'MODERATOR'].includes(activeConv.currentRole || '')
@@ -3324,7 +3324,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 <ChannelIdentity compact name={activeConv.name} avatar={activeConv.avatar} description={activeConv.description} count={activeConv.memberCount} />
                 <div className="grid grid-cols-3 gap-2">
                   {canPublish ? <ChannelAction primary onClick={() => messageInputRef.current?.focus()}><Pencil size={15}/>New post</ChannelAction> : <ChannelAction primary onClick={() => void openConversationInfo()}><Info size={15}/>Info</ChannelAction>}
-                  <ChannelAction onClick={() => void (canEditEntity ? openEntityEditor() : openConversationInfo())}>{canEditEntity ? <><Shield size={15}/>Manage</> : <><Users size={15}/>Channel</>}</ChannelAction>
+                  <ChannelAction onClick={() => canEditEntity ? void openEntityEditor() : setMessageSearchOpen(true)}>{canEditEntity ? <><Shield size={15}/>Manage</> : <><Search size={15}/>Search</>}</ChannelAction>
                   <ChannelAction pressed={Boolean(activeConv.muted)} onClick={() => void toggleMute()}>{activeConv.muted ? <Bell size={15}/> : <BellOff size={15}/>} {activeConv.muted ? 'Unmute' : 'Mute'}</ChannelAction>
                 </div>
                 <nav className="flex gap-1" aria-label="Channel content">
