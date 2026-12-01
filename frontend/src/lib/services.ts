@@ -59,7 +59,7 @@ export const joinChannel = (id: string) => apiPost<any>(`/api/channels/${id}/joi
 export const leaveChannel = (id: string) => apiPost<any>(`/api/channels/${id}/leave`, {});
 export const sendChannelMessage = (id: string, content: string) => apiPost<any>(`/api/channels/${id}/messages`, { content });
 export const getChannelMessages = (id: string) => apiGet<any>(`/api/channels/${id}/messages`);
-export const transferChannelOwnership = (id: string, targetUserId: string, password: string, code: string) => apiPost<any>(`/api/channels/${id}/transfer-ownership`, { targetUserId, password, code });
+export const transferChannelOwnership = (id: string, targetUserId: string, password: string, code: string) => apiPost<any>(`/api/channels/${id}/transfer-ownership`, { targetUserId, password, code }, undefined, undefined, { noRetry: true });
 
 // ==========================================
 // GROUPS
