@@ -64,4 +64,12 @@ describe('Direct messaging in-flow layout contract', () => {
     expect(chat).toContain('chatMediaFile(media)');
     expect(css).toContain('.vanta-direct-chat .vanta-chat-emoji-panel');
   });
+  it('uses an isolated direct conversation profile and existing history/privacy actions', () => {
+    expect(chat).toContain('<DirectConversationInfo');
+    expect(chat).toContain('buildDirectArchive(messages.map');
+    expect(chat).toContain('onMute={toggleMute} onBlock={blockActiveUser}');
+    expect(chat).toContain('onLoadMore={() => void loadOlderMessages()}');
+    expect(chat).toContain('vanta-direct-info-shell overflow-hidden');
+    expect(css).toContain('.vanta-direct-info-shell');
+  });
 });
