@@ -3910,6 +3910,26 @@ html.light .vanta-direct-chat .vanta-bubble-own :is([class~="text-white"],[class
   }
 }
 
+/* The fixed call/gallery surfaces own their insets, not their parent chat. */
+.vanta-direct-media-viewer > header { padding-top: max(12px,var(--chat-safe-top)); }
+.vanta-direct-media-viewer > footer { padding-bottom: max(12px,var(--chat-safe-bottom)); }
+.vanta-call-screen { color: var(--chat-ink); }
+.vanta-call-screen[data-call-status="ended"] { padding-block: max(16px,var(--chat-safe-top)) max(16px,var(--chat-safe-bottom)); overflow-y: auto; }
+.vanta-direct-chat .vanta-chat-expression-tab { min-height: var(--chat-target); }
+.vanta-direct-chat .vanta-chat-expression-option { min-height: var(--chat-target); }
+.vanta-direct-chat .vanta-chat-reaction-chip { min-height: 36px; padding-inline: 9px; }
+.vanta-direct-chat .vanta-chat-reaction-option { min-height: var(--chat-target); }
+.vanta-direct-chat .vanta-direct-selection-header > button:first-child { min-width: var(--chat-target); }
+.vanta-direct-chat .vanta-direct-selection-actions > button:disabled { opacity: .5; }
+.vanta-direct-chat .vanta-bubble-peer :is([class~="text-white/40"],[class~="text-white/45"],[class~="text-white/50"],[class~="text-white/55"],[class~="text-white/60"]) { color: var(--chat-muted); }
+.vanta-direct-chat .vanta-bubble-own :is([class~="text-white/40"],[class~="text-white/45"],[class~="text-white/50"],[class~="text-white/55"]) { color: rgba(255,255,255,.86); }
+.vanta-direct-chat .vanta-direct-reply-strip [class~="text-white/45"] { color: var(--chat-muted); }
+.vanta-direct-chat .vanta-direct-header > div:first-child > button:nth-child(2) p { min-width: 0; }
+.vanta-direct-chat .vanta-direct-header > div:first-child > button:nth-child(2) > div:first-child { flex-shrink: 0; }
+html:not(.vanta-native-android) .vanta-direct-chat { padding-bottom: 0; }
+html.vanta-native-global-edge:not(.vanta-native-chat-edge) .vanta-direct-screen > .vanta-direct-chat { padding-block: 0; }
+html.vanta-native-android:not(.vanta-native-global-edge):not(.vanta-native-chat-edge) .vanta-direct-chat .vanta-direct-selection-footer { padding-bottom: 8px; }
+
 /* Stable media dimensions before network or image decoding completes. */
 .vanta-direct-chat .vanta-direct-media-grid { width: min(288px, 67vw); max-width: 100%; }
 .vanta-direct-chat .vanta-voice-note { color: var(--chat-ink); }
