@@ -65,6 +65,7 @@ export interface CallAnswerIntent {
 
 export interface UseChatCallsReturn {
   status: CallStatus;
+  reconnecting: boolean;
   callType: CallType;
   peerId: string | null;
   peerName: string;
@@ -280,6 +281,8 @@ export function useChatCalls(options: UseChatCallsOptions): UseChatCallsReturn {
   const { socket, token, currentUser, activeConversationId, isDirect, peerPartnerId, peerName, peerAvatar } = options;
 
   const [status, setStatus] = useState<CallStatus>('idle');
+  const [reconnecting, setReconnecting] = useState(false);
+  const disconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [callType, setCallType] = useState<CallType>('voice');
   const [peerId, setPeerId] = useState<string | null>(null);
   const [peerLabel, setPeerLabel] = useState('');
@@ -346,7 +349,7 @@ export function useChatCalls(options: UseChatCallsOptions): UseChatCallsReturn {
     if (status !== 'active') return;
     const started = activeAtRef.current || Date.now();
     activeAtRef.current = started;
-    setDurationSeconds(0);
+    setDurationSeconds(Math.max(0, Math.floor((Date.now() - started) / 1000)));
     const interval = setInterval(() => {
       setDurationSeconds(Math.max(0, Math.floor((Date.now() - started) / 1000)));
     }, 1000);
@@ -384,8 +387,12 @@ const logCall = useCallback(
       incomingTimerRef.current = null;
     }
     ringbackRef.current?.stop();
+    if (disconnectTimerRef.current) clearTimeout(disconnectTimerRef.current);
+    disconnectTimerRef.current = null;
+    const closingPeer = pcRef.current;
+    pcRef.current = null;
     try {
-      pcRef.current?.close();
+      if (closingPeer) { closingPeer.onconnectionstatechange = null; closingPeer.close(); }
     } catch {
       // ignore
     }
@@ -404,6 +411,7 @@ const logCall = useCallback(
   const cleanupCall = useCallback(() => {
     teardownPeerConnection();
     sessionRef.current = null;
+    setReconnecting(false);
     setLocalStream(null);
     setRemoteStream(null);
     setPeerId(null);
@@ -466,24 +474,44 @@ const logCall = useCallback(
     };
 
     pc.onconnectionstatechange = () => {
+      if (pcRef.current !== pc) return;
       const state = pc.connectionState;
       diag('connectionState', state, { callId: sessionRef.current?.callId, ice: pc.iceConnectionState });
+      const clearDisconnect = () => {
+        if (disconnectTimerRef.current) clearTimeout(disconnectTimerRef.current);
+        disconnectTimerRef.current = null;
+        setReconnecting(false);
+      };
+      const failConnection = () => {
+        if (pcRef.current !== pc || !sessionRef.current || statusRef.current === 'ended') return;
+        clearDisconnect();
+        const session = sessionRef.current;
+        const wasActive = statusRef.current === 'active' || statusRef.current === 'connecting';
+        const duration = activeAtRef.current ? Math.max(0, Math.floor((Date.now() - activeAtRef.current) / 1000)) : 0;
+        if (wasActive) {
+          socketRef.current?.emit('call:end', { conversationId: session.conversationId, callId: session.callId, to: session.peerId });
+          void logCall('ENDED', duration);
+        } else {
+          socketRef.current?.emit('call:cancel', { conversationId: session.conversationId, callId: session.callId, to: session.peerId });
+          void logCall('CANCELLED', 0);
+        }
+        setError('The call connection was lost.');
+        setEndedReason('Connection lost');
+        updateStatus('ended');
+        setTimeout(() => { if (sessionRef.current?.callId === session.callId) cleanupCall(); }, 1500);
+      };
       if (state === 'connected') {
+        clearDisconnect();
         if (statusRef.current === 'connecting' || statusRef.current === 'active') {
-          activeAtRef.current = Date.now();
+          if (!activeAtRef.current) activeAtRef.current = Date.now();
           updateStatus('active');
         }
+      } else if (state === 'disconnected') {
+        if (statusRef.current !== 'active' && statusRef.current !== 'connecting') return;
+        setReconnecting(true);
+        if (!disconnectTimerRef.current) disconnectTimerRef.current = setTimeout(failConnection, 15000);
       } else if (state === 'failed' || state === 'closed') {
-        const wasActive = statusRef.current === 'active' || statusRef.current === 'connecting';
-        const wasRingingOut = statusRef.current === 'outgoing' || statusRef.current === 'ringing';
-        if (wasActive) void logCall('ENDED', Math.max(0, Math.floor((Date.now() - activeAtRef.current) / 1000)));
-        if (wasActive || wasRingingOut) {
-          setError('The call could not be connected.');
-          setEndedReason('Call ended');
-        }
-        updateStatus('ended');
-        // Allow the overlay to settle then fully reset.
-        setTimeout(() => cleanupCall(), 1500);
+        failConnection();
       }
     };
 
@@ -767,7 +795,6 @@ const startCall = useCallback(async (type: CallType) => {
     setIsCamOn(session.type === 'video');
     setEndedReason(null);
     updateStatus('connecting');
-    activeAtRef.current = Date.now();
     if (incomingTimerRef.current) {
       clearTimeout(incomingTimerRef.current);
       incomingTimerRef.current = null;
@@ -826,7 +853,7 @@ const declineCall = useCallback(() => {
           callId: session.callId,
           to: session.peerId,
         });
-        const duration = Math.max(0, Math.floor((Date.now() - activeAtRef.current) / 1000));
+        const duration = (activeAtRef.current ? Math.max(0, Math.floor((Date.now() - activeAtRef.current) / 1000)) : 0);
         void logCall('ENDED', duration);
       } else if (currentStatus === 'outgoing' || currentStatus === 'ringing') {
         socketNow.emit('call:cancel', {
@@ -1209,7 +1236,6 @@ const declineCall = useCallback(() => {
         .then(() => {
           if (statusRef.current === 'outgoing' || statusRef.current === 'ringing') {
             updateStatus('connecting');
-            activeAtRef.current = Date.now();
           }
         })
         .catch(() => undefined);
@@ -1218,7 +1244,7 @@ const declineCall = useCallback(() => {
     const onCallEndedByPeer = (payload: { callId: string }) => {
       if (sessionRef.current?.callId !== payload.callId) return;
       const wasActive = statusRef.current === 'active' || statusRef.current === 'connecting';
-      if (wasActive) void logCall('ENDED', Math.max(0, Math.floor((Date.now() - activeAtRef.current) / 1000)));
+      if (wasActive) void logCall('ENDED', (activeAtRef.current ? Math.max(0, Math.floor((Date.now() - activeAtRef.current) / 1000)) : 0));
       setEndedReason('Call ended');
       updateStatus('ended');
       setTimeout(() => cleanupCall(), 1500);
@@ -1349,7 +1375,7 @@ const declineCall = useCallback(() => {
           callId: session.callId,
           to: session.peerId,
         });
-        const duration = Math.max(0, Math.floor((Date.now() - activeAtRef.current) / 1000));
+        const duration = (activeAtRef.current ? Math.max(0, Math.floor((Date.now() - activeAtRef.current) / 1000)) : 0);
         void logCall('ENDED', duration);
       } else if (currentStatus === 'outgoing' || currentStatus === 'ringing') {
         const session = sessionRef.current;
@@ -1368,6 +1394,7 @@ const declineCall = useCallback(() => {
 
   return {
     status,
+    reconnecting,
     callType,
     peerId,
     peerName: peerLabel,
