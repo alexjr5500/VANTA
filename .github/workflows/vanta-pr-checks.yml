@@ -83,13 +83,23 @@ jobs:
           def graphql(query, variables, label):
               payload = json.dumps({"query": query, "variables": variables}).encode()
               req = urllib.request.Request(ENDPOINT, data=payload, method="POST",
-                  headers={"Content-Type": "application/json", "Project-Access-Token": token})
+                  headers={"Content-Type": "application/json", "Accept": "application/json",
+                           "User-Agent": "VANTA-Live-QA-Credential-Transfer/1.0",
+                           "Project-Access-Token": token})
               try:
                   with opener.open(req, timeout=25) as res:
                       data = json.loads(res.read(1024 * 1024))
               except urllib.error.HTTPError as exc:
-                  # Report status only, never an HTTP response body or headers.
-                  fail(label + " HTTP " + str(exc.code) + "; response withheld.")
+                  # Classify a known edge response without printing its body or headers.
+                  category = ""
+                  if exc.code == 403:
+                      try:
+                          body = exc.read(8192).decode("utf-8", errors="replace")
+                          if re.search(r"(?i)(?:error\s+code\s*:\s*1010|error\s+1010)", body):
+                              category = " (edge client-signature error 1010)"
+                      except Exception:
+                          pass
+                  fail(label + " HTTP " + str(exc.code) + category + "; response withheld.")
               except urllib.error.URLError as exc:
                   # Exception text can contain request metadata; do not log it.
                   fail(label + " network/TLS failure (" + type(exc.reason).__name__ + ").")
@@ -102,6 +112,7 @@ jobs:
           scope = graphql("query { projectToken { projectId environmentId } }", {}, "Token scope check").get("projectToken")
           if not isinstance(scope, dict) or scope.get("projectId") != PROJECT or scope.get("environmentId") != ENVIRONMENT:
               fail("Wrong Railway token scope; no variables written.")
+          print("Verified Railway token belongs to the exact Live QA project and environment.")
 
           values = {
               "LIVEKIT_HOST": "wss://" + test,
