@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Room, RoomEvent, RemoteParticipant, LocalParticipant, ConnectionState, VideoPresets, Track, type AudioCaptureOptions, type VideoCaptureOptions, type TrackPublishOptions } from 'livekit-client';
+import { Room, RoomEvent, RemoteParticipant, LocalParticipant, ConnectionState, VideoPresets, Track, type AudioCaptureOptions, type VideoCaptureOptions, type TrackPublishOptions, type LocalTrackPublication } from 'livekit-client';
 import { apiGet } from '@/lib/apiClient';
 import { applyContinuousAutofocus } from '@/lib/cameraCapture';
 import { liveEncodingTier } from '@/lib/livePerformance';
@@ -206,7 +206,9 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
         });
 
         newRoom.on(RoomEvent.Disconnected, () => {
-          setIsScreenSharing(false);
+          stopPreviewClones(previewClones.current.get(newRoom) ?? []);
+          previewClones.current.delete(newRoom);
+          if (roomRef.current === newRoom) setIsScreenSharing(false);
         });
 
         newRoom.on(RoomEvent.Reconnecting, () => {
@@ -326,7 +328,9 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
           new URLSearchParams(window.location.search).get('liveReuseCapture') === '1';
         const publishingRoom = roomRef.current;
         const participant = publishingRoom.localParticipant;
-        let cameraPub, micPub;
+        let cameraPub: LocalTrackPublication | undefined;
+        let micPub: LocalTrackPublication | undefined;
+        if (publish.camera || publish.microphone) benchmark?.mark('publish-start');
         if (reuse) {
           reuseRoom = publishingRoom;
           if (previewClones.current.has(publishingRoom)) throw new Error('Preview capture already assigned');
@@ -336,10 +340,10 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
             const pub = await participant.publishTrack(track, source === 'camera'
               ? {...publishOptions,source:Track.Source.Camera}
               : {source:Track.Source.Microphone});
-            if (pub.track?.mediaStreamTrack?.readyState !== 'live') throw new Error('Preview track publication unavailable');
+            if (pub.track?.mediaStreamTrack?.readyState !== 'live' || pub.track.mediaStreamTrack !== track) throw new Error('Preview track publication unavailable');
             return {source,pub};
           }));
-          if (roomRef.current !== publishingRoom) throw new Error('Live startup was cancelled');
+          if (roomRef.current !== publishingRoom || previewClones.current.get(publishingRoom) !== clones || publishingRoom.state !== ConnectionState.Connected) throw new Error('Live startup was cancelled');
           const failure = results.find(result => result.status === 'rejected');
           if (failure?.status === 'rejected') throw failure.reason;
           for (const result of results) {
