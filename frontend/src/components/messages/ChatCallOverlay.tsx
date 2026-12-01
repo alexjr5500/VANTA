@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
   FlipVertical2,
   Mic,
@@ -161,12 +161,13 @@ function RemoteAudio({ stream }: { stream: MediaStream | null }) {
 
 function ControlIconButton({ onClick, active, label, icon, danger, positive, disabled }: { onClick: () => void; active?: boolean; label: string; icon: ReactNode; danger?: boolean; positive?: boolean; disabled?: boolean }) {
   return <button type="button" onClick={onClick} disabled={disabled} aria-label={label} aria-pressed={active} className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center text-xs text-white/90 disabled:opacity-50">
-    <span className={cn('grid h-14 w-14 max-w-full place-items-center rounded-full', danger ? 'bg-red-600 text-white' : positive ? 'bg-emerald-600 text-white' : active === false ? 'bg-[#3f255d] text-[#d8baff] ring-1 ring-[#8b5cf6]/60' : 'bg-[#282638] text-white ring-1 ring-white/10')}>{icon}</span>
+    <span className={cn('grid h-14 w-14 max-w-full place-items-center rounded-full', danger ? 'bg-red-600 text-white' : positive ? 'bg-emerald-600 text-white' : active === false ? 'bg-[#3f255d] text-[#d8baff] ring-1 ring-[#8b5cf6]/60' : 'bg-[var(--chat-input)] text-white ring-1 ring-white/10')}>{icon}</span>
     <span className="max-w-full break-words leading-tight">{label}</span>
   </button>;
 }
 
 export default function ChatCallOverlay(props: ChatCallOverlayProps) {
+  const reduceMotion = useReducedMotion();
   const {
     status,
     reconnecting,
@@ -221,10 +222,10 @@ export default function ChatCallOverlay(props: ChatCallOverlayProps) {
   if (status === 'ended') {
     return (
       <motion.div
-        initial={{ opacity: 0 }}
+        initial={reduceMotion ? false : { opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ duration: 0.2 }}
-        className="vanta-call-screen fixed inset-0 z-[120] grid place-items-center bg-[#0b0b13] px-6 backdrop-blur-2xl"
+        transition={{ duration: reduceMotion ? 0 : 0.2 }}
+        className="vanta-call-screen fixed inset-0 z-[120] grid place-items-center bg-[var(--chat-wall)] px-6 backdrop-blur-2xl"
         role="dialog"
         aria-modal="true"
         aria-label={endedReason || 'Call ended'}
@@ -236,12 +237,12 @@ export default function ChatCallOverlay(props: ChatCallOverlayProps) {
           </div>
           <div>
             <h2 className="text-lg font-semibold text-white">{endedReason || 'Call ended'}</h2>
-            <p className="mt-1 text-sm text-white/50">{peerName || 'VANTA user'}</p>
+            <p className="mt-1 text-sm text-[var(--chat-muted)]">{peerName || 'VANTA user'}</p>
           </div>
           <button
             type="button"
             onClick={onEnd}
-            className="rounded-full bg-[#282638] px-8 py-2.5 text-sm font-medium text-white ring-1 ring-white/10 transition hover:bg-[#38324c] active:scale-95"
+            className="min-h-11 rounded-full bg-[var(--chat-input)] px-8 py-2.5 text-sm font-medium text-white ring-1 ring-white/10 transition hover:bg-[#38324c] active:scale-95"
           >
             Done
           </button>
@@ -253,23 +254,23 @@ export default function ChatCallOverlay(props: ChatCallOverlayProps) {
 
 return (
     <motion.div
-      initial={{ opacity: 0 }}
+      initial={reduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.2 }}
-      className="vanta-call-screen fixed inset-0 z-[120] flex flex-col overflow-hidden bg-[#0b0b13] backdrop-blur-2xl"
+      transition={{ duration: reduceMotion ? 0 : 0.2 }}
+      className="vanta-call-screen fixed inset-0 z-[120] flex flex-col overflow-hidden bg-[var(--chat-wall)] backdrop-blur-2xl"
       role="dialog"
       aria-modal="true"
       aria-label={connectionLabel}
       data-call-status={status}
     >
       {/* Top bar */}
-      <div className="relative z-10 flex items-center justify-between px-4 pt-[max(16px,var(--vanta-edge-safe-top,env(safe-area-inset-top)))] sm:px-6">
-        <div className="flex items-center gap-2 text-[11px] text-white/45">
+      <div className="relative z-10 flex items-center justify-between px-4 pt-[max(16px,var(--chat-safe-top))] sm:px-6">
+        <div className="flex items-center gap-2 text-xs text-[var(--chat-muted)]">
           <span className={cn("h-2 w-2 rounded-full", status === "active" && !reconnecting ? "bg-emerald-400" : reconnecting ? "bg-amber-400" : "bg-violet-400")} />
           <span role="status" aria-live="polite">{connectionLabel}</span>
         </div>
-        <div className="flex items-center gap-2 text-[11px] text-white/45">
+        <div className="flex items-center gap-2 text-[11px] text-[var(--chat-muted)]">
           {status === 'active' && <span className="tabular-nums">{formatTimer(durationSeconds)}</span>}
           {isVideo && status !== 'active' && <Video size={13} className="text-[#a78bfa]" />}
           {!isVideo && status !== 'active' && <Volume2 size={13} className="text-[#a78bfa]" />}
@@ -301,9 +302,9 @@ return (
               </div>
               <div>
                 <h2 className="max-w-[80vw] truncate text-xl font-semibold text-white">{peerName || 'VANTA user'}</h2>
-                <p className="mt-1 text-sm text-white/50">{connectionLabel}</p>
+                <p className="mt-1 text-sm text-[var(--chat-muted)]">{connectionLabel}</p>
                 {(status === 'connecting' || reconnecting) && (
-                  <span className="mt-2 inline-flex items-center gap-2 text-xs text-[#c4a7ff]">
+                  <span className="mt-2 inline-flex items-center gap-2 text-xs text-[var(--chat-accent-ink)]">
                     <Loader2 size={13} className="animate-spin" /> {reconnecting ? "Waiting for the connection to recover…" : "Establishing connection…"}
                   </span>
                 )}
@@ -340,7 +341,7 @@ return (
       </div>
 
 {/* Controls */}
-      <div className="relative z-20 shrink-0 px-4 pb-[max(20px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))] pt-4 sm:px-6">
+      <div className="vanta-call-controls relative z-20 shrink-0 px-4 pb-[max(20px,var(--chat-safe-bottom))] pt-4 sm:px-6">
         {status === 'incoming' ? (
           <div className="flex items-center justify-center gap-8">
             <ControlIconButton
@@ -408,7 +409,7 @@ return (
             )}
           </div>
         )}
-        <p className="mt-4 text-center text-[10px] text-white/30">
+        <p className="mt-4 text-center text-[10px] text-[var(--chat-muted)]">
           Private call between you and {peerName || 'the other person'}.
         </p>
       </div>
