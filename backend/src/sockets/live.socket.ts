@@ -4,7 +4,7 @@ import { prisma } from '../prisma';
 import { liveService, giftService } from '../services';
 import { LIVE_SESSION_SWEEP_INTERVAL_MS } from '../services/live.service';
 import { liveKitService } from '../services/livekit.service';
-import { liveRateLimiter, type LiveRateAction } from '../security/liveRateLimiter';
+import { checkLocalLiveRate, type LiveRateAction, type LiveRateCheck } from '../security/liveRateLimiter';
 
 // In-process stream → hostId cache (set when a host opens the control room). Used
 // for guaranteed real-time delivery to the host's `user_` room so comments/gift
@@ -80,7 +80,7 @@ async function getUserIdentity(userId: string) {
     : { id: userId, username: userId.slice(0, 8), displayName: 'User', avatar: null, verified: false };
 }
 
-export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promise<void>, intervalMs: number) => void) => {
+export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promise<void>, intervalMs: number) => void, checkRate: LiveRateCheck = checkLocalLiveRate) => {
   io.use((socket, next) => {
     const token = socket.handshake.auth.token;
     if (!token) return next(new Error('Authentication error'));
@@ -106,8 +106,13 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
      * stream_error, gift_error, guest_error…) so clients keep surfacing these
      * as normal recoverable errors instead of an unexpected generic event.
      */
-    const rateLimit = (action: LiveRateAction, errorEvent: string, message?: string): boolean => {
-      const result = liveRateLimiter.check(userId, action);
+    const rateLimit = async (action: LiveRateAction, errorEvent: string, message?: string): Promise<boolean> => {
+      let result;
+      try { result = await checkRate(userId, action); }
+      catch {
+        socket.emit(errorEvent, { error: 'Live interaction temporarily unavailable. Please retry.', retryAfterMs: 1000 });
+        return false;
+      }
       if (!result.ok) {
         socket.emit(errorEvent, {
           error: message || 'Too many requests. Please slow down.',
@@ -148,7 +153,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
     socket.on('join_stream', async (streamId: string) => {
       try {
         if (typeof streamId !== 'string' || streamId.length > 128) throw new Error('Invalid stream');
-        if (!rateLimit('join', 'stream_error')) return;
+        if (!await rateLimit('join', 'stream_error')) return;
         if (socket.data.streamId === streamId) return;
         await leaveCurrentStream();
         await liveService.joinStream(streamId, userId);
@@ -176,6 +181,9 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
           streamId,
           viewers: members.map((m) => ({ id: m.user.id, username: m.user.username, avatar: m.user.avatar })),
         });
+        const pinned = await liveService.getPinnedMessage(streamId);
+        if (pinned) socket.emit('message_pinned', { streamId, pinned });
+        else socket.emit('message_unpinned', { streamId });
       } catch (err) {
         console.error('Error joining stream:', err);
         socket.emit('stream_error', { error: err instanceof Error ? err.message : 'Unable to join the stream' });
@@ -196,7 +204,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
         if (socket.data.streamId !== streamId || typeof comment !== 'string') throw new Error('Invalid chat request');
         // Real-time flood protection: 30 comments / 30s per user max. Rejected
         // comments never reach the DB write path nor the room broadcast.
-        if (!rateLimit('comment', 'chat_error', 'Commenting too fast. Please slow down.')) return;
+        if (!await rateLimit('comment', 'chat_error', 'Commenting too fast. Please slow down.')) return;
         const chatMessage = await liveService.postChatMessage(streamId, userId, comment);
         // Broadcast to the whole room (viewers + host) AND to the host's personal
         // `user_` room so comments always reach the host even if their socket
@@ -217,7 +225,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
         // Realtime flood protection: 60 taps / 10s per user. A rapid human tapper
         // stays comfortably under this; a scripted wave is throttled before it
         // hits the DB increment or fans out 60 broadcast events to every viewer.
-        if (!rateLimit('reaction', 'chat_error', 'Reacting too fast. Please slow down.')) return;
+        if (!await rateLimit('reaction', 'chat_error', 'Reacting too fast. Please slow down.')) return;
         // A LIKE is an ephemeral live interaction — it is NOT a chat message.
         // addReaction aggregates the like into the stream's `likes` counter (and
         // persists at most one deduped LiveReaction marker per user+emoji), so
@@ -243,10 +251,10 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
         // Wallet churn protection: at most 5 live gifts per 15s per user. Gift
         // sends are wallet transactions — throttling here protects the atomic
         // send path and the recipient's coin conversion from scripted floods.
-        if (!rateLimit('gift', 'gift_error', 'Sending gifts too fast. Please slow down.')) return;
+        if (!await rateLimit('gift', 'gift_error', 'Sending gifts too fast. Please slow down.')) return;
         if (quantity !== undefined && quantity !== 1) throw new Error('Gift quantity is not supported');
         if (typeof requestId !== 'string' || !/^[a-zA-Z0-9_-]{16,80}$/.test(requestId)) throw new Error('A valid requestId is required');
-        const stream = await liveService.getStream(streamId);
+        const stream = await liveService.getStream(streamId, userId);
         if (!stream) throw new Error('Stream not found');
         
         const tx = await giftService.sendGift(userId, stream.hostId, giftId, streamId, { requestId, expectedPrice, requireExpectedPrice: true });
@@ -264,7 +272,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
     socket.on('end_stream', async (data) => {
       const { streamId } = data;
       try {
-        if (!rateLimit('host_action', 'stream_error')) return;
+        if (!await rateLimit('host_action', 'stream_error')) return;
         await liveService.endStream(streamId, userId);
         invalidateStreamRoles(streamId);
         io.to(`stream_${streamId}`).emit('stream_ended', { streamId });
@@ -288,7 +296,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
       if (typeof streamId !== 'string' || streamId.length > 128) return;
       // Heartbeat cadence is ~10s; allow 12 per 30s so a reconnecting studio is
       // never cut off while a compromised client cannot ping the session alive.
-      if (!rateLimit('heartbeat', 'stream_error')) return;
+      if (!await rateLimit('heartbeat', 'stream_error')) return;
       try {
         const active = await liveService.recordHeartbeat(streamId, userId);
         if (!active) {
@@ -306,7 +314,9 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
       const { streamId, state } = data;
       try {
         if (socket.data.streamId !== streamId) return;
-        const validStates = ['STARTING', 'LIVE', 'RECONNECTING', 'ENDED', 'FAILED'];
+        if (!await rateLimit('host_action', 'stream_error')) return;
+        await liveService.assertBroadcastHost(streamId, userId);
+        const validStates = ['STARTING', 'LIVE', 'RECONNECTING', 'FAILED'];
         if (!validStates.includes(state)) throw new Error('Invalid stream state');
         io.to(`stream_${streamId}`).emit('stream_state', { streamId, state });
       } catch (err) {
@@ -317,7 +327,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
     socket.on('mute_viewer', async (data) => {
       const { streamId, targetUserId } = data;
       try {
-        if (!rateLimit('host_action', 'stream_error')) return;
+        if (!await rateLimit('host_action', 'stream_error')) return;
         await liveService.muteViewer(streamId, userId, targetUserId);
         io.to(`stream_${streamId}`).emit('viewer_muted', { streamId, userId: targetUserId });
       } catch (err) {
@@ -328,13 +338,18 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
     socket.on('ban_viewer', async (data) => {
       const { streamId, targetUserId } = data;
       try {
-        if (!rateLimit('host_action', 'stream_error')) return;
+        if (!await rateLimit('host_action', 'stream_error')) return;
         await liveService.banViewer(streamId, userId, targetUserId);
         io.to(`stream_${streamId}`).emit('viewer_banned', { streamId, userId: targetUserId });
         // Also disconnect their socket from the room
+        const giftSockets = await io.of('/gifts').in(`stream:${streamId}`).fetchSockets();
+        for (const s of giftSockets) {
+          if (s.data.userId === targetUserId) await s.leave(`stream:${streamId}`);
+        }
         const sockets = await io.in(`stream_${streamId}`).fetchSockets();
         sockets.forEach(s => {
           if (s.data.userId === targetUserId) {
+            if (s.data.streamId === streamId) s.data.streamId = null;
             s.leave(`stream_${streamId}`);
             s.emit('banned_from_stream', { streamId });
           }
@@ -347,7 +362,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
     socket.on('toggle_chat_pause', async (data) => {
       const { streamId } = data;
       try {
-        if (!rateLimit('host_action', 'stream_error')) return;
+        if (!await rateLimit('host_action', 'stream_error')) return;
         const stream = await liveService.toggleChatPause(streamId, userId);
         io.to(`stream_${streamId}`).emit('chat_paused', { 
           streamId, 
@@ -361,7 +376,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
     socket.on('toggle_slow_mode', async (data) => {
       const { streamId, interval } = data;
       try {
-        if (!rateLimit('host_action', 'stream_error')) return;
+        if (!await rateLimit('host_action', 'stream_error')) return;
         const stream = await liveService.toggleSlowMode(streamId, userId, interval);
         io.to(`stream_${streamId}`).emit('slow_mode', { 
           streamId, 
@@ -376,7 +391,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
     socket.on('update_stream_settings', async (data) => {
       const { streamId, settings } = data;
       try {
-        if (!rateLimit('host_action', 'stream_error')) return;
+        if (!await rateLimit('host_action', 'stream_error')) return;
         await liveService.updateStreamSettings(streamId, userId, settings);
         io.to(`stream_${streamId}`).emit('stream_settings_updated', { streamId, settings });
       } catch (err) {
@@ -389,14 +404,14 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
     socket.on('host_room', async (streamId: string) => {
       try {
         if (typeof streamId !== 'string' || streamId.length > 128) throw new Error('Invalid stream');
-        const stream = await liveService.getStream(streamId);
-        if (!stream || stream.hostId !== userId) throw new Error('Not authorized');
+        const stream = await liveService.assertLiveAccess(streamId, userId);
+        if (stream.hostId !== userId) throw new Error('Not authorized');
         socket.join(`stream_${streamId}`);
         socket.data.streamId = streamId;
         streamHosts.set(streamId, userId);
         const chat = await liveService.getStreamChat(streamId, undefined, 100);
         const mod = await liveService.getStreamModeration(streamId, userId);
-        const pinned = liveService.getPinnedMessage(streamId);
+        const pinned = await liveService.getPinnedMessage(streamId);
         socket.emit('host_chat_history', { streamId, messages: chat.items });
         socket.emit('host_settings', { streamId, settings: mod, pinned });
         const guestState = await liveService.getGuestState(streamId);
@@ -412,7 +427,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
       const { streamId } = data || {};
       try {
         if (typeof streamId !== 'string' || socket.data.streamId !== streamId) throw new Error('Invalid share request');
-        if (!rateLimit('host_action', 'stream_error')) return;
+        if (!await rateLimit('host_action', 'stream_error')) return;
         emitActivity(io, streamId, 'shared', { user: await getUserIdentity(userId) });
       } catch (err) {
         console.error('Error sharing stream:', err);
@@ -437,7 +452,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
         if (typeof streamId !== 'string' || socket.data.streamId !== streamId) throw new Error('Invalid request');
         // Join-request spam protection: 4 requests / minute per user so a script
         // cannot fill the host's pending list with noise.
-        if (!rateLimit('guest_request', 'guest_error', 'Requesting to join too often. Please wait.')) return;
+        if (!await rateLimit('guest_request', 'guest_error', 'Requesting to join too often. Please wait.')) return;
         const result = await liveService.requestJoinGuest(streamId, userId);
         const requester = await getUserIdentity(userId);
         emitActivity(io, streamId, 'guest_request', { user: requester });
@@ -453,7 +468,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
       const { streamId } = data || {};
       try {
         if (typeof streamId !== 'string') throw new Error('Invalid request');
-        if (!rateLimit('guest_request', 'guest_error')) return;
+        if (!await rateLimit('guest_request', 'guest_error')) return;
         const result = await liveService.cancelGuestRequest(streamId, userId);
         emitActivity(io, streamId, 'guest_cancelled', { user: { id: userId, username: (await getUserIdentity(userId)).username } });
         const hostId = streamHosts.get(streamId);
@@ -467,7 +482,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
       const { streamId, viewerId, accept } = data || {};
       try {
         if (typeof streamId !== 'string' || typeof viewerId !== 'string') throw new Error('Invalid response');
-        if (!rateLimit('guest_action', 'guest_error')) return;
+        if (!await rateLimit('guest_action', 'guest_error')) return;
         if (accept) {
           const { token, roomName } = await liveService.acceptGuestRequest(streamId, userId, viewerId);
           const guest = await getUserIdentity(viewerId);
@@ -493,7 +508,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
       const { streamId, guestId } = data || {};
       try {
         if (typeof streamId !== 'string' || typeof guestId !== 'string') throw new Error('Invalid removal');
-        if (!rateLimit('guest_action', 'guest_error')) return;
+        if (!await rateLimit('guest_action', 'guest_error')) return;
         await liveService.removeGuest(streamId, userId, guestId, true);
         invalidateStreamRoles(streamId);
         io.to(`user_${guestId}`).emit('guest_removed', { streamId });
@@ -509,7 +524,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
       const { streamId, guestId } = data || {};
       try {
         if (typeof streamId !== 'string' || typeof guestId !== 'string') throw new Error('Invalid request');
-        if (!rateLimit('guest_action', 'guest_error')) return;
+        if (!await rateLimit('guest_action', 'guest_error')) return;
         await liveService.endGuestSession(streamId, userId, guestId);
         invalidateStreamRoles(streamId);
         io.to(`user_${guestId}`).emit('guest_removed', { streamId });
@@ -525,7 +540,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
       const { streamId } = data || {};
       try {
         if (typeof streamId !== 'string') throw new Error('Invalid request');
-        if (!rateLimit('guest_action', 'guest_error')) return;
+        if (!await rateLimit('guest_action', 'guest_error')) return;
         await liveService.removeGuest(streamId, userId, userId, false);
         invalidateStreamRoles(streamId);
         emitActivity(io, streamId, 'guest_left', { user: { id: userId, username: (await getUserIdentity(userId)).username } });
@@ -540,6 +555,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
       const { streamId } = data || {};
       try {
         if (typeof streamId !== 'string') throw new Error('Invalid request');
+        await liveService.assertLiveAccess(streamId, userId);
         const state = await liveService.getGuestState(streamId);
         socket.emit('guest_state', state);
       } catch (err) {
@@ -551,9 +567,10 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
     socket.on('delete_message', async (data) => {
       const { streamId, messageId } = data;
       try {
-        if (!rateLimit('host_action', 'stream_error')) return;
-        await liveService.deleteMessage(streamId, userId, messageId);
+        if (!await rateLimit('host_action', 'stream_error')) return;
+        const result = await liveService.deleteMessage(streamId, userId, messageId);
         io.to(`stream_${streamId}`).emit('message_deleted', { streamId, messageId });
+        if (result.unpinned) io.to(`stream_${streamId}`).emit('message_unpinned', { streamId });
       } catch (err) {
         console.error('Error deleting message:', err);
       }
@@ -562,9 +579,10 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
     socket.on('clear_chat', async (data) => {
       const { streamId } = data;
       try {
-        if (!rateLimit('host_action', 'stream_error')) return;
+        if (!await rateLimit('host_action', 'stream_error')) return;
         await liveService.clearChat(streamId, userId);
         io.to(`stream_${streamId}`).emit('chat_cleared', { streamId });
+        io.to(`stream_${streamId}`).emit('message_unpinned', { streamId });
       } catch (err) {
         console.error('Error clearing chat:', err);
       }
@@ -573,7 +591,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
     socket.on('pin_message', async (data) => {
       const { streamId, messageId } = data;
       try {
-        if (!rateLimit('host_action', 'stream_error')) return;
+        if (!await rateLimit('host_action', 'stream_error')) return;
         const pinned = await liveService.pinMessage(streamId, userId, messageId);
         io.to(`stream_${streamId}`).emit('message_pinned', { streamId, pinned });
       } catch (err) {
@@ -584,7 +602,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
     socket.on('unpin_message', async (data) => {
       const { streamId } = data;
       try {
-        if (!rateLimit('host_action', 'stream_error')) return;
+        if (!await rateLimit('host_action', 'stream_error')) return;
         await liveService.unpinMessage(streamId, userId);
         io.to(`stream_${streamId}`).emit('message_unpinned', { streamId });
       } catch (err) {
@@ -595,7 +613,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
     socket.on('unmute_viewer', async (data) => {
       const { streamId, targetUserId } = data;
       try {
-        if (!rateLimit('host_action', 'stream_error')) return;
+        if (!await rateLimit('host_action', 'stream_error')) return;
         await liveService.unmuteViewer(streamId, userId, targetUserId);
         io.to(`stream_${streamId}`).emit('viewer_unmuted', { streamId, userId: targetUserId });
       } catch (err) {
@@ -606,7 +624,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
     socket.on('unban_viewer', async (data) => {
       const { streamId, targetUserId } = data;
       try {
-        if (!rateLimit('host_action', 'stream_error')) return;
+        if (!await rateLimit('host_action', 'stream_error')) return;
         await liveService.unbanViewer(streamId, userId, targetUserId);
         io.to(`stream_${streamId}`).emit('viewer_unbanned', { streamId, userId: targetUserId });
       } catch (err) {

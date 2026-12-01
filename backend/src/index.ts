@@ -591,8 +591,8 @@ io.use(authenticateSocket);
 handleChatSocket(io, realtimeConfig ? { ready: () => realtimeAdapter.ready } : undefined);
 handleLiveSocket(io, (work, interval) => {
   backgroundDrain.schedule(coordinated('liveSweep', work), interval, false);
-});
-handleGiftSocket(io);
+}, realtimeAdapter.checkLiveRate);
+handleGiftSocket(io, realtimeAdapter.checkLiveRate);
 setNotificationIO(io);
 setSocialEventsIO(io);
 

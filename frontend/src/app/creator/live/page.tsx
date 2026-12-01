@@ -98,7 +98,7 @@ export default function CreatorLivePage() {
       <section aria-label="Host statistics">
         <div className="grid grid-cols-2 gap-x-4 gap-y-5 min-[1200px]:grid-cols-4">
           <MetricTile label="Total streams" value={fmtCompact(stats?.totalStreams ?? 0)} icon={<Radio size={13} />} accent />
-          <MetricTile label="Total viewers" value={fmtCompact(stats?.totalViewers ?? 0)} icon={<Users size={13} />} />
+          <MetricTile label="Viewer joins" value={fmtCompact(stats?.totalViewers ?? 0)} icon={<Users size={13} />} />
           <MetricTile label="Live gift units received" value={fmtCompact(stats?.liveGiftsReceived ?? 0)} icon={<Gift size={13} />} />
           <MetricTile label="Stream time" value={fmtDuration(stats?.totalDuration ?? 0)} icon={<Clock size={13} />} />
         </div>

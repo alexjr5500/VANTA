@@ -1,4 +1,5 @@
 import { prisma } from '../prisma';
+import { requireActiveLiveAudience } from '../security/liveAudience';
 import { walletService } from './wallet.service';
 import { notificationService } from './notification.service';
 import { emitSocialEvent, emitSocialEventToRoom, emitSocialEventToUser } from './social-events.service';
@@ -273,11 +274,7 @@ export class GiftService {
     }
 
     if (streamId) {
-      const stream = await prisma.liveStream.findUnique({
-        where: { id: streamId },
-        select: { hostId: true, active: true, status: true, allowGifts: true },
-      });
-      if (!stream?.active || stream.status !== 'LIVE') throw new Error('Stream is not live');
+      const stream = await requireActiveLiveAudience(streamId, senderId);
       if (!stream.allowGifts) throw new Error('Gifts are disabled for this stream');
       if (stream.hostId !== receiverId) throw new Error('Invalid gift recipient');
     }

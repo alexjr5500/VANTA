@@ -7,6 +7,11 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      livekit_cloud_acceptance:
+        description: 'Run isolated LiveKit Cloud acceptance (dedicated test project only)'
+        type: boolean
+        required: false
+        default: false
       livekit_cloud_performance:
         description: 'Run five real 720p joins in a dedicated nonproduction LiveKit Cloud project'
         type: boolean
@@ -154,6 +159,9 @@ jobs:
           src/__tests__/sensitive-content.service.test.ts
           src/__tests__/account-access.service.test.ts
           src/__tests__/live.service.test.ts
+          src/__tests__/live.ratelimit.test.ts
+          src/__tests__/livekit.grants.test.ts
+          src/__tests__/livekit.cloud-policy.test.ts
           src/__tests__/creator.service.test.ts
           src/__tests__/security.gift-socket-auth.test.ts
           src/__tests__/compliance.active-schema.test.ts
@@ -248,7 +256,7 @@ jobs:
           DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
           VANTA_CI_MAINTENANCE_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
           VANTA_CI_SHARDING_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
-        run: npm --prefix backend run test -- --runInBand src/__tests__/durable-queue.postgres.integration.test.ts src/__tests__/database-replica.postgres.integration.test.ts src/__tests__/distributed-maintenance.postgres.integration.test.ts src/__tests__/sharding-assessment.postgres.integration.test.ts src/__tests__/chat-media-expiry.postgres.integration.test.ts
+        run: npm --prefix backend run test -- --runInBand src/__tests__/durable-queue.postgres.integration.test.ts src/__tests__/database-replica.postgres.integration.test.ts src/__tests__/distributed-maintenance.postgres.integration.test.ts src/__tests__/sharding-assessment.postgres.integration.test.ts src/__tests__/chat-media-expiry.postgres.integration.test.ts src/__tests__/live-roster.postgres.integration.test.ts
       - name: Verify withdrawal replay registry migration
         env:
           DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
@@ -257,6 +265,10 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
         run: node backend/scripts/verify-reference-gift-migration.cjs
+      - name: Verify live pin migration and cross-connection persistence
+        env:
+          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
+        run: node backend/scripts/verify-live-pin-migration.cjs
 
   durable-media:
     name: Durable media handlers and real FFmpeg integration
@@ -651,3 +663,103 @@ jobs:
         run: |
           rm -f -- "$VANTA_QA_KEYSTORE_PATH"
           rm -rf -- android/app/build/outputs/apk/liveQa
+
+  livekit-media-integration:
+    name: Disposable LiveKit real media and security gate
+    # Playwright 1.56.1 supports Ubuntu 24.04, not the moving ubuntu-latest image.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_live_test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: vanta_live_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d vanta_live_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install locked client and backend SDKs
+        run: |
+          npm ci
+          npm --prefix backend install
+          cd backend && npx prisma generate
+      - name: Install isolated browser test tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/vanta-live-browser" --no-save --no-package-lock playwright@1.56.1
+          "$RUNNER_TEMP/vanta-live-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Start disposable loopback LiveKit
+        shell: bash
+        run: |
+          set -euo pipefail
+          key="ci_$(openssl rand -hex 12)"
+          secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$key"
+          echo "::add-mask::$secret"
+          echo "LIVEKIT_API_KEY=$key" >> "$GITHUB_ENV"
+          echo "LIVEKIT_API_SECRET=$secret" >> "$GITHUB_ENV"
+          echo "LIVEKIT_HOST=http://127.0.0.1:7880" >> "$GITHUB_ENV"
+          echo "VANTA_LIVEKIT_ISOLATED_CI=1" >> "$GITHUB_ENV"
+          echo "VANTA_LIVE_BROWSER_PATH=$RUNNER_TEMP/vanta-live-browser/node_modules/playwright" >> "$GITHUB_ENV"
+          node_ip="$(hostname -I | awk '{print $1}')"
+          test -n "$node_ip"
+          config="$RUNNER_TEMP/vanta-livekit-ci.yaml"
+          umask 077
+          printf 'port: 7880\nbind_addresses: ["127.0.0.1"]\nrtc:\n  node_ip: "%s"\n  use_external_ip: false\n  tcp_port: 7881\n  udp_port: 7882\nkeys:\n  "%s": "%s"\n' "$node_ip" "$key" "$secret" > "$config"
+          docker run --detach --name vanta-livekit-ci --network host --mount "type=bind,src=$config,dst=/livekit-ci.yaml,readonly" livekit/livekit-server:v1.13.9@sha256:d0c04791bf63ca8dcea123571827d56ba9504bd57c8d5de60ee03b5408cc3154 --config /livekit-ci.yaml
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail --max-time 2 http://127.0.0.1:7880/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "LiveKit loopback readiness failed"
+          exit 1
+      - name: Verify real host-to-viewer media, permissions, reconnect and token replay
+        env:
+          TS_NODE_PROJECT: backend/tsconfig.json
+        run: node backend/scripts/livekit-media-acceptance.cjs
+      - name: Tear down isolated server and credentials
+        if: always()
+        run: |
+          docker rm -f vanta-livekit-ci >/dev/null 2>&1 || true
+          rm -f "$RUNNER_TEMP/vanta-livekit-ci.yaml"
+
+  livekit-cloud-acceptance:
+    name: Explicitly authorized nonproduction LiveKit Cloud acceptance
+    if: github.event_name == 'workflow_dispatch' && inputs.livekit_cloud_acceptance == true
+    environment: vanta-livekit-acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install locked client and backend SDKs
+        run: |
+          npm ci
+          npm --prefix backend install
+      - name: Install isolated browser tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/vanta-live-browser" --no-save --no-package-lock playwright@1.56.1
+          "$RUNNER_TEMP/vanta-live-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify native Cloud removal and strict token replay
+        env:
+          TS_NODE_PROJECT: backend/tsconfig.json
+          VANTA_LIVEKIT_CLOUD_ACCEPTANCE: 'yes'
+          LIVEKIT_HOST: ${{ vars.VANTA_TEST_LIVEKIT_HOST }}
+          VANTA_LIVEKIT_PRODUCTION_HOST: ${{ vars.VANTA_PRODUCTION_LIVEKIT_HOST }}
+          LIVEKIT_API_KEY: ${{ secrets.VANTA_TEST_LIVEKIT_API_KEY }}
+          LIVEKIT_API_SECRET: ${{ secrets.VANTA_TEST_LIVEKIT_API_SECRET }}
+          VANTA_LIVE_BROWSER_PATH: ${{ runner.temp }}/vanta-live-browser/node_modules/playwright
+        run: node backend/scripts/livekit-cloud-acceptance.cjs

@@ -6,6 +6,24 @@ import { v4 as uuidv4 } from 'uuid';
 // throws a descriptive error so callers can surface an actionable message to the
 // user (e.g. "Live streaming is not configured"). Discovery/chat still work.
 const LIVEKIT_HOST = process.env.LIVEKIT_HOST || 'http://localhost:7880';
+// Short-lived initial credentials reduce the exposure of previously issued
+// tokens. Connected participants can receive LiveKit's refreshed credentials.
+// Self-hosted removal is not proof of immediate revocation; verify at release.
+export const LIVEKIT_INITIAL_TOKEN_TTL = '5m';
+
+export function isLiveKitCloudHost(host: string): boolean {
+  try {
+    const url = new URL(host);
+    return url.protocol === 'https:' && url.hostname.endsWith('.livekit.cloud') &&
+      !url.username && !url.password && !url.port && url.pathname === '/' && !url.search && !url.hash;
+  } catch { return false; }
+}
+
+/** Cloud compares nbf strictly before the cutoff. Advance one whole second
+ * so a token issued in the same second as the removal is not exempt. */
+export function cloudRevocationCutoff(now = Date.now()): bigint {
+  return BigInt(Math.floor(now / 1000) + 1);
+}
 
 export class LiveKitNotConfiguredError extends Error {
   constructor() {
@@ -65,7 +83,7 @@ export class LiveKitService {
       identity,
       name: identity,
       metadata: metadata ? JSON.stringify(metadata) : undefined,
-      ttl: '6h',
+      ttl: LIVEKIT_INITIAL_TOKEN_TTL,
     });
 
     at.addGrant({
@@ -106,7 +124,7 @@ export class LiveKitService {
       identity: userId,
       name: username,
       metadata: JSON.stringify({ username, role: 'guest' }),
-      ttl: '6h',
+      ttl: LIVEKIT_INITIAL_TOKEN_TTL,
     });
 
     at.addGrant({
@@ -148,7 +166,15 @@ export class LiveKitService {
    */
   async removeParticipant(roomName: string, identity: string): Promise<void> {
     try {
-      await getRoomService().removeParticipant(roomName, identity);
+      const client = getRoomService();
+      if (isLiveKitCloudHost(LIVEKIT_HOST)) {
+        // Native Cloud revocation (supported by SDK >= 2.15.4). Do not use
+        // the default provider clock leeway for security-sensitive removals.
+        await client.removeParticipant(roomName, identity, { revokeTokenTs: cloudRevocationCutoff() });
+      } else {
+        // Self-hosted signaling still requires the separately verified gateway.
+        await client.removeParticipant(roomName, identity);
+      }
     } catch (error) {
       console.error('Error removing participant:', error);
     }

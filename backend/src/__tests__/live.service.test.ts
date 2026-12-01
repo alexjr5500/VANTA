@@ -40,18 +40,22 @@ jest.mock('../prisma', () => {
         deleteMany: jest.fn(),
         count: jest.fn(),
       },
+      walletTransaction: { findMany: jest.fn() },
       streamFollower: {
+        count: jest.fn(),
         findMany: jest.fn(),
         findUnique: jest.fn(),
         create: jest.fn(),
         delete: jest.fn(),
       },
       liveChatMessage: {
+        count: jest.fn(),
         create: jest.fn(),
         findMany: jest.fn(),
         findFirst: jest.fn(),
       },
       liveReaction: {
+        count: jest.fn(),
         findFirst: jest.fn(),
         create: jest.fn(),
       },
@@ -68,6 +72,8 @@ jest.mock('../services/livekit.service', () => ({
     generateRoomName: jest.fn().mockReturnValue('vanta_host1_test'),
     createRoom: jest.fn().mockResolvedValue({ roomName: 'vanta_host1_test' }),
     generateHostToken: jest.fn().mockReturnValue('host-token'),
+    generateViewerToken: jest.fn().mockResolvedValue('viewer-token'),
+    removeParticipant: jest.fn().mockResolvedValue(undefined),
     closeRoom: jest.fn().mockResolvedValue(undefined),
   },
 }));
@@ -104,11 +110,11 @@ describe('LiveService', () => {
     // standalone `liveStream.findFirst` for any test that still references it.
     const tx = (prisma as any).$transaction as jest.Mock;
     tx.mockImplementation(async (txFn: any) => txFn({
-      liveStream: {
-        create: (prisma.liveStream.create as jest.Mock),
-        findFirst: (prisma.liveStream.findFirst as jest.Mock),
-        update: (prisma.liveStream.update as jest.Mock),
-      },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'stream1' }]),
+      liveStream: prisma.liveStream,
+      streamViewer: prisma.streamViewer,
+      userSettings: prisma.userSettings,
+      follow: prisma.follow,
     }));
     (prisma.liveStream.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.userSettings.findMany as jest.Mock).mockResolvedValue([]);
@@ -209,6 +215,104 @@ describe('LiveService', () => {
     });
   });
 
+  describe('direct live access and host controls', () => {
+    test('rejects direct viewer token for followers-only stream when not following', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(mockStream);
+      (prisma.userSettings.findMany as jest.Mock).mockResolvedValue([{ userId: 'host1', liveStreamVisibility: 'followers' }]);
+      await expect(liveService.getViewerToken('stream1', 'viewer1')).rejects.toThrow('Stream not found');
+      expect(liveKitService.generateViewerToken).not.toHaveBeenCalled();
+    });
+    test('allows an authorized follower to obtain a viewer token', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(mockStream);
+      (prisma.userSettings.findMany as jest.Mock).mockResolvedValue([{ userId: 'host1', liveStreamVisibility: 'followers' }]);
+      (prisma.follow.findMany as jest.Mock).mockResolvedValue([{ followingId: 'host1' }]);
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue({ username: 'viewer' });
+      await expect(liveService.getViewerToken('stream1', 'viewer1')).resolves.toBe('viewer-token');
+    });
+    test('rejects direct room join when visibility is disabled', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(mockStream);
+      (prisma.userSettings.findMany as jest.Mock).mockResolvedValue([{ userId: 'host1', liveStreamVisibility: 'nobody' }]);
+      await expect(liveService.joinStream('stream1', 'viewer1')).rejects.toThrow('Stream not found');
+      expect(prisma.streamViewer.create).not.toHaveBeenCalled();
+    });
+    test('rejects viewer broadcast state authority', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(mockStream);
+      await expect(liveService.assertBroadcastHost('stream1', 'viewer1')).rejects.toThrow('Unauthorized');
+    });
+    test('rejects protected stream settings and invalid values', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(mockStream);
+      await expect(liveService.updateStreamSettings('stream1', 'host1', { hostId: 'viewer1' })).rejects.toThrow('Unsupported stream setting');
+      await expect(liveService.updateStreamSettings('stream1', 'host1', { allowGuests: 'yes' })).rejects.toThrow('Invalid stream setting');
+      expect(prisma.liveStream.update).not.toHaveBeenCalled();
+    });
+    test('rejects ended host token issuance', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, active: false, status: 'ENDED' });
+      await expect(liveService.getHostToken('stream1', 'host1')).rejects.toThrow('no longer live');
+      expect(liveKitService.generateHostToken).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('live ban and guest integrity', () => {
+    test('removes a banned viewer from the pending and approved guest stage and requests media removal', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, bannedUsers: '[]', guests: '["viewer1","viewer2"]', approvedGuests: '["viewer1","viewer3"]' });
+      (prisma.liveStream.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+      (prisma.streamViewer.deleteMany as jest.Mock).mockResolvedValue({ count: 1 });
+      (prisma.streamViewer.count as jest.Mock).mockResolvedValue(4);
+      await liveService.banViewer('stream1', 'host1', 'viewer1');
+      expect(prisma.liveStream.updateMany).toHaveBeenCalledWith({ where: { id: 'stream1', moderationRemovedAt: null, bannedUsers: '[]', guests: '["viewer1","viewer2"]', approvedGuests: '["viewer1","viewer3"]' }, data: { bannedUsers: '["viewer1"]', guests: '["viewer2"]', approvedGuests: '["viewer3"]' } });
+      expect(liveKitService.removeParticipant).toHaveBeenCalledWith(mockStream.liveKitRoom, 'viewer1');
+    });
+    test('refuses to ban the host', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(mockStream);
+      await expect(liveService.banViewer('stream1', 'host1', 'host1')).rejects.toThrow('Cannot ban the stream host');
+      expect(liveKitService.removeParticipant).not.toHaveBeenCalled();
+    });
+    test('refuses new viewer access after a ban', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, bannedUsers: '["viewer1"]' });
+      await expect(liveService.getViewerToken('stream1', 'viewer1')).rejects.toThrow('banned');
+      expect(liveKitService.generateViewerToken).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('persistent pinned chat', () => {
+    const message = { id: 'message1', streamId: 'stream1', userId: 'viewer1', message: 'Hello', createdAt: new Date('2026-10-01T11:00:00Z'), user: { username: 'viewer', avatar: null, profile: null } };
+    test('persists host-selected message and reads it from another service instance', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, pinnedMessageId: message.id });
+      (prisma.liveChatMessage.findFirst as jest.Mock).mockResolvedValue(message);
+      await liveService.pinMessage('stream1', 'host1', message.id);
+      expect(prisma.liveStream.update).toHaveBeenCalledWith({ where: { id: 'stream1', moderationRemovedAt: null }, data: { pinnedMessageId: message.id } });
+      expect(await new LiveService().getPinnedMessage('stream1')).toMatchObject({ id: message.id, message: 'Hello' });
+    });
+    test('does not display a pin when its chat message no longer exists', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, pinnedMessageId: message.id });
+      (prisma.liveChatMessage.findFirst as jest.Mock).mockResolvedValue(null);
+      await expect(liveService.getPinnedMessage('stream1')).resolves.toBeNull();
+    });
+  });
+
+  describe('ledger-backed stream analytics', () => {
+    beforeEach(() => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, endedAt: new Date('2026-10-01T12:00:00Z'), startedAt: new Date('2026-10-01T11:00:00Z'), totalViewers: 20, duration: 3600, likes: 12 });
+      (prisma.giftTransaction.findMany as jest.Mock).mockResolvedValue([{ id: 'g1', amount: 5, quantity: 1 }, { id: 'g2', amount: 5, quantity: 2 }]);
+      (prisma.liveChatMessage.count as jest.Mock).mockResolvedValue(3);
+      (prisma.liveReaction.count as jest.Mock).mockResolvedValue(2);
+      (prisma.streamFollower.count as jest.Mock).mockResolvedValue(1);
+    });
+    test('reports actual per-transaction ledger values and does not invent average viewers', async () => {
+      (prisma.walletTransaction.findMany as jest.Mock).mockResolvedValue([
+        { reference: 'g1', type: 'GIFT_RECEIVED', amount: 3 }, { reference: 'g1', type: 'CREATOR_EARNING', currency: 'USD', amount: 0.02 },
+        { reference: 'g2', type: 'GIFT_RECEIVED', amount: 3 }, { reference: 'g2', type: 'CREATOR_EARNING', currency: 'USD', amount: 0.02 },
+      ]);
+      const result = await liveService.getStreamAnalytics('stream1', 'host1');
+      expect(result).toMatchObject({ giftCount: 2, giftUnits: 3, coinRevenue: 10, recipientCoins: 6, creatorEarningsUsd: 0.04, earningsReconciled: true, avgViewers: null, viewerJoins: 20 });
+      expect(prisma.streamFollower.count).toHaveBeenCalledWith({ where: { streamerId: 'host1', createdAt: { gte: new Date('2026-10-01T11:00:00Z'), lte: new Date('2026-10-01T12:00:00Z') } } });
+    });
+    test('marks earnings unavailable if ledger entries are missing', async () => {
+      (prisma.walletTransaction.findMany as jest.Mock).mockResolvedValue([]);
+      expect(await liveService.getStreamAnalytics('stream1', 'host1')).toMatchObject({ earningsReconciled: false, recipientCoins: null, creatorEarningsUsd: null });
+    });
+  });
+
   describe('joinStream', () => {
     test('should increment viewer count on join', async () => {
       (prisma.streamViewer.findUnique as jest.Mock).mockResolvedValue(null);
@@ -224,6 +328,7 @@ describe('LiveService', () => {
 
   describe('leaveStream', () => {
     test('should decrement viewer count on leave', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(mockStream);
       (prisma.streamViewer.deleteMany as jest.Mock).mockResolvedValue({ count: 1 });
       (prisma.streamViewer.count as jest.Mock).mockResolvedValue(4);
       (prisma.liveStream.updateMany as jest.Mock).mockResolvedValue({ count: 1 });

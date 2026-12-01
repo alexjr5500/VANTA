@@ -1,5 +1,7 @@
 import { getReceivedGiftMetrics, hostedLiveWhere } from './creator.service';
 import { prisma } from "../prisma";
+import { assertLiveAudience } from '../security/liveAudience';
+import { changeLiveViewerRoster } from './live-viewer-roster';
 import { cacheService, CACHE_KEYS, CACHE_TTL } from "./cache.service";
 import { dbPerformanceTracker } from "./monitoring.service";
 import { liveKitService } from "./livekit.service";
@@ -52,6 +54,28 @@ export class LiveService {
       if (modes.some(mode => mode === "followers" || mode === "following")) return Boolean(viewerId && followed.has(stream.hostId));
       return true;
     });
+  }
+
+  /** Fresh authorization for direct room access; never trust discovery caches. */
+  async assertLiveAccess(streamId: string, userId?: string, requireActive = true) {
+    const stream = await prisma.liveStream.findUnique({
+      where: { id: streamId, moderationRemovedAt: null },
+      select: { id: true, hostId: true, active: true, status: true, bannedUsers: true, liveKitRoom: true },
+    });
+    if (!stream || (requireActive && (!stream.active || stream.status !== 'LIVE'))) {
+      throw new Error('Stream not found or no longer live');
+    }
+    await this.assertVisibleTo(stream, userId);
+    return stream;
+  }
+
+  private async assertVisibleTo(stream: { hostId: string; bannedUsers?: string | null }, userId?: string) {
+    await assertLiveAudience(stream, userId);
+  }
+
+  async assertBroadcastHost(streamId: string, userId: string) {
+    const stream = await this.assertLiveAccess(streamId, userId);
+    if (stream.hostId !== userId) throw new Error('Unauthorized');
   }
 
   async getActiveStreams(cursor?: string, limit: number = 20, viewerId?: string) {
@@ -441,56 +465,14 @@ export class LiveService {
   }
 
   async joinStream(streamId: string, userId: string) {
-    const target = await prisma.liveStream.findUnique({
-      where: { id: streamId, moderationRemovedAt: null },
-      select: { active: true, status: true, bannedUsers: true, peakViewers: true },
-    });
-    if (!target || !target.active || target.status !== 'LIVE') {
-      throw new Error('Stream is not live');
-    }
-    const bannedUsers: string[] = target.bannedUsers ? JSON.parse(target.bannedUsers) : [];
-    if (bannedUsers.includes(userId)) throw new Error('You are banned from this stream');
-
-    // Check if already joined
-    const existing = await prisma.streamViewer.findUnique({
-      where: { streamId_userId: { streamId, userId } },
-    });
-
-    if (!existing) {
-      await prisma.streamViewer.create({
-        data: { streamId, userId },
-      });
-
-      // Update viewer counts
-      const count = await prisma.streamViewer.count({ where: { streamId } });
-      await prisma.liveStream.update({
-        where: { id: streamId, moderationRemovedAt: null },
-        data: { 
-          viewerCount: count,
-          totalViewers: { increment: 1 },
-          peakViewers: Math.max(count, target.peakViewers),
-        },
-      });
-    }
-
-    cacheService.del(CACHE_KEYS.LIVE_STREAM(streamId)).catch(() => undefined);
-
-    return this.countViewers(streamId);
+    const count = await changeLiveViewerRoster(prisma, streamId, userId, 'join');
+    await Promise.all([cacheService.del(CACHE_KEYS.LIVE_STREAMS), cacheService.del(CACHE_KEYS.LIVE_STREAM(streamId))]).catch(() => undefined);
+    return count;
   }
 
   async leaveStream(streamId: string, userId: string) {
-    await prisma.streamViewer.deleteMany({
-      where: { streamId, userId },
-    });
-
-    const count = await prisma.streamViewer.count({ where: { streamId } });
-    await prisma.liveStream.updateMany({
-      where: { id: streamId, active: true },
-      data: { viewerCount: count },
-    });
-
-    cacheService.del(CACHE_KEYS.LIVE_STREAM(streamId)).catch(() => undefined);
-
+    const count = await changeLiveViewerRoster(prisma, streamId, userId, 'leave');
+    await Promise.all([cacheService.del(CACHE_KEYS.LIVE_STREAMS), cacheService.del(CACHE_KEYS.LIVE_STREAM(streamId))]).catch(() => undefined);
     return count;
   }
 
@@ -534,13 +516,14 @@ export class LiveService {
     // Check if stream has chat paused
     const stream = await prisma.liveStream.findUnique({
       where: { id: streamId, moderationRemovedAt: null },
-      select: { chatPaused: true, slowMode: true, slowModeInterval: true, bannedUsers: true, mutedUsers: true, active: true, status: true },
+      select: { hostId: true, chatPaused: true, slowMode: true, slowModeInterval: true, bannedUsers: true, mutedUsers: true, active: true, status: true },
     });
 
     if (!stream) throw new Error("Stream not found");
     // A comment must only ever land on a genuinely live session. This also
     // rejects the REST `POST /:streamId/message` path against ended sessions.
     if (!stream.active || stream.status !== 'LIVE') throw new Error("Stream is not live");
+    await this.assertVisibleTo(stream, userId);
     if (stream.chatPaused) throw new Error("Chat is paused");
     
     // Check if user is banned
@@ -580,9 +563,11 @@ export class LiveService {
     if (!allowedReactions.has(emoji)) throw new Error('Unsupported reaction');
     const stream = await prisma.liveStream.findUnique({
       where: { id: streamId, moderationRemovedAt: null },
-      select: { active: true, status: true, bannedUsers: true, mutedUsers: true },
+      select: { hostId: true, active: true, status: true, bannedUsers: true, mutedUsers: true },
     });
     if (!stream?.active || stream.status !== 'LIVE') throw new Error('Stream is not live');
+
+    await this.assertVisibleTo(stream, userId);
 
     // Comments already reject banned/muted users in `postChatMessage`; reactions
     // must enforce the same stream-moderation rules or a banned user could keep
@@ -808,19 +793,27 @@ export class LiveService {
     const stream = await prisma.liveStream.findUnique({ where: { id: streamId, moderationRemovedAt: null } });
     if (!stream || stream.hostId !== hostId) throw new Error("Unauthorized");
 
+    if (targetUserId === hostId) throw new Error('Cannot ban the stream host');
     const bannedUsers: string[] = stream.bannedUsers ? JSON.parse(stream.bannedUsers) : [];
-    if (!bannedUsers.includes(targetUserId)) {
-      bannedUsers.push(targetUserId);
-      await prisma.liveStream.update({
-        where: { id: streamId, moderationRemovedAt: null },
-        data: { bannedUsers: JSON.stringify(bannedUsers) },
-      });
-    }
-
-    // Also remove from viewers
-    await prisma.streamViewer.deleteMany({
-      where: { streamId, userId: targetUserId },
+    if (!bannedUsers.includes(targetUserId)) bannedUsers.push(targetUserId);
+    // Remove pending/approved stage roles in the same conditional write as
+    // the ban. A concurrent moderation or guest change must be retried.
+    const changed = await prisma.liveStream.updateMany({
+      where: { id: streamId, moderationRemovedAt: null, bannedUsers: stream.bannedUsers,
+        approvedGuests: stream.approvedGuests, guests: stream.guests },
+      data: { bannedUsers: JSON.stringify(bannedUsers),
+        approvedGuests: JSON.stringify(this.parseJsonList(stream.approvedGuests).filter(id => id !== targetUserId)),
+        guests: JSON.stringify(this.parseJsonList(stream.guests).filter(id => id !== targetUserId)) },
     });
+    if (changed.count !== 1) throw new Error('Live moderation changed; please refresh and retry');
+
+    // Request media removal and remove the viewer roster entry. Previously
+    // issued token revocation depends on the deployed LiveKit server.
+    if (stream.liveKitRoom) await liveKitService.removeParticipant(stream.liveKitRoom, targetUserId);
+    await prisma.streamViewer.deleteMany({ where: { streamId, userId: targetUserId } });
+    const count = await this.countViewers(streamId);
+    await prisma.liveStream.updateMany({ where: { id: streamId, active: true }, data: { viewerCount: count } });
+    await Promise.all([cacheService.del(CACHE_KEYS.LIVE_STREAMS), cacheService.del(CACHE_KEYS.LIVE_STREAM(streamId))]);
   }
 
   async unbanViewer(streamId: string, hostId: string, targetUserId: string) {
@@ -846,6 +839,7 @@ export class LiveService {
   }
 
   async toggleSlowMode(streamId: string, hostId: string, interval?: number) {
+    if (interval !== undefined && (!Number.isInteger(interval) || interval < 1 || interval > 60)) throw new Error('Invalid slow mode interval');
     const stream = await prisma.liveStream.findUnique({ where: { id: streamId, moderationRemovedAt: null } });
     if (!stream || stream.hostId !== hostId) throw new Error("Unauthorized");
 
@@ -858,26 +852,30 @@ export class LiveService {
     });
   }
 
-  async updateStreamSettings(streamId: string, hostId: string, settings: any) {
-    const stream = await prisma.liveStream.findUnique({ where: { id: streamId, moderationRemovedAt: null } });
-    if (!stream || stream.hostId !== hostId) throw new Error("Unauthorized");
-
-    return prisma.liveStream.update({
-      where: { id: streamId, moderationRemovedAt: null },
-      data: settings,
-    });
+  async updateStreamSettings(streamId: string, hostId: string, settings: unknown) {
+    await this.assertBroadcastHost(streamId, hostId);
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new Error('Invalid stream settings');
+    const data: { allowGifts?: boolean; allowGuests?: boolean; allowPK?: boolean; chatPaused?: boolean; slowMode?: boolean; slowModeInterval?: number } = {};
+    const keys = new Set(['allowGifts', 'allowGuests', 'allowPK', 'chatPaused', 'slowMode', 'slowModeInterval']);
+    for (const [key, value] of Object.entries(settings)) {
+      if (!keys.has(key)) throw new Error('Unsupported stream setting');
+      if (key === 'slowModeInterval') {
+        if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 60) throw new Error('Invalid slow mode interval');
+        data.slowModeInterval = value;
+      } else {
+        if (typeof value !== 'boolean') throw new Error('Invalid stream setting');
+        data[key as 'allowGifts' | 'allowGuests' | 'allowPK' | 'chatPaused' | 'slowMode'] = value;
+      }
+    }
+    if (!Object.keys(data).length) throw new Error('No stream settings supplied');
+    const updated = await prisma.liveStream.update({ where: { id: streamId, moderationRemovedAt: null }, data });
+    await Promise.all([cacheService.del(CACHE_KEYS.LIVE_STREAMS), cacheService.del(CACHE_KEYS.LIVE_STREAM(streamId))]);
+    return updated;
   }
 
   async getViewerToken(streamId: string, userId: string) {
-    const stream = await prisma.liveStream.findUnique({ 
-      where: { id: streamId, moderationRemovedAt: null },
-      select: { liveKitRoom: true, active: true, status: true, bannedUsers: true },
-    });
-    if (!stream || !stream.liveKitRoom || !stream.active || stream.status !== 'LIVE') {
-      throw new Error("Stream not found or no longer live");
-    }
-    const bannedUsers: string[] = stream.bannedUsers ? JSON.parse(stream.bannedUsers) : [];
-    if (bannedUsers.includes(userId)) throw new Error('You are banned from this stream');
+    const stream = await this.assertLiveAccess(streamId, userId);
+    if (!stream.liveKitRoom) throw new Error('Stream has no live room');
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
@@ -890,9 +888,9 @@ export class LiveService {
   async getHostToken(streamId: string, hostId: string) {
     const stream = await prisma.liveStream.findUnique({ 
       where: { id: streamId, moderationRemovedAt: null },
-      select: { liveKitRoom: true, hostId: true },
+      select: { liveKitRoom: true, hostId: true, active: true, status: true },
     });
-    if (!stream || !stream.liveKitRoom) throw new Error("Stream not found");
+    if (!stream || !stream.liveKitRoom || !stream.active || stream.status !== 'LIVE') throw new Error("Stream not found or no longer live");
     if (stream.hostId !== hostId) throw new Error("Unauthorized");
 
     const user = await prisma.user.findUnique({
@@ -903,16 +901,18 @@ export class LiveService {
     return liveKitService.generateHostToken(stream.liveKitRoom, hostId, user?.username || hostId);
   }
 
-  async likeStream(streamId: string) {
+  async likeStream(streamId: string, userId: string) {
     // The REST like path is a fallback for legacy clients; it must never mutate
     // an ended session. The socket `reaction` path is the primary realtime way
     // to like a live stream and is already guarded by `addReaction`.
     const stream = await prisma.liveStream.findUnique({
       where: { id: streamId, moderationRemovedAt: null },
-      select: { id: true, active: true, status: true },
+      select: { id: true, hostId: true, active: true, status: true, bannedUsers: true, mutedUsers: true },
     });
     if (!stream) throw new Error('Stream not found');
     if (!stream.active || stream.status !== 'LIVE') throw new Error('Stream is not live');
+    await this.assertVisibleTo(stream, userId);
+    if (this.parseJsonList(stream.mutedUsers).includes(userId)) throw new Error('You are muted in this stream');
 
     const updated = await prisma.liveStream.update({
       where: { id: streamId, moderationRemovedAt: null },
@@ -1010,19 +1010,43 @@ export class LiveService {
     if (!stream) throw new Error('Stream not found');
     if (stream.hostId !== hostId) throw new Error('Unauthorized');
 
-    const [giftTotal, chatCount, distinctReactions, newFollowers] = await Promise.all([
-      prisma.liveGiftEvent.aggregate({ where: { streamId }, _sum: { amount: true } }),
+    const [giftTransactions, chatCount, distinctReactions, newFollowers] = await Promise.all([
+      prisma.giftTransaction.findMany({ where: { streamId, receiverId: hostId, status: 'COMPLETED' }, select: { id: true, amount: true, quantity: true } }),
       prisma.liveChatMessage.count({ where: { streamId } }),
       prisma.liveReaction.count({ where: { streamId } }),
-      prisma.streamFollower.count({ where: { streamerId: hostId, createdAt: { gte: stream.startedAt || new Date(0) } } }),
+      stream.startedAt ? prisma.streamFollower.count({ where: { streamerId: hostId, createdAt: { gte: stream.startedAt, lte: stream.endedAt || new Date() } } }) : Promise.resolve(0),
     ]);
+    // Report settled ledger amounts, not a guessed percentage of gross gifts.
+    // Bound each reference query to avoid database parameter limits.
+    let coins = 0;
+    let cents = 0;
+    let reconciled = true;
+    for (let i = 0; i < giftTransactions.length; i += 500) {
+      const ids = giftTransactions.slice(i, i + 500).map(g => g.id);
+      const entries = await prisma.walletTransaction.findMany({
+        where: { userId: hostId, reference: { in: ids }, status: 'COMPLETED', type: { in: ['GIFT_RECEIVED', 'CREATOR_EARNING'] } },
+        select: { reference: true, type: true, amount: true, currency: true },
+      });
+      for (const id of ids) {
+        const received = entries.filter(e => e.reference === id && e.type === 'GIFT_RECEIVED');
+        const earnings = entries.filter(e => e.reference === id && e.type === 'CREATOR_EARNING' && e.currency === 'USD');
+        if (received.length !== 1 || earnings.length !== 1) { reconciled = false; continue; }
+        coins += Number(received[0].amount);
+        cents += Math.round(Number(earnings[0].amount) * 100);
+      }
+    }
+    const grossCoins = giftTransactions.reduce((sum, g) => sum + g.amount, 0);
+    const giftUnits = giftTransactions.reduce((sum, g) => sum + g.quantity, 0);
 
     return {
       stream,
       duration: stream.duration,
       peakViewers: stream.peakViewers,
       totalViewers: stream.totalViewers,
-      avgViewers: stream.duration > 0 ? Math.round(stream.totalViewers / Math.max(1, Math.floor(stream.duration / 60))) : 0,
+      // Historic join counts are not time-weighted concurrent samples.
+      avgViewers: null,
+      uniqueViewers: null,
+      viewerJoins: stream.totalViewers,
       newFollowers,
       messages: chatCount,
       // `reactions` = aggregate total likes (every tap counted once by the
@@ -1030,10 +1054,15 @@ export class LiveService {
       // markers (unique reactor+emoji combos) kept for cheap analytics.
       reactions: stream.likes,
       distinctReactions,
-      gifts: giftTotal._sum.amount || 0,
-      giftCount: stream._count.giftEvents,
-      coinRevenue: giftTotal._sum.amount || 0,
-      estimatedEarnings: Math.round((giftTotal._sum.amount || 0) * 0.7),
+      gifts: grossCoins,
+      giftCount: giftTransactions.length,
+      giftUnits,
+      coinRevenue: grossCoins,
+      // Compatibility alias: historically the host UI displayed this as coins.
+      estimatedEarnings: reconciled ? coins : null,
+      recipientCoins: reconciled ? coins : null,
+      creatorEarningsUsd: reconciled ? cents / 100 : null,
+      earningsReconciled: reconciled,
     };
   }
 
@@ -1142,7 +1171,7 @@ export class LiveService {
     return this.getCategories();
   }
 
-  // ---- Host chat moderation: delete / pin / clear (no schema change) ----
+  // ---- Host chat moderation: delete / pin / clear ----
 
   /** Verify the caller is the stream host before a destructive chat action. */
   private async assertHost(streamId: string, hostId: string) {
@@ -1157,13 +1186,14 @@ export class LiveService {
     const message = await prisma.liveChatMessage.findFirst({ where: { id: messageId, streamId } });
     if (!message) throw new Error('Message not found');
     await prisma.liveChatMessage.delete({ where: { id: messageId } });
-    return { streamId, messageId };
+    const cleared = await prisma.liveStream.updateMany({ where: { id: streamId, pinnedMessageId: messageId }, data: { pinnedMessageId: null } });
+    return { streamId, messageId, unpinned: cleared.count > 0 };
   }
 
   async clearChat(streamId: string, hostId: string) {
     await this.assertHost(streamId, hostId);
     await prisma.liveChatMessage.deleteMany({ where: { streamId } });
-    livePins.set(streamId, null);
+    await prisma.liveStream.update({ where: { id: streamId }, data: { pinnedMessageId: null } });
     return { streamId };
   }
 
@@ -1183,18 +1213,26 @@ export class LiveService {
       message: message.message,
       createdAt: message.createdAt.toISOString(),
     };
-    livePins.set(streamId, pinned);
+    await prisma.liveStream.update({ where: { id: streamId, moderationRemovedAt: null }, data: { pinnedMessageId: messageId } });
     return pinned;
   }
 
   async unpinMessage(streamId: string, hostId: string) {
     await this.assertHost(streamId, hostId);
-    livePins.set(streamId, null);
+    await prisma.liveStream.update({ where: { id: streamId }, data: { pinnedMessageId: null } });
     return null;
   }
 
-  getPinnedMessage(streamId: string) {
-    return livePins.get(streamId) || null;
+  async getPinnedMessage(streamId: string): Promise<PinnedMessage | null> {
+    const stream = await prisma.liveStream.findUnique({ where: { id: streamId, moderationRemovedAt: null }, select: { pinnedMessageId: true } });
+    if (!stream?.pinnedMessageId) return null;
+    const message = await prisma.liveChatMessage.findFirst({
+      where: { id: stream.pinnedMessageId, streamId },
+      include: { user: { select: { id: true, username: true, avatar: true, profile: { select: { avatarUrl: true } } } } },
+    });
+    if (!message) return null;
+    return { id: message.id, streamId, userId: message.userId, username: message.user.username,
+      avatar: message.user.profile?.avatarUrl || message.user.avatar, message: message.message, createdAt: message.createdAt.toISOString() };
   }
 
   // ---------------------------------------------------------------------------
@@ -1233,6 +1271,7 @@ export class LiveService {
 
   /** A viewer requests to join the live guest stage. */
   async requestJoinGuest(streamId: string, userId: string) {
+    await this.assertLiveAccess(streamId, userId);
     const stream = await this.getLiveIdOwner(streamId);
     if (!stream || !stream.active || stream.status !== 'LIVE') throw new Error('Stream is not live');
     if (stream.allowGuests === false) throw new Error('Guests are not allowed for this stream');
@@ -1243,7 +1282,8 @@ export class LiveService {
     if (pending.includes(userId)) throw new Error('You already requested to join');
 
     const updated = [...pending, userId];
-    await prisma.liveStream.update({ where: { id: streamId, moderationRemovedAt: null }, data: { guests: JSON.stringify(updated) } });
+    const changed = await prisma.liveStream.updateMany({ where: { id: streamId, moderationRemovedAt: null, active: true, status: 'LIVE', allowGuests: true, guests: stream.guests, approvedGuests: stream.approvedGuests }, data: { guests: JSON.stringify(updated) } });
+    if (changed.count !== 1) throw new Error('Guest stage changed; please refresh and retry');
     return { pending: updated };
   }
 
@@ -1252,7 +1292,8 @@ export class LiveService {
     const stream = await this.getLiveIdOwner(streamId);
     if (!stream) throw new Error('Stream not found');
     const pending = this.parseJsonList(stream.guests).filter((id) => id !== userId);
-    await prisma.liveStream.update({ where: { id: streamId, moderationRemovedAt: null }, data: { guests: JSON.stringify(pending) } });
+    const changed = await prisma.liveStream.updateMany({ where: { id: streamId, moderationRemovedAt: null, guests: stream.guests }, data: { guests: JSON.stringify(pending) } });
+    if (changed.count !== 1) throw new Error('Guest stage changed; please refresh and retry');
     return { pending };
   }
 
@@ -1264,6 +1305,8 @@ export class LiveService {
   async acceptGuestRequest(streamId: string, hostId: string, viewerId: string): Promise<{ token: string; roomName: string }> {
     const stream = await this.getLiveIdOwner(streamId);
     if (!stream || stream.hostId !== hostId) throw new Error('Unauthorized');
+    if (!stream.active || stream.status !== 'LIVE' || stream.allowGuests === false) throw new Error('Guest stage unavailable');
+    await this.assertLiveAccess(streamId, viewerId);
     const pending = this.parseJsonList(stream.guests);
     if (!pending.includes(viewerId)) throw new Error('No pending request from this user');
     const approved = this.parseJsonList(stream.approvedGuests);
@@ -1275,10 +1318,11 @@ export class LiveService {
 
     const nextApproved = [...approved, viewerId];
     const nextPending = pending.filter((id) => id !== viewerId);
-    await prisma.liveStream.update({
-      where: { id: streamId, moderationRemovedAt: null },
+    const changed = await prisma.liveStream.updateMany({
+      where: { id: streamId, moderationRemovedAt: null, active: true, status: 'LIVE', allowGuests: true, approvedGuests: stream.approvedGuests, guests: stream.guests },
       data: { approvedGuests: JSON.stringify(nextApproved), guests: JSON.stringify(nextPending) },
     });
+    if (changed.count !== 1) throw new Error('Guest stage changed; please refresh and retry');
 
     if (!stream.liveKitRoom) throw new Error('Stream has no live room');
     const token = await liveKitService.generateGuestToken(stream.liveKitRoom, user.id, user.username || user.id);
@@ -1290,7 +1334,8 @@ export class LiveService {
     const stream = await this.getLiveIdOwner(streamId);
     if (!stream || stream.hostId !== hostId) throw new Error('Unauthorized');
     const pending = this.parseJsonList(stream.guests).filter((id) => id !== viewerId);
-    await prisma.liveStream.update({ where: { id: streamId, moderationRemovedAt: null }, data: { guests: JSON.stringify(pending) } });
+    const changed = await prisma.liveStream.updateMany({ where: { id: streamId, moderationRemovedAt: null, guests: stream.guests }, data: { guests: JSON.stringify(pending) } });
+    if (changed.count !== 1) throw new Error('Guest stage changed; please refresh and retry');
     return { pending };
   }
 
@@ -1298,13 +1343,14 @@ export class LiveService {
   async removeGuest(streamId: string, actorId: string, guestId: string, isHost: boolean) {
     const stream = await this.getLiveIdOwner(streamId);
     if (!stream) throw new Error('Stream not found');
-    if (isHost && stream.hostId !== actorId) throw new Error('Unauthorized');
+    if (isHost ? stream.hostId !== actorId : actorId !== guestId) throw new Error('Unauthorized');
     const approved = this.parseJsonList(stream.approvedGuests).filter((id) => id !== guestId);
     const pending = this.parseJsonList(stream.guests).filter((id) => id !== guestId);
-    await prisma.liveStream.update({
-      where: { id: streamId, moderationRemovedAt: null },
+    const changed = await prisma.liveStream.updateMany({
+      where: { id: streamId, moderationRemovedAt: null, approvedGuests: stream.approvedGuests, guests: stream.guests },
       data: { approvedGuests: JSON.stringify(approved), guests: JSON.stringify(pending) },
     });
+    if (changed.count !== 1) throw new Error('Guest stage changed; please refresh and retry');
 
     if (stream.liveKitRoom) {
       liveKitService.removeParticipant(stream.liveKitRoom, guestId).catch(() => undefined);
@@ -1454,6 +1500,5 @@ interface PinnedMessage {
   message: string;
   createdAt: string;
 }
-const livePins = new Map<string, PinnedMessage | null>();
 
 export const liveService = new LiveService();
