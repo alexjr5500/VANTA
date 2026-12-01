@@ -3817,6 +3817,90 @@ html.light .vanta-direct-chat .vanta-bubble-own,
 html.light .vanta-direct-chat .vanta-bubble-own :is([class~="text-white"],[class~="text-white/75"],[class~="text-white/85"],[class~="text-white/60"],[class~="text-white/50"],[class~="text-white/40"]) { color: #fff; }
 .vanta-direct-chat :is(button,textarea):focus-visible { outline: 2px solid #a78bfa; outline-offset: 1px; }
 
+/* Direct conversation profile: independent from legacy group/channel info. */
+.vanta-direct-info-shell {
+  --info-bg: #0b0b13;
+  --info-surface: #171722;
+  --info-control: #242334;
+  --info-ink: #f5f5fa;
+  --info-muted: #b8b8ca;
+  --info-accent: #c4a7ff;
+  --info-border: rgba(255,255,255,.10);
+  --info-danger: #ffabb4;
+  background: var(--info-bg);
+  color: var(--info-ink);
+  min-height: 0;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+html.light .vanta-direct-info-shell {
+  --info-bg: #f2eff8;
+  --info-surface: #fff;
+  --info-control: #eee8f7;
+  --info-ink: #211a32;
+  --info-muted: #625873;
+  --info-accent: #6330ac;
+  --info-border: rgba(47,31,80,.14);
+  --info-danger: #a4233e;
+}
+html.vanta-native-global-edge .vanta-direct-info-shell {
+  padding-top: var(--vanta-edge-safe-top, 0px);
+  padding-bottom: var(--vanta-edge-safe-bottom, 0px);
+}
+.vanta-direct-info-header { background: var(--info-surface); border-color: var(--info-border); }
+.vanta-direct-info-muted { color: var(--info-muted); }
+.vanta-direct-info-card {
+  background: var(--info-surface);
+  border: 1px solid var(--info-border);
+  border-radius: 18px;
+}
+.vanta-direct-info-card .border-b,
+.vanta-direct-info-card .divide-y > * + * { border-color: var(--info-border); }
+.vanta-direct-info-icon, .vanta-direct-info-shortcut, .vanta-direct-info-thumb {
+  background: var(--info-control);
+  color: var(--info-accent);
+}
+.vanta-direct-info-shortcut {
+  display: flex;
+  min-width: 0;
+  min-height: 68px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 14px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.vanta-direct-info-shortcut:disabled, .vanta-direct-info-load:disabled { opacity: .5; }
+.vanta-direct-info-tab { color: var(--info-muted); }
+.vanta-direct-info-tab[aria-pressed="true"] { color: var(--info-accent); border-bottom-color: var(--info-accent); }
+.vanta-direct-info-row {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  color: var(--info-ink);
+}
+.vanta-direct-info-danger { color: var(--info-danger); }
+.vanta-direct-info-load {
+  min-height: 44px;
+  padding: 8px 14px;
+  color: var(--info-accent);
+  background: var(--info-control);
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.vanta-direct-info-switch { display: flex; align-items: center; width: 44px; height: 26px; border-radius: 999px; background: #615c70; padding: 3px; flex-shrink: 0; }
+.vanta-direct-info-switch[data-on="true"] { background: #7236c9; justify-content: flex-end; }
+.vanta-direct-info-switch > span { width: 20px; height: 20px; border-radius: 50%; background: white; }
+.vanta-direct-info button:focus-visible, .vanta-direct-info a:focus-visible { outline: 2px solid var(--info-accent); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  .vanta-direct-info-shell, .vanta-direct-info-shell * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
 /* Full-width expression panel replaces the keyboard in the reserved footer.
    The visible viewport variable also bounds the panel when search opens the IME. */
 .vanta-direct-chat .vanta-chat-emoji-panel {
