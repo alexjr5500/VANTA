@@ -46,4 +46,22 @@ describe('Direct messaging final polish contracts', () => {
     expect(chat).toContain("swipeOffset?.id === msg.id && 'will-change-transform'");
     expect(chat).not.toContain('select-none will-change-transform');
   });
+  it('limits obsolete conversation work and defers offscreen shared posts', () => {
+    const quote = read('src/components/social/QuoteEmbed.tsx');
+    expect(chat).toContain('historyAbortRef.current?.abort()');
+    expect(chat).toContain('signal: controller.signal');
+    expect(chat).toContain('!controller.signal.aborted');
+    expect(chat).toContain('const messagePresentation = useMemo(');
+    expect(chat).toContain("defer={activeConv.type === 'direct'}");
+    expect(quote).toContain('if (!shouldLoad) return;');
+    expect(quote).toContain('observer.disconnect()');
+    expect(chat).toContain('loading={index < 8 ? "eager" : "lazy"}');
+  });
+  it('shows poll progress from upload start and prevents cross-chat completion', () => {
+    const poll = chat.slice(chat.indexOf('const submitPoll = async'), chat.indexOf('const voteOnPoll'));
+    expect(poll.indexOf('setPollSubmitting(true)')).toBeLessThan(poll.indexOf('await apiUpload'));
+    expect(poll).toContain('if (activeConversationRef.current !== conversationId) return;');
+    expect(poll).toContain('setPollSubmitting(false)');
+    expect(chat).toContain('disabled={pollSubmitting || specialSending}');
+  });
 });
