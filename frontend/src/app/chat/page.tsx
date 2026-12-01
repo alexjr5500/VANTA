@@ -1278,6 +1278,28 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     if (!token || !user?.id) return;
     const socket = createSocket(token, `messages-page-${user.id}`);
     socketRef.current = socket;
+    // Realtime bursts (message, receipt and conversation refresh) share one
+    // bounded trailing refresh. Keep direct message updates synchronous.
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    let refreshing = false;
+    let refreshPending = false;
+    let disposed = false;
+    const scheduleConversationRefresh = () => {
+      if (disposed) return;
+      refreshPending = true;
+      if (refreshTimer !== null || refreshing) return;
+      refreshTimer = setTimeout(async () => {
+        refreshTimer = null;
+        if (disposed) return;
+        refreshing = true;
+        refreshPending = false;
+        try { await fetchConversations(); }
+        finally {
+          refreshing = false;
+          if (refreshPending && !disposed) scheduleConversationRefresh();
+        }
+      }, 1500);
+    };
     const onMessage = (raw: any) => {
       const message = normalizeMessage(raw);
       // A message that arrives already deleted never enters the visible list.
@@ -1286,7 +1308,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         setMessages(previous => previous.some(item => item.id === message.id) ? previous.map(item => item.id === message.id ? { ...message, _count: message._count ?? item._count } : item) : [...previous.filter(item => !(item.pending && item.text === message.text && item.senderId === message.senderId)), message]);
         apiPut<any>(`/api/messages/${message.conversationId}/read`, {}, token).catch(() => undefined);
       }
-      fetchConversations();
+      scheduleConversationRefresh();
     };
     // `message:updated` and `message:deleted` share one handler: an updated/deleted
     // message must finish its lifecycle in the same place. Deleted messages are
@@ -1299,7 +1321,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       } else {
         setMessages(previous => previous.map(item => item.id === message.id ? message : item));
       }
-      fetchConversations();
+      scheduleConversationRefresh();
     };
     const onRead = (data: any) => {
       if (!shouldRefreshReadReceipts(data, activeConversationRef.current, user.id)) return;
@@ -1324,7 +1346,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           ));
         })
         .catch(() => undefined);
-      fetchConversations();
+      scheduleConversationRefresh();
     };
     const onPresence = (data: any) => setConversations(previous => previous.map(conversation => {
       if (conversation.type === 'direct') {
@@ -1367,9 +1389,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         typingExpiryRef.current[data.conversationId] = setTimeout(() => clearTypingFor(data.conversationId), 5000);
       }
     };
-    socket.on('message:new', onMessage); socket.on('message:updated', onUpdated); socket.on('message:deleted', onUpdated); socket.on('messages:read', onRead); socket.on('presence:changed', onPresence); socket.on('typing:changed', onTyping); socket.on('conversations:refresh', fetchConversations);
+    socket.on('message:new', onMessage); socket.on('message:updated', onUpdated); socket.on('message:deleted', onUpdated); socket.on('messages:read', onRead); socket.on('presence:changed', onPresence); socket.on('typing:changed', onTyping); socket.on('conversations:refresh', scheduleConversationRefresh);
     socket.connect();
-    return () => { socket.off('message:new', onMessage); socket.off('message:updated', onUpdated); socket.off('message:deleted', onUpdated); socket.off('messages:read', onRead); socket.off('presence:changed', onPresence); socket.off('typing:changed', onTyping); socket.off('conversations:refresh', fetchConversations); socket.disconnect(); stopOutgoingTyping(); };
+    return () => { disposed = true; if (refreshTimer !== null) clearTimeout(refreshTimer); socket.off('message:new', onMessage); socket.off('message:updated', onUpdated); socket.off('message:deleted', onUpdated); socket.off('messages:read', onRead); socket.off('presence:changed', onPresence); socket.off('typing:changed', onTyping); socket.off('conversations:refresh', scheduleConversationRefresh); socket.disconnect(); stopOutgoingTyping(); };
   }, [token, user?.id, fetchConversations, normalizeMessage]);
 
   // Global cleanups when the chat screen unmounts.
