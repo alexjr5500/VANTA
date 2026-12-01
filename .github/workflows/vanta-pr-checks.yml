@@ -34,6 +34,10 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: package-lock.json
+      - name: Check isolated Android live evidence collector
+        run: |
+          node --check android/scripts/live-device-evidence.mjs
+          node android/scripts/live-device-evidence.mjs --self-test
       - name: Install workspace dependencies
         run: npm ci
       - name: Run frontend lint
