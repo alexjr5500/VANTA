@@ -2561,6 +2561,22 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   });
 
   const activeConv = conversations.find(c => c.id === activeConversation);
+  // The history owns scrolling. Reflow of the reserved header/footer (keyboard,
+  // selection, reply or draft) should keep a reader at the newest edge only
+  // when they were already following it. Older history stays at its own offset.
+  useEffect(() => {
+    const viewport = messagesViewportRef.current;
+    if (activeConv?.type !== 'direct' || !viewport || showMobileList || typeof ResizeObserver === 'undefined') return;
+    let previousHeight = viewport.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const height = viewport.clientHeight;
+      if (!height || height === previousHeight) return;
+      previousHeight = height;
+      if (initialScrollDoneRef.current && wasNearBottomRef.current) viewport.scrollTop = viewport.scrollHeight;
+    });
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [activeConversation, activeConv?.type, showMobileList]);
   useEffect(()=>{
     const viewport=messagesViewportRef.current;
     if(!token||!activeConversation||activeConv?.type!=='channel'||!viewport||showMobileList||detailsOpen||typeof IntersectionObserver==='undefined')return;
@@ -2926,7 +2942,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       className={cn(
-        'chat-screen fixed inset-x-0 top-[var(--chat-viewport-offset,0px)] bottom-0 z-10 flex min-h-0 w-screen max-w-none overflow-hidden overscroll-none bg-[#050505]'
+        'chat-screen fixed inset-x-0 top-[var(--chat-viewport-offset,0px)] bottom-0 z-10 flex min-h-0 w-screen max-w-none overflow-hidden overscroll-none bg-[#050505]',
+        activeConv?.type === 'direct' && !showMobileList && 'vanta-direct-screen h-[var(--chat-viewport-height,100dvh)] bottom-auto'
       )}
     >
       {/* Conversation List */}
@@ -3071,14 +3088,13 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       <div className={cn(
         'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#050505]',
         activeConv?.type === 'direct' && 'vanta-direct-chat',
-        activeConv?.type === 'direct' && selectedMessageIds.size === 0 && !messageSearchOpen && !searchingMessages && messageSearchResults.length === 0 && 'vanta-floating-chat',
         showMobileList && 'hidden md:flex'
       )}>
         {activeConversation && activeConv ? (
           <>
             {/* Chat Header */}
              {selectedMessageIds.size > 0 && (
-              <header className="relative z-20 flex h-14 min-h-14 shrink-0 items-center gap-2 border-b border-white/[0.08] bg-[#1F2630] px-3">
+              <header className={cn("relative z-20 flex h-14 min-h-14 shrink-0 items-center gap-2 border-b border-white/[0.08] bg-[#1F2630] px-3", activeConv.type === 'direct' && 'vanta-direct-selection-header')}>
                 <button type="button" onClick={closeMessageSelection} aria-label="Exit message selection" className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/75 transition hover:bg-white/[0.07] hover:text-white"><X size={20}/></button>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-white">{selectedMessageIds.size} selected</p>
@@ -3092,6 +3108,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 <button
                   onClick={handleCloseConversation}
                    className="grid h-10 w-10 place-items-center text-[#c8c8cc] hover:text-white"
+                   aria-label="Back to chats"
                 >
                   <ArrowLeft size={18} />
                 </button>
@@ -3216,7 +3233,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   // Group/channel conversations retain sender identity for each run.
                   const isGroupLike = activeConv?.type === 'group' || activeConv?.type === 'channel';
                   const showSenderIdentity = activeConv.type === 'channel' || (isGroupLike && !inSameRun);
-                  return <div key={msg.id} className={activeConv.type === 'channel' ? 'mb-2' : inSameRun ? 'mt-[3px]' : ''}>{showDate && <div className="my-4 flex justify-center"><span className="rounded-full bg-[#243646]/95 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-sm">{dateLabel}</span></div>}{msg.id === firstUnreadId && <div className="my-4 flex items-center gap-3"><span className="h-px flex-1 bg-[#d6a83f]/25"/><span className="rounded-full border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#f2c75c]">New messages</span><span className="h-px flex-1 bg-[#d6a83f]/25"/></div>}
+                  return <div key={msg.id} className={activeConv.type === 'channel' ? 'mb-2' : inSameRun ? 'mt-[3px]' : ''}>{showDate && <div className="my-4 flex justify-center"><span className="vanta-chat-date rounded-full bg-[#243646]/95 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-sm">{dateLabel}</span></div>}{msg.id === firstUnreadId && <div className="my-4 flex items-center gap-3"><span className="h-px flex-1 bg-[#d6a83f]/25"/><span className="rounded-full border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#f2c75c]">New messages</span><span className="h-px flex-1 bg-[#d6a83f]/25"/></div>}
                   <div
                     id={`message-${msg.id}`}
                     data-channel-post={activeConv.type === 'channel' && !msg.pending && !msg.deletedAt ? msg.id : undefined}
@@ -3393,11 +3410,11 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                               </>
                             );
                           })()}
-                          {(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg)).trim() && <p className={cn('whitespace-pre-wrap break-normal [overflow-wrap:break-word]',activeConv.type === 'channel' ? 'w-full px-1 py-2' : 'px-3 py-2 max-w-[min(420px,65vw)]')}>{showMessageTime && !msg.deletedAt && !(msg.isOwn && hasAudioAttachment) && <span className={cn('float-right ml-2 inline-flex translate-y-[3px] items-center gap-1 select-none text-[10px] leading-none tabular-nums', msg.isOwn ? 'text-white/75' : 'text-white/40')}>{currentDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}{msg.isOwn && (msg.failed ? <button onClick={() => retryFailedMessage(msg)} className="text-[9px] text-red-100">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : outgoingReceiptState(msg) === 'read' ? <CheckCheck size={12} aria-label="Read" /> : <Check size={12} aria-label="Sent" />)}</span>}{renderTextWithLinks(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg), 'linkify', { mentions: true, hashtags: true })}{msg.editedAt && <span className="ml-1 text-[9px] opacity-60">edited</span>}</p>}
+                          {(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg)).trim() && <p className={cn('whitespace-pre-wrap break-normal [overflow-wrap:break-word]',activeConv.type === 'channel' ? 'w-full px-1 py-2' : 'px-3 py-2 max-w-[min(420px,65vw)]')}>{showMessageTime && !msg.deletedAt && !(msg.isOwn && hasAudioAttachment) && <span className={cn('vanta-message-time float-right ml-2 inline-flex translate-y-[3px] items-center gap-1 select-none text-[10px] leading-none tabular-nums', msg.isOwn ? 'text-white/75' : 'text-white/40')}>{currentDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}{msg.isOwn && (msg.failed ? <button onClick={() => retryFailedMessage(msg)} className="text-[9px] text-red-100">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : outgoingReceiptState(msg) === 'read' ? <CheckCheck size={12} aria-label="Read" /> : <Check size={12} aria-label="Sent" />)}</span>}{renderTextWithLinks(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg), 'linkify', { mentions: true, hashtags: true })}{msg.editedAt && <span className="ml-1 text-[9px] opacity-60">edited</span>}</p>}
                           {!msg.deletedAt && chatMediaLinksOf(visibleMessageText(msg)).map(link => <div key={link.url} className="w-[min(320px,65vw)] max-w-full px-2 pb-2 pt-1">{link.kind === 'video' ? <video src={link.url} controls playsInline preload="metadata" className="max-h-64 w-full rounded-xl bg-black object-cover" /> : link.kind === 'image' ? <a href={link.url} target="_blank" rel="noreferrer"><img src={link.url} alt="" loading="lazy" className="max-h-64 w-full rounded-xl object-cover" /></a> : <a href={link.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-xl border border-white/[.12] bg-white/[.04] px-3 py-2 text-[13px] text-white"><FileText size={16} className="shrink-0 text-[#f2c75c]" /><span className="truncate">{link.name}</span></a>}</div>)}
                           {chatQuoteOf(msg) && <div className="w-[min(320px,65vw)] max-w-full px-2 pb-2 pt-1"><QuoteEmbed quote={chatQuoteOf(msg)!.ref} /></div>}
                           {!(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg)).trim() && showMessageTime && !msg.deletedAt && !(msg.isOwn && hasAudioAttachment) && (
-                          <div className={cn('flex items-center gap-1 px-3 pb-1.5 pt-0.5 text-[10px] tabular-nums', msg.isOwn ? 'justify-end text-white/75' : 'text-white/40')}>
+                          <div className={cn('vanta-message-time flex items-center gap-1 px-3 pb-1.5 pt-0.5 text-[10px] tabular-nums', msg.isOwn ? 'justify-end text-white/75' : 'text-white/40')}>
                             <span>{currentDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}</span>
                             {msg.isOwn && (msg.failed ? <button onClick={() => retryFailedMessage(msg)} className="text-[9px] text-red-100">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : outgoingReceiptState(msg) === 'read' ? <CheckCheck size={12} aria-label="Read" /> : <Check size={12} aria-label="Sent" />)}
                           </div>
@@ -3438,7 +3455,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
             {/* Message Input */}
             {selectedMessageIds.size > 0 ? (
-              <div className="sticky bottom-0 z-30 shrink-0 border-t border-white/[0.08] bg-[#1F2630] px-3 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+              <div className={cn("relative z-30 shrink-0 border-t border-white/[0.08] bg-[#1F2630] px-3 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]", activeConv.type === 'direct' && 'vanta-direct-selection-footer')}>
                 {selectedReactionMessage && visibleReactions.length > 0 && <div className="mb-2 flex flex-wrap items-center justify-center gap-1 rounded-xl border border-white/10 bg-[#151c25] p-2">
                   {(reactionPickerMessageId === selectedReactionMessage.id ? visibleReactions : visibleReactions.slice(0, 6)).map(reaction => <button key={reaction} type="button" aria-label={`React with ${reaction}`} onClick={() => { void reactToMessage(selectedReactionMessage, reaction); closeMessageSelection(); }} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/[0.06] text-xl hover:bg-[#d6a83f]/15">{reaction}</button>)}
                   {visibleReactions.length > 6 && <button type="button" aria-label={reactionPickerMessageId === selectedReactionMessage.id ? 'Collapse reactions' : 'More reactions'} aria-expanded={reactionPickerMessageId === selectedReactionMessage.id} onClick={() => setReactionPickerMessageId(previous => previous === selectedReactionMessage.id ? null : selectedReactionMessage.id)} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#f2c75c]">{reactionPickerMessageId === selectedReactionMessage.id ? '⌃' : '⌄'}</button>}
@@ -3451,7 +3468,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   {canDeleteSelection && <button type="button" onClick={requestDeleteSelectedMessages} className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl bg-[#4a2c32] text-[10px] font-semibold text-[#ffb9bd] transition hover:bg-[#5a343b]"><Trash2 size={17}/>Delete</button>}
                 </div>
               </div>
-            ) : canPublish ? <div className={cn("vanta-chat-composer sticky bottom-0 z-30 shrink-0 bg-transparent px-2.5 pb-[max(8px,env(safe-area-inset-bottom))] pt-2", activeConv.type === 'direct' && 'vanta-direct-composer')}>
+            ) : canPublish ? <div className={cn("vanta-chat-composer relative z-30 shrink-0 bg-transparent px-2.5 pb-[max(8px,env(safe-area-inset-bottom))] pt-2", activeConv.type === 'direct' && 'vanta-direct-composer')}>
               {editingMessage && <div className="mb-2 flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-white/70"><span>Editing message</span><button onClick={() => { setEditingMessage(null); setMessageInput(''); }} aria-label="Cancel editing"><X size={14} /></button></div>}
               {activeReply && <div className="mb-1.5 flex items-center gap-2 border-l-2 border-[#d6a83f] pr-2 pl-2 py-1"><button type="button" className="min-w-0 flex-1 truncate text-left text-[11px]" onClick={() => { const original = document.getElementById(`message-${activeReply.id}`); original?.scrollIntoView({ behavior: 'smooth', block: 'center' }); original?.classList.add('ring-1', 'ring-[#d6a83f]/70'); window.setTimeout(() => original?.classList.remove('ring-1', 'ring-[#d6a83f]/70'), 1200); }}><span className="font-semibold text-[#f2c75c]">@{activeReply.sender?.username || 'user'}</span><span className="text-white/45"> · {activeReply.text || activeReply.content || 'Attachment'}</span></button><button className="grid h-6 w-6 shrink-0 place-items-center rounded text-white/40" onClick={() => setReplyingTo(null)} aria-label="Cancel reply"><X size={12} /></button></div>}
               {(recordingState === 'recording' || recordingState === 'ready' || recordingState === 'uploading') && (
@@ -3719,7 +3736,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 {messageInput.trim() || attachmentDrafts.length ? (
                   <button
                     onClick={sendComposer}
-                    className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full bg-[#2b9de4] text-white transition-colors hover:bg-[#168bd0]"
+                    className="vanta-direct-primary-action flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full bg-[#2b9de4] text-white transition-colors hover:bg-[#168bd0]"
                     aria-label="Send message"
                   >
                     <Send size={16} />
@@ -3730,7 +3747,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     animate={{ scale: 1 }}
                     type="button"
                     onClick={() => void startVoiceRecording()}
-                    className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full bg-[#2b9de4] text-white transition-colors hover:bg-[#168bd0]"
+                    className="vanta-direct-primary-action flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full bg-[#2b9de4] text-white transition-colors hover:bg-[#168bd0]"
                     aria-label="Record voice note"
                     title="Record voice note"
                   >
