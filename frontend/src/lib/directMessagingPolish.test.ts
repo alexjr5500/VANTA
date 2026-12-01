@@ -11,9 +11,11 @@ const gallery = read('src/components/messages/ChannelMediaGallery.tsx');
 const picker = read('src/components/messages/ChatEmojiPanel.tsx');
 describe('Direct messaging final polish contracts', () => {
   it('shares messaging tokens without changing global theme preferences', () => {
-    expect(css).toContain('--chat-wall: #0b0b13');
-    expect(css).toContain('--chat-accent: #7236c9');
+    expect(css).toContain('--chat-wall: #122332');
+    expect(css).toContain('--chat-accent: var(--active)');
     expect(css).toContain('--info-accent: var(--chat-accent-ink)');
+    expect(css).toContain("background-image: url('/media/chat-doodles.svg') !important;");
+    expect(css).not.toContain('--chat-accent: #7236c9');
     expect(chat).toContain("'vanta-messaging-theme'");
     expect(calls).toContain('bg-[var(--chat-wall)]');
   });
