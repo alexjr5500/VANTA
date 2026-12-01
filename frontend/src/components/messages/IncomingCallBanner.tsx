@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Phone, PhoneOff, Video, Volume2 } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
 import type { CallStatus, CallType } from '@/lib/hooks/useChatCalls';
@@ -40,6 +40,7 @@ export default function IncomingCallBanner({
   onAnswer,
   onDecline,
 }: IncomingCallBannerProps) {
+  const reduceMotion = useReducedMotion();
   const isVideo = callType === 'video';
   const label = isVideo ? 'Incoming video call' : 'Incoming voice call';
 
@@ -119,16 +120,16 @@ export default function IncomingCallBanner({
     <AnimatePresence>
       {status === 'incoming' && (
         <motion.div
-          initial={{ y: -90, opacity: 0 }}
+          initial={reduceMotion ? false : { y: -90, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          exit={{ y: -90, opacity: 0 }}
-          transition={{ type: 'spring', damping: 26, stiffness: 340 }}
-          className="pointer-events-none fixed inset-x-0 top-0 z-[110] px-3 pt-[max(10px,var(--vanta-edge-safe-top,env(safe-area-inset-top)))]"
+          exit={reduceMotion ? { opacity: 1 } : { y: -90, opacity: 0 }}
+          transition={reduceMotion ? { duration: 0 } : { type: 'spring', damping: 26, stiffness: 340 }}
+          className="vanta-call-banner pointer-events-none fixed inset-x-0 top-0 z-[110] px-3 pt-[max(10px,var(--chat-safe-top))]"
           data-call-status="incoming"
           role="dialog"
           aria-label={label}
         >
-          <div className="pointer-events-auto mx-auto w-full max-w-[480px] overflow-hidden rounded-2xl border border-white/[0.10] bg-[#171722]/[0.98] shadow-[0_18px_50px_rgba(0,0,0,0.55),0_0_0_1px_rgba(139,92,246,0.12)] backdrop-blur-2xl">
+          <div className="pointer-events-auto mx-auto w-full max-w-[480px] overflow-hidden rounded-2xl border border-white/[0.10] bg-[var(--chat-chrome)] shadow-[0_18px_50px_rgba(0,0,0,0.55),0_0_0_1px_rgba(139,92,246,0.12)] backdrop-blur-2xl">
             {/* Purple accent line */}
             <div className="h-0.5 w-full bg-gradient-to-r from-transparent via-[#8b5cf6] to-transparent" />
 
@@ -147,8 +148,8 @@ export default function IncomingCallBanner({
                 </p>
                 <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#c4a7ff]">
                   <motion.span
-                    animate={{ opacity: [1, 0.35, 1] }}
-                    transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+                    animate={{ opacity: reduceMotion ? 1 : [1, 0.35, 1] }}
+                    transition={{ duration: 1.4, repeat: reduceMotion ? 0 : Infinity, ease: 'easeInOut' }}
                     className="inline-flex items-center gap-1"
                   >
                     {isVideo ? <Video size={12} /> : <Volume2 size={12} />}
