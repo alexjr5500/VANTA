@@ -8,13 +8,17 @@ const { randomUUID } = require('node:crypto');
 assert.equal(process.env.GITHUB_ACTIONS, 'true');
 assert.equal(process.env.VANTA_LIVEKIT_CLOUD_ACCEPTANCE, 'yes');
 function cloudHost(value) {
-  const u = new URL(value || '');
-  assert.ok(u.protocol === 'https:' && u.hostname.endsWith('.livekit.cloud') && !u.username && !u.password && !u.port && u.pathname === '/' && !u.search && !u.hash, 'Dedicated direct Cloud HTTPS project URL required');
-  return u.origin;
+  let u;
+  try { u = new URL(value || ''); } catch { throw new Error('Dedicated direct Cloud project URL required'); }
+  assert.ok(['https:', 'wss:'].includes(u.protocol) && /^[a-z0-9-]+\.livekit\.cloud$/i.test(u.hostname) && !u.username && !u.password && !u.port && u.pathname === '/' && !u.search && !u.hash, 'Dedicated direct Cloud HTTPS or WSS project URL required');
+  // Compare canonical HTTPS origins, not the supplied scheme.
+  return 'https://' + u.hostname.toLowerCase();
 }
 const testHost = cloudHost(process.env.LIVEKIT_HOST);
 const productionHost = cloudHost(process.env.VANTA_LIVEKIT_PRODUCTION_HOST);
 assert.notEqual(testHost, productionHost, 'Refusing production Cloud project');
+// Both the service and the administrative SDK must receive an HTTPS URL.
+process.env.LIVEKIT_HOST = testHost;
 assert.ok(process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_API_SECRET, 'Dedicated environment-scoped test credentials required');
 assert.equal(process.env.DATABASE_URL, undefined, 'Cloud acceptance does not use a VANTA database');
 const signal = testHost.replace(/^https:/, 'wss:');
