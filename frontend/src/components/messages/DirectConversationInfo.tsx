@@ -1,8 +1,9 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ArrowLeft, Bell, BellOff, Ban, ChevronRight, FileText, Flag, Globe2, Image as ImageIcon, Loader2, Lock, MessageCircle, Music2, Phone, Play, Search, User, Video } from 'lucide-react';
+import { ArrowLeft, Bell, BellOff, Ban, ChevronRight, FileText, Flag, Globe2, Image as ImageIcon, Loader2, Lock, MessageCircle, Music2, Phone, Search, User, Video } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
+import ChatMediaTile from './ChatMediaTile';
 import VerificationBadge from '@/components/ui/VerificationBadge';
 import type { VerificationType } from '@/types/verification';
 import type { SharedAttachment, SharedLink } from '@/lib/directChatArchive';
@@ -63,7 +64,7 @@ export default function DirectConversationInfo(p: Props) {
             {p.loading ? <p role="status" className="vanta-direct-info-muted flex items-center justify-center gap-2 py-8 text-sm"><Loader2 size={16} className="animate-spin"/>Loading history…</p> : p.failed ? <div role="alert" className="py-5 text-center text-sm"><p>History could not be loaded.</p><button type="button" onClick={p.onRetry} className="vanta-direct-info-load mt-3">Try again</button></div> : <>
               {count === 0 && <div className="vanta-direct-info-muted flex flex-col items-center gap-2 py-7 text-center text-sm"><Lock size={22}/><p>No {tab} in loaded messages.</p></div>}
               {tab === 'media' && <div className="grid grid-cols-3 gap-1.5">{p.media.map((item,i) => <button key={item.messageId + ':' + (item.id || i)} type="button" aria-label={'Open ' + (item.fileName || item.fileType.toLowerCase())} onClick={() => p.onMedia(item)} className="vanta-direct-info-thumb relative aspect-square overflow-hidden rounded-xl">
-                {item.fileType === 'IMAGE' ? <img src={item.url} loading="lazy" decoding="async" referrerPolicy="no-referrer" alt={item.fileName || 'Shared image'} className="h-full w-full object-cover"/> : <div className="flex h-full flex-col items-center justify-center gap-1 p-2"><Play size={24}/><span className="max-w-full truncate text-[10px]">{item.fileName || 'Video'}</span></div>}
+                <ChatMediaTile key={item.url} url={item.url} fileType={item.fileType} fileName={item.fileName}/>
               </button>)}</div>}
               {tab === 'files' && <div className="divide-y">{p.files.map((item,i) => <a key={item.messageId + ':' + (item.id || i)} href={item.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="vanta-direct-info-row"><span className="vanta-direct-info-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl">{item.fileType === 'AUDIO' ? <Music2 size={19}/> : <FileText size={19}/>}</span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{item.fileName || 'Shared file'}</span><span className="vanta-direct-info-muted text-xs">{formatSize(item.fileSize) || item.fileType.toLowerCase()}</span></span><ChevronRight size={16}/></a>)}</div>}
               {tab === 'links' && <div className="divide-y">{p.links.map(item => <a key={item.href} href={item.href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="vanta-direct-info-row"><span className="vanta-direct-info-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl"><Globe2 size={19}/></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{item.host}</span><span className="vanta-direct-info-muted block truncate text-xs">{item.href}</span></span><ChevronRight size={16}/></a>)}</div>}
