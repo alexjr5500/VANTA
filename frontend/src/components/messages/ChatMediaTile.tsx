@@ -19,19 +19,21 @@ export default function ChatMediaTile({ url, fileType, fileName, contain = false
   const video = fileType === 'VIDEO';
   useEffect(() => {
     const node = ref.current;
-    if (!node || saver) return;
+    if (!node || (saver && !url?.startsWith('blob:'))) return;
     if (typeof IntersectionObserver === 'undefined') { setNear(true); return; }
     const observer = new IntersectionObserver(entries => {
       setNear(entries.some(entry => entry.isIntersecting));
     }, { rootMargin: '100px', threshold: 0 });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [saver]);
+  }, [saver, url]);
   useEffect(() => { setReady(false); setFailed(false); setDuration(0); }, [url]);
-  const load = near && !saver && Boolean(url) && !failed;
+  useEffect(() => { if (!near || (saver && !url?.startsWith('blob:'))) setReady(false); }, [near, saver, url]);
+  const local = Boolean(url?.startsWith('blob:'));
+  const load = near && (!saver || local) && Boolean(url) && !failed;
   return <div ref={ref} className="relative h-full w-full overflow-hidden bg-[#191824]">
     {load && (video
-      ? <video key={url} src={url} muted playsInline preload="metadata" aria-hidden="true" className={`h-full w-full ${contain ? 'object-contain' : 'object-cover'}`} onLoadedMetadata={event => { if (Number.isFinite(event.currentTarget.duration)) setDuration(event.currentTarget.duration); }} onLoadedData={() => setReady(true)} onError={() => setFailed(true)}/>
+      ? <video key={url} src={url} muted playsInline preload="metadata" aria-hidden="true" className={`h-full w-full ${contain ? 'object-contain' : 'object-cover'}`} onLoadedMetadata={event => { const media = event.currentTarget; if (Number.isFinite(media.duration)) { setDuration(media.duration); if (media.duration > .15 && media.readyState < 2) media.currentTime = .1; } }} onLoadedData={() => setReady(true)} onSeeked={() => setReady(true)} onError={() => setFailed(true)}/>
       : <img key={url} src={url} alt={fileName || 'Image attachment'} loading="lazy" decoding="async" referrerPolicy="no-referrer" className={`h-full w-full ${contain ? 'object-contain' : 'object-cover'}`} onLoad={() => setReady(true)} onError={() => setFailed(true)}/>)}
     {(!load || !ready) && <span className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 text-white/60">{failed ? <AlertCircle size={23}/> : video ? <Film size={24}/> : <ImageIcon size={24}/>}<span className="max-w-full px-2 text-center text-[11px]">{failed ? 'Preview unavailable' : saver ? 'Tap to view' : video ? 'Video' : 'Image'}</span></span>}
     {video && <span className="pointer-events-none absolute inset-0 grid place-items-center"><span className="grid h-10 w-10 place-items-center rounded-full bg-black/65 text-white ring-1 ring-white/25"><Play size={18} className="ml-0.5 fill-current"/></span></span>}
