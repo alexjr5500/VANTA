@@ -83,7 +83,7 @@ async function publish(c,role){
    return {publishMs:performance.now()-start,role};
  },role);
 }
-async function receive(c,uid,render=true){
+async function receive(c,uid,render=true,startedAt=performance.now()){
  await c.page.waitForFunction(uid=>{const u=window.session.client.remoteUsers.find(u=>u.uid===uid);return u?.hasAudio&&u?.hasVideo;},uid,{timeout:30000});
  await c.page.evaluate(async({uid,render})=>{
    const {adapter}=window.session;
@@ -93,11 +93,26 @@ async function receive(c,uid,render=true){
    audio.play();
    if(render)video.play('video');
  },{uid,render});
- if(render){
+ // Start independent observations together, not audio after video.
+ const audioReady=c.page.waitForFunction(uid=>{const s=window.remote[uid]?.audio?.getStats();return s&&s.receiveBitrate>0;},uid,{timeout:20000}).then(()=>performance.now()-startedAt);
+ const videoReady=render?(async()=>{
    await c.page.waitForFunction(()=>{const v=document.querySelector('#video video');return v&&v.videoWidth>0&&v.readyState>=2;},undefined,{timeout:30000});
    await c.page.evaluate(()=>new Promise((resolve,reject)=>{const v=document.querySelector('#video video');const timer=setTimeout(()=>reject(Error('frame timeout')),10000);v.requestVideoFrameCallback(()=>{clearTimeout(timer);resolve();});}));
- }
- await c.page.waitForFunction(uid=>{const s=window.remote[uid]?.audio?.getStats();return s&&s.receiveBitrate>0;},uid,{timeout:20000});
+   return performance.now()-startedAt;
+ })():Promise.resolve(null);
+ const hdReady=render?c.page.waitForFunction(()=>{const v=document.querySelector('#video video');return v&&Math.min(v.videoWidth,v.videoHeight)>=720&&v.readyState>=2;},undefined,{timeout:30000}).then(()=>performance.now()-startedAt):Promise.resolve(null);
+ const [audioReadyMs,firstFrameMs,hdReadyMs]=await Promise.all([audioReady,videoReady,hdReady]);
+ return {audioReadyMs,firstFrameMs,hdReadyMs};
+}
+async function playbackSnapshot(c,uid){
+ return c.page.evaluate(uid=>{
+   const video=document.querySelector('#video video');
+   if(!video)throw Error('Missing viewer video');
+   const q=video.getVideoPlaybackQuality();
+   const stats=window.remote[uid]?.video?.getStats();
+   const bitrate=stats?.receiveBitrate;
+   return {clock:performance.now(),width:video.videoWidth,height:video.videoHeight,total:q.totalVideoFrames,dropped:q.droppedVideoFrames,inboundKbps:Number.isFinite(bitrate)?bitrate/1000:null};
+ },uid);
 }
 async function close(c){
  if(!c)return;
@@ -138,11 +153,17 @@ async function main(){
    stage='viewer-join';
    viewer=await open(browser,origin,credentials.viewer);
    stage='viewer-receive';
-   await receive(viewer,101);
-   const firstFrameAndAudioMs=performance.now()-joinedAt;
-   await viewer.page.waitForFunction(()=>{const v=document.querySelector('#video video');return v&&Math.min(v.videoWidth,v.videoHeight)>=720;},undefined,{timeout:30000});
-   const hdReadyMs=performance.now()-joinedAt;
-   console.log('AGORA_MEDIA '+JSON.stringify({hostReadyMs,hostPublishMs:pub.publishMs,firstFrameAndAudioMs,hdReadyMs}));
+   const readiness=await receive(viewer,101,true,joinedAt);
+   const firstFrameAndAudioMs=Math.max(readiness.firstFrameMs,readiness.audioReadyMs);
+   stage='viewer-playback-sample';
+   const before=await playbackSnapshot(viewer,101);
+   await new Promise(r=>setTimeout(r,5000));
+   const after=await playbackSnapshot(viewer,101);
+   const elapsed=(after.clock-before.clock)/1000;
+   const total=after.total-before.total,dropped=after.dropped-before.dropped;
+   assert.ok(elapsed>0&&total>dropped&&dropped>=0,'No presented frames in playback sample');
+   assert.ok(Math.min(after.width,after.height)>=720,'HD layer did not persist');
+   console.log('AGORA_MEDIA '+JSON.stringify({hostReadyMs,hostPublishMs:pub.publishMs,...readiness,firstFrameAndAudioMs,decodedWidth:after.width,decodedHeight:after.height,renderedFps:(total-dropped)/elapsed,droppedFrames:dropped,inboundKbps:after.inboundKbps,bitrateMethod:'sdk-point-sample'}));
    stage='guest-join';
    guest=await open(browser,origin,credentials.guest);
    stage='guest-publish';

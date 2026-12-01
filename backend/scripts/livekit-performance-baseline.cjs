@@ -109,11 +109,13 @@ async function snapshot(c){
 const delta=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&b>=a?b-a:null;
 async function trial(browser,origin,profileName,index){
   const profile=profiles[profileName],room='ci-benchmark-'+randomUUID();
-  let host,viewer,created=false;
+  let host,viewer,created=false,stage='create-room';
   try{
     await service.createRoom(room);created=true;
+    stage='host-join';
     const start=performance.now();
     host=await client(browser,origin,await service.generateHostToken(room,'host','host'),profile);
+    stage='host-publish';
     const published=await host.page.evaluate(async()=>{
       const before=performance.now();
       await Promise.all([window.room.localParticipant.setCameraEnabled(true),window.room.localParticipant.setMicrophoneEnabled(true)]);
@@ -124,14 +126,15 @@ async function trial(browser,origin,profileName,index){
     });
     const hostReadyMs=performance.now()-start;
     const viewerStart=performance.now();
+    stage='viewer-join';
     viewer=await client(browser,origin,await service.generateViewerToken(room,'viewer','viewer'),profile);
-    await frame(viewer);
-    const firstFrameMs=performance.now()-viewerStart;
-    await audio(viewer);
-    // A presented thumbnail is not evidence of HD delivery. Measure startup
-    // separately, then require an actual decoded 720p-or-better frame.
-    await viewer.page.waitForFunction(()=>{const e=window.tracks['host:video']?.el;return e&&Math.min(e.videoWidth,e.videoHeight)>=720;},undefined,{timeout:25000});
-    const hdReadyMs=performance.now()-viewerStart;
+    stage='viewer-readiness';
+    const [firstFrameMs,audioReadyMs,hdReadyMs]=await Promise.all([
+      frame(viewer).then(()=>performance.now()-viewerStart),
+      audio(viewer).then(()=>performance.now()-viewerStart),
+      viewer.page.waitForFunction(()=>{const e=window.tracks['host:video']?.el;return e&&Math.min(e.videoWidth,e.videoHeight)>=720&&e.readyState>=2;},undefined,{timeout:25000}).then(()=>performance.now()-viewerStart)
+    ]);
+    stage='viewer-playback-sample';
     const before=await snapshot(viewer);
     await sleep(5000);
     const after=await snapshot(viewer);
@@ -139,6 +142,7 @@ async function trial(browser,origin,profileName,index){
     const elapsed=(after.clock-before.clock)/1000;
     const total=delta(before.total,after.total),dropped=delta(before.dropped,after.dropped),bytes=delta(before.bytes,after.bytes);
     assert.ok(total!==null&&dropped!==null&&total>dropped&&elapsed>0,'No presented frames in playback sample');
+    stage='viewer-reconnect';
     const count=await viewer.page.evaluate(()=>window.reconnects);
     const reconnectStart=performance.now();
     await viewer.page.evaluate(async()=>{await window.room.simulateScenario('full-reconnect');});
@@ -148,16 +152,16 @@ async function trial(browser,origin,profileName,index){
     const reconnectFrameMs=performance.now()-reconnectStart;
     await audio(viewer);
     return {profile:profileName,index,ok:true,hostReadyMs:ms(hostReadyMs),hostPublishMs:ms(published.publishMs),
-      viewerSignalMs:ms(await viewer.page.evaluate(()=>window.signalMs)),firstFrameMs:ms(firstFrameMs),hdReadyMs:ms(hdReadyMs),
+      viewerSignalMs:ms(await viewer.page.evaluate(()=>window.signalMs)),firstFrameMs:ms(firstFrameMs),audioReadyMs:ms(audioReadyMs),hdReadyMs:ms(hdReadyMs),
       reconnectSignalMs:ms(reconnectSignalMs),reconnectFrameMs:ms(reconnectFrameMs),
       captureWidth:published.width,captureHeight:published.height,captureTier:liveEncodingTier(published),
       decodedWidth:after.width,decodedHeight:after.height,renderedFps:ms((total-dropped)/elapsed),droppedFrames:dropped,
-      inboundKbps:bytes===null?null:ms(bytes*8/elapsed/1000),
+      inboundKbps:bytes===null?null:ms(bytes*8/elapsed/1000),bitrateMethod:'rtp-byte-delta',
       packetLossDelta:delta(before.lost,after.lost),packetsReceivedDelta:delta(before.packets,after.packets),
       jitterMs:Number.isFinite(after.jitter)?ms(after.jitter*1000):null,freezeMs:delta(before.freeze,after.freeze)===null?null:ms(delta(before.freeze,after.freeze)*1000)};
   }catch(error){
     // Report only the error class; never echo signed URLs or raw ICE diagnostics.
-    return {profile:profileName,index,ok:false,errorClass:error?.name==='TimeoutError'?'timeout':'media-failure'};
+    return {profile:profileName,index,ok:false,stage,errorClass:error?.name==='TimeoutError'?'timeout':'media-failure'};
   }finally{
     if(viewer)await viewer.context.close();
     if(host)await host.context.close();
@@ -180,7 +184,7 @@ async function main(){
         results.push(result);console.log('VANTA_MEDIA_TRIAL '+JSON.stringify(result));
       }
     }
-    const metrics=['hostReadyMs','hostPublishMs','viewerSignalMs','firstFrameMs','hdReadyMs','reconnectSignalMs','reconnectFrameMs','renderedFps','droppedFrames','inboundKbps'];
+    const metrics=['hostReadyMs','hostPublishMs','viewerSignalMs','firstFrameMs','audioReadyMs','hdReadyMs','reconnectSignalMs','reconnectFrameMs','renderedFps','droppedFrames','inboundKbps'];
     for(const profile of Object.keys(profiles)){
       const rows=results.filter(r=>r.profile===profile),valid=rows.filter(r=>r.ok);
       const stats=Object.fromEntries(metrics.map(key=>{const values=valid.map(r=>r[key]).filter(Number.isFinite);return [key,{n:values.length,p50:percentile(values,.5),p95:percentile(values,.95)}];}));
