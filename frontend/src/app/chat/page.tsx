@@ -2890,7 +2890,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     setManagementBusy('ownership');
     try {
       const endpoint = activeConv.type === 'group' ? 'groups' : 'channels';
-      const updated = await apiPost<any>(`/api/${endpoint}/${editEntityId}/transfer-ownership`, { targetUserId: ownershipConfirm.userId, ...(activeConv.type === 'channel' ? {password, code} : {}) }, token);
+      const updated = await apiPost<any>(`/api/${endpoint}/${editEntityId}/transfer-ownership`, { targetUserId: ownershipConfirm.userId, ...(activeConv.type === 'channel' ? {password, code} : {}) }, token, undefined, { noRetry: true });
       if (entityInfoRequestRef.current !== requestId || activeConversationRef.current !== conversationId) return;
       setManagedEntity(updated);
       setOwnershipConfirm(null);
