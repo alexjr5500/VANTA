@@ -49,4 +49,10 @@ describe('Direct messaging in-flow layout contract', () => {
     expect(chat).toContain('if (messages.some(message => message.id === id && message.pending)) return;');
     expect(css).toContain('.vanta-direct-chat .vanta-direct-selected');
   });
+  it('keeps the direct reaction picker outside the scroller and away from the selection footer', () => {
+    expect(chat).toContain('<ChatReactionPicker key=');
+    expect(chat).toContain('data-chat-reaction-anchor=""');
+    expect(chat).toContain("activeConv.type !== 'direct' && selectedReactionMessage && visibleReactions.length > 0");
+    expect(css).toContain('.vanta-direct-chat .vanta-chat-reaction-picker');
+  });
 });
