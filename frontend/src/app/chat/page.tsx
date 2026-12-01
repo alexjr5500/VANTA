@@ -2,6 +2,7 @@
 
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 import ChannelPostEngagement from '@/components/messages/ChannelPostEngagement';
+import ChatReactionPicker from '@/components/messages/ChatReactionPicker';
 import ChannelMediaGallery, { type ChannelAlbumItem } from '@/components/messages/ChannelMediaGallery';
 
 import { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react';
@@ -1566,13 +1567,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     }
   };
 
-  const reactToMessage = async (message: Message, reaction: string) => {
-    if (!token) return;
+  const reactToMessage = async (message: Message, reaction: string): Promise<boolean> => {
+    if (!token || message.pending || message.deletedAt) return false;
     try {
       const result = await apiPut<any>(`/api/messages/message/${message.id}/reaction`, { reaction }, token);
       const updated = normalizeMessage(result.data ?? result);
       setMessages(previous => previous.map(item => item.id === updated.id ? { ...updated, _count: updated._count ?? item._count } : item));
-    } catch (err: any) { showToast?.({ type: 'error', title: 'Reaction failed', message: errorMessage(err, { action: 'add the reaction', fallback: 'Please try again.' }) }); }
+      return true;
+    } catch (err: any) { showToast?.({ type: 'error', title: 'Reaction failed', message: errorMessage(err, { action: 'add the reaction', fallback: 'Please try again.' }) }); return false; }
   };
 
   // Telegram-style rich messages (location / poll / contact / wallet) travel as
@@ -3274,7 +3276,11 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     || nextDate!.getTime() - currentDate.getTime() >= 60_000;
                   const showMessageTime = activeConv.type !== 'channel' && (msg.isOwn || endsIncomingGroup);
                   const hasAudioAttachment = (msg.attachments ?? []).some(attachment => attachment.fileType === 'AUDIO');
-                  const reactionButtons = (msg.reactions && msg.reactions.length > 0 && <div className={cn('mt-1 flex flex-wrap gap-1', activeConv.type !== 'channel' && msg.isOwn && 'justify-end')}>{Array.from(new Set(msg.reactions.map(item => item.reaction))).map(reaction => <button key={reaction} onClick={() => reactToMessage(msg, reaction)} disabled={!visibleReactions.includes(reaction as typeof COMMUNITY_REACTIONS[number]) && !msg.reactions?.some(item => item.reaction === reaction && item.userId === user?.id)} className={cn('rounded-full border border-white/10 px-2 text-xs disabled:opacity-60',activeConv.type === 'channel' ? 'bg-black/20 py-1' : 'bg-[#161616] py-0.5')}>{reaction} {msg.reactions?.filter(item => item.reaction === reaction).length}</button>)}</div>);
+                  const reactionButtons = (msg.reactions && msg.reactions.length > 0 && <div className={cn('mt-1 flex flex-wrap gap-1', activeConv.type !== 'channel' && msg.isOwn && 'justify-end')}>{Array.from(new Set(msg.reactions.map(item => item.reaction))).map(reaction => {
+                    const mine = Boolean(msg.reactions?.some(item => item.reaction === reaction && item.userId === user?.id));
+                    const count = msg.reactions?.filter(item => item.reaction === reaction).length ?? 0;
+                    return <button key={reaction} type="button" onClick={() => void reactToMessage(msg, reaction)} aria-pressed={mine} aria-label={`${mine ? 'Remove' : 'Add'} reaction ${reaction}, ${count} total`} disabled={selectedMessageIds.size > 0 || !!msg.pending || !!msg.deletedAt || (!visibleReactions.includes(reaction as typeof COMMUNITY_REACTIONS[number]) && !mine)} className={cn('rounded-full border border-white/10 px-2 text-xs disabled:opacity-60',activeConv.type === 'channel' ? 'bg-black/20 py-1' : 'bg-[#161616] py-0.5', activeConv.type === 'direct' && 'vanta-chat-reaction-chip', activeConv.type === 'direct' && mine && 'vanta-chat-reaction-mine')}>{reaction} {count}</button>;
+                  })}</div>);
                   const channelTimestamp = <span className="inline-flex items-center gap-1 whitespace-nowrap">{msg.pinnedAt && <Pin size={11} aria-label="Pinned"/>}{currentDate.toLocaleTimeString('en-US', {hour:'numeric',minute:'2-digit',hour12:true})}{msg.isOwn && (msg.failed ? <button type="button" onClick={() => retryFailedMessage(msg)} className="text-red-200">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : null)}</span>;
                   // Direct chats stay private and compact: no role badges, and
                   // show the other person's avatar only at the start of a run.
@@ -3503,6 +3509,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 </div>
               )}
             </div>
+            {activeConv.type === 'direct' && selectedReactionMessage && visibleReactions.length > 0 && !detailsOpen && (
+              <ChatReactionPicker key={`${activeConversation}:${selectedReactionMessage.id}`} messageId={selectedReactionMessage.id} own={selectedReactionMessage.isOwn} reactions={visibleReactions} activeReactions={(selectedReactionMessage.reactions ?? []).filter(item => item.userId === user?.id).map(item => item.reaction)} viewportRef={messagesViewportRef} contentRef={messagesContentRef} onReact={reaction => reactToMessage(selectedReactionMessage, reaction)} onSuccess={closeMessageSelection} />
+            )}
             {activeConv.type === 'direct' && awayFromLatest && !selectedMessageIds.size && (
               <button type="button" aria-label="Jump to latest message" className="absolute bottom-3 right-4 z-20 flex min-h-11 items-center gap-2 rounded-full border border-white/15 bg-[#262039] px-3 text-sm font-semibold text-white shadow-lg" onClick={() => {
                 const viewport = messagesViewportRef.current;
@@ -3517,7 +3526,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
             {/* Message Input */}
             {selectedMessageIds.size > 0 ? (
               <div className={cn("z-30 shrink-0 border-t border-white/[0.08] bg-[#1F2630] px-3 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]", activeConv.type === 'direct' ? 'vanta-direct-selection-footer relative' : 'sticky bottom-0')}>
-                {selectedReactionMessage && visibleReactions.length > 0 && <div className="mb-2 flex flex-wrap items-center justify-center gap-1 rounded-xl border border-white/10 bg-[#151c25] p-2">
+                {activeConv.type !== 'direct' && selectedReactionMessage && visibleReactions.length > 0 && <div className="mb-2 flex flex-wrap items-center justify-center gap-1 rounded-xl border border-white/10 bg-[#151c25] p-2">
                   {(reactionPickerMessageId === selectedReactionMessage.id ? visibleReactions : visibleReactions.slice(0, 6)).map(reaction => <button key={reaction} type="button" aria-label={`React with ${reaction}`} onClick={() => { void reactToMessage(selectedReactionMessage, reaction); closeMessageSelection(); }} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/[0.06] text-xl hover:bg-[#d6a83f]/15">{reaction}</button>)}
                   {visibleReactions.length > 6 && <button type="button" aria-label={reactionPickerMessageId === selectedReactionMessage.id ? 'Collapse reactions' : 'More reactions'} aria-expanded={reactionPickerMessageId === selectedReactionMessage.id} onClick={() => setReactionPickerMessageId(previous => previous === selectedReactionMessage.id ? null : selectedReactionMessage.id)} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#f2c75c]">{reactionPickerMessageId === selectedReactionMessage.id ? '⌃' : '⌄'}</button>}
                 </div>}
