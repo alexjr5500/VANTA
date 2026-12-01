@@ -133,7 +133,7 @@ type CommunityInsightsData = {
   currentMembersJoinedLast7Days: number | null;
   asOf: string;
   auditEnabled: boolean;
-  channelEngagement?: { views: number; comments: number; reactions: number; topPosts: { id: string; type: string; createdAt: string; _count: { channelViews: number; channelComments: number; reactions: number } }[] } | null;
+  channelEngagement?: { views: number; comments: number; reactions: number; joins?: { start: string; end: string; count: number }[]; topPosts: { id: string; type: string; createdAt: string; _count: { channelViews: number; channelComments: number; reactions: number } }[] } | null;
   recentActions: { id: string; label: string; actor: string | null; createdAt: string }[];
 };
 
@@ -170,6 +170,11 @@ function CommunityInsights({ kind, entityId }: { kind: 'group' | 'channel'; enti
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">{[{name:'Post views',value:data.channelEngagement.views},{name:'Comments',value:data.channelEngagement.comments},{name:'Reactions',value:data.channelEngagement.reactions}].map(metric=><div key={metric.name} className="min-w-0"><p className="break-words text-xl font-semibold tabular-nums">{metric.value.toLocaleString()}</p><p className="vanta-channel-muted mt-1 text-xs">{metric.name}</p></div>)}</div>
           <p className="vanta-channel-muted mt-3 text-xs">Views count distinct viewer/post pairs, not unique channel reach. Comments and reactions reflect retained records.</p>
         </div>
+        {data.channelEngagement.joins?.length ? <div className="vanta-channel-panel rounded-2xl border p-4">
+          <h3 className="vanta-channel-accent text-sm font-semibold">Subscriber joins</h3><p className="vanta-channel-muted mt-1 text-xs">Current subscribers who joined in each of the last seven 24-hour windows.</p>
+          <div className="mt-4 grid grid-cols-7 gap-1.5">{data.channelEngagement.joins.map(bucket=>{const max=Math.max(1,...(data.channelEngagement?.joins||[]).map(item=>item.count));const label=new Date(bucket.start).toLocaleDateString(undefined,{month:'short',day:'numeric'});return <div key={bucket.start} className="min-w-0 text-center" aria-label={label+': '+bucket.count+' joins'}><p className="text-xs tabular-nums">{bucket.count}</p><div className="mt-1 flex h-24 items-end justify-center rounded-lg bg-[#d6a83f]/5"><div className="w-3/4 rounded-t bg-[#d6a83f]" style={{height:(bucket.count/max*100)+'%'}}/></div><p className="vanta-channel-muted mt-1 truncate text-[10px]">{label}</p></div>;})}</div>
+          <p className="vanta-channel-muted mt-3 text-xs">Excludes departed members; this is not historical net subscriber growth.</p>
+        </div>:null}
         <div className="vanta-channel-panel rounded-2xl border p-4">
           <h3 className="vanta-channel-accent text-sm font-semibold">Most viewed recent posts</h3><p className="vanta-channel-muted mt-1 text-xs">Posts published in the last 7 days, ranked by recorded views.</p>
           {data.channelEngagement.topPosts.length===0?<p className="vanta-channel-muted mt-4 text-sm">No recent posts.</p>:<div className="mt-3 space-y-4">{data.channelEngagement.topPosts.map((post,index)=>{const max=Math.max(1,...data.channelEngagement!.topPosts.map(item=>item._count.channelViews));return <div key={post.id}><div className="flex items-center justify-between gap-2 text-xs"><span className="min-w-0 break-words">{index+1}. {post.type.toLowerCase()} · {new Date(post.createdAt).toLocaleDateString()}</span><strong className="shrink-0 tabular-nums">{post._count.channelViews.toLocaleString()} views</strong></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-[#d6a83f]/10"><div className="h-full rounded-full bg-[#d6a83f]" style={{width:(post._count.channelViews/max*100)+'%'}}/></div><p className="vanta-channel-muted mt-1 text-xs">{post._count.channelComments} comments · {post._count.reactions} reactions</p></div>;})}</div>}
