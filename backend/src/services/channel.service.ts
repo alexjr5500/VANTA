@@ -349,13 +349,18 @@ export class ChannelService {
     if (!target) throw new Error("The selected member is no longer part of this channel");
 
     await prisma.$transaction(async tx => {
-      await tx.channel.update({ where: { id: channelId }, data: { ownerId: normalizedTarget } });
-      // New owner gains owner-level privileges; previous owner becomes ADMIN.
-      await tx.channelMember.updateMany({ where: { channelId, userId: normalizedTarget }, data: { role: "OWNER" } });
-      await tx.channelMember.updateMany({ where: { channelId, userId: requesterId }, data: { role: "ADMIN" } });
+      // Compare-and-swap prevents a stale owner from overwriting a completed
+      // concurrent transfer. Require both memberships to still exist; any
+      // failed update aborts the transaction rather than splitting ownership.
+      const changed = await tx.channel.updateMany({ where: { id: channelId, ownerId: requesterId }, data: { ownerId: normalizedTarget } });
+      if (changed.count !== 1) throw new Error("Only the current channel owner can transfer ownership");
+      const targetRole = await tx.channelMember.updateMany({ where: { channelId, userId: normalizedTarget }, data: { role: "OWNER" } });
+      const previousRole = await tx.channelMember.updateMany({ where: { channelId, userId: requesterId }, data: { role: "ADMIN" } });
+      if (targetRole.count !== 1 || previousRole.count !== 1) throw new Error("Channel membership changed; please refresh before transferring ownership");
       if (channel.conversationId) {
-        await tx.participant.updateMany({ where: { conversationId: channel.conversationId, userId: normalizedTarget }, data: { role: "OWNER" } });
-        await tx.participant.updateMany({ where: { conversationId: channel.conversationId, userId: requesterId }, data: { role: "ADMIN" } });
+        const targetParticipant = await tx.participant.updateMany({ where: { conversationId: channel.conversationId, userId: normalizedTarget }, data: { role: "OWNER" } });
+        const previousParticipant = await tx.participant.updateMany({ where: { conversationId: channel.conversationId, userId: requesterId }, data: { role: "ADMIN" } });
+        if (targetParticipant.count !== 1 || previousParticipant.count !== 1) throw new Error("Channel membership changed; please refresh before transferring ownership");
       }
     });
 
