@@ -1,10 +1,8 @@
 'use client';
 
-import React from 'react';
-import { motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
-import { Play, Eye, Gift, Clock, Radio, Check } from 'lucide-react';
-import { formatNumber } from '@/lib/utils';
+import { Play, Eye, Gift, Clock } from 'lucide-react';
+import { cn, formatNumber } from '@/lib/utils';
 import LivePreviewImage from './LivePreviewImage';
 import Avatar from '@/components/ui/Avatar';
 import VerificationBadge from '@/components/ui/VerificationBadge';
@@ -40,9 +38,10 @@ interface LiveStreamCardProps {
   };
   ended?: boolean;
   index?: number;
+  portrait?: boolean;
 }
 
-export default function LiveStreamCard({ stream, ended = false, index = 0 }: LiveStreamCardProps) {
+export default function LiveStreamCard({ stream, ended = false, portrait = false }: LiveStreamCardProps) {
   const router = useRouter();
   const host = stream.host;
   const category = stream.category?.name || stream.categoryName || 'General';
@@ -66,43 +65,36 @@ export default function LiveStreamCard({ stream, ended = false, index = 0 }: Liv
   };
 
   return (
-    <motion.article
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.03, duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+    <article
       onClick={handleClick}
-      className="group relative cursor-pointer"
+      className="group relative min-w-0 cursor-pointer rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D6A83F]"
       role="button"
       tabIndex={0}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleClick(); }}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleClick(); } }}
       aria-label={ended ? `View ${host.username}'s profile` : `Watch ${stream.title} live`}
     >
       {/* Thumbnail */}
-      <div className="relative aspect-video overflow-hidden rounded-md border border-white/[0.07] bg-[#1F2630] transition-colors group-hover:border-white/[0.16]">
+      <div className={cn("relative overflow-hidden rounded-xl border border-white/[0.07] bg-[var(--surface)] transition-colors group-hover:border-white/[0.16]", portrait ? "aspect-[3/4]" : "aspect-video")}>
         <LivePreviewImage thumbnail={stream.thumbnailUrl} avatar={host.avatar} name={host.username} />
 
         {/* Overlay */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
 
         {/* Top Badges */}
-        <div className="absolute top-2 left-2 flex items-center gap-1.5">
+        <div className="absolute inset-x-2 top-2 flex min-w-0 items-center gap-1.5">
           {!ended && (
             <div className="flex items-center gap-1.5 rounded-md bg-red-600 px-2 py-1 text-[9px] font-bold tracking-[.12em] text-white shadow-lg">
-              <motion.span
-                className="w-1.5 h-1.5 rounded-full bg-white"
-                animate={{ opacity: [1, 0.3, 1] }}
-                transition={{ duration: 1.5, repeat: Infinity }}
-              />
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white" />
               LIVE
             </div>
           )}
           {ended && (
-            <div className="rounded-md bg-black/75 px-2 py-1 text-[9px] font-semibold tracking-[.1em] text-white/70 backdrop-blur-sm">
+            <div className="rounded-md bg-black/75 px-2 py-1 text-[9px] font-semibold tracking-[.1em] text-white/70">
               ENDED
             </div>
           )}
           {category && !ended && (
-            <div className="rounded-md bg-black/60 px-2 py-1 text-[8px] font-medium text-white/70 backdrop-blur-sm">
+            <div className="min-w-0 truncate rounded-md bg-black/70 px-1.5 py-1 text-[9px] font-medium text-white/85">
               {category}
             </div>
           )}
@@ -111,18 +103,18 @@ export default function LiveStreamCard({ stream, ended = false, index = 0 }: Liv
 
         {/* Bottom Overlay */}
         <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between">
-          <div className="flex items-center gap-1 rounded bg-black/75 px-2 py-1 text-[9px] text-white/85 backdrop-blur-sm">
+          <div className="flex items-center gap-1 rounded bg-black/75 px-2 py-1 text-[9px] text-white/85">
             <Eye size={10} />
             <span className="tabular-nums">{formatNumber(viewerCount)}</span>
           </div>
-          {!ended && stream.startedAt && (
-            <div className="flex items-center gap-1 rounded bg-black/70 px-2 py-1 text-[9px] text-white/60 backdrop-blur-sm">
+          {!ended && stream.startedAt && !!stream.duration && (
+            <div className="flex items-center gap-1 rounded bg-black/70 px-2 py-1 text-[9px] text-white/60">
               <Clock size={10} />
               {formatDuration(stream.duration)}
             </div>
           )}
           {ended && stream.duration && stream.duration > 0 && (
-            <div className="flex items-center gap-1 rounded bg-black/70 px-2 py-1 text-[9px] text-white/60 backdrop-blur-sm">
+            <div className="flex items-center gap-1 rounded bg-black/70 px-2 py-1 text-[9px] text-white/60">
               <Clock size={10} />
               {formatDuration(stream.duration)}
             </div>
@@ -131,28 +123,26 @@ export default function LiveStreamCard({ stream, ended = false, index = 0 }: Liv
 
         {/* Hover Play Overlay */}
         <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-          <motion.div
-            initial={{ scale: 0.8 }}
-            whileHover={{ scale: 1.1 }}
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm"
+          <div
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-black/60"
           >
             <Play size={16} className="text-white ml-0.5" fill="white" />
-          </motion.div>
+          </div>
         </div>
       </div>
 
       {/* Info */}
       <div className="pt-2.5">
-        <p className="truncate text-[13px] font-semibold leading-tight text-[#F5F5F5]">{stream.title}</p>
+        <p className={cn("font-semibold leading-snug text-[#F5F5F5]", portrait ? "line-clamp-2 min-h-[2.75em] text-sm" : "truncate text-[13px]")}>{stream.title}</p>
         <div className="mt-2 flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <Avatar src={host.avatar} alt={host.username} size="xs" verified={Boolean(host.verified && host.verificationType)} verificationType={host.verificationType} />
             <div className="min-w-0">
               <div className="flex items-center gap-1">
-                <span className="max-w-[92px] truncate text-[11px] font-medium text-[#C8C8CC]">{host.fullName || host.username}</span>
+                <span className="min-w-0 truncate text-[11px] font-medium text-[#C8C8CC]">{host.fullName || host.username}</span>
                 {host.verified && host.verificationType && <VerificationBadge verified type={host.verificationType} size="xs" />}
               </div>
-              <span className="block max-w-[110px] truncate text-[10px] text-[#666]">@{host.username}</span>
+              <span className="block truncate text-[10px] text-[var(--text-secondary)]">@{host.username}</span>
             </div>
           </div>
           {giftCount > 0 && (
@@ -164,6 +154,6 @@ export default function LiveStreamCard({ stream, ended = false, index = 0 }: Liv
         </div>
       </div>
 
-    </motion.article>
+    </article>
   );
 }

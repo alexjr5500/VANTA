@@ -92,6 +92,9 @@
     "typescript": "^5.6.3"
   },
   "overrides": {
-    "@livekit/protocol": "1.50.4"
+    "@livekit/protocol": "1.50.4",
+    "engine.io-client": {
+      "ws": "8.23.1"
+    }
   }
 }

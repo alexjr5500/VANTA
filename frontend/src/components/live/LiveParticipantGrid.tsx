@@ -24,6 +24,7 @@ import Avatar from '@/components/ui/Avatar';
 import VerificationBadge from '@/components/ui/VerificationBadge';
 import type { VerificationType } from '@/types/verification';
 import { MicOff, VideoOff } from 'lucide-react';
+import { sameMediaTracks } from '@/lib/liveMediaIdentity';
 import { MAX_STAGE_PARTICIPANTS, stageLayoutFor } from './liveStageLayout';
 
 export interface StageParticipant {
@@ -49,7 +50,6 @@ export interface StageParticipant {
 
 function StageVideo({ stream, muted = false, fit = 'cover' }: { stream: MediaStream | null; muted?: boolean; fit?: 'cover' | 'contain' }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const backdropRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -66,27 +66,12 @@ function StageVideo({ stream, muted = false, fit = 'cover' }: { stream: MediaStr
     video.play().catch(() => undefined);
   }, [stream, muted]);
   useEffect(() => {
-    // The full-bleed blurred backdrop duplicates the same source. `object-cover`
-    // + blur fills the whole tile so the contained primary copy never shows
-    // black bars. It is ALWAYS muted — only the primary layer is audible.
-    const back = backdropRef.current;
-    if (!back) return;
-    if (!stream) {
-      back.pause();
-      if (back.srcObject) back.srcObject = null;
-      return;
-    }
-    if (back.srcObject !== stream) back.srcObject = stream;
-    back.muted = true;
-    back.play().catch(() => undefined);
-  }, [stream]);
-  useEffect(() => {
     // Browsers may defer audible autoplay until the first user interaction.
     // Retry the same way the Reels feed does: as soon as the user touches/keys
     // the page, any deferred remote audio starts.
     const retry = () => {
       const video = videoRef.current;
-      if (video && stream && !document.hidden) void video.play().catch(() => undefined);
+      if (video?.paused && stream && !document.hidden) void video.play().catch(() => undefined);
     };
     window.addEventListener('pointerdown', retry);
     window.addEventListener('touchstart', retry);
@@ -99,17 +84,6 @@ function StageVideo({ stream, muted = false, fit = 'cover' }: { stream: MediaStr
   }, [stream, muted]);
   return (
     <>
-      {fit === 'contain' && stream && (
-        // Full-bleed ambient backdrop (kept muted) behind the contained copy.
-        <video
-          ref={backdropRef}
-          playsInline
-          autoPlay
-          muted
-          aria-hidden
-          className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-[16px]"
-        />
-      )}
       <video
         ref={videoRef}
         playsInline
@@ -117,7 +91,7 @@ function StageVideo({ stream, muted = false, fit = 'cover' }: { stream: MediaStr
         muted={muted}
         className={
           fit === 'contain'
-            ? 'relative h-full w-full object-contain'
+            ? 'absolute inset-0 h-full w-full object-cover object-center sm:object-contain'
             : 'relative h-full w-full object-cover object-center'
         }
         aria-label="Live stage participant"
@@ -145,7 +119,7 @@ function Tile({ p, fit = 'cover' }: { p: StageParticipant; fit?: 'cover' | 'cont
 
       {/* Camera-off chip */}
       {noVideo && (
-        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-1 text-[9px] font-medium text-white/75 backdrop-blur-md">
+        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-1 text-[9px] font-medium text-white/75">
           <VideoOff size={11} aria-hidden /> Camera off
         </span>
       )}
@@ -164,7 +138,7 @@ function Tile({ p, fit = 'cover' }: { p: StageParticipant; fit?: 'cover' | 'cont
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
           {p.speaking && (
             <span
-              className="inline-flex h-5 items-center gap-[2px] rounded-full bg-black/55 px-1.5 backdrop-blur-md"
+              className="inline-flex h-5 items-center gap-[2px] rounded-full bg-black/55 px-1.5"
               title="Speaking"
               role="status"
               aria-label={`${p.username} is speaking`}
@@ -215,18 +189,19 @@ export default function LiveParticipantGrid({ participants }: { participants: St
   // underlying browser track instances) is reused across ticks so playback is
   // never interrupted; a genuinely new track (re-subscribe / new mic) produces
   // a fresh MediaStream automatically.
-  const streamCache = useRef(new Map<string, { signature: string; stream: MediaStream }>());
+  const streamCache = useRef(new Map<string, MediaStream>());
   const stabilize = (id: string, stream: MediaStream | null): MediaStream | null => {
     if (!stream) {
       streamCache.current.delete(id);
       return null;
     }
-    const signature = stream.getTracks().map((t) => t.id ?? t).join('::');
     const cached = streamCache.current.get(id);
-    if (cached && cached.signature === signature) return cached.stream;
-    streamCache.current.set(id, { signature, stream });
+    if (cached && sameMediaTracks(cached.getTracks(), stream.getTracks())) return cached;
+    streamCache.current.set(id, stream);
     return stream;
   };
+
+  for (const id of streamCache.current.keys()) if (!ordered.some(p => p.id === id)) streamCache.current.delete(id);
 
   // Two-person rooms use a portrait-friendly stacked layout on phones so
   // neither participant is squeezed into a narrow half-width column. On
