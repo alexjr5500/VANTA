@@ -3817,6 +3817,30 @@ html.light .vanta-direct-chat .vanta-bubble-own,
 html.light .vanta-direct-chat .vanta-bubble-own :is([class~="text-white"],[class~="text-white/75"],[class~="text-white/85"],[class~="text-white/60"],[class~="text-white/50"],[class~="text-white/40"]) { color: #fff; }
 .vanta-direct-chat :is(button,textarea):focus-visible { outline: 2px solid #a78bfa; outline-offset: 1px; }
 
+/* Floating reaction picker lives in the history pane, not the action footer. */
+.vanta-direct-chat .vanta-chat-reaction-picker {
+  width: min(320px, calc(100% - 16px));
+  max-height: min(224px, calc(100% - 16px));
+  background: var(--chat-chrome);
+  border-color: var(--chat-border);
+  color: var(--chat-ink);
+  scrollbar-width: thin;
+}
+.vanta-direct-chat .vanta-chat-reaction-option:hover,
+.vanta-direct-chat .vanta-chat-reaction-option[aria-pressed="true"] {
+  background: rgba(114,54,201,.22);
+}
+.vanta-direct-chat .vanta-chat-reaction-chip {
+  min-height: 30px;
+  background: var(--chat-input);
+  border-color: var(--chat-border);
+  color: var(--chat-ink);
+}
+.vanta-direct-chat .vanta-chat-reaction-mine {
+  background: rgba(114,54,201,.22);
+  border-color: #a78bfa;
+}
+
 /* Selection does not change bubble widths or row padding in direct messages. */
 .vanta-direct-chat .vanta-direct-selected {
   background: rgba(114,54,201,.18);
