@@ -570,3 +570,77 @@ jobs:
           LIVEKIT_API_KEY: ${{ secrets.VANTA_TEST_LIVEKIT_API_KEY }}
           LIVEKIT_API_SECRET: ${{ secrets.VANTA_TEST_LIVEKIT_API_SECRET }}
         run: node backend/scripts/livekit-performance-baseline.cjs
+
+  qa-isolation:
+    name: Verify disposable nonproduction Live QA APK (never publish)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VANTA_QA_KEYSTORE_PATH: ${{ runner.temp }}/vanta-liveqa.jks
+      VANTA_QA_KEYSTORE_PASSWORD: disposable-ci-only
+      VANTA_QA_KEY_ALIAS: liveqa-ci
+      VANTA_QA_KEY_PASSWORD: disposable-ci-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Create disposable QA key (not production)
+        run: |
+          keytool -genkeypair -keystore "$VANTA_QA_KEYSTORE_PATH" -storetype JKS \
+            -storepass:env VANTA_QA_KEYSTORE_PASSWORD -keypass:env VANTA_QA_KEY_PASSWORD \
+            -alias "$VANTA_QA_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 1 \
+            -dname "CN=VANTA Live QA disposable CI"
+      - name: Refuse missing and production preview origins
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gradle --no-daemon -PvantaLiveQa=true help; then
+            echo 'QA must reject missing preview origin'; exit 1
+          fi
+          if gradle --no-daemon -PvantaLiveQa=true -PvantaLiveQaOrigin=https://vanta-nu.vercel.app help; then
+            echo 'QA must reject production origin'; exit 1
+          fi
+      - name: Assemble signed QA package with synthetic origin (never launch)
+        working-directory: android
+        run: gradle --no-daemon -PvantaLiveQa=true -PvantaLiveQaOrigin=https://ci-fixture-vanta-73db.vercel.app assembleLiveQa
+      - name: Validate APK isolation and signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(android/app/build/outputs/apk/liveQa/*.apk)
+          test "${#apks[@]}" -eq 1
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          badging=$("$tools/aapt" dump badging "${apks[0]}")
+          grep -Fq "package: name='com.vanta.app.liveqa'" <<< "$badging"
+          grep -Fq "application-label:'VANTA Live QA'" <<< "$badging"
+          if grep -Eq 'application-debuggable|android.permission.POST_NOTIFICATIONS' <<< "$badging"; then
+            echo 'Unexpected debug or notification capability'; exit 1
+          fi
+          manifest=$("$tools/aapt" dump xmltree "${apks[0]}" AndroidManifest.xml)
+          if grep -Eq 'FirebaseInitProvider|VantaFirebaseMessagingService|vanta-nu.vercel.app' <<< "$manifest"; then
+            echo 'Unexpected production initialization or link'; exit 1
+          fi
+          sig=$("$tools/apksigner" verify --print-certs "${apks[0]}")
+          expected=$(keytool -J-Duser.language=en -list -v -keystore "$VANTA_QA_KEYSTORE_PATH" -storepass:env VANTA_QA_KEYSTORE_PASSWORD -alias "$VANTA_QA_KEY_ALIAS" | awk '/SHA256:/{if (!seen++) print $2}' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          actual=$(awk '/^Signer #1 certificate SHA-256 digest:/{print $NF}' <<< "$sig" | tr '[:upper:]' '[:lower:]')
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          test "$expected" = "$actual"
+          test "$(grep -cE '^Signer #[0-9]+ certificate SHA-256 digest:' <<< "$sig")" -eq 1
+          test ! -d android/app/build/generated/res/google-services
+          echo 'QA package, non-debuggable signature, manifest and missing Google Services generation verified'
+      - name: Remove disposable key and APK
+        if: always()
+        run: |
+          rm -f -- "$VANTA_QA_KEYSTORE_PATH"
+          rm -rf -- android/app/build/outputs/apk/liveQa
