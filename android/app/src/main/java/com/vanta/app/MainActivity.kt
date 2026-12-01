@@ -206,23 +206,25 @@ class MainActivity : Activity() {
             webView.restoreState(savedInstanceState) ?: webView.loadUrl(VANTA_ORIGIN)
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = getSystemService(android.app.NotificationManager::class.java)
-            if (manager.getNotificationChannel(VantaFirebaseMessagingService.CHANNEL_ID) == null) {
-                manager.createNotificationChannel(android.app.NotificationChannel(
-                    VantaFirebaseMessagingService.CHANNEL_ID, "VANTA notifications",
-                    android.app.NotificationManager.IMPORTANCE_HIGH
-                ))
+        if (!BuildConfig.VANTA_LIVE_QA) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val manager = getSystemService(android.app.NotificationManager::class.java)
+                if (manager.getNotificationChannel(VantaFirebaseMessagingService.CHANNEL_ID) == null) {
+                    manager.createNotificationChannel(android.app.NotificationChannel(
+                        VantaFirebaseMessagingService.CHANNEL_ID, "VANTA notifications",
+                        android.app.NotificationManager.IMPORTANCE_HIGH
+                    ))
+                }
             }
-        }
-        VantaCallNotifications.createChannel(this)
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4111)
-        }
-        FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
-            getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE).edit()
-                .putString(VantaFirebaseMessagingService.KEY_FCM_TOKEN, token).apply()
-            publishNativeFcmToken(token)
+            VantaCallNotifications.createChannel(this)
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4111)
+            }
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE).edit()
+                    .putString(VantaFirebaseMessagingService.KEY_FCM_TOKEN, token).apply()
+                publishNativeFcmToken(token)
+            }
         }
     }
 
@@ -249,6 +251,7 @@ class MainActivity : Activity() {
     // FCM notification+data messages displayed by Android while the app is
     // backgrounded place their data keys directly in the launcher intent.
     private fun notificationRoute(intent: Intent?): String? {
+        if (BuildConfig.VANTA_LIVE_QA) return null
         val route = intent?.getStringExtra(VantaFirebaseMessagingService.EXTRA_NOTIFICATION_ROUTE)
             ?: when (intent?.getStringExtra("type")) {
                 "chat_request" -> "/chat/requests"
@@ -344,7 +347,7 @@ class MainActivity : Activity() {
                     val uri = request.url
                     if (isTrustedPage(uri.toString())) return false
 
-                    if (uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null) {
+                    if (!BuildConfig.VANTA_LIVE_QA && uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null) {
                         openExternalWebsite(uri)
                     }
                     return true
@@ -540,6 +543,7 @@ class MainActivity : Activity() {
     }
 
     private fun publishNativeFcmToken(tokenOverride: String? = null) {
+        if (BuildConfig.VANTA_LIVE_QA) return
         if (isDestroyed || isFinishing || !::webView.isInitialized || webView.url.isNullOrBlank() || !isTrustedPage(webView.url)) return
         val token = tokenOverride ?: getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE)
             .getString(VantaFirebaseMessagingService.KEY_FCM_TOKEN, null)
