@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import {
   FlipVertical2,
@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils';
 
 export interface ChatCallOverlayProps {
   status: CallStatus;
+  reconnecting: boolean;
   callType: CallType;
   peerName: string;
   peerAvatar?: string | null;
@@ -158,9 +159,17 @@ function RemoteAudio({ stream }: { stream: MediaStream | null }) {
   return <audio ref={ref} autoPlay className="hidden" aria-hidden="true" />;
 }
 
+function ControlIconButton({ onClick, active, label, icon, danger, positive, disabled }: { onClick: () => void; active?: boolean; label: string; icon: ReactNode; danger?: boolean; positive?: boolean; disabled?: boolean }) {
+  return <button type="button" onClick={onClick} disabled={disabled} aria-label={label} aria-pressed={active} className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center text-xs text-white/90 disabled:opacity-50">
+    <span className={cn('grid h-14 w-14 max-w-full place-items-center rounded-full', danger ? 'bg-red-600 text-white' : positive ? 'bg-emerald-600 text-white' : active === false ? 'bg-[#3f255d] text-[#d8baff] ring-1 ring-[#8b5cf6]/60' : 'bg-[#282638] text-white ring-1 ring-white/10')}>{icon}</span>
+    <span className="max-w-full break-words leading-tight">{label}</span>
+  </button>;
+}
+
 export default function ChatCallOverlay(props: ChatCallOverlayProps) {
   const {
     status,
+    reconnecting,
     callType,
     peerName,
     peerAvatar,
@@ -182,14 +191,28 @@ export default function ChatCallOverlay(props: ChatCallOverlayProps) {
     onFlipCamera,
   } = props;
 
+  const [cameraBusy, setCameraBusy] = useState(false);
+  const [cameraFeedback, setCameraFeedback] = useState('');
+  const cameraLock = useRef(false);
+  const flip = async () => {
+    if (cameraLock.current) return;
+    cameraLock.current = true;
+    setCameraBusy(true);
+    setCameraFeedback('');
+    try { if (!await onFlipCamera()) setCameraFeedback('Could not switch camera.'); }
+    catch { setCameraFeedback('Could not switch camera.'); }
+    finally { cameraLock.current = false; setCameraBusy(false); }
+  };
   const showOverlay = status !== 'idle';
   if (!showOverlay) return null;
 
   const isVideo = callType === 'video';
   const connectionLabel =
     status === 'incoming' ? (isVideo ? 'Incoming video call' : 'Incoming voice call')
-    : status === 'outgoing' || status === 'ringing' ? (isVideo ? 'Video call...' : 'Calling...')
-    : status === 'connecting' ? 'Connecting...'
+    : status === 'outgoing' ? 'Calling…'
+    : status === 'ringing' ? 'Ringing…'
+    : reconnecting ? 'Reconnecting…'
+    : status === 'connecting' ? 'Connecting…'
     : status === 'active' ? (isVideo ? 'On video call' : 'On voice call')
     : 'Call ended';
 
@@ -201,7 +224,7 @@ export default function ChatCallOverlay(props: ChatCallOverlayProps) {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.2 }}
-        className="fixed inset-0 z-[120] grid place-items-center bg-[#1F2630]/[0.98] px-6 backdrop-blur-2xl"
+        className="vanta-call-screen fixed inset-0 z-[120] grid place-items-center bg-[#0b0b13] px-6 backdrop-blur-2xl"
         role="dialog"
         aria-modal="true"
         aria-label={endedReason || 'Call ended'}
@@ -218,7 +241,7 @@ export default function ChatCallOverlay(props: ChatCallOverlayProps) {
           <button
             type="button"
             onClick={onEnd}
-            className="rounded-full bg-[#354252] px-8 py-2.5 text-sm font-medium text-white ring-1 ring-white/10 transition hover:bg-[#435267] active:scale-95"
+            className="rounded-full bg-[#282638] px-8 py-2.5 text-sm font-medium text-white ring-1 ring-white/10 transition hover:bg-[#38324c] active:scale-95"
           >
             Done
           </button>
@@ -227,36 +250,6 @@ export default function ChatCallOverlay(props: ChatCallOverlayProps) {
     );
   }
 
-  const ControlIconButton = ({
-    onClick,
-    active,
-    label,
-    icon,
-    danger,
-  }: {
-    onClick: () => void;
-    active?: boolean;
-    label: string;
-    icon: React.ReactNode;
-    danger?: boolean;
-  }) => (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      title={label}
-      className={cn(
-        'grid h-12 w-12 place-items-center rounded-full transition active:scale-90 sm:h-14 sm:w-14',
-        danger
-          ? 'bg-red-500/90 text-white hover:bg-red-400'
-          : active === false
-            ? 'bg-[#c9a227]/20 text-[#f2c75c] ring-1 ring-[#c9a227]/40'
-            : 'bg-[#354252] text-white ring-1 ring-white/10 hover:bg-[#435267]'
-      )}
-    >
-      {icon}
-    </button>
-  );
 
 return (
     <motion.div
@@ -264,7 +257,7 @@ return (
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      className="fixed inset-0 z-[120] flex flex-col overflow-hidden bg-[#1F2630]/[0.98] backdrop-blur-2xl"
+      className="vanta-call-screen fixed inset-0 z-[120] flex flex-col overflow-hidden bg-[#0b0b13] backdrop-blur-2xl"
       role="dialog"
       aria-modal="true"
       aria-label={connectionLabel}
@@ -273,13 +266,13 @@ return (
       {/* Top bar */}
       <div className="relative z-10 flex items-center justify-between px-4 pt-[max(16px,var(--vanta-edge-safe-top,env(safe-area-inset-top)))] sm:px-6">
         <div className="flex items-center gap-2 text-[11px] text-white/45">
-          <span className="h-2 w-2 rounded-full bg-emerald-400" />
-          {connectionLabel}
+          <span className={cn("h-2 w-2 rounded-full", status === "active" && !reconnecting ? "bg-emerald-400" : reconnecting ? "bg-amber-400" : "bg-violet-400")} />
+          <span role="status" aria-live="polite">{connectionLabel}</span>
         </div>
         <div className="flex items-center gap-2 text-[11px] text-white/45">
           {status === 'active' && <span className="tabular-nums">{formatTimer(durationSeconds)}</span>}
-          {isVideo && status !== 'active' && <Video size={13} className="text-[#d6a83f]" />}
-          {!isVideo && status !== 'active' && <Volume2 size={13} className="text-[#d6a83f]" />}
+          {isVideo && status !== 'active' && <Video size={13} className="text-[#a78bfa]" />}
+          {!isVideo && status !== 'active' && <Volume2 size={13} className="text-[#a78bfa]" />}
         </div>
       </div>
 
@@ -291,10 +284,10 @@ return (
             className="absolute inset-0 h-full w-full bg-black object-contain"
           />
         ) : (
-          <div className="absolute inset-0 grid place-items-center bg-[radial-gradient(circle_at_50%_35%,#354252_0%,#1F2630_72%)]">
+          <div className="absolute inset-0 grid place-items-center bg-[radial-gradient(circle_at_50%_35%,#302044_0%,#0b0b13_72%)]">
             <div className="flex flex-col items-center gap-5 text-center">
               <div className="relative flex h-20 w-20 items-center justify-center">
-                <span className="absolute -inset-1 animate-ping rounded-full border-2 border-[#d6a83f]/25" aria-hidden="true" />
+                <span className="absolute -inset-1 animate-ping rounded-full border-2 border-[#a78bfa]/25" aria-hidden="true" />
                 <Avatar
                   src={peerAvatar}
                   alt={peerName || 'Caller'}
@@ -309,9 +302,9 @@ return (
               <div>
                 <h2 className="max-w-[80vw] truncate text-xl font-semibold text-white">{peerName || 'VANTA user'}</h2>
                 <p className="mt-1 text-sm text-white/50">{connectionLabel}</p>
-                {status === 'connecting' && (
-                  <span className="mt-2 inline-flex items-center gap-2 text-xs text-[#f2c75c]">
-                    <Loader2 size={13} className="animate-spin" /> Establishing secure connection...
+                {(status === 'connecting' || reconnecting) && (
+                  <span className="mt-2 inline-flex items-center gap-2 text-xs text-[#c4a7ff]">
+                    <Loader2 size={13} className="animate-spin" /> {reconnecting ? "Waiting for the connection to recover…" : "Establishing connection…"}
                   </span>
                 )}
               </div>
@@ -327,7 +320,7 @@ return (
         )}
 
         {isVideo && localStream && (status === 'active' || status === 'connecting') && (
-          <div className="absolute right-4 top-4 z-20 w-28 overflow-hidden rounded-2xl border border-white/15 bg-[#1F2630] shadow-2xl sm:right-6 sm:top-6 sm:w-36">
+          <div className="absolute right-4 top-4 z-20 w-28 overflow-hidden rounded-2xl border border-white/15 bg-[#171722] shadow-2xl sm:right-6 sm:top-6 sm:w-36">
             <StreamVideo
               stream={localStream}
               muted
@@ -338,10 +331,10 @@ return (
         )}
 
         {/* Error / permission banner */}
-        {(error || permissionError) && (
+        {(error || permissionError || cameraFeedback) && (
           <div className="absolute inset-x-4 bottom-28 z-20 mx-auto max-w-md rounded-2xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-center text-xs leading-relaxed text-amber-200 backdrop-blur">
             <ShieldAlert size={14} className="mr-1.5 inline -translate-y-px" />
-            {permissionError || error}
+            {permissionError || error || cameraFeedback}
           </div>
         )}
       </div>
@@ -354,7 +347,7 @@ return (
               onClick={onAccept}
               label="Accept call"
               icon={<Phone size={20} />}
-              active
+              positive
             />
             <ControlIconButton
               onClick={onDecline}
@@ -364,7 +357,7 @@ return (
             />
           </div>
         ) : (
-          <div className="flex items-center justify-center gap-5 sm:gap-8">
+          <div className="mx-auto flex max-w-md items-start justify-center gap-2 sm:gap-6">
             {status === 'active' || status === 'connecting' ? (
               <>
                 <ControlIconButton
@@ -383,7 +376,8 @@ return (
                   )}
                   {isVideo && isCamOn && (
                     <ControlIconButton
-                      onClick={() => void onFlipCamera()}
+                      onClick={() => void flip()}
+                      disabled={cameraBusy}
                       active
                       label={isFrontCamera ? 'Switch to rear camera' : 'Switch to front camera'}
                       icon={<FlipVertical2 size={20} />}
