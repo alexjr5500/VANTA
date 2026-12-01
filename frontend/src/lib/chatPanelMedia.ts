@@ -17,3 +17,10 @@ export function chatMediaFile(media: ChatPanelMedia): File {
   const bytes = Uint8Array.from(atob(media.base64), c => c.charCodeAt(0));
   return new File([bytes], `vanta-${media.id}.${media.mime === 'image/gif' ? 'gif' : 'png'}`, { type: media.mime });
 }
+
+/** Only bundled expression filenames qualify; ordinary photos keep their grid. */
+export function isCompactChatExpression(attachment: { fileType: string; fileName?: string; fileSize?: number }): boolean {
+  return attachment.fileType === 'IMAGE' && typeof attachment.fileSize === 'number' &&
+    attachment.fileSize > 0 && attachment.fileSize < 4096 &&
+    CHAT_PANEL_MEDIA.some(media => attachment.fileName === `vanta-${media.id}.${media.mime === 'image/gif' ? 'gif' : 'png'}`);
+}
