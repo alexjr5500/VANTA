@@ -585,6 +585,16 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [newChatResults, setNewChatResults] = useState<any[]>([]);
   const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
   const [attachmentDrafts, setAttachmentDrafts] = useState<AttachmentDraft[]>([]);
+  // An unsent attachment belongs to the conversation where it was picked.
+  // Never let expression media (or another draft) carry over to a new recipient.
+  const draftConversationRef = useRef(activeConversation);
+  useLayoutEffect(() => {
+    if (draftConversationRef.current === activeConversation) return;
+    draftConversationRef.current = activeConversation;
+    if (!attachmentDrafts.length) return;
+    attachmentDrafts.forEach(draft => URL.revokeObjectURL(draft.previewUrl));
+    setAttachmentDrafts([]);
+  }, [activeConversation, attachmentDrafts]);
   // Gallery-first chat attachment sheet. Native Android MediaStore is read-only;
   // the OS picker remains the fallback outside the VANTA Android app.
   const [showAttachmentSheet, setShowAttachmentSheet] = useState(false);
