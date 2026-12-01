@@ -1177,70 +1177,35 @@ export default function GoLivePage() {
       )}
       {isLiveRoom && (
         <div className="absolute inset-0 z-20 flex flex-col" aria-label="Live room">
-          {/* Minimal host status */}
-          <div className="flex shrink-0 items-center gap-2.5 px-4 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+10px)]">
-            <button type="button" onClick={() => router.replace(`/profile/${user?.username || ''}`)} aria-label="Your profile" className="shrink-0">
-              {/* Circular profile avatar — no square box around it */}
-              <Avatar src={avatar} alt={displayName} size="md" />
-            </button>
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <p className="min-w-0 flex-1 truncate text-sm font-semibold leading-none text-white">{displayName}</p>
-                <span className="inline-flex h-[18px] shrink-0 items-center gap-1 rounded-md bg-[#D6A83F] px-2 text-[9px] font-bold uppercase tracking-wide text-black">
-                  <Radio size={9} fill="currentColor" /> LIVE
+          <header className="shrink-0 px-3 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+8px)]">
+            <div className="flex min-w-0 items-center gap-2">
+              <button type="button" onClick={() => router.replace(`/profile/${user?.username || ''}`)} aria-label="Your profile" className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-white/10 bg-black/65 p-1.5 text-left focus-visible:outline focus-visible:outline-[#D6A83F]">
+                <span className="shrink-0"><Avatar src={avatar} alt={displayName} size="sm" /></span>
+                <span className="min-w-0 flex-1 pr-1">
+                  <span className="block truncate text-sm font-bold text-white">{displayName}</span>
+                  <span className="flex items-center gap-1.5 text-[10px] font-semibold tabular-nums text-white/70"><span className="rounded bg-[#D6A83F] px-1.5 py-0.5 text-[9px] font-extrabold text-black">LIVE</span>{clock}</span>
                 </span>
+              </button>
+              <span aria-label={`${formatNumber(viewers)} viewers`} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-black/65 px-3 text-xs font-bold tabular-nums text-white"><Eye size={15} className="text-[#F2C75C]" /> {formatNumber(viewers)}</span>
+              <button type="button" onClick={endLiveRef.current} aria-label="End live" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-rose-400/40 bg-rose-600/90 text-white focus-visible:outline focus-visible:outline-white"><X size={20} strokeWidth={2.5} /></button>
+            </div>
+            <div className="mt-2 flex min-w-0 items-start justify-between gap-2">
+              <div className="min-w-0">
+                {title.trim() && <p className="max-w-[48vw] truncate rounded-full bg-black/60 px-3 py-1.5 text-xs font-medium text-white/90">{title}</p>}
+                {liveGiftCount > 0 && <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-semibold text-[#F2C75C]"><Gift size={13} /> {formatNumber(liveGiftCount)}</span>}
               </div>
-              <div className="mt-1 flex items-center gap-2 text-[10px] leading-none text-white/65">
-                <span className="inline-flex items-center gap-1"><Clock size={10} /> {clock}</span>
-                {liveGiftCount > 0 && <span className="inline-flex items-center gap-1 text-[#F2C75C]"><Gift size={10} /> {formatNumber(liveGiftCount)}</span>}
+              <div className="flex shrink-0 items-center gap-2">
+                <button type="button" onClick={() => void lk.toggleMicrophone()} aria-label={lk.isMicrophoneOn ? 'Mute microphone' : 'Unmute microphone'} aria-pressed={lk.isMicrophoneOn} className={cn('grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/15 bg-black/65 text-white focus-visible:outline focus-visible:outline-[#D6A83F]', !lk.isMicrophoneOn && 'border-rose-400/40 text-rose-300')} >{lk.isMicrophoneOn ? <Mic size={19} /> : <MicOff size={19} />}</button>
+                <button type="button" onClick={() => void lk.toggleCamera()} aria-label={lk.isCameraOn ? 'Turn camera off' : 'Turn camera on'} aria-pressed={lk.isCameraOn} className={cn('grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/15 bg-black/65 text-white focus-visible:outline focus-visible:outline-[#D6A83F]', !lk.isCameraOn && 'border-rose-400/40 text-rose-300')} >{lk.isCameraOn ? <Camera size={19} /> : <CameraOff size={19} />}</button>
               </div>
             </div>
-          </div>
-
-          {/* Top-right: viewers, cam/mic status, end live */}
-          <div className="absolute right-4 top-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+10px)] flex flex-col items-end gap-2">
-            <span className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/10 bg-black/45 px-2.5 text-xs font-semibold text-white backdrop-blur-md tabular-nums">
-              <Eye size={13} className="text-[#F2C75C]" /> {formatNumber(viewers)}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => void lk.toggleMicrophone()}
-                className={cn('grid h-8 w-8 place-items-center rounded-full border border-white/15 backdrop-blur-md transition active:scale-95',
-                  lk.isMicrophoneOn ? 'bg-black/45 text-white' : 'bg-rose-500/30 text-rose-200')}
-                aria-label={lk.isMicrophoneOn ? 'Mute microphone' : 'Unmute microphone'}
-              >
-                {lk.isMicrophoneOn ? <Mic size={14} /> : <MicOff size={14} />}
-              </button>
-              <button
-                type="button"
-                onClick={() => void lk.toggleCamera()}
-                className={cn('grid h-8 w-8 place-items-center rounded-full border border-white/15 backdrop-blur-md transition active:scale-95',
-                  lk.isCameraOn ? 'bg-black/45 text-white' : 'bg-rose-500/30 text-rose-200')}
-                aria-label={lk.isCameraOn ? 'Turn camera off' : 'Turn camera on'}
-              >
-                {lk.isCameraOn ? <Camera size={14} /> : <CameraOff size={14} />}
-              </button>
-              <button
-                type="button"
-                onClick={endLiveRef.current}
-                aria-label="End live"
-                className="grid h-9 w-9 place-items-center rounded-full border border-rose-400/40 bg-rose-600/80 text-white shadow-lg transition active:scale-95 hover:bg-rose-600"
-              >
-                <X size={17} strokeWidth={2.6} />
-              </button>
-            </span>
-            {lkReconnecting && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/20 px-2.5 py-1 text-[10px] font-bold text-amber-300 backdrop-blur-md">
-                <Loader2 size={11} className="animate-spin" /> Reconnecting…
-              </span>
-            )}
-          </div>
+            {lkReconnecting && <div role="status" className="mt-2 flex justify-center"><span className="inline-flex items-center gap-1.5 rounded-full border border-[#D6A83F]/30 bg-black/80 px-3 py-1.5 text-xs font-semibold text-[#F2C75C]"><Loader2 size={13} className="motion-safe:animate-spin" /> Reconnecting…</span></div>}
+          </header>
 
           {/* Bottom-left: host chat layer (over the video) */}
-          <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10">
+          <div className="pointer-events-none absolute inset-x-3 bottom-[calc(var(--vanta-kb,0px)+var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+8px)] z-10">
             {chatLines.length > 0 && (
-              <div className="mb-2 space-y-1 overflow-hidden">
+              <div className="mb-2 mr-16 max-h-[min(22dvh,132px)] space-y-1 overflow-hidden">
                 {chatLines.slice(-4).map((line) =>
                   line.kind === 'system' ? (
                     <p key={line.id} className="text-[11px] font-medium text-white/60 drop-shadow">{line.message}</p>
@@ -1254,7 +1219,7 @@ export default function GoLivePage() {
               </div>
             )}
             {chatOpen ? (
-              <div className="pointer-events-auto relative flex items-center gap-2 rounded-2xl border border-white/10 bg-black/60 py-1 pl-3 pr-1 backdrop-blur-xl">
+              <div className="pointer-events-auto relative flex min-h-12 items-center gap-2 rounded-2xl border border-white/15 bg-black/80 py-1 pl-3 pr-1">
                 <div className="absolute bottom-full left-0 right-0 mb-2 z-[90]"><MentionSuggestions mention={hostMentions} className="rounded-2xl" /></div>
                 <MentionTextarea
                   ref={hostChatRef}
@@ -1275,7 +1240,7 @@ export default function GoLivePage() {
                   onClick={sendChat}
                   disabled={!chatInput.trim() || chatPaused}
                   aria-label="Send message"
-                  className="grid h-8 w-8 place-items-center rounded-full bg-[#D6A83F] text-black transition active:scale-95 disabled:opacity-40"
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#D6A83F] text-black transition-colors disabled:opacity-40"
                 >
                   <SendIc />
                 </button>
@@ -1285,7 +1250,7 @@ export default function GoLivePage() {
                 type="button"
                 onClick={() => setChatOpen(true)}
                 aria-label="Open chat"
-                className="pointer-events-auto inline-flex h-9 items-center gap-2 rounded-full border border-white/15 bg-black/45 px-3.5 text-xs font-medium text-white/85 backdrop-blur-md transition active:scale-95 hover:bg-black/60"
+                className="pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-full border border-white/15 bg-black/65 px-3.5 text-xs font-medium text-white/90 transition-colors hover:bg-black/80"
               >
                 <MessageSquare size={15} />
                 {chatPaused ? 'Chat paused' : 'Chat with your viewers…'}
@@ -1295,7 +1260,7 @@ export default function GoLivePage() {
 
           {/* Bottom-right: circular control rail — Share lives in “More”; the rail is
               docked above the composer so the bottom chat composer is never covered */}
-          <div className="absolute bottom-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+64px)] right-3 z-10 flex flex-col items-center gap-2.5">
+          <div className="absolute bottom-[calc(var(--vanta-kb,0px)+var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+68px)] right-3 z-10 flex flex-col items-center gap-2">
             <LiveAction onPress={() => setChatOpen((v) => !v)} label="Chat" badge={chatLines.length} active={chatOpen}>
               <MessageCircle size={20} />
             </LiveAction>
@@ -1907,10 +1872,10 @@ function LiveAction({ onPress, label, badge, active, children }: { onPress: () =
         aria-label={label}
         aria-pressed={active}
         className={cn(
-          'relative grid h-12 w-12 place-items-center rounded-full border shadow-lg backdrop-blur-md transition active:scale-95',
+          'relative grid h-11 w-11 place-items-center rounded-full border transition-colors focus-visible:outline focus-visible:outline-[#D6A83F]',
           active
-            ? 'border-[#D6A83F]/80 bg-[#D6A83F]/25 text-[#F2C75C] shadow-[0_0_18px_rgba(214,168,63,0.35)]'
-            : 'border-white/15 bg-black/40 text-white/90 hover:bg-black/60',
+            ? 'border-[#D6A83F]/80 bg-black/80 text-[#F2C75C]'
+            : 'border-white/15 bg-black/65 text-white/90 hover:bg-black/80',
         )}
       >
         {children}

@@ -977,13 +977,13 @@ const sendComment = useCallback(() => {
 
       {/* Floating join notice */}
       <AnimatePresence>
-        {joinNotice && (
+        {joinNotice && !isConnecting && (
           <motion.div
             initial={{ opacity: 0, y: -12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.25 }}
-            className="pointer-events-none absolute left-1/2 top-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+108px)] z-20 -translate-x-1/2 rounded-full border border-white/15 bg-black/55 px-3.5 py-1.5 text-[11px] font-semibold text-white/90 backdrop-blur-md"
+            className="pointer-events-none absolute left-1/2 top-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+120px)] z-20 max-w-[85%] -translate-x-1/2 truncate rounded-full border border-white/15 bg-black/75 px-3.5 py-1.5 text-[11px] font-semibold text-white/90"
           >
             {joinNotice.joined ? <><span className="text-emerald-300">●</span> {joinNotice.username} joined</> : <><span className="text-white/40">○</span> {joinNotice.username} left</>}
           </motion.div>
@@ -1031,92 +1031,33 @@ const sendComment = useCallback(() => {
       {/* Gift animations from any viewer */}
       <GiftAnimationOverlay events={giftAnimations} />
 
-      {/* VANTA Live header — compact branded band */}
-      <header className="absolute inset-x-0 top-0 z-30">
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/75 via-black/35 to-black/5" />
-        <div className="relative flex min-w-0 items-center gap-2 px-3 pb-1.5 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+7px)]">
-          <button
-            type="button"
-            onClick={handleLeave}
-            aria-label="Leave live"
-            className="live-orb grid h-10 w-10 shrink-0 place-items-center text-white"
-          >
-            <X size={18} strokeWidth={2.6} />
-          </button>
-
-          <span className="ml-auto flex min-w-0 shrink-0 items-center gap-1.5">
-            {isConnecting && (
-              <span role="status" className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-1 text-[10px] font-bold text-amber-300 backdrop-blur-md">
-                <Loader2 size={11} className="animate-spin" /> Syncing
-              </span>
-            )}
-            <span className="live-chip h-9 items-center gap-1.5 px-2.5 text-[11px] font-bold text-white tabular-nums">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-live-dot absolute inline-flex h-full w-full rounded-full bg-[#EF4444]" />
-              </span>
-              <span className="text-[#F87171]">LIVE</span>
-              <span className="text-white/70">{streamClock || '0:00'}</span>
+      <header className="absolute inset-x-0 top-0 z-30 px-3 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+8px)]">
+        <div className="flex min-w-0 items-center gap-2">
+          <button type="button" onClick={() => router.push(`/profile/${stream.host.username}`)} aria-label={`View ${stream.host.username}'s profile`} className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-white/10 bg-black/65 p-1.5 text-left focus-visible:outline focus-visible:outline-[#D6A83F]">
+            <span className="shrink-0"><Avatar userId={stream.host.id} src={stream.host.avatar} alt={stream.host.username} size="sm" /></span>
+            <span className="min-w-0 flex-1 pr-1">
+              <span className="flex min-w-0 items-center gap-1"><span className="truncate text-sm font-bold text-white">@{stream.host.username}</span>{stream.host.verified && stream.host.verificationType && <VerificationBadge type={stream.host.verificationType} size="xs" />}</span>
+              <span className="flex items-center gap-1.5 text-[10px] font-semibold tabular-nums text-white/70"><span className="rounded bg-[#D6A83F] px-1.5 py-0.5 text-[9px] font-extrabold text-black">LIVE</span>{streamClock || '0:00'}</span>
             </span>
-            <button
-              type="button"
-              onClick={() => setSheet('viewers')}
-              aria-label={`${formatNumber(viewerCount)} viewers`}
-              className="live-chip h-9 shrink-0 items-center gap-1.5 px-2.5 text-xs font-bold text-white tabular-nums transition hover:bg-black/60"
-            >
-              <Eye size={13} className="text-[#F2C75C]" />
-              {formatNumber(viewerCount)}
-            </button>
-            <button type="button" onClick={() => setSheet('more')} aria-label="More options" className="live-orb grid h-10 w-10 shrink-0 place-items-center text-white">
-              <Ellipsis size={18} />
-            </button>
-          </span>
+          </button>
+          <button type="button" onClick={() => setSheet('viewers')} aria-label={`${formatNumber(viewerCount)} viewers`} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-black/65 px-3 text-xs font-bold tabular-nums text-white focus-visible:outline focus-visible:outline-[#D6A83F]"><Eye size={15} className="text-[#F2C75C]" /> {formatNumber(viewerCount)}</button>
+          <button type="button" onClick={handleLeave} aria-label="Leave live" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/15 bg-black/65 text-white focus-visible:outline focus-visible:outline-[#D6A83F]"><X size={20} strokeWidth={2.5} /></button>
         </div>
+        <div className="mt-2 flex min-w-0 items-start justify-between gap-2">
+          <span className="min-w-0 max-w-[70%] truncate rounded-full bg-black/60 px-3 py-1.5 text-xs font-medium text-white/90">{stream.title}</span>
+          <button type="button" onClick={() => setSheet('more')} aria-label="More options" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/15 bg-black/65 text-white focus-visible:outline focus-visible:outline-[#D6A83F]"><Ellipsis size={20} /></button>
+        </div>
+        {isConnecting && <div role="status" aria-live="polite" className="mt-2 flex justify-center"><span className="inline-flex items-center gap-2 rounded-full border border-[#D6A83F]/30 bg-black/80 px-3 py-1.5 text-xs font-semibold text-[#F2C75C]"><Loader2 size={13} className="motion-safe:animate-spin" /> Reconnecting…</span></div>}
       </header>
 
-      {/* Reconnecting banner */}
-      <AnimatePresence>
-        {isConnecting && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            role="status"
-            aria-live="polite"
-            className="absolute inset-x-0 top-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+116px)] z-20 flex justify-center px-4"
-          >
-            <span className="live-chip gap-2 px-3.5 py-2 text-[11px] font-semibold text-amber-200">
-              <Loader2 size={12} className="animate-spin" /> Connection interrupted &mdash; reconnecting&hellip;
-            </span>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Floating host identity */}
-      <button
-        type="button"
-        onClick={() => router.push(`/profile/${stream.host.username}`)}
-        aria-label={`View ${stream.host.username}'s profile`}
-        className="live-glass-strong absolute left-2.5 top-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+60px)] z-20 flex max-w-[46vw] items-center gap-2 rounded-full p-1.5 pr-3 text-left transition hover:bg-black/70 active:scale-95"
-      >
-        <span className="relative shrink-0">
-          <Avatar userId={stream.host.id} src={stream.host.avatar} alt={stream.host.username} size="sm" />
-        </span>
-        <span className="min-w-0">
-          <span className="flex items-center gap-1.5">
-            <span className="max-w-[9rem] truncate text-[13px] font-extrabold text-white">@{stream.host.username}</span>
-            {stream.host.verified && stream.host.verificationType && <VerificationBadge type={stream.host.verificationType} size="xs" />}
-          </span>
-          <span className="block text-[9px] font-bold uppercase tracking-[0.14em] text-[#F2C75C]">Host</span>
-        </span>
-      </button>
-{/* Pinned message (compact overlay above the live chat) */}
+      {/* Pinned message (compact overlay above the live chat) */}
       <AnimatePresence>
         {pinnedMessage && (
           <motion.div
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            className="pointer-events-none absolute bottom-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+var(--vanta-kb,0px)+158px)] left-3 z-20 mr-24 max-w-[74%] rounded-xl border border-[#D6A83F]/25 bg-black/55 px-3 py-1.5 shadow-xl backdrop-blur-md"
+            className="pointer-events-none absolute bottom-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+var(--vanta-kb,0px)+min(24dvh,176px)+80px)] left-3 right-[68px] z-20 max-w-[400px] rounded-xl border border-[#D6A83F]/25 bg-black/75 px-3 py-1.5"
           >
             <span className="flex items-start gap-1.5 text-[11px] leading-snug">
               <Pin size={11} className="mt-0.5 shrink-0 text-[#D6A83F]" />
@@ -1130,7 +1071,7 @@ const sendComment = useCallback(() => {
       <LiveChatFeed messages={messages} hostId={stream.host.id} />
 
       {/* Bottom-right: floating glass action cluster */}
-      <div className="absolute bottom-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+var(--vanta-kb,0px)+72px)] right-3 z-20 flex flex-col items-center gap-2.5">
+      <div className="absolute bottom-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+var(--vanta-kb,0px)+72px)] right-3 z-20 flex flex-col items-center gap-2">
         <RailButton onPress={() => sendReaction('❤️')} label="Like">
           <Heart size={20} />
         </RailButton>
@@ -1146,7 +1087,7 @@ const sendComment = useCallback(() => {
       </div>
 
       {/* Bottom composer — always available, keyboard-aware */}
-      <div className="absolute inset-x-2.5 bottom-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+var(--vanta-kb,0px)+8px)] z-30">
+      <div className="absolute inset-x-2.5 bottom-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+var(--vanta-kb,0px)+8px)] z-30">
         <AnimatePresence>
           {emojiOpen && (
             <motion.div
@@ -1170,7 +1111,7 @@ const sendComment = useCallback(() => {
         </AnimatePresence>
         <div className="relative mx-auto w-full max-w-[720px]">
           <div className="absolute bottom-full left-0 right-0 mb-2 z-[90] pointer-events-auto"><MentionSuggestions mention={liveMentions} className="rounded-2xl" /></div>
-        <div className="flex w-full items-center gap-1.5 rounded-full live-glass-strong p-1.5">
+        <div className="flex w-full items-center gap-1.5 rounded-full border border-white/15 bg-black/80 p-1.5">
           <button
             type="button"
             onClick={() => setEmojiOpen((v) => !v)}
@@ -1503,7 +1444,7 @@ function LiveChatFeed({ messages, hostId }: { messages: ChatMessage[]; hostId: s
   if (!visible.length) return null;
   return (
     <div
-      className="pointer-events-none absolute inset-x-3 bottom-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+var(--vanta-kb,0px)+130px)] z-20 w-[min(400px,82%)] space-y-2"
+      className="pointer-events-none absolute bottom-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+var(--vanta-kb,0px)+72px)] left-3 right-[68px] z-20 flex max-h-[min(24dvh,176px)] max-w-[400px] flex-col justify-end gap-1.5 overflow-hidden"
       aria-live="polite"
       aria-label="Live chat feed"
     >
@@ -1516,7 +1457,7 @@ function LiveChatFeed({ messages, hostId }: { messages: ChatMessage[]; hostId: s
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.97 }}
             transition={{ type: 'spring', stiffness: 320, damping: 30 }}
-            className="max-w-full overflow-hidden rounded-2xl border border-white/10 bg-black/45 px-3 py-2 shadow-xl backdrop-blur-md"
+            className="max-w-full overflow-hidden rounded-xl border border-white/10 bg-black/65 px-3 py-2"
           >
             {m.kind === 'system' ? (
               <p className="text-[11px] font-medium leading-snug text-white/60">{m.message}</p>
@@ -1548,8 +1489,8 @@ function RailButton({ onPress, label, badge, active, children }: { onPress: () =
         aria-label={label}
         data-active={active ? 'true' : undefined}
         className={cn(
-          'live-orb relative grid h-12 w-12 place-items-center text-white',
-          active && 'text-[#F2C75C]',
+          'relative grid h-11 w-11 place-items-center rounded-full border bg-black/65 transition-colors focus-visible:outline focus-visible:outline-[#D6A83F]',
+          active ? 'border-[#D6A83F]/60 bg-black/80 text-[#F2C75C]' : 'border-white/15 text-white',
         )}
       >
         {children}
