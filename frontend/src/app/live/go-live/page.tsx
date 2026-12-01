@@ -1073,75 +1073,105 @@ export default function GoLivePage() {
           GO LIVE / PRE-LIVE SURFACE
           ********************************************************************* */}
       {isPreLive && (
-        <section className="absolute inset-0 z-20 flex flex-col" aria-label="Go Live setup">
-          <header className="flex shrink-0 items-center justify-between px-4 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+10px)]">
+        <section className="absolute inset-x-0 top-0 bottom-[var(--vanta-kb,0px)] z-20 flex min-h-0 flex-col" aria-label="Go Live setup">
+          <header className="flex shrink-0 items-center justify-between gap-3 px-4 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+10px)]">
             <button
               type="button"
               onClick={() => router.replace('/live')}
               aria-label="Back to Live"
-              className="grid h-10 w-10 place-items-center rounded-full border border-white/10 bg-black/45 text-white transition hover:bg-black/65"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/15 bg-black/65 text-white transition-colors focus-visible:outline focus-visible:outline-[#D6A83F]"
             >
-              <X size={18} />
+              <X size={20} />
             </button>
-            <div className="text-center">
-              <p className="text-sm font-semibold tracking-tight text-white">Go live</p>
-              <p className="mt-0.5 text-[10px] text-white/45">Check your frame before starting</p>
+            <div className="min-w-0 text-center">
+              <h1 className="text-lg font-bold tracking-tight text-white">Go live</h1>
+              <p className="mt-0.5 text-[11px] text-white/75">Private camera preview</p>
             </div>
             <button
               type="button"
               onClick={() => void cam.flipCamera()}
+              disabled={phase === 'REQUESTING_PERMISSIONS' || !cam.stream}
               aria-label="Flip camera"
-              className="grid h-10 w-10 place-items-center rounded-full border border-white/10 bg-black/45 text-white transition hover:bg-black/65"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/15 bg-black/65 text-white disabled:opacity-40 focus-visible:outline focus-visible:outline-[#D6A83F]"
             >
-              <Repeat2 size={18} />
+              <Repeat2 size={20} />
             </button>
           </header>
 
-          <div className="min-h-0 flex-1" />
-
-          <div className="mx-3 mb-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+12px)] rounded-3xl border border-white/[.09] bg-[#090909]/90 p-4 shadow-2xl backdrop-blur-xl sm:mx-auto sm:w-full sm:max-w-md">
-            <div className="mb-4 flex items-center gap-3">
-              <Avatar src={avatar} alt={displayName} size="md" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-white">{displayName}</p>
-                <p className="mt-0.5 truncate text-xs text-white/45">@{user?.username || displayName}</p>
-              </div>
+          <div className="relative min-h-0 flex-1">
+            <div className="absolute right-4 top-5 flex flex-col items-center gap-3">
               <button
                 type="button"
                 onClick={() => cam.toggleVideo()}
+                disabled={!cam.stream || phase === 'REQUESTING_PERMISSIONS'}
                 aria-label={cam.isVideoOn ? 'Turn camera off' : 'Turn camera on'}
                 aria-pressed={cam.isVideoOn}
-                className={cn(
-                  'grid h-10 w-10 place-items-center rounded-full border transition',
-                  cam.isVideoOn ? 'border-white/10 bg-white/[.06] text-white' : 'border-rose-400/30 bg-rose-500/10 text-rose-200',
-                )}
+                className={cn('flex min-h-14 w-14 flex-col items-center justify-center gap-1 rounded-2xl border text-[10px] font-semibold disabled:opacity-40 focus-visible:outline focus-visible:outline-[#D6A83F]', cam.isVideoOn ? 'border-white/15 bg-black/65 text-white' : 'border-[#D6A83F]/40 bg-black/80 text-[#F2C75C]')}
               >
-                {cam.isVideoOn ? <Camera size={17} /> : <CameraOff size={17} />}
+                {cam.isVideoOn ? <Camera size={21} /> : <CameraOff size={21} />}
+                Camera
+              </button>
+              <button type="button" onClick={() => setSheet('settings')} aria-label="Broadcast settings" className="flex min-h-14 w-14 flex-col items-center justify-center gap-1 rounded-2xl border border-white/15 bg-black/65 text-[10px] font-semibold text-white focus-visible:outline focus-visible:outline-[#D6A83F]">
+                <SlidersHorizontal size={21} /> Setup
               </button>
             </div>
+            {phase === 'REQUESTING_PERMISSIONS' && (
+              <div role="status" className="absolute inset-x-4 top-1/2 mx-auto flex w-fit -translate-y-1/2 items-center gap-2 rounded-full bg-black/80 px-4 py-2.5 text-xs font-semibold text-white">
+                <Loader2 size={15} className="motion-safe:animate-spin text-[#F2C75C]" /> Preparing camera…
+              </div>
+            )}
+          </div>
 
-            <label htmlFor="live-title" className="mb-2 block text-xs font-medium text-white/55">Stream title</label>
+          <div className="mx-3 mb-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+10px)] max-h-[min(72%,420px)] shrink-0 overflow-y-auto overscroll-contain rounded-[26px] border border-white/10 bg-[#090909]/95 p-4 shadow-xl sm:mx-auto sm:w-full sm:max-w-md">
+            <div className="mb-3 flex items-center gap-2.5">
+              <Avatar src={avatar} alt={displayName} size="md" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-white">{displayName}</p>
+                <p className="mt-0.5 truncate text-xs text-white/50">@{user?.username || displayName}</p>
+              </div>
+              <span className="shrink-0 rounded-full border border-white/10 px-2.5 py-1 text-[10px] font-semibold text-[#F2C75C]">Preview</span>
+            </div>
+
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label htmlFor="live-title" className="text-xs font-semibold text-white/75">Stream title</label>
+              <span className="text-[10px] tabular-nums text-white/45">{title.length}/{MAX_TITLE}</span>
+            </div>
             <input
               id="live-title"
               value={title}
               onChange={(e) => setTitle(e.target.value.slice(0, MAX_TITLE))}
-              placeholder="What are you live about?"
+              placeholder="Give your live a title"
               aria-label="Livestream title"
               maxLength={MAX_TITLE}
-              className="h-12 w-full rounded-xl border border-white/[.1] bg-white/[.04] px-3.5 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-[#D6A83F]/70"
+              className="h-12 w-full rounded-xl border border-white/10 bg-white/[.06] px-3.5 text-base text-white outline-none placeholder:text-white/35 focus:border-[#D6A83F]"
             />
+
+            <button type="button" onClick={() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setSheet('category'); }} className="mt-2 flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-white/10 bg-white/[.04] px-3 text-left focus-visible:outline focus-visible:outline-[#D6A83F]">
+              <LayoutGrid size={16} className="shrink-0 text-[#F2C75C]" />
+              <span className="flex-1 text-xs text-white/60">Category</span>
+              <span className="max-w-[50%] truncate text-xs font-semibold text-white">{category}</span>
+              <ChevronRight size={16} className="shrink-0 text-white/45" />
+            </button>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <button type="button" aria-pressed={allowGifts} onClick={() => updateAllowGifts(!allowGifts)} className={cn('flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-semibold focus-visible:outline focus-visible:outline-[#D6A83F]', allowGifts ? 'border-[#D6A83F]/30 bg-[#D6A83F]/10 text-[#F2C75C]' : 'border-white/10 bg-white/[.04] text-white/60')}>
+                <Gift size={15} /> Gifts {allowGifts ? 'on' : 'off'}
+              </button>
+              <button type="button" aria-pressed={allowGuests} onClick={() => updateAllowGuests(!allowGuests)} className={cn('flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-semibold focus-visible:outline focus-visible:outline-[#D6A83F]', allowGuests ? 'border-[#D6A83F]/30 bg-[#D6A83F]/10 text-[#F2C75C]' : 'border-white/10 bg-white/[.04] text-white/60')}>
+                <Users size={15} /> Guests {allowGuests ? 'on' : 'off'}
+              </button>
+            </div>
 
             <button
               type="button"
-              onClick={() => void startLive()}
-              disabled={busy || !title.trim() || !cam.isVideoOn}
+              onClick={() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); void startLive(); }}
+              disabled={busy || !title.trim() || !cam.isVideoOn || !cam.stream || !token || (phase !== 'CAMERA_PREVIEW' && phase !== 'CONFIGURING_LIVE')}
               aria-label="Go live"
-              className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#D6A83F] text-sm font-bold text-black transition hover:bg-[#E7B94F] active:scale-[.99] disabled:cursor-not-allowed disabled:opacity-45"
+              className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#D6A83F] text-sm font-bold text-black transition-colors hover:bg-[#E7B94F] disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
             >
-              {busy ? <Loader2 size={17} className="animate-spin" /> : <Radio size={17} />}
+              {busy ? <Loader2 size={18} className="motion-safe:animate-spin" /> : <Radio size={18} />}
               {busy ? 'Starting stream…' : 'Go live'}
             </button>
-            <p className="mt-2.5 text-center text-[10px] text-white/35">Your camera and microphone will turn on when you start.</p>
+            <p className="mt-2 text-center text-[11px] leading-snug text-white/50">Your camera and microphone will broadcast when you start.</p>
           </div>
         </section>
       )}
@@ -1282,10 +1312,10 @@ export default function GoLivePage() {
           CONNECTING TO LIVE — spinner over the camera
           ********************************************************************* */}
       {phase === 'CONNECTING_TO_LIVE' && (
-        <div className="absolute inset-0 z-[60] flex flex-col items-center justify-center bg-black/40 backdrop-blur-sm">
+        <div className="absolute inset-0 z-[60] flex flex-col items-center justify-center bg-black/50">
           <div className="flex flex-col items-center gap-3 rounded-3xl border border-white/10 bg-black/55 px-8 py-6">
             <span className="relative flex h-14 w-14 items-center justify-center">
-              <span className="absolute inset-0 animate-ping rounded-full bg-[#D6A83F]/25" />
+              <span className="absolute inset-0 rounded-full bg-[#D6A83F]/15" />
               <span className="grid h-14 w-14 place-items-center rounded-full bg-[#D6A83F] text-black shadow-[0_0_30px_rgba(214,168,63,0.5)]">
                 <Radio size={22} fill="currentColor" />
               </span>
@@ -1499,7 +1529,7 @@ export default function GoLivePage() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="absolute inset-0 bg-black/55 backdrop-blur-[2px]"
+              className="absolute inset-0 bg-black/60"
             />
             <motion.div
               initial={{ y: 60, opacity: 0.6 }}
@@ -1507,7 +1537,7 @@ export default function GoLivePage() {
               exit={{ y: 60, opacity: 0 }}
               transition={{ type: 'spring', damping: 28, stiffness: 320 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full rounded-t-3xl border-t border-white/10 bg-[#101013]/95 px-4 pb-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+12px)] pt-2 text-white shadow-2xl backdrop-blur-2xl"
+              className="relative mx-auto max-h-[calc(var(--vanta-vh,100dvh)-24px)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/10 bg-[#101013] px-4 pb-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+12px)] pt-3 text-white shadow-xl"
             >
               <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20" />
               <div className="flex items-center justify-between">
