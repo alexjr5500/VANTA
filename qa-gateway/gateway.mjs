@@ -11,7 +11,10 @@ function validSession(secret,value,now=Date.now()){
   return equal(sig,createHmac('sha256',secret).update(exp+'.'+nonce).digest('hex'));
 }
 function cookieValue(raw){const matches=(raw||'').split(';').map(v=>v.trim()).filter(v=>v.startsWith(COOKIE+'='));return matches.length===1?matches[0].slice(COOKIE.length+1):''}
-function allowedPath(path){
+function allowedPath(path,method){
+  // Authentication endpoints are explicitly enumerated; no OAuth, SMS,
+  // email verification, data exports, account deletion or password resets.
+  if(path.startsWith('/api/auth/'))return (method==='POST'&&['/api/auth/login','/api/auth/login/2fa','/api/auth/refresh','/api/auth/logout','/api/auth/age-declaration'].includes(path))||(method==='GET'&&['/api/auth/me','/api/auth/check-username','/api/auth/csrf-token'].includes(path));
   return /^\/(?:api\/(?:auth|profiles|live|gifts|notifications|feed|settings|search|upload|media)(?:\/|$)|uploads\/|socket\.io\/)/.test(path)
     && !/(?:withdraw|payment|purchase|checkout|crypto|treasury|oauth|password.reset|forgot.password|email.verif|phone.otp|delete.account)/i.test(path);
 }
@@ -40,7 +43,7 @@ export function createGateway({upstream,origin,secret,enabled=false}){
     if(!enabled||!path||req.headers.origin!==origin){deny(res,403);return;}
     cors(res);
     if(req.method==='OPTIONS'){
-      if(path!=='/qa/session'&&!allowedPath(path)){deny(res,403);return;}
+      if(!['/qa/session','/qa/session/status','/qa/session/logout'].includes(path)&&!allowedPath(path,req.headers['access-control-request-method'])){deny(res,403);return;}
       res.setHeader('Access-Control-Allow-Methods','GET, POST, PUT, PATCH, DELETE, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type, X-VANTA-QA-Access, Range');
       res.writeHead(204);res.end();return;
@@ -53,8 +56,16 @@ export function createGateway({upstream,origin,secret,enabled=false}){
       res.setHeader('Set-Cookie',COOKIE+'='+session(secret)+'; Path=/; Max-Age='+ttl+'; Secure; HttpOnly; SameSite=None; Partitioned');
       res.writeHead(204);res.end();return;
     }
+    if(path==='/qa/session/status'&&req.method==='GET'){
+      if(!authorized(req)){deny(res,401);return;}
+      res.writeHead(204);res.end();return;
+    }
+    if(path==='/qa/session/logout'&&req.method==='POST'){
+      res.setHeader('Set-Cookie',COOKIE+'=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=None; Partitioned');
+      res.writeHead(204);res.end();return;
+    }
     if(!authorized(req)){deny(res,401);return;}
-    if(!allowedPath(path)||!['GET','HEAD','POST','PUT','PATCH','DELETE'].includes(req.method)){deny(res,403);return;}
+    if(!allowedPath(path,req.method)||!['GET','HEAD','POST','PUT','PATCH','DELETE'].includes(req.method)){deny(res,403);return;}
     const proxy=http.request({hostname:target.hostname,port:target.port,path:req.url,method:req.method,headers:headersFor(req,target),timeout:30000},up=>{
       // Never forward redirects or allow upstream to replace gateway CORS policy.
       if(up.statusCode>=300&&up.statusCode<400&&up.statusCode!==304){up.resume();deny(res,502);return;}

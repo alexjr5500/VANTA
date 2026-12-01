@@ -28,6 +28,10 @@ test('locked and authenticated HTTP + WebSocket rejection; only permitted traffi
     assert.equal(session.status,204);
     const raw=session.headers.get('set-cookie');assert.match(raw,/Secure; HttpOnly; SameSite=None; Partitioned/);
     const cookie=raw.split(';')[0];
+    assert.equal((await fetch(url+'/qa/session/status',{headers:{Origin:origin}})).status,401);
+    assert.equal((await fetch(url+'/qa/session/status',{headers:{Origin:origin,Cookie:cookie}})).status,204);
+    assert.equal((await fetch(url+'/api/auth/google',{method:'POST',headers:{Origin:origin,Cookie:cookie}})).status,403);
+    assert.equal((await fetch(url+'/api/auth/register',{method:'POST',headers:{Origin:origin,Cookie:cookie}})).status,403);
     assert.equal((await fetch(url+'/api/live',{headers:{Origin:origin,Cookie:cookie+'x'}})).status,401);
     assert.equal((await fetch(url+'/api/wallets/withdraw',{headers:{Origin:origin,Cookie:cookie}})).status,403);
     assert.equal((await fetch(url+'/api/live',{headers:{Origin:'https://vanta-nu.vercel.app',Cookie:cookie}})).status,403);
