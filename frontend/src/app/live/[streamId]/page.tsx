@@ -56,6 +56,7 @@ import { normalizeGiftCatalog, type GiftCatalogItem } from '@/lib/giftCatalog';
 import GiftAnimationOverlay from '@/components/gifts/GiftAnimationOverlay';
 import { useGiftAnimationQueue } from '@/components/gifts/useGiftAnimationQueue';
 import LiveParticipantGrid, { type StageParticipant } from '@/components/live/LiveParticipantGrid';
+import { reconcileLiveMedia } from '@/lib/liveMediaIdentity';
 import { reconcileLiveChat, type ChatLineLike } from '@/lib/liveChatDedupe';
 import { renderTextWithLinks } from '@/lib/linkify';
 import { MentionSuggestions, useMentionSuggestions } from '@/components/social/MentionSuggestions';
@@ -656,7 +657,7 @@ socket.on('guest_state', (d: any) => {
           if (pub?.track?.mediaStreamTrack) tracks.push(pub.track.mediaStreamTrack);
         });
       });
-      setRemoteVideo(tracks.length ? new MediaStream(tracks) : null);
+      setRemoteVideo(current => reconcileLiveMedia(current, tracks));
     };
     const onSub = () => collect();
     lkRoom.on('trackSubscribed', onSub);
@@ -664,8 +665,9 @@ socket.on('guest_state', (d: any) => {
     lkRoom.on('participantDisconnected', onSub);
     collect();
     const timer = window.setInterval(collect, 500);
-    window.setTimeout(() => window.clearInterval(timer), 8000);
+    const stopPolling = window.setTimeout(() => window.clearInterval(timer), 8000);
     return () => {
+      window.clearTimeout(stopPolling);
       window.clearInterval(timer);
       lkRoom.off('trackSubscribed', onSub);
       lkRoom.off('trackUnsubscribed', onSub);

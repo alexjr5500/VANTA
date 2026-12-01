@@ -24,6 +24,7 @@ import Avatar from '@/components/ui/Avatar';
 import VerificationBadge from '@/components/ui/VerificationBadge';
 import type { VerificationType } from '@/types/verification';
 import { MicOff, VideoOff } from 'lucide-react';
+import { sameMediaTracks } from '@/lib/liveMediaIdentity';
 import { MAX_STAGE_PARTICIPANTS, stageLayoutFor } from './liveStageLayout';
 
 export interface StageParticipant {
@@ -188,18 +189,19 @@ export default function LiveParticipantGrid({ participants }: { participants: St
   // underlying browser track instances) is reused across ticks so playback is
   // never interrupted; a genuinely new track (re-subscribe / new mic) produces
   // a fresh MediaStream automatically.
-  const streamCache = useRef(new Map<string, { signature: string; stream: MediaStream }>());
+  const streamCache = useRef(new Map<string, MediaStream>());
   const stabilize = (id: string, stream: MediaStream | null): MediaStream | null => {
     if (!stream) {
       streamCache.current.delete(id);
       return null;
     }
-    const signature = stream.getTracks().map((t) => t.id ?? t).join('::');
     const cached = streamCache.current.get(id);
-    if (cached && cached.signature === signature) return cached.stream;
-    streamCache.current.set(id, { signature, stream });
+    if (cached && sameMediaTracks(cached.getTracks(), stream.getTracks())) return cached;
+    streamCache.current.set(id, stream);
     return stream;
   };
+
+  for (const id of streamCache.current.keys()) if (!ordered.some(p => p.id === id)) streamCache.current.delete(id);
 
   // Two-person rooms use a portrait-friendly stacked layout on phones so
   // neither participant is squeezed into a narrow half-width column. On

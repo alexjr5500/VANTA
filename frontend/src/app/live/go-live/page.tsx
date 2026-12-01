@@ -77,6 +77,7 @@ import { cn, formatNumber } from '@/lib/utils';
 import GiftAnimationOverlay from '@/components/gifts/GiftAnimationOverlay';
 import { useGiftAnimationQueue } from '@/components/gifts/useGiftAnimationQueue';
 import LiveParticipantGrid, { type StageParticipant } from '@/components/live/LiveParticipantGrid';
+import { reconcileLiveMedia } from '@/lib/liveMediaIdentity';
 import { reconcileLiveChat } from '@/lib/liveChatDedupe';
 import { renderTextWithLinks } from '@/lib/linkify';
 import { MentionSuggestions, useMentionSuggestions } from '@/components/social/MentionSuggestions';
@@ -856,26 +857,44 @@ export default function GoLivePage() {
   // ---------------------------------------------------------------------------
   useEffect(() => {
     const local = lk.localParticipant;
-    if (phase !== 'LIVE' || !local) return;
+    if (phase !== 'LIVE' || !local) {
+      setRoomVideo(null);
+      return;
+    }
     let cancelled = false;
+    let timer: number | undefined;
+    let attempts = 0;
     const pick = () => {
       if (cancelled) return;
-      const pubs = local.videoTrackPublications;
-      let found: MediaStream | null = null;
-      pubs.forEach((pub) => {
-        if (found || !pub.track || pub.track.kind !== 'video') return;
-        const mt = pub.track.mediaStreamTrack;
-        if (mt) found = new MediaStream([mt]);
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = undefined;
+      const tracks: MediaStreamTrack[] = [];
+      local.videoTrackPublications.forEach(pub => {
+        if (tracks.length || pub.track?.kind !== 'video') return;
+        const track = pub.track.mediaStreamTrack;
+        if (track?.readyState === 'live') tracks.push(track);
       });
-      if (found) setRoomVideo(found);
-      else window.setTimeout(pick, 250);
+      setRoomVideo(current => reconcileLiveMedia(current, tracks));
+      // Short bounded fallback while the SDK publishes. Do not keep polling
+      // for the duration of an audio-only broadcast or a muted camera.
+      if (!tracks.length && ++attempts < 12) timer = window.setTimeout(pick, 250);
     };
+    const onChange = () => { attempts = 0; pick(); };
     pick();
-    const onSub = () => { if (!cancelled) pick(); };
-    lk.room?.on('trackSubscribed', onSub as any);
+    const room = lk.room;
+    room?.on('localTrackPublished', onChange);
+    room?.on('localTrackUnpublished', onChange);
+    room?.on('trackMuted', onChange);
+    room?.on('trackUnmuted', onChange);
+    room?.on('reconnected', onChange);
     return () => {
       cancelled = true;
-      lk.room?.off('trackSubscribed', onSub as any);
+      if (timer !== undefined) window.clearTimeout(timer);
+      room?.off('localTrackPublished', onChange);
+      room?.off('localTrackUnpublished', onChange);
+      room?.off('trackMuted', onChange);
+      room?.off('trackUnmuted', onChange);
+      room?.off('reconnected', onChange);
     };
   }, [phase, lk.localParticipant, lk.room]);
 
