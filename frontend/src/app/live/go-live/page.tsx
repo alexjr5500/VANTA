@@ -286,6 +286,7 @@ export default function GoLivePage() {
   const [roomVideo, setRoomVideo] = useState<MediaStream | null>(null);
   const [sheet, setSheet] = useState<SheetId>('none');
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatEditing, setChatEditing] = useState(false);
   const [chatLines, setChatLines] = useState<ChatLine[]>([]);
   const [chatInput, setChatInput] = useState('');
   const hostChatRef = useRef<HTMLTextAreaElement>(null);
@@ -769,10 +770,11 @@ export default function GoLivePage() {
   const sendChat = useCallback(() => {
     const text = chatInput.trim();
     const sid = streamIdRef.current;
-    if (!text || !sid || !hostSocketRef.current || chatPaused) return;
+    if (!text || !sid || chatPaused) return;
+    if (!hostSocketRef.current?.connected) { toast.error('Chat reconnecting', 'Your message is saved. Try again when connected.'); return; }
     hostSocketRef.current.emit('send_comment', { streamId: sid, comment: text });
     setChatInput('');
-  }, [chatInput, chatPaused]);
+  }, [chatInput, chatPaused, toast]);
 
   // ---- Host guest-stage actions (backed by the real guest socket flow) ----
   const respondGuest = useCallback((viewerId: string, accept: boolean) => {
@@ -1204,7 +1206,7 @@ export default function GoLivePage() {
 
           {/* Bottom-left: host chat layer (over the video) */}
           <div className="pointer-events-none absolute inset-x-3 bottom-[calc(var(--vanta-kb,0px)+var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+8px)] z-10">
-            {chatLines.length > 0 && (
+            {chatLines.length > 0 && !chatEditing && (
               <div className="mb-2 mr-16 max-h-[min(22dvh,132px)] space-y-1 overflow-hidden">
                 {chatLines.slice(-4).map((line) =>
                   line.kind === 'system' ? (
@@ -1224,19 +1226,25 @@ export default function GoLivePage() {
                 <MentionTextarea
                   ref={hostChatRef}
                   rows={1}
+                  onFocus={() => setChatEditing(true)}
+                  onBlur={() => setChatEditing(false)}
+                  enterKeyHint="send"
+                  maxLength={500}
                   value={chatInput}
                   onChange={(e) => { setChatInput(e.target.value); hostMentions.syncCaret(e.currentTarget); }}
                   onClick={e => hostMentions.syncCaret(e.currentTarget)}
                   onKeyUp={e => hostMentions.syncCaret(e.currentTarget)}
-                  onKeyDown={(e) => { if (hostMentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } }}
+                  onKeyDown={(e) => { if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (hostMentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } }}
                   placeholder={chatPaused ? 'Chat is paused' : 'Say something…'}
                   disabled={chatPaused}
                   autoFocus
+                  mirrorTextColor="white"
                   aria-label="Chat message"
-                  className="min-h-9 max-h-9 w-full resize-none overflow-hidden bg-transparent py-1.5 text-sm leading-5 text-white outline-none placeholder:text-white/40"
+                  className="min-h-10 max-h-16 w-full resize-none overflow-y-auto bg-transparent py-2 text-base leading-6 text-white outline-none placeholder:text-white/50"
                 />
                 <button
                   type="button"
+                  onPointerDown={(e) => e.preventDefault()}
                   onClick={sendChat}
                   disabled={!chatInput.trim() || chatPaused}
                   aria-label="Send message"
@@ -1244,6 +1252,7 @@ export default function GoLivePage() {
                 >
                   <SendIc />
                 </button>
+                <button type="button" onClick={() => { hostChatRef.current?.blur(); setChatEditing(false); setChatOpen(false); }} aria-label="Close chat composer" className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/75"><X size={18} /></button>
               </div>
             ) : (
               <button
@@ -1260,8 +1269,8 @@ export default function GoLivePage() {
 
           {/* Bottom-right: circular control rail — Share lives in “More”; the rail is
               docked above the composer so the bottom chat composer is never covered */}
-          <div className="absolute bottom-[calc(var(--vanta-kb,0px)+var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+68px)] right-3 z-10 flex flex-col items-center gap-2">
-            <LiveAction onPress={() => setChatOpen((v) => !v)} label="Chat" badge={chatLines.length} active={chatOpen}>
+          <div className={cn("absolute bottom-[calc(var(--vanta-kb,0px)+var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+68px)] right-3 z-10 flex flex-col items-center gap-2", chatEditing && "hidden")}>
+            <LiveAction onPress={() => { if (chatOpen) { hostChatRef.current?.blur(); setChatEditing(false); } setChatOpen((v) => !v); }} label="Chat" badge={chatLines.length} active={chatOpen}>
               <MessageCircle size={20} />
             </LiveAction>
             <LiveAction onPress={() => setSheet('guests')} label="Guests" badge={guestStage.guestCount + guestStage.pending.length}>

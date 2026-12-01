@@ -209,6 +209,7 @@ export default function LiveViewerPage() {
   const [viewers, setViewers] = useState(0);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [comment, setComment] = useState('');
+  const [chatEditing, setChatEditing] = useState(false);
   const liveChatRef = useRef<HTMLTextAreaElement>(null);
   const liveMentions = useMentionSuggestions({ value: comment, onChange: setComment, token, inputRef: liveChatRef });
   const [sendingComment, setSendingComment] = useState(false);
@@ -246,6 +247,7 @@ export default function LiveViewerPage() {
   const joiningStageRef = useRef(false);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatStickRef = useRef(true);
+  const [chatStuck, setChatStuck] = useState(true);
   const phaseRef = useRef<ViewerPhase>('LOADING');
   const guestStatusRef = useRef(guestStatus);
   const loadStreamRef = useRef<() => Promise<void>>(async () => undefined);
@@ -280,22 +282,35 @@ export default function LiveViewerPage() {
   // below can attach them to the chat sheet freely.
   const handleChatScroll = useCallback(() => {
     const el = chatScrollRef.current;
-    if (el) chatStickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 90;
+    if (!el) return;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 90;
+    chatStickRef.current = atBottom;
+    setChatStuck(atBottom);
   }, []);
 
   const jumpToChatBottom = useCallback(() => {
     const el = chatScrollRef.current;
     if (!el) return;
     chatStickRef.current = true;
-    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    setChatStuck(true);
+    el.scrollTop = el.scrollHeight;
   }, []);
 
   useEffect(() => {
     if (sheet !== 'chat') return;
     if (!chatStickRef.current) return;
     const el = chatScrollRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-  }, [messages.length, sheet]);
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, sheet]);
+
+  useEffect(() => {
+    if (sheet !== 'chat') { chatStickRef.current = true; setChatStuck(true); return; }
+    const el = chatScrollRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => { if (chatStickRef.current) el.scrollTop = el.scrollHeight; });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [sheet]);
 
   const burstReaction = useCallback((emoji: string) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -701,7 +716,8 @@ socket.on('guest_state', (d: any) => {
   }, []);
 const sendComment = useCallback(() => {
     const text = comment.trim();
-    if (!text || sendingComment || !socketRef.current) return;
+    if (!text || sendingComment || chatPaused || !streamIdRef.current) return;
+    if (!socketRef.current?.connected) { toast.error('Chat reconnecting', 'Your message is saved. Try again when connected.'); return; }
     setSendingComment(true);
     try {
       socketRef.current.emit('send_comment', { streamId: streamIdRef.current, comment: text });
@@ -709,7 +725,7 @@ const sendComment = useCallback(() => {
     } finally {
       setSendingComment(false);
     }
-  }, [comment, sendingComment]);
+  }, [comment, sendingComment, chatPaused, toast]);
 
   const openGift = useCallback(async () => {
     if (!token) return;
@@ -1052,7 +1068,7 @@ const sendComment = useCallback(() => {
 
       {/* Pinned message (compact overlay above the live chat) */}
       <AnimatePresence>
-        {pinnedMessage && (
+        {pinnedMessage && !chatEditing && sheet === 'none' && (
           <motion.div
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
@@ -1068,10 +1084,10 @@ const sendComment = useCallback(() => {
       </AnimatePresence>
 
       {/* Floating live chat feed — real messages with an enter/stay/fade lifecycle */}
-      <LiveChatFeed messages={messages} hostId={stream.host.id} />
+      <LiveChatFeed key={streamId} messages={messages} hostId={stream.host.id} hidden={chatEditing || sheet !== 'none'} />
 
       {/* Bottom-right: floating glass action cluster */}
-      <div className="absolute bottom-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+var(--vanta-kb,0px)+72px)] right-3 z-20 flex flex-col items-center gap-2">
+      <div className={cn("absolute bottom-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+var(--vanta-kb,0px)+72px)] right-3 z-20 flex flex-col items-center gap-2", chatEditing && "hidden")}>
         <RailButton onPress={() => sendReaction('❤️')} label="Like">
           <Heart size={20} />
         </RailButton>
@@ -1087,7 +1103,7 @@ const sendComment = useCallback(() => {
       </div>
 
       {/* Bottom composer — always available, keyboard-aware */}
-      <div className="absolute inset-x-2.5 bottom-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+var(--vanta-kb,0px)+8px)] z-30">
+      {sheet === 'none' && <div className="absolute inset-x-2.5 bottom-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+var(--vanta-kb,0px)+8px)] z-30">
         <AnimatePresence>
           {emojiOpen && (
             <motion.div
@@ -1101,7 +1117,7 @@ const sendComment = useCallback(() => {
             >
               <div className="grid grid-cols-8 gap-1">
                 {EMOJI_PALETTE.map((e) => (
-                  <button key={e} type="button" onClick={() => setComment((c) => `${c}${e}`)} aria-label={`Add ${e} to message`} className="grid h-9 w-9 place-items-center rounded-lg text-lg transition hover:bg-white/10 active:scale-90">
+                  <button key={e} type="button" disabled={chatPaused} onClick={() => setComment((c) => (c + e).slice(0, 500))} aria-label={`Add ${e} to message`} className="grid h-9 w-9 place-items-center rounded-lg text-lg transition hover:bg-white/10 active:scale-90">
                     {e}
                   </button>
                 ))}
@@ -1114,7 +1130,7 @@ const sendComment = useCallback(() => {
         <div className="flex w-full items-center gap-1.5 rounded-full border border-white/15 bg-black/80 p-1.5">
           <button
             type="button"
-            onClick={() => setEmojiOpen((v) => !v)}
+            onClick={() => { liveChatRef.current?.blur(); setChatEditing(false); setEmojiOpen((v) => !v); }}
             aria-label={emojiOpen ? 'Close emoji picker' : 'Open emoji picker'}
             aria-expanded={emojiOpen}
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-xl transition hover:bg-white/10 active:scale-95"
@@ -1124,30 +1140,34 @@ const sendComment = useCallback(() => {
           <MentionTextarea
             ref={liveChatRef}
             rows={1}
+            onFocus={() => { setChatEditing(true); setEmojiOpen(false); }}
+            onBlur={() => setChatEditing(false)}
+            maxLength={500}
+            enterKeyHint="send"
+            mirrorTextColor="white"
             value={comment}
             onChange={(e) => { setComment(e.target.value); liveMentions.syncCaret(e.currentTarget); }}
             onClick={e => liveMentions.syncCaret(e.currentTarget)}
             onKeyUp={e => liveMentions.syncCaret(e.currentTarget)}
-            onKeyDown={(e) => { if (liveMentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendComment(); } }}
+            onKeyDown={(e) => { if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (liveMentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendComment(); } }}
             disabled={chatPaused}
             placeholder={chatPaused ? 'Chat is paused by the host' : `Message ${stream.host.username}'s live…`}
             aria-label="Send a message to the live chat"
-            className="min-h-10 max-h-10 w-full resize-none overflow-hidden bg-transparent py-2.5 text-sm text-white outline-none placeholder:text-white/40"
+            className="min-h-10 max-h-10 w-full resize-none overflow-y-auto bg-transparent py-2 text-base leading-6 text-white outline-none placeholder:text-white/50"
           />
-          {comment.trim() && (
-            <button
+          <button
               type="button"
+              onPointerDown={(e) => e.preventDefault()}
               onClick={sendComment}
-              disabled={!comment.trim() || chatPaused}
+              disabled={!comment.trim() || chatPaused || sendingComment}
               aria-label="Send comment"
               className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#F2C75C] to-[#C9A227] text-black shadow-[0_4px_18px_rgba(201,162,39,0.35)] transition active:scale-95 disabled:opacity-40"
             >
               <Send size={17} />
             </button>
-          )}
         </div>
         </div>
-      </div>
+      </div>}
       {/* Viewers sheet */}
       <AnimatePresence>
         {sheet === 'viewers' && (
@@ -1193,7 +1213,7 @@ const sendComment = useCallback(() => {
               exit={{ y: 60, opacity: 0 }}
               transition={{ type: 'spring', damping: 28, stiffness: 320 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative mb-[var(--vanta-kb,0px)] flex h-[min(64dvh,calc(var(--vanta-vh,100dvh)-var(--vanta-kb,0px)-72px))] min-h-[300px] w-full flex-col rounded-t-3xl border-t border-white/10 bg-[#0d0d0f]/97 pb-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+12px)] text-white backdrop-blur-2xl"
+              role="dialog" aria-modal="true" aria-label="Live chat" className="relative mx-auto mb-[var(--vanta-kb,0px)] flex h-[min(64dvh,calc(var(--vanta-vh,100dvh)-12px))] min-h-0 w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-[#0d0d0f] pb-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+8px)] text-white"
             >
               <div className="mx-auto mb-1 mt-2 h-1 w-10 rounded-full bg-white/20" />
               <div className="flex items-center justify-between px-4 pb-2">
@@ -1237,7 +1257,7 @@ const sendComment = useCallback(() => {
                           </span>
                           <span className="ml-1 break-words text-white/90">{renderTextWithLinks(m.message, 'linkify', { mentions: true, hashtags: true })}</span>
                         </div>
-                        <button type="button" onClick={() => setActionFor(m)} aria-label={`Report message from ${m.user?.username || 'user'}`} className="shrink-0 rounded p-0.5 text-white/0 transition hover:bg-white/10 hover:text-white/80 group-hover:text-white/45">
+                        <button type="button" onClick={() => setActionFor(m)} aria-label={`Report message from ${m.user?.username || 'user'}`} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white/50 hover:bg-white/10 hover:text-white/90">
                           <Flag size={11} />
                         </button>
                       </div>
@@ -1248,7 +1268,7 @@ const sendComment = useCallback(() => {
 
 
               <AnimatePresence>
-                {!chatStickRef.current && (
+                {!chatStuck && (
                   <motion.button
                     type="button"
                     onClick={jumpToChatBottom}
@@ -1267,14 +1287,15 @@ const sendComment = useCallback(() => {
                 <input
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') sendComment(); }}
+                  onKeyDown={(e) => { if (!e.nativeEvent.isComposing && e.keyCode !== 229 && e.key === 'Enter') { e.preventDefault(); sendComment(); } }}
+                  maxLength={500}
+                  enterKeyHint="send"
                   disabled={chatPaused}
                   placeholder={chatPaused ? 'Chat is paused' : 'Say something…'}
-                  autoFocus
                   aria-label="Comment"
-                  className="min-w-0 flex-1 rounded-full border border-white/12 bg-white/[0.05] px-4 py-2.5 text-sm text-white outline-none placeholder:text-white/35 focus:border-[#D6A83F]/50"
+                  className="min-w-0 flex-1 rounded-full border border-white/12 bg-white/[0.05] px-4 py-2.5 text-base text-white outline-none placeholder:text-white/50 focus:border-[#D6A83F]/50"
                 />
-                <button type="button" onClick={sendComment} disabled={!comment.trim() || chatPaused} aria-label="Send comment" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#D6A83F] text-black shadow-md transition active:scale-95 disabled:opacity-40">
+                <button type="button" onPointerDown={(e) => e.preventDefault()} onClick={sendComment} disabled={!comment.trim() || chatPaused || sendingComment} aria-label="Send comment" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#D6A83F] text-black shadow-md transition active:scale-95 disabled:opacity-40">
                   <Send size={17} />
                 </button>
               </div>
@@ -1417,23 +1438,32 @@ const sendComment = useCallback(() => {
  * tracked and cleared on unmount; the visible stack is capped to avoid
  * clutter and never covers the video.
  */
-function LiveChatFeed({ messages, hostId }: { messages: ChatMessage[]; hostId: string | undefined }) {
+function LiveChatFeed({ messages, hostId, hidden }: { messages: ChatMessage[]; hostId: string | undefined; hidden: boolean }) {
   const [visible, setVisible] = useState<{ key: string; m: ChatMessage }[]>([]);
   const seenRef = useRef(new Set<string>());
   const timersRef = useRef(new Map<string, number>());
 
   useEffect(() => {
-    const fresh = messages.filter((m) => !seenRef.current.has(m.id)).slice(-5);
-    if (!fresh.length) return;
-    fresh.forEach((m) => seenRef.current.add(m.id));
-    setVisible((prev) => [...prev, ...fresh.map((m) => ({ key: m.id, m }))].slice(-8));
-    fresh.forEach((m) => {
-      const t = window.setTimeout(() => {
-        setVisible((cur) => cur.filter((x) => x.key !== m.id));
+    const ids = new Set(messages.map(m => m.id));
+    const fresh = messages.filter(m => !seenRef.current.has(m.id)).slice(-4);
+    // Mark all current messages as seen, not just the rendered tail.
+    seenRef.current = ids;
+    for (const [id, timer] of timersRef.current) {
+      if (!ids.has(id)) { window.clearTimeout(timer); timersRef.current.delete(id); }
+    }
+    const retained = [...timersRef.current.keys(), ...fresh.map(m => m.id)].slice(-4);
+    const keep = new Set(retained);
+    for (const [id, timer] of timersRef.current) {
+      if (!keep.has(id)) { window.clearTimeout(timer); timersRef.current.delete(id); }
+    }
+    setVisible(prev => [...prev.filter(x => ids.has(x.key) && keep.has(x.key)), ...fresh.map(m => ({ key: m.id, m }))].slice(-4));
+    for (const m of fresh) {
+      const timer = window.setTimeout(() => {
+        setVisible(cur => cur.filter(x => x.key !== m.id));
         timersRef.current.delete(m.id);
       }, 9000);
-      timersRef.current.set(m.id, t);
-    });
+      timersRef.current.set(m.id, timer);
+    }
   }, [messages]);
 
   useEffect(() => () => {
@@ -1441,7 +1471,7 @@ function LiveChatFeed({ messages, hostId }: { messages: ChatMessage[]; hostId: s
     timersRef.current.clear();
   }, []);
 
-  if (!visible.length) return null;
+  if (hidden || !visible.length) return null;
   return (
     <div
       className="pointer-events-none absolute bottom-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+var(--vanta-kb,0px)+72px)] left-3 right-[68px] z-20 flex max-h-[min(24dvh,176px)] max-w-[400px] flex-col justify-end gap-1.5 overflow-hidden"
@@ -1452,11 +1482,10 @@ function LiveChatFeed({ messages, hostId }: { messages: ChatMessage[]; hostId: s
         {visible.map(({ key, m }) => (
           <motion.div
             key={key}
-            layout
-            initial={{ opacity: 0, y: 14, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.97 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 30 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.12 }}
             className="max-w-full overflow-hidden rounded-xl border border-white/10 bg-black/65 px-3 py-2"
           >
             {m.kind === 'system' ? (
