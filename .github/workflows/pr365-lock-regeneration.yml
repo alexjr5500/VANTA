@@ -1,0 +1,24 @@
+name: Temporary PR 365 dependency lock regeneration
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  regenerate:
+    if: github.event.pull_request.number == 365
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Regenerate lockfile from npm registry
+        run: |
+          npm pkg set 'overrides.@typescript-eslint/typescript-estree.minimatch=11.0.8' 'overrides.engine.io-client.ws=8.23.1' 'overrides.webpack-bundle-analyzer.ws=7.5.14'
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          git diff -- package.json package-lock.json
+          npm audit --workspace=frontend --audit-level=high
