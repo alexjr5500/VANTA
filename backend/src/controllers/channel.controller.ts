@@ -4,6 +4,7 @@ import { channelService } from "../services";
 import { sendError, AppError, badRequest } from "../utils/api-error";
 import { broadcastMessageEvent } from "../sockets/chat.socket";
 import { logCommunityUpdate } from "../services/community-insights";
+import { authorizeChannelTransfer } from "../services/channel-transfer-auth";
 
 const parseLimit = (value: unknown, defaultLimit = 20) => {
   const parsed = typeof value === "string" ? parseInt(value, 10) : NaN;
@@ -128,15 +129,17 @@ export const transferChannelOwnership = async (req: AuthRequest, res: Response):
   try {
     const userId = req.user?.userId;
     if (!userId) throw new AppError(401, "UNAUTHORIZED", "Please sign in to continue.");
-    const { targetUserId } = req.body;
-    const channel = await channelService.transferOwnership(req.params.id, userId, typeof targetUserId === "string" ? targetUserId : "");
+    const { targetUserId, password, code } = req.body || {};
+    const proof = await authorizeChannelTransfer(req.params.id, userId, req.user?.sessionId || "", targetUserId, password, code);
+    const channel = await channelService.transferOwnership(req.params.id, userId, typeof targetUserId === "string" ? targetUserId : "", proof);
     // Realtime: every subscriber's client must learn the new owner immediately.
     if (channel.conversationId) {
       broadcastMessageEvent(channel.conversationId, "conversations:refresh", { conversationId: channel.conversationId });
     }
     res.status(200).json(channel);
   } catch (error) {
-    sendError(res, error, { diagnostic: { action: "transferChannelOwnership", id: req.params.id } });
+    // Never log credential-bearing Prisma diagnostics or request bodies here.
+    sendError(res, error instanceof AppError ? error : new AppError(409, "CONFLICT", "Ownership transfer could not be completed. Refresh and verify your identity again."));
   }
 };
 
