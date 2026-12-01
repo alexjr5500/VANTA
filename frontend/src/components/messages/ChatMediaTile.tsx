@@ -23,17 +23,19 @@ export default function ChatMediaTile({ url, fileType, fileName, contain = false
     if (typeof IntersectionObserver === 'undefined') { setNear(true); return; }
     const observer = new IntersectionObserver(entries => {
       const visible = entries.some(entry => entry.isIntersecting);
-      setNear(visible);
-      if (!visible) setReady(false);
+      // Keep already-requested images mounted to avoid flicker and re-decoding.
+      // Videos still release their element outside the viewport.
+      if (visible || video) setNear(visible);
+      if (!visible && video) setReady(false);
     }, { rootMargin: '100px', threshold: 0 });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [saver, url]);
+  }, [saver, url, video]);
   useEffect(() => { setReady(false); setFailed(false); setDuration(0); }, [url]);
   useEffect(() => { if (!near || (saver && !url?.startsWith('blob:'))) setReady(false); }, [near, saver, url]);
   const local = Boolean(url?.startsWith('blob:'));
   const load = near && (!saver || local) && Boolean(url) && !failed;
-  return <div ref={ref} className="relative h-full w-full overflow-hidden bg-[#191824]">
+  return <div ref={ref} className="relative h-full w-full overflow-hidden bg-[var(--surface-secondary)]">
     {load && (video
       ? <video key={url} src={url} muted playsInline preload="metadata" aria-hidden="true" className={`h-full w-full ${contain ? 'object-contain' : 'object-cover'}`} onLoadedMetadata={event => { const media = event.currentTarget; if (Number.isFinite(media.duration)) { setDuration(media.duration); if (media.duration > .15 && media.readyState < 2) media.currentTime = .1; } }} onLoadedData={() => setReady(true)} onSeeked={() => setReady(true)} onError={() => setFailed(true)}/>
       : <img key={url} src={url} alt={fileName || 'Image attachment'} loading="lazy" decoding="async" referrerPolicy="no-referrer" className={`h-full w-full ${contain ? 'object-contain' : 'object-cover'}`} onLoad={() => setReady(true)} onError={() => setFailed(true)}/>)}
