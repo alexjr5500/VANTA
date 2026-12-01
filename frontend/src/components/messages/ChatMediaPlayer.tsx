@@ -6,6 +6,8 @@ import { ArrowLeft, Pause, Play } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useChatDataSaver } from '@/lib/chatDataSaver';
 import { getVoicePlaybackRate } from '@/lib/voicePlayback';
+import { API_BASE_URL } from '@/lib/api';
+import { canAnalyzeVoice, waveformFromSamples, WAVEFORM_BINS, WAVEFORM_MAX_BYTES, seekTime, mediaTime } from '@/lib/chatMediaPreview';
 import { getVoiceNoteFooterLabels } from './voiceNoteLayout';
 export { getVoiceNoteFooterLabels } from './voiceNoteLayout';
 
@@ -29,14 +31,34 @@ const formatVoiceTime = (seconds: number): string => {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 };
 
-/**
- * Deterministic waveform used by every voice note. A small fixed shape keeps
- * the notes compact and consistent without paying for audio analysis on every
- * message — the played portion is simply filled with the gold accent.
- */
-const VOICE_WAVE_BARS = [
-  34, 58, 42, 72, 50, 38, 64, 80, 46, 62, 36, 70, 54, 30, 60, 68, 44, 52, 76, 40, 66, 34, 56, 48, 72, 38, 58, 64, 42, 74,
-];
+// Only one voice note may play at a time, including across chat navigation.
+let playingVoice: HTMLAudioElement | null = null;
+
+async function readVoiceWaveform(src: string, signal: AbortSignal): Promise<number[]> {
+  const response = await fetch(src, { signal, credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' });
+  if (!response.ok || !response.body) throw Error('Audio unavailable');
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > WAVEFORM_MAX_BYTES) throw Error('Audio too large');
+      chunks.push(value);
+    }
+  } finally { await reader.cancel().catch(() => undefined); reader.releaseLock(); }
+  if (signal.aborted || !size) throw Error('Cancelled');
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  const context = new AudioContext({ sampleRate: 8000 });
+  try {
+    const audio = await context.decodeAudioData(bytes.buffer);
+    return waveformFromSamples(Array.from({ length: Math.min(2, audio.numberOfChannels) }, (_, i) => audio.getChannelData(i)));
+  } finally { await context.close().catch(() => undefined); }
+}
 
 export interface ChatMediaAttachment {
   url: string;
@@ -45,85 +67,92 @@ export interface ChatMediaAttachment {
 }
 
 /** Compact inline voice-note player used for AUDIO message attachments. */
-export function VoiceNotePlayer({ src, name, sentAt, isOwn = false }: { src: string; name?: string; sentAt?: string; isOwn?: boolean }) {
+export function VoiceNotePlayer({ src, name, sentAt, isOwn = false, fileSize }: { src: string; name?: string; sentAt?: string; isOwn?: boolean; fileSize?: number }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const analysisRef = useRef<AbortController | null>(null);
+  const attemptedRef = useRef(false);
   const dataSaver = useChatDataSaver();
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
-  const label = isPlaying ? 'Pause voice note' : `Play voice note${name ? `: ${name.replace(/\.[a-z0-9]+$/i, '')}` : ''}`;
+  const [waveform, setWaveform] = useState<number[] | null>(null);
+  const [speed, setSpeed] = useState(1);
+  const [error, setError] = useState('');
+  const label = isPlaying ? 'Pause voice note' : `Play voice note${name ? ': ' + name : ''}`;
 
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio) return;
-    const onTime = () => setProgress(audio.currentTime);
-    const onMeta = () => { if (Number.isFinite(audio.duration)) setDuration(audio.duration); };
-    const onEnd = () => { setIsPlaying(false); setProgress(0); };
-    const onPlay = () => setIsPlaying(true);
-    const onPause = () => setIsPlaying(false);
-    audio.addEventListener('timeupdate', onTime);
-    audio.addEventListener('loadedmetadata', onMeta);
-    audio.addEventListener('durationchange', onMeta);
-    audio.addEventListener('ended', onEnd);
-    audio.addEventListener('play', onPlay);
-    audio.addEventListener('pause', onPause);
+    attemptedRef.current = false;
+    setWaveform(null); setProgress(0); setDuration(0); setError(''); setIsPlaying(false);
+    setSpeed(getVoicePlaybackRate());
     return () => {
-      audio.removeEventListener('timeupdate', onTime);
-      audio.removeEventListener('loadedmetadata', onMeta);
-      audio.removeEventListener('durationchange', onMeta);
-      audio.removeEventListener('ended', onEnd);
-      audio.removeEventListener('play', onPlay);
-      audio.removeEventListener('pause', onPause);
+      analysisRef.current?.abort();
+      analysisRef.current = null;
+      if (audio) { audio.pause(); if (playingVoice === audio) playingVoice = null; }
     };
   }, [src]);
+  useEffect(() => { if (dataSaver) analysisRef.current?.abort(); }, [dataSaver]);
 
-  const togglePlay = () => {
+  const analyze = () => {
+    if (dataSaver || attemptedRef.current || !canAnalyzeVoice(src, API_BASE_URL, fileSize)) return;
+    attemptedRef.current = true;
+    const controller = new AbortController();
+    analysisRef.current = controller;
+    const timer = window.setTimeout(() => controller.abort(), 10000);
+    void readVoiceWaveform(src, controller.signal).then(values => {
+      if (!controller.signal.aborted) setWaveform(values);
+    }).catch(() => undefined).finally(() => window.clearTimeout(timer));
+  };
+  const togglePlay = async () => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (audio.paused) {
-      audio.playbackRate = getVoicePlaybackRate();
-      void audio.play().catch(() => undefined);
-    } else audio.pause();
+    if (!audio.paused) { audio.pause(); return; }
+    setError('');
+    if (audio.error) audio.load();
+    if (playingVoice && playingVoice !== audio) playingVoice.pause();
+    playingVoice = audio;
+    audio.playbackRate = speed;
+    try { await audio.play(); analyze(); }
+    catch { if (playingVoice === audio) playingVoice = null; setError('Playback unavailable. Tap to retry.'); }
   };
-
-  const activeBars = duration > 0 ? Math.round((progress / duration) * VOICE_WAVE_BARS.length) : 0;
+  const changeSpeed = () => {
+    const next = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1;
+    setSpeed(next);
+    if (audioRef.current) audioRef.current.playbackRate = next;
+  };
+  const seek = (value: number) => {
+    if (!audioRef.current || duration <= 0) return;
+    audioRef.current.currentTime = seekTime(value, duration);
+    setProgress(audioRef.current.currentTime);
+  };
+  const activeBars = duration > 0 ? Math.round((progress / duration) * WAVEFORM_BINS) : 0;
   const footer = getVoiceNoteFooterLabels(duration, sentAt);
-
-  return (
-    <div className="flex w-full max-w-[212px] select-none items-center gap-2">
-      {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-      <audio ref={audioRef} src={src} preload={dataSaver ? 'none' : 'metadata'} className="hidden" />
-      <button
-        type="button"
-        onClick={togglePlay}
-        aria-label={label}
-        className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#d6a83f]/15 text-[#f2c75c] transition hover:bg-[#d6a83f]/25 active:scale-90"
-      >
-        {isPlaying ? <Pause size={12} /> : <Play size={12} className="ml-0.5" />}
-      </button>
-      <div className="min-w-0 flex-1">
-        {/* Waveform / progress indicator */}
-        <div className="flex h-[20px] items-center gap-[2px]" aria-hidden="true">
-          {VOICE_WAVE_BARS.map((bar, index) => (
-            <span
-              key={index}
-              className={cn(
-                'w-[2.5px] rounded-full transition-colors duration-150',
-                index < activeBars ? 'bg-[#d6a83f]' : 'bg-white/[0.14]'
-              )}
-              style={{ height: `${bar}%` }}
-            />
-          ))}
+  return <div className="vanta-voice-note flex w-[248px] max-w-full select-none items-center gap-2">
+    <audio ref={audioRef} src={src} preload={dataSaver ? 'none' : 'metadata'} className="hidden"
+      onTimeUpdate={event => setProgress(event.currentTarget.currentTime)}
+      onLoadedMetadata={event => { if (Number.isFinite(event.currentTarget.duration)) setDuration(event.currentTarget.duration); }}
+      onDurationChange={event => { if (Number.isFinite(event.currentTarget.duration)) setDuration(event.currentTarget.duration); }}
+      onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)}
+      onEnded={() => { setIsPlaying(false); setProgress(0); if (audioRef.current) audioRef.current.currentTime = 0; }}
+      onError={() => setError('Playback unavailable. Tap to retry.')}/>
+    <button type="button" onClick={() => void togglePlay()} aria-label={label} className="vanta-voice-play bg-[#d6a83f]/15 text-[#f2c75c] grid h-11 w-11 shrink-0 place-items-center rounded-full">
+      {isPlaying ? <Pause size={18}/> : <Play size={18} className="ml-0.5 fill-current"/>}
+    </button>
+    <div className="min-w-0 flex-1">
+      <div className="relative flex h-8 items-center">
+        <div className="flex h-full w-full items-center justify-between gap-[2px]" aria-hidden="true">
+          {(waveform ?? Array(WAVEFORM_BINS).fill(.35)).map((bar, i) => <span key={i} className={cn('min-w-[2px] flex-1 rounded-full vanta-wave-bar', i < activeBars ? 'vanta-wave-played bg-[#d6a83f]' : 'bg-white/[0.14]')} style={{ height: Math.max(10, bar * 100) + '%' }}/>)}
         </div>
-        <div className="mt-0.5 flex items-center justify-between text-[9px] leading-none">
-          {footer.duration && <span className={cn('tabular-nums', isPlaying ? 'text-[#f2c75c]' : 'text-white/45')}>
-            {footer.duration}
-          </span>}
-          {footer.timestamp && <span className={cn('tabular-nums', isOwn ? 'text-white/75' : 'text-white/55')}>{footer.timestamp}</span>}
-        </div>
+        <input type="range" min={0} max={duration || 1} step={0.1} value={seekTime(progress, duration)} disabled={duration <= 0} onChange={event => seek(Number(event.target.value))} aria-label="Seek voice note" aria-valuetext={mediaTime(progress) + ' of ' + mediaTime(duration)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0 focus-visible:opacity-100 disabled:cursor-default"/>
       </div>
+      <div className="flex items-center justify-between gap-2 text-[10px] tabular-nums">
+        <span>{progress > 0 || isPlaying ? mediaTime(progress) + (footer.duration ? ' / ' + footer.duration : '') : footer.duration || 'Voice note'}</span>
+        {footer.timestamp && <span className={cn('opacity-80', isOwn && 'text-white/80')}>{footer.timestamp}</span>}
+      </div>
+      {error && <p className="mt-1 text-[10px]" role="status">{error}</p>}
     </div>
-  );
+    <button type="button" onClick={changeSpeed} aria-label={`Playback speed ${speed} times; change speed`} className="vanta-voice-speed text-[#f2c75c] min-h-11 shrink-0 rounded-lg px-1 text-xs font-semibold">{speed}×</button>
+  </div>;
 }
 // ============================================================================
 // VIDEO MESSAGE PREVIEW — small, clean, aspect-preserving preview in Chat.

@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
+const css = read('src/app/globals.css');
+const chat = read('src/app/chat/page.tsx');
+const calls = read('src/components/messages/ChatCallOverlay.tsx');
+const banner = read('src/components/messages/IncomingCallBanner.tsx');
+const gallery = read('src/components/messages/ChannelMediaGallery.tsx');
+const picker = read('src/components/messages/ChatEmojiPanel.tsx');
+describe('Direct messaging final polish contracts', () => {
+  it('shares messaging tokens without changing global theme preferences', () => {
+    expect(css).toContain('--chat-wall: #0b0b13');
+    expect(css).toContain('--chat-accent: #7236c9');
+    expect(css).toContain('--info-accent: var(--chat-accent-ink)');
+    expect(chat).toContain("'vanta-messaging-theme'");
+    expect(calls).toContain('bg-[var(--chat-wall)]');
+  });
+  it('honors reduced motion for chat, incoming calls and call overlays', () => {
+    for (const component of [chat, calls, banner]) {
+      expect(component).toContain('useReducedMotion()');
+      expect(component).toContain('initial={reduceMotion ? false');
+    }
+    expect(css).toContain('@media (prefers-reduced-motion: reduce)');
+  });
+  it('provides explicit focus targets and controls on small screens', () => {
+    expect(chat).toContain('aria-label="Message"');
+    expect(chat).toContain('aria-label="Search this chat"');
+    expect(chat).toContain('aria-label={selectedMessageIds.size > 0');
+    expect(css).toContain('--chat-target: 44px');
+    expect(css).toContain('@media (max-width: 360px)');
+    expect(css).toContain('grid-template-columns: repeat(auto-fit,minmax(44px,1fr))');
+    expect(picker).toContain('minmax(44px,1fr)');
+  });
+  it('keeps separate inset ownership for native legacy, global edge and gallery', () => {
+    expect(css).toContain('html.vanta-native-android:not(.vanta-native-global-edge)');
+    expect(css).toContain('--chat-safe-top: var(--vanta-edge-safe-top, 0px)');
+    expect(css).toContain('html.vanta-native-chat-edge.vanta-keyboard-overlap .vanta-direct-chat { padding-bottom: 0; }');
+    expect(gallery).toContain('vanta-direct-media-viewer');
+    expect(css).toContain('.vanta-direct-media-viewer > footer { padding-bottom: max(12px,var(--chat-safe-bottom)); }');
+  });
+  it('limits transform promotion to the actively swiped message', () => {
+    expect(chat).toContain("swipeOffset?.id === msg.id && 'will-change-transform'");
+    expect(chat).not.toContain('select-none will-change-transform');
+  });
+});
