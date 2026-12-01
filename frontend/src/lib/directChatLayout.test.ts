@@ -55,4 +55,13 @@ describe('Direct messaging in-flow layout contract', () => {
     expect(chat).toContain("activeConv.type !== 'direct' && selectedReactionMessage && visibleReactions.length > 0");
     expect(css).toContain('.vanta-direct-chat .vanta-chat-reaction-picker');
   });
+  it('reserves expression panel space and keeps media in the private attachment flow', () => {
+    expect(chat).toContain('<ChatEmojiPanel key={activeConversation}');
+    expect(chat).not.toContain('<EmojiPicker');
+    expect(chat).toContain('input?.blur();');
+    expect(chat).toContain('insertChatEmoji(messageInput, emoji, caret.start, caret.end)');
+    expect(chat).toContain('draftConversationRef.current === activeConversation');
+    expect(chat).toContain('chatMediaFile(media)');
+    expect(css).toContain('.vanta-direct-chat .vanta-chat-emoji-panel');
+  });
 });
