@@ -34,4 +34,19 @@ describe('Direct messaging in-flow layout contract', () => {
     expect(chat).toContain('if (initialScrollDoneRef.current && wasNearBottomRef.current) viewport.scrollTop = viewport.scrollHeight;');
     expect(chat).toContain('return () => observer.disconnect();');
   });
+  it('uses a separate jump control and observes both history and viewport size', () => {
+    expect(chat).toContain('aria-label="Jump to latest message"');
+    expect(chat).toContain('observer.observe(messagesContentRef.current)');
+    expect(chat).toContain('captureChatAnchor(currentViewport)');
+    expect(chat).toContain('restoreChatAnchor(viewport, pending.anchor)');
+    expect(chat).not.toContain('.scrollIntoView(');
+  });
+
+  it('keeps direct selection row geometry stable and excludes pending messages', () => {
+    expect(chat).toContain("activeConv.type === 'direct' ? 'vanta-direct-selectable rounded-xl'");
+    expect(chat).toContain('vanta-direct-selected');
+    expect(chat).toContain('Select all shown');
+    expect(chat).toContain('if (messages.some(message => message.id === id && message.pending)) return;');
+    expect(css).toContain('.vanta-direct-chat .vanta-direct-selected');
+  });
 });
