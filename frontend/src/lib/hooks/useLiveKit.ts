@@ -8,6 +8,7 @@ import { liveEncodingTier } from '@/lib/livePerformance';
 import type { LiveBenchmark } from '@/lib/liveBenchmark';
 import { createLiveKitTransport } from '@/lib/mediaTransport';
 import { observeViewerQuality } from '@/lib/liveKitViewerQuality';
+import { cloneRequestedPreviewTracks, stopPreviewClones, type PreviewCaptureClone } from '@/lib/previewCaptureReuse';
 
 function encodingFor(settings?: MediaTrackSettings | null) {
   const tier = liveEncodingTier(settings);
@@ -68,6 +69,7 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
   const roomRef = useRef<Room | null>(null);
   const benchmarkRef = useRef<LiveBenchmark | undefined>(undefined);
   const experimentalViewerRoom = useRef<Room | null>(null);
+  const previewClones = useRef(new Map<Room, PreviewCaptureClone[]>());
 
   useEffect(() => {
     if (!room || experimentalViewerRoom.current !== room) return;
@@ -94,6 +96,7 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
     setLiveKitToken(token);
     const benchmark = publish?.benchmark;
     benchmarkRef.current = benchmark;
+    let reuseRoom: Room | null = null;
 
     try {
       // Create new room if needed
@@ -316,17 +319,49 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
           simulcast: true,
         };
 
-        // LiveKit acquires the same selected hardware after the verified preview
-        // tracks are released. This avoids two simultaneous captures of one camera.
-        publish.mediaStream?.getTracks().forEach(track => track.stop());
-        const [cameraPub, micPub] = await Promise.all([
-          publish.camera
-            ? roomRef.current.localParticipant.setCameraEnabled(true, cameraCaptureOptions, publishOptions)
-            : Promise.resolve(undefined),
-          publish.microphone
-            ? roomRef.current.localParticipant.setMicrophoneEnabled(true, microphoneCaptureOptions)
-            : Promise.resolve(undefined),
-        ]);
+        // A/B candidate: only an explicitly opted-in host with a verified
+        // preview. Never acquire or publish additional devices, never use for
+        // guest promotion, and never fall back after an authorization error.
+        const reuse = benchmark?.role === 'host' && typeof window !== 'undefined' &&
+          new URLSearchParams(window.location.search).get('liveReuseCapture') === '1';
+        const publishingRoom = roomRef.current;
+        const participant = publishingRoom.localParticipant;
+        let cameraPub, micPub;
+        if (reuse) {
+          reuseRoom = publishingRoom;
+          if (previewClones.current.has(publishingRoom)) throw new Error('Preview capture already assigned');
+          const clones = cloneRequestedPreviewTracks(publish.mediaStream,publish);
+          previewClones.current.set(publishingRoom,clones);
+          const results = await Promise.allSettled(clones.map(async ({source,track}) => {
+            const pub = await participant.publishTrack(track, source === 'camera'
+              ? {...publishOptions,source:Track.Source.Camera}
+              : {source:Track.Source.Microphone});
+            if (pub.track?.mediaStreamTrack?.readyState !== 'live') throw new Error('Preview track publication unavailable');
+            return {source,pub};
+          }));
+          if (roomRef.current !== publishingRoom) throw new Error('Live startup was cancelled');
+          const failure = results.find(result => result.status === 'rejected');
+          if (failure?.status === 'rejected') throw failure.reason;
+          for (const result of results) {
+            if (result.status !== 'fulfilled') continue;
+            if (result.value.source === 'camera') cameraPub = result.value.pub;
+            else micPub = result.value.pub;
+          }
+          // Only stop the preview originals after both publications succeed.
+          // The SDK owns published clones; the camera hook owns originals.
+          publish.mediaStream?.getTracks().forEach(track => track.stop());
+        } else {
+          // Existing control path: release preview before reacquiring hardware.
+          publish.mediaStream?.getTracks().forEach(track => track.stop());
+          [cameraPub,micPub] = await Promise.all([
+            publish.camera
+              ? participant.setCameraEnabled(true,cameraCaptureOptions,publishOptions)
+              : Promise.resolve(undefined),
+            publish.microphone
+              ? participant.setMicrophoneEnabled(true,microphoneCaptureOptions)
+              : Promise.resolve(undefined),
+          ]);
+        }
 
         if (publish.camera) {
           let pub = cameraPub;
@@ -339,7 +374,9 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
           }
           const mt = pub?.track?.mediaStreamTrack;
           if (!mt || mt.readyState !== 'live') throw new Error('Camera was not published');
-          await applyContinuousAutofocus(mt);
+          // Reused capture has already received preview autofocus settings.
+          // Preserve the control path until the candidate is measured.
+          if (!reuse) await applyContinuousAutofocus(mt);
         }
         if (publish.microphone) {
           let mpub = micPub;
@@ -364,6 +401,21 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
       setIsMicrophoneOn(mic);
 
     } catch (err: any) {
+      if (reuseRoom) {
+        stopPreviewClones(previewClones.current.get(reuseRoom) ?? []);
+        previewClones.current.delete(reuseRoom);
+        await createLiveKitTransport(reuseRoom).leave().catch(() => undefined);
+        if (roomRef.current === reuseRoom) {
+          roomRef.current = null;
+          setRoom(null);
+          setLocalParticipant(null);
+          setParticipants([]);
+          setParticipantCount(0);
+          setIsCameraOn(false);
+          setIsMicrophoneOn(false);
+          setConnectionState(ConnectionState.Disconnected);
+        }
+      }
       benchmark?.finish('failed');
       console.error('LiveKit connection error:', err);
       setError(err.message || 'Failed to connect to the stream');
@@ -377,6 +429,8 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
     benchmarkRef.current?.finish('ended');
     benchmarkRef.current = undefined;
     if (roomRef.current) {
+      stopPreviewClones(previewClones.current.get(roomRef.current) ?? []);
+      previewClones.current.delete(roomRef.current);
       void createLiveKitTransport(roomRef.current).leave().catch(() => undefined);
     }
     // Fully release the Room instance. `connect` re-creates a fresh Room (and
@@ -442,6 +496,8 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
     return () => {
       benchmarkRef.current?.finish('ended');
       benchmarkRef.current = undefined;
+      for (const clones of previewClones.current.values()) stopPreviewClones(clones);
+      previewClones.current.clear();
       if (roomRef.current) {
         void createLiveKitTransport(roomRef.current).leave().catch(() => undefined);
         roomRef.current = null;
