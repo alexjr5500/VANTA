@@ -3827,6 +3827,14 @@ html.light .vanta-direct-chat .vanta-bubble-own :is([class~="text-white"],[class
   color: var(--chat-ink);
   border-color: var(--chat-border);
 }
+html.vanta-keyboard-overlap .vanta-direct-chat .vanta-chat-emoji-panel {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+html.vanta-keyboard-overlap .vanta-direct-chat .vanta-chat-emoji-panel > div:last-child {
+  flex: 1 0 auto;
+  min-height: 44px;
+}
 .vanta-direct-chat .vanta-chat-expression-search {
   background: var(--chat-input);
   color: var(--chat-ink);
