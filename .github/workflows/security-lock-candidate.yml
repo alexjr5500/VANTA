@@ -1,0 +1,40 @@
+name: Generate candidate dependency lockfile
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/security-lock-candidate.yml'
+      - 'package.json'
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate candidate from npm registry
+        run: npm install --package-lock-only --ignore-scripts --no-fund --no-audit
+      - name: Print changed lock entries for review
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const cp = require('child_process');
+          const old = JSON.parse(cp.execFileSync('git',['show','HEAD:package-lock.json']));
+          const next = JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          for (const k of new Set([...Object.keys(old.packages),...Object.keys(next.packages)])) {
+            if (JSON.stringify(old.packages[k]) !== JSON.stringify(next.packages[k])) console.log('LOCK_CHANGE '+JSON.stringify([k,next.packages[k] || null]));
+          }
+          console.log('LOCK_SHA256 '+require('crypto').createHash('sha256').update(JSON.stringify(next)).digest('hex'));
+          NODE
+      - name: Verify candidate frontend audit
+        run: npm audit --workspace=frontend --audit-level=moderate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: candidate-root-lockfile
+          path: package-lock.json
