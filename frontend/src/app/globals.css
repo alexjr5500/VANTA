@@ -3528,58 +3528,6 @@ html.vanta-native-android .vanta-entity-create footer {
 }
 
 
-/* Direct messages: floating mobile controls and Telegram-style low-contrast
-   doodle wallpaper. Group/channel surfaces intentionally retain their UI. */
-.vanta-direct-chat { background: #102230; }
-.vanta-direct-wallpaper {
-  background-color: #122332 !important;
-  background-image: url('/media/chat-doodles.svg') !important;
-  background-size: 320px 320px !important;
-  background-repeat: repeat !important;
-}
-.vanta-direct-header {
-  height: 74px !important;
-  min-height: 74px !important;
-  padding: 8px 10px !important;
-  gap: 8px;
-  border-bottom: 0 !important;
-  background: #102230 !important;
-}
-.vanta-direct-header > div:first-child { flex: 1 1 auto; min-width: 0; gap: 7px; }
-.vanta-direct-header > div:first-child > button:first-child {
-  flex: 0 0 50px; width: 50px; height: 54px; border-radius: 999px;
-  background: #263446; color: white;
-}
-.vanta-direct-header > div:first-child > button:nth-child(2) {
-  flex: 1 1 auto; min-width: 0; height: 54px;
-  gap: 9px; padding: 0 9px; border-radius: 999px;
-  background: #263446;
-}
-.vanta-direct-header > div:first-child > button:nth-child(2) > div:last-child { flex: 1 1 auto; min-width: 0; }
-.vanta-direct-header > div:first-child > button:nth-child(2) p:first-child { font-size: 16px; line-height: 1.25; }
-.vanta-direct-header > div:first-child > button:nth-child(2) p:last-child { font-size: 12px; }
-.vanta-direct-header > div:last-child {
-  flex: 0 0 auto; min-width: 80px; height: 54px; padding: 0 4px;
-  border-radius: 999px; background: #263446;
-}
-.vanta-direct-header > div:last-child .btn-icon { width: 35px; height: 44px; color: #fff; }
-.vanta-direct-chat .chat-bubble-text { padding: 2px 4px; }
-.vanta-direct-chat .chat-bubble-text > p { line-height: 1.35; }
-.vanta-direct-composer { background: #102230; }
-.vanta-direct-input-row { min-height: 52px; }
-.vanta-direct-input-row > div.relative.flex-1 textarea {
-  background: #263648; border-radius: 999px;
-  min-height: 48px; padding-top: 13px; padding-bottom: 11px;
-}
-@media (max-width: 380px) {
-  .vanta-direct-header { padding-left: 6px !important; padding-right: 6px !important; gap: 5px; }
-  .vanta-direct-header > div:first-child > button:first-child { flex-basis: 44px; width: 44px; }
-  .vanta-direct-header > div:last-child { min-width: 73px; }
-  .vanta-direct-header > div:last-child .btn-icon { width: 31px; }
-  .vanta-direct-input-row { gap: 4px; }
-  .vanta-direct-input-row > button { width: 32px !important; }
-}
-
 /* Keep published mentions and hashtags gold even when a generic anchor style wins. */
 a.vanta-inline-tag, a.vanta-inline-tag:visited, a.vanta-inline-tag:hover, a.vanta-inline-tag:active {
   color: #dfbd55 !important;
@@ -3770,73 +3718,74 @@ html.vanta-native-android .vanta-creator-bottom-nav { padding-bottom: 0; }
 }
 
 
-/* Floating direct conversation surfaces. Keep selection and search in normal
-   flow, and overlap only the base composer row so expanded drafts/replies
-   retain their natural height. The final message has matching scroll space. */
+/* Direct conversations: one in-flow header, one scrollable history and one
+   in-flow composer/selection footer. No guessed chrome overlap or spacers. */
 .vanta-direct-chat {
-  --chat-wall: #122332;
-  --chat-glass: rgba(37, 52, 68, .84);
-  --chat-glass-border: rgba(255,255,255,.13);
-  --chat-ink: #f5f7fa;
-  --chat-muted: #aebdcb;
-  --chat-peer: #263849;
-  --chat-header-overlap: 74px;
-  --chat-composer-overlap: 54px;
+  --chat-wall: #0b0b13;
+  --chat-chrome: #11111b;
+  --chat-input: #222231;
+  --chat-border: rgba(255,255,255,.12);
+  --chat-ink: #f5f5fa;
+  --chat-muted: #b8b8ca;
+  --chat-peer: #23232f;
+  --chat-accent: #7236c9;
   background: var(--chat-wall);
 }
 html.light .vanta-direct-chat {
-  --chat-wall: #e6edf3;
-  --chat-glass: rgba(250,252,255,.88);
-  --chat-glass-border: rgba(37,58,83,.18);
-  --chat-ink: #172b40;
-  --chat-muted: #506478;
+  --chat-wall: #f2eff8;
+  --chat-chrome: #faf8ff;
+  --chat-input: #eae5f4;
+  --chat-border: rgba(47,31,80,.16);
+  --chat-ink: #211a32;
+  --chat-muted: #625873;
   --chat-peer: #fff;
 }
 .vanta-direct-chat .vanta-direct-wallpaper {
   background-color: var(--chat-wall) !important;
-  background-size: 208px 208px !important;
+  background-image: radial-gradient(ellipse at 100% 0%, rgba(111,54,194,.12), transparent 48%) !important;
+  margin: 0;
+  padding: 16px 12px 20px;
+  scroll-padding: 12px 0;
 }
-.vanta-direct-chat .vanta-direct-header {
-  background: transparent !important;
+.vanta-direct-chat .vanta-direct-header,
+.vanta-direct-chat .vanta-direct-selection-header {
+  flex-shrink: 0;
+  height: 64px;
+  min-height: 64px;
+  padding: 6px 10px;
+  gap: 6px;
+  background: var(--chat-chrome) !important;
+  border-bottom: 1px solid var(--chat-border);
+  color: var(--chat-ink);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  pointer-events: none;
 }
-.vanta-direct-header > div:first-child > button,
-.vanta-direct-header > div:last-child {
-  pointer-events: auto;
-  background: var(--chat-glass) !important;
-  border: 1px solid var(--chat-glass-border);
-  box-shadow: 0 3px 14px rgba(10,23,38,.12);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
+.vanta-direct-header > div:first-child { flex: 1 1 auto; min-width: 0; gap: 6px; }
+.vanta-direct-header > div:first-child > button:first-child {
+  flex: 0 0 44px; width: 44px; height: 44px; border-radius: 999px;
+  color: var(--chat-ink);
 }
-.vanta-direct-header > div:first-child > button:first-child,
-.vanta-direct-header > div:last-child .btn-icon,
-.vanta-direct-header > div:first-child > button:nth-child(2) p:first-child { color: var(--chat-ink); }
-.vanta-direct-header > div:first-child > button:nth-child(2) p:last-child { color: var(--chat-muted); }
-.vanta-floating-chat .vanta-direct-wallpaper {
-  margin-top: calc(-1 * var(--chat-header-overlap));
-  padding-top: calc(var(--chat-header-overlap) + 12px);
-  scroll-padding-top: var(--chat-header-overlap);
+.vanta-direct-header > div:first-child > button:nth-child(2) {
+  flex: 1 1 auto; min-width: 0; min-height: 44px; gap: 8px;
 }
-.vanta-floating-chat:has(> .vanta-direct-composer) .vanta-direct-wallpaper {
-  padding-bottom: calc(var(--chat-composer-overlap) + 20px);
-  scroll-padding-bottom: calc(var(--chat-composer-overlap) + 12px);
+.vanta-direct-header > div:first-child > button:nth-child(2) > div:last-child { flex: 1 1 auto; min-width: 0; }
+.vanta-direct-header > div:first-child > button:nth-child(2) p:first-child { color: var(--chat-ink); font-size: 15px; line-height: 1.3; }
+.vanta-direct-header > div:first-child > button:nth-child(2) p:last-child { color: var(--chat-muted); font-size: 12px; }
+.vanta-direct-header > div:last-child { flex: 0 0 auto; gap: 0; }
+.vanta-direct-header > div:last-child .btn-icon { width: 44px; height: 44px; color: var(--chat-ink); }
+.vanta-direct-chat .vanta-direct-composer,
+.vanta-direct-chat .vanta-direct-selection-footer {
+  flex-shrink: 0;
+  margin: 0;
+  background: var(--chat-chrome) !important;
+  border-top: 1px solid var(--chat-border);
 }
-.vanta-floating-chat .vanta-direct-wallpaper > .sticky { bottom: calc(var(--chat-composer-overlap) + 12px); }
-.vanta-direct-chat .vanta-direct-composer { background: transparent; }
-.vanta-floating-chat .vanta-direct-composer { margin-top: calc(-1 * var(--chat-composer-overlap)); }
 .vanta-direct-input-row {
   min-height: 50px;
-  border-radius: 28px;
-  border: 1px solid var(--chat-glass-border);
-  background: var(--chat-glass);
+  border-radius: 26px;
+  border: 1px solid var(--chat-border);
+  background: var(--chat-input);
   padding: 3px 4px;
   gap: 2px;
-  box-shadow: 0 4px 18px rgba(10,23,38,.14);
-  /* A filter on this row would establish a containing block for popovers.
-     The composer is already translucent without changing their positioning. */
 }
 .vanta-direct-input-row > div.relative.flex-1 { min-width: 0; }
 .vanta-direct-input-row > div.relative.flex-1 > div:not(.absolute),
@@ -3852,55 +3801,32 @@ html.light .vanta-direct-chat {
 .vanta-direct-input-row textarea::placeholder { color: var(--chat-muted); }
 .vanta-direct-input-row > button { width: 44px !important; min-width: 44px; height: 44px !important; }
 .vanta-direct-input-row > :is(.vanta-composer-attachment,.vanta-composer-emoji) { color: var(--chat-muted); background: transparent; }
-.vanta-direct-chat .chat-bubble-text { padding: 2px 3px; font-size: 14px; border-radius: 14px; }
-.vanta-direct-chat .chat-bubble-text > p { line-height: 1.35; }
+.vanta-direct-chat .vanta-direct-primary-action { background: var(--chat-accent); color: white; }
+.vanta-direct-chat .vanta-direct-primary-action:hover { background: #5f2eae; }
+.vanta-direct-chat .chat-bubble-text { padding: 2px 3px; font-size: 14px; border-radius: 16px; }
+.vanta-direct-chat .chat-bubble-text > p { line-height: 1.45; }
 .vanta-direct-chat .vanta-bubble-peer { background: var(--chat-peer); color: var(--chat-ink); }
-/* An inset tail corner avoids clipping embedded media and keeps long text safe. */
-.vanta-direct-chat .vanta-bubble-tail.vanta-bubble-own { border-bottom-right-radius: 2px; }
-.vanta-direct-chat .vanta-bubble-tail.vanta-bubble-peer { border-bottom-left-radius: 2px; }
+.vanta-direct-chat .vanta-bubble-own { background: linear-gradient(135deg,#7134c6,#5426a1); color: #fff; }
+.vanta-direct-chat .vanta-bubble-tail.vanta-bubble-own { border-bottom-right-radius: 3px; }
+.vanta-direct-chat .vanta-bubble-tail.vanta-bubble-peer { border-bottom-left-radius: 3px; }
+.vanta-direct-chat .vanta-message-time { font-size: 11px; }
+.vanta-direct-chat .vanta-bubble-peer .vanta-message-time { color: var(--chat-muted); }
+.vanta-direct-chat .vanta-chat-date { background: var(--chat-input); color: var(--chat-muted); }
 html.light .vanta-direct-chat .vanta-bubble-own,
 html.light .vanta-direct-chat .vanta-bubble-own :is([class~="text-white"],[class~="text-white/75"],[class~="text-white/85"],[class~="text-white/60"],[class~="text-white/50"],[class~="text-white/40"]) { color: #fff; }
-.vanta-direct-chat :is(button,textarea):focus-visible { outline: 2px solid #d6a83f; outline-offset: 1px; }
-@media (max-width: 380px) {
-  .vanta-direct-input-row { gap: 1px; }
-  .vanta-direct-input-row > button { width: 44px !important; }
-}
+.vanta-direct-chat :is(button,textarea):focus-visible { outline: 2px solid #a78bfa; outline-offset: 1px; }
 
-/* Native opt-in supplies CSS-pixel insets only for a normal direct chat.
-   Older APKs never receive this class and keep their original layout. */
+/* Native chat edge opt-in supplies actual CSS-pixel insets. Reserve them at
+   the pane boundary once, for both the normal and selection layouts. Older
+   APKs reserve system bars natively and must not get a second web inset. */
 html.vanta-native-chat-edge .vanta-direct-chat {
-  --chat-header-overlap: calc(74px + var(--vanta-chat-safe-top, 0px));
-  --chat-composer-overlap: calc(54px + var(--vanta-chat-safe-bottom, 0px));
+  padding-top: var(--vanta-chat-safe-top, 0px);
+  padding-bottom: var(--vanta-chat-safe-bottom, 0px);
 }
-html.vanta-native-chat-edge .vanta-direct-chat .vanta-direct-header {
-  height: var(--chat-header-overlap) !important;
-  min-height: var(--chat-header-overlap) !important;
-  padding-top: calc(8px + var(--vanta-chat-safe-top, 0px)) !important;
-}
-html.vanta-native-android.vanta-native-chat-edge .vanta-direct-chat .vanta-direct-composer {
-  padding-bottom: calc(6px + var(--vanta-chat-safe-bottom, 0px)) !important;
-}
-/* Use a non-interactive glass backing so fixed call-menu dismiss layers
-   and mention popovers do not acquire a filtered containing block. */
-.vanta-direct-header > div:last-child, .vanta-direct-input-row {
-  position: relative;
-  isolation: isolate;
-  background: transparent !important;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-.vanta-direct-header > div:last-child::before, .vanta-direct-input-row::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  background: var(--chat-glass);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-}
-
+html.vanta-native-chat-edge.vanta-keyboard-overlap .vanta-direct-chat { padding-bottom: 0; }
+html.vanta-native-android.vanta-native-chat-edge .vanta-direct-chat .vanta-direct-selection-footer { padding-bottom: 8px; }
+html:not(.vanta-native-android) .vanta-direct-chat { padding-top: env(safe-area-inset-top, 0px); }
+html.vanta-keyboard-overlap .vanta-direct-chat :is(.vanta-direct-composer,.vanta-direct-selection-footer) { padding-bottom: 8px; }
 
 /* Native edge-to-edge rollout: the updated APK supplies actual system-bar
    insets after the web surface opts in. Existing browser and APK layouts are
