@@ -64,4 +64,18 @@ describe('Direct messaging final polish contracts', () => {
     expect(poll).toContain('setPollSubmitting(false)');
     expect(chat).toContain('disabled={pollSubmitting || specialSending}');
   });
+  it('keeps media playback and profile rendering lightweight', () => {
+    const player = read('src/components/messages/ChatMediaPlayer.tsx');
+    const info = read('src/components/messages/DirectConversationInfo.tsx');
+    expect(player).toContain('preload="none" className="hidden"');
+    expect(player).toContain('request !== playRequestRef.current');
+    expect(player).toContain('if (playingVoice === audio && !audio.paused) analyze()');
+    expect(gallery).toContain('next===index');
+    expect(gallery).not.toContain('border-violet-400');
+    expect(info).toContain('p.media.slice(0, visibleCount)');
+    expect(info).toContain('Show more {tab}');
+    expect(chat).toContain('vanta-direct-attachment-actions');
+    expect(chat).not.toContain('initial={reduceMotion ? false : { scale: 0 }}');
+    expect(css).toContain('grid-template-columns: repeat(4, minmax(0,1fr));');
+  });
 });
