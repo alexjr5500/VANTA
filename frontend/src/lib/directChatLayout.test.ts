@@ -72,4 +72,12 @@ describe('Direct messaging in-flow layout contract', () => {
     expect(chat).toContain('vanta-direct-info-shell overflow-hidden');
     expect(css).toContain('.vanta-direct-info-shell');
   });
+  it('preserves original media in direct galleries and defers external media links', () => {
+    expect(chat).toContain('<ChatMediaTile key={att.url}');
+    expect(chat).toContain("activeConv.type === 'channel' || activeConv.type === 'direct' ? mediaAtts");
+    expect(chat).toContain('album: directArchive.media');
+    expect(chat).toContain('fileSize={att.fileSize}');
+    expect(chat).toContain('Open link</span>');
+    expect(css).toContain('.vanta-direct-chat .vanta-direct-media-grid');
+  });
 });
