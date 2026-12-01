@@ -1,4 +1,4 @@
-jest.mock('../prisma', () => ({ prisma: { group: { findUnique: jest.fn() }, channel: { findUnique: jest.fn() }, message: { count: jest.fn() }, participant: { count: jest.fn() }, securityLog: { findMany: jest.fn() } } }));
+jest.mock('../prisma', () => ({ prisma: { group: { findUnique: jest.fn() }, channel: { findUnique: jest.fn() }, message: { count: jest.fn(), findMany: jest.fn() }, channelPostView: { count: jest.fn() }, channelPostComment: { count: jest.fn() }, messageReaction: { count: jest.fn() }, participant: { count: jest.fn() }, securityLog: { findMany: jest.fn() } } }));
 jest.mock('../security/auditLog', () => ({ auditLog: { log: jest.fn().mockResolvedValue(undefined) } }));
 jest.mock('../security/config', () => ({ config: { auditLog: { enabled: true } } }));
 import { prisma } from '../prisma';
@@ -19,6 +19,12 @@ describe('Community insights', () => {
     expect(prisma.message.count).not.toHaveBeenCalled();
     expect(prisma.securityLog.findMany).not.toHaveBeenCalled();
   });
+  it('does not query engagement for ordinary channel subscribers', async () => {
+    (prisma.channel.findUnique as jest.Mock).mockResolvedValue({ ownerId: 'owner', conversationId: 'chat', members: [{ role: 'MEMBER' }], _count: { members: 8 } });
+    expect(await getCommunityInsights('channel', 'c1', 'member')).toBeNull();
+    expect(prisma.channelPostView.count).not.toHaveBeenCalled();
+    expect(prisma.message.findMany).not.toHaveBeenCalled();
+  });
   it('returns only explicitly scoped and redacted audit rows', () => {
     const row = { id: 'a', action: 'GROUP_SETTINGS_UPDATED', metadata: JSON.stringify({ groupId: 'g1', ip: 'secret', other: 'private' }), createdAt: new Date(), user: { username: 'admin' }, ipAddress: 'secret' };
     expect(safeCommunityAction('group', 'g2', row)).toBeNull();
@@ -31,7 +37,13 @@ describe('Community insights', () => {
     (prisma.message.count as jest.Mock).mockResolvedValue(12);
     (prisma.participant.count as jest.Mock).mockResolvedValue(3);
     (prisma.securityLog.findMany as jest.Mock).mockResolvedValue([]);
-    expect(await getCommunityInsights('channel', 'channel1', 'admin')).toMatchObject({ members: 10, messagesLast7Days: 12, currentMembersJoinedLast7Days: 3, recentActions: [] });
+    (prisma.channelPostView.count as jest.Mock).mockResolvedValue(15);
+    (prisma.channelPostComment.count as jest.Mock).mockResolvedValue(4);
+    (prisma.messageReaction.count as jest.Mock).mockResolvedValue(6);
+    (prisma.message.findMany as jest.Mock).mockResolvedValue([]);
+    expect(await getCommunityInsights('channel', 'channel1', 'admin')).toMatchObject({ members: 10, messagesLast7Days: 12, currentMembersJoinedLast7Days: 3, recentActions: [], channelEngagement: { views: 15, comments: 4, reactions: 6, topPosts: [] } });
+    for (const model of [prisma.channelPostView, prisma.channelPostComment, prisma.messageReaction]) expect(model.count).toHaveBeenCalledWith({ where: expect.objectContaining({ message: { conversationId: 'c1', deletedAt: null, moderationRemovedAt: null } }) });
+    expect(prisma.message.findMany).toHaveBeenCalledWith(expect.objectContaining({ take: 5, where: expect.objectContaining({ conversationId: 'c1', deletedAt: null, moderationRemovedAt: null }) }));
     expect(prisma.message.count).toHaveBeenCalledWith({ where: expect.objectContaining({ conversationId: 'c1', deletedAt: null, moderationRemovedAt: null }) });
     expect(prisma.securityLog.findMany).toHaveBeenCalledWith(expect.objectContaining({ take: 50, where: expect.objectContaining({ metadata: { contains: '"channelId":"channel1"' } }) }));
   });
