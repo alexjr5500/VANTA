@@ -1,0 +1,19 @@
+name: Live QA frontend isolation check
+on:
+  push:
+    branches: [qa/live-frontend-isolation]
+permissions:
+  contents: read
+jobs:
+  config:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check frontend/next.config.mjs
+      - run: node --test frontend/scripts/live-qa-config.test.mjs

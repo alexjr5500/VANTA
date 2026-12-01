@@ -1,6 +1,9 @@
 // @ts-check
 
 import { createRequire } from 'node:module';
+import { liveQaConfig } from './scripts/live-qa-config.mjs';
+
+const qa = liveQaConfig();
 
 // `allowedDevOrigins` (the dev-server origin allow-list used for physical-phone
 // LAN testing) was added in Next.js 15.0.0. Read the installed Next version and
@@ -76,7 +79,8 @@ const nextConfig = {
       {
         source: '/:path*',
         headers: [
-          { key: 'X-DNS-Prefetch-Control', value: 'on' },
+          { key: 'X-DNS-Prefetch-Control', value: qa ? 'off' : 'on' },
+          ...(qa ? [{ key: 'Content-Security-Policy', value: qa.csp }, { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }] : []),
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
@@ -88,10 +92,10 @@ const nextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), display-capture=(self), geolocation=(self), interest-cohort=()' },
         ],
       },
-      {
+      ...(!qa ? [{
         source: '/gomine-visit.html',
         headers: [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }, { key: 'Content-Security-Policy', value: "frame-ancestors 'self'; sandbox allow-scripts; default-src 'none'; script-src https://app.gomine.social; connect-src https://app.gomine.social; img-src https://app.gomine.social" }],
-      },
+      }] : []),
       {
         source: '/images/:path*',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
