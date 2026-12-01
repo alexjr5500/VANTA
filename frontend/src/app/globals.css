@@ -4422,3 +4422,26 @@ html.light .vanta-channel-settings :is([class~="text-[#f2c75c]"],[class~="text-[
 /* Channel chrome inherits VANTA semantic tokens in both themes. */
 .vanta-channel-screen .vanta-channel-composer :is(textarea,[class~="bg-[#27313d]"],[class~="bg-[#354252]"]) { background: var(--surface-secondary); color: var(--text-primary); }
 :is(.vanta-channel-screen,.vanta-channel-info,.vanta-channel-settings) :is([class~="text-[#f2c75c]"],[class~="text-[#d6a83f]"]) { color: var(--active); }
+
+/* Direct attachment controls stay visible instead of hiding actions offscreen. */
+.vanta-direct-chat .vanta-direct-attachment-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  gap: 4px;
+  padding-inline: 8px;
+  overflow: visible;
+}
+.vanta-direct-chat .vanta-direct-attachment-actions > button {
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 2px;
+  color: var(--chat-ink);
+}
+.vanta-direct-chat .vanta-direct-attachment-actions > button:first-child {
+  color: var(--chat-accent-ink);
+}
+.vanta-direct-chat .vanta-direct-attachment-actions svg { width: 20px; height: 20px; }
+.vanta-direct-info-shortcut { min-height: 60px; }
+@media (max-height: 450px) and (orientation: landscape) {
+  .vanta-direct-chat .vanta-direct-attachment-actions { grid-template-columns: repeat(7,minmax(0,1fr)); }
+}
