@@ -3817,6 +3817,22 @@ html.light .vanta-direct-chat .vanta-bubble-own,
 html.light .vanta-direct-chat .vanta-bubble-own :is([class~="text-white"],[class~="text-white/75"],[class~="text-white/85"],[class~="text-white/60"],[class~="text-white/50"],[class~="text-white/40"]) { color: #fff; }
 .vanta-direct-chat :is(button,textarea):focus-visible { outline: 2px solid #a78bfa; outline-offset: 1px; }
 
+/* Stable media dimensions before network or image decoding completes. */
+.vanta-direct-chat .vanta-direct-media-grid { width: min(288px, 67vw); max-width: 100%; }
+.vanta-direct-chat .vanta-voice-note { color: var(--chat-ink); }
+.vanta-direct-chat .vanta-voice-play, .vanta-direct-chat .vanta-voice-speed {
+  color: var(--chat-ink);
+  background: rgba(139,92,246,.20);
+}
+.vanta-direct-chat .vanta-wave-bar { background: rgba(167,139,250,.38); }
+.vanta-direct-chat .vanta-wave-played { background: #a78bfa; }
+.vanta-direct-chat .vanta-bubble-own .vanta-voice-note { color: #fff; }
+.vanta-direct-chat .vanta-bubble-own .vanta-voice-play,
+.vanta-direct-chat .vanta-bubble-own .vanta-voice-speed { background: rgba(255,255,255,.18); color: #fff; }
+.vanta-direct-chat .vanta-bubble-own .vanta-wave-bar { background: rgba(255,255,255,.38); }
+.vanta-direct-chat .vanta-bubble-own .vanta-wave-played { background: #fff; }
+.vanta-direct-chat .vanta-voice-note input:focus-visible { outline: 2px solid #a78bfa; outline-offset: 2px; }
+
 /* Direct conversation profile: independent from legacy group/channel info. */
 .vanta-direct-info-shell {
   --info-bg: #0b0b13;
