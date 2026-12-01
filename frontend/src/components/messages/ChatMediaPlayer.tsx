@@ -71,6 +71,8 @@ export function VoiceNotePlayer({ src, name, sentAt, isOwn = false, fileSize }: 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const analysisRef = useRef<AbortController | null>(null);
   const attemptedRef = useRef(false);
+  const analysisTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const playRequestRef = useRef(0);
   const dataSaver = useChatDataSaver();
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -86,12 +88,21 @@ export function VoiceNotePlayer({ src, name, sentAt, isOwn = false, fileSize }: 
     setWaveform(null); setProgress(0); setDuration(0); setError(''); setIsPlaying(false);
     setSpeed(getVoicePlaybackRate());
     return () => {
+      playRequestRef.current += 1;
+      if (analysisTimerRef.current !== null) clearTimeout(analysisTimerRef.current);
+      analysisTimerRef.current = null;
       analysisRef.current?.abort();
       analysisRef.current = null;
       if (audio) { audio.pause(); if (playingVoice === audio) playingVoice = null; }
     };
   }, [src]);
-  useEffect(() => { if (dataSaver) analysisRef.current?.abort(); }, [dataSaver]);
+  useEffect(() => {
+    if (dataSaver) {
+      if (analysisTimerRef.current !== null) clearTimeout(analysisTimerRef.current);
+      analysisTimerRef.current = null;
+      analysisRef.current?.abort();
+    }
+  }, [dataSaver]);
 
   const analyze = () => {
     if (dataSaver || attemptedRef.current || !canAnalyzeVoice(src, API_BASE_URL, fileSize)) return;
@@ -106,14 +117,27 @@ export function VoiceNotePlayer({ src, name, sentAt, isOwn = false, fileSize }: 
   const togglePlay = async () => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (!audio.paused) { audio.pause(); return; }
+    if (!audio.paused || playingVoice === audio) { playRequestRef.current += 1; audio.pause(); if (playingVoice === audio) playingVoice = null; return; }
+    const request = ++playRequestRef.current;
     setError('');
     if (audio.error) audio.load();
     if (playingVoice && playingVoice !== audio) playingVoice.pause();
     playingVoice = audio;
     audio.playbackRate = speed;
-    try { await audio.play(); analyze(); }
-    catch { if (playingVoice === audio) playingVoice = null; setError('Playback unavailable. Tap to retry.'); }
+    try {
+      await audio.play();
+      if (request !== playRequestRef.current || playingVoice !== audio) return;
+      // Do not compete with the initial playback request for bandwidth/CPU.
+      if (analysisTimerRef.current !== null) clearTimeout(analysisTimerRef.current);
+      analysisTimerRef.current = setTimeout(() => {
+        analysisTimerRef.current = null;
+        if (playingVoice === audio && !audio.paused) analyze();
+      }, 1800);
+    } catch {
+      if (request !== playRequestRef.current || playingVoice !== audio) return;
+      playingVoice = null;
+      setError('Playback unavailable. Tap to retry.');
+    }
   };
   const changeSpeed = () => {
     const next = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1;
@@ -128,11 +152,11 @@ export function VoiceNotePlayer({ src, name, sentAt, isOwn = false, fileSize }: 
   const activeBars = duration > 0 ? Math.round((progress / duration) * WAVEFORM_BINS) : 0;
   const footer = getVoiceNoteFooterLabels(duration, sentAt);
   return <div className="vanta-voice-note flex w-[248px] max-w-full select-none items-center gap-2">
-    <audio ref={audioRef} src={src} preload={dataSaver ? 'none' : 'metadata'} className="hidden"
+    <audio ref={audioRef} src={src} preload="none" className="hidden"
       onTimeUpdate={event => setProgress(event.currentTarget.currentTime)}
       onLoadedMetadata={event => { if (Number.isFinite(event.currentTarget.duration)) setDuration(event.currentTarget.duration); }}
       onDurationChange={event => { if (Number.isFinite(event.currentTarget.duration)) setDuration(event.currentTarget.duration); }}
-      onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)}
+      onPlay={() => setIsPlaying(true)} onPause={() => { setIsPlaying(false); if (playingVoice === audioRef.current) playingVoice = null; if (analysisTimerRef.current !== null) clearTimeout(analysisTimerRef.current); analysisTimerRef.current = null; }}
       onEnded={() => { setIsPlaying(false); setProgress(0); if (audioRef.current) audioRef.current.currentTime = 0; }}
       onError={() => setError('Playback unavailable. Tap to retry.')}/>
     <button type="button" onClick={() => void togglePlay()} aria-label={label} className="vanta-voice-play bg-[#d6a83f]/15 text-[#f2c75c] grid h-11 w-11 shrink-0 place-items-center rounded-full">
@@ -222,13 +246,13 @@ export function VideoMessagePreview({
       />
       {/* Centered play affordance */}
       <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-        <span className="grid h-10 w-10 place-items-center rounded-full bg-black/55 text-white shadow-lg ring-1 ring-white/25 backdrop-blur-[2px] transition group-hover:bg-black/75 group-hover:scale-105">
+        <span className="grid h-10 w-10 place-items-center rounded-full bg-black/55 text-white shadow-lg ring-1 ring-white/25 transition group-hover:bg-black/75">
           <Play size={16} className="ml-0.5 fill-current" />
         </span>
       </span>
       {/* Duration badge */}
       {duration > 0 && (
-        <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded-md bg-black/60 px-1.5 py-0.5 text-[9px] font-medium tabular-nums text-white backdrop-blur-[1px]">
+        <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded-md bg-black/60 px-1.5 py-0.5 text-[9px] font-medium tabular-nums text-white">
           {formatVoiceTime(duration)}
         </span>
       )}
@@ -296,7 +320,7 @@ export function VideoFullscreenPlayer({
       <button
         type="button"
         onClick={onClose}
-        className="absolute left-3 top-[max(12px,env(safe-area-inset-top))] z-10 grid h-10 w-10 place-items-center rounded-full bg-black/50 text-white ring-1 ring-white/15 backdrop-blur-md transition hover:bg-black/75 active:scale-90"
+        className="absolute left-3 top-[max(12px,env(safe-area-inset-top))] z-10 grid h-10 w-10 place-items-center rounded-full bg-black/50 text-white ring-1 ring-white/15 transition hover:bg-black/75"
         aria-label="Close video player"
       >
         <ArrowLeft size={19} />

@@ -32,7 +32,9 @@ describe('Direct messaging in-flow layout contract', () => {
   it('only follows layout resize when the reader is already near the latest messages', () => {
     expect(chat).toContain('const observer = new ResizeObserver(');
     expect(chat).toContain('if (initialScrollDoneRef.current && wasNearBottomRef.current) viewport.scrollTop = viewport.scrollHeight;');
-    expect(chat).toContain('return () => observer.disconnect();');
+    expect(chat).toContain('observer.disconnect();');
+    expect(chat).toContain('geometry.height !== viewport.clientHeight || geometry.content !== viewport.scrollHeight');
+    expect(chat).toContain('directScrollGeometryRef.current = null');
   });
   it('uses a separate jump control and observes both history and viewport size', () => {
     expect(chat).toContain('aria-label="Jump to latest message"');

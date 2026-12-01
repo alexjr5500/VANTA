@@ -11,9 +11,11 @@ const gallery = read('src/components/messages/ChannelMediaGallery.tsx');
 const picker = read('src/components/messages/ChatEmojiPanel.tsx');
 describe('Direct messaging final polish contracts', () => {
   it('shares messaging tokens without changing global theme preferences', () => {
-    expect(css).toContain('--chat-wall: #0b0b13');
-    expect(css).toContain('--chat-accent: #7236c9');
+    expect(css).toContain('--chat-wall: #122332');
+    expect(css).toContain('--chat-accent: var(--active)');
     expect(css).toContain('--info-accent: var(--chat-accent-ink)');
+    expect(css).toContain("background-image: url('/media/chat-doodles.svg') !important;");
+    expect(css).not.toContain('--chat-accent: #7236c9');
     expect(chat).toContain("'vanta-messaging-theme'");
     expect(calls).toContain('bg-[var(--chat-wall)]');
   });
@@ -43,5 +45,37 @@ describe('Direct messaging final polish contracts', () => {
   it('limits transform promotion to the actively swiped message', () => {
     expect(chat).toContain("swipeOffset?.id === msg.id && 'will-change-transform'");
     expect(chat).not.toContain('select-none will-change-transform');
+  });
+  it('limits obsolete conversation work and defers offscreen shared posts', () => {
+    const quote = read('src/components/social/QuoteEmbed.tsx');
+    expect(chat).toContain('historyAbortRef.current?.abort()');
+    expect(chat).toContain('signal: controller.signal');
+    expect(chat).toContain('!controller.signal.aborted');
+    expect(chat).toContain('const messagePresentation = useMemo(');
+    expect(chat).toContain("defer={activeConv.type === 'direct'}");
+    expect(quote).toContain('if (!shouldLoad) return;');
+    expect(quote).toContain('observer.disconnect()');
+    expect(chat).toContain('loading={index < 8 ? "eager" : "lazy"}');
+  });
+  it('shows poll progress from upload start and prevents cross-chat completion', () => {
+    const poll = chat.slice(chat.indexOf('const submitPoll = async'), chat.indexOf('const voteOnPoll'));
+    expect(poll.indexOf('setPollSubmitting(true)')).toBeLessThan(poll.indexOf('await apiUpload'));
+    expect(poll).toContain('if (activeConversationRef.current !== conversationId) return;');
+    expect(poll).toContain('setPollSubmitting(false)');
+    expect(chat).toContain('disabled={pollSubmitting || specialSending}');
+  });
+  it('keeps media playback and profile rendering lightweight', () => {
+    const player = read('src/components/messages/ChatMediaPlayer.tsx');
+    const info = read('src/components/messages/DirectConversationInfo.tsx');
+    expect(player).toContain('preload="none" className="hidden"');
+    expect(player).toContain('request !== playRequestRef.current');
+    expect(player).toContain('if (playingVoice === audio && !audio.paused) analyze()');
+    expect(gallery).toContain('next===index');
+    expect(gallery).not.toContain('border-violet-400');
+    expect(info).toContain('p.media.slice(0, visibleCount)');
+    expect(info).toContain('Show more {tab}');
+    expect(chat).toContain('vanta-direct-attachment-actions');
+    expect(chat).not.toContain('initial={reduceMotion ? false : { scale: 0 }}');
+    expect(css).toContain('grid-template-columns: repeat(4, minmax(0,1fr));');
   });
 });

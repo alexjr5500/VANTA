@@ -26,6 +26,7 @@ function formatSize(bytes?: number) {
 
 export default function DirectConversationInfo(p: Props) {
   const [tab, setTab] = useState<Tab>('media');
+  const [visibleCount, setVisibleCount] = useState(24);
   const [muteBusy, setMuteBusy] = useState(false);
   const muteLock = useRef(false);
   const mute = async () => {
@@ -42,9 +43,9 @@ export default function DirectConversationInfo(p: Props) {
       {p.username && <button type="button" onClick={p.onProfile} aria-label="View full profile" className="vanta-direct-info-icon grid h-11 w-11 shrink-0 place-items-center rounded-full"><User size={20}/></button>}
     </header>
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      <div className="mx-auto w-full max-w-xl space-y-4 px-4 pb-6 pt-5">
+      <div className="mx-auto w-full max-w-xl space-y-3 px-4 pb-6 pt-4">
         <div className="flex flex-col items-center gap-2 text-center">
-          <Avatar src={p.avatar} alt={p.name} size="xl" wrapperClassName="!h-24 !w-24" className="!h-24 !w-24"/>
+          <Avatar src={p.avatar} alt={p.name} size="xl" wrapperClassName="!h-20 !w-20" className="!h-20 !w-20"/>
           <h3 className="flex max-w-full items-center gap-1.5 break-words text-xl font-bold">{p.name}{p.verified && p.verificationType && <VerificationBadge verified type={p.verificationType} size="sm"/>}</h3>
           {p.username && <p className="vanta-direct-info-muted break-all text-sm">@{p.username}</p>}
           <p className="vanta-direct-info-muted flex items-center gap-1.5 text-xs">{p.online && <span className="h-2 w-2 rounded-full bg-emerald-500"/>}{p.presence}</p>
@@ -58,17 +59,18 @@ export default function DirectConversationInfo(p: Props) {
         <section className="vanta-direct-info-card overflow-hidden" aria-label="Shared content">
           <div className="px-4 pt-4"><h3 className="text-sm font-semibold">Shared content</h3><p className="vanta-direct-info-muted mt-1 text-xs">From loaded conversation history.</p></div>
           <div role="group" aria-label="Shared content type" className="mt-3 grid grid-cols-3 border-b">
-            {tabs.map(({id,label,Icon}) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className="vanta-direct-info-tab flex min-h-12 min-w-0 items-center justify-center gap-1.5 border-b-2 border-transparent text-xs font-semibold"><Icon size={15}/>{label} <span className="vanta-direct-info-muted">{p[id].length}</span></button>)}
+            {tabs.map(({id,label,Icon}) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => { setTab(id); setVisibleCount(24); }} className="vanta-direct-info-tab flex min-h-12 min-w-0 items-center justify-center gap-1.5 border-b-2 border-transparent text-xs font-semibold"><Icon size={15}/>{label} <span className="vanta-direct-info-muted">{p[id].length}</span></button>)}
           </div>
           <div className="p-3">
             {p.loading ? <p role="status" className="vanta-direct-info-muted flex items-center justify-center gap-2 py-8 text-sm"><Loader2 size={16} className="animate-spin"/>Loading history…</p> : p.failed ? <div role="alert" className="py-5 text-center text-sm"><p>History could not be loaded.</p><button type="button" onClick={p.onRetry} className="vanta-direct-info-load mt-3">Try again</button></div> : <>
               {count === 0 && <div className="vanta-direct-info-muted flex flex-col items-center gap-2 py-7 text-center text-sm"><Lock size={22}/><p>No {tab} in loaded messages.</p></div>}
-              {tab === 'media' && <div className="grid grid-cols-3 gap-1.5">{p.media.map((item,i) => <button key={item.messageId + ':' + (item.id || i)} type="button" aria-label={'Open ' + (item.fileName || item.fileType.toLowerCase())} onClick={() => p.onMedia(item)} className="vanta-direct-info-thumb relative aspect-square overflow-hidden rounded-xl">
+              {tab === 'media' && <div className="grid grid-cols-3 gap-1.5">{p.media.slice(0, visibleCount).map((item,i) => <button key={item.messageId + ':' + (item.id || i)} type="button" aria-label={'Open ' + (item.fileName || item.fileType.toLowerCase())} onClick={() => p.onMedia(item)} className="vanta-direct-info-thumb relative aspect-square overflow-hidden rounded-xl">
                 <ChatMediaTile key={item.url} url={item.url} fileType={item.fileType} fileName={item.fileName}/>
               </button>)}</div>}
-              {tab === 'files' && <div className="divide-y">{p.files.map((item,i) => <a key={item.messageId + ':' + (item.id || i)} href={item.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="vanta-direct-info-row"><span className="vanta-direct-info-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl">{item.fileType === 'AUDIO' ? <Music2 size={19}/> : <FileText size={19}/>}</span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{item.fileName || 'Shared file'}</span><span className="vanta-direct-info-muted text-xs">{formatSize(item.fileSize) || item.fileType.toLowerCase()}</span></span><ChevronRight size={16}/></a>)}</div>}
-              {tab === 'links' && <div className="divide-y">{p.links.map(item => <a key={item.href} href={item.href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="vanta-direct-info-row"><span className="vanta-direct-info-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl"><Globe2 size={19}/></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{item.host}</span><span className="vanta-direct-info-muted block truncate text-xs">{item.href}</span></span><ChevronRight size={16}/></a>)}</div>}
-              {p.hasMore && <button type="button" disabled={p.loadingOlder} onClick={p.onLoadMore} className="vanta-direct-info-load mt-3 flex w-full items-center justify-center gap-2">{p.loadingOlder && <Loader2 size={15} className="animate-spin"/>}{p.loadingOlder ? 'Loading earlier messages…' : 'Load earlier messages'}</button>}
+              {tab === 'files' && <div className="divide-y">{p.files.slice(0, visibleCount).map((item,i) => <a key={item.messageId + ':' + (item.id || i)} href={item.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="vanta-direct-info-row"><span className="vanta-direct-info-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl">{item.fileType === 'AUDIO' ? <Music2 size={19}/> : <FileText size={19}/>}</span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{item.fileName || 'Shared file'}</span><span className="vanta-direct-info-muted text-xs">{formatSize(item.fileSize) || item.fileType.toLowerCase()}</span></span><ChevronRight size={16}/></a>)}</div>}
+              {tab === 'links' && <div className="divide-y">{p.links.slice(0, visibleCount).map(item => <a key={item.href} href={item.href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="vanta-direct-info-row"><span className="vanta-direct-info-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl"><Globe2 size={19}/></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{item.host}</span><span className="vanta-direct-info-muted block truncate text-xs">{item.href}</span></span><ChevronRight size={16}/></a>)}</div>}
+              {count > visibleCount && <button type="button" onClick={() => setVisibleCount(value => value + 24)} className="vanta-direct-info-load mt-3 w-full">Show more {tab}</button>}
+              {p.hasMore && count <= visibleCount && <button type="button" disabled={p.loadingOlder} onClick={p.onLoadMore} className="vanta-direct-info-load mt-3 flex w-full items-center justify-center gap-2">{p.loadingOlder && <Loader2 size={15} className="animate-spin"/>}{p.loadingOlder ? 'Loading earlier messages…' : 'Load earlier messages'}</button>}
             </>}
           </div>
         </section>

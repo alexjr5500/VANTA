@@ -18,7 +18,7 @@ export default function ChannelMediaGallery({items, initialIndex, caption, onClo
   const stage=useRef<HTMLDivElement>(null);
   const current=items[index];
   const move=(next:number)=>{
-    if(next<0||next>=items.length)return;
+    if(next<0||next>=items.length||next===index)return;
     gesture.current=null;setIndex(next);setZoom(1);setOffset({x:0,y:0});setMediaState('loading');setAttempt(0);
   };
   const changeZoom=(value:number)=>{
@@ -56,19 +56,19 @@ export default function ChannelMediaGallery({items, initialIndex, caption, onClo
       <a href={current.url} download={current.fileName} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="flex min-h-11 items-center rounded-lg border border-white/20 px-3 py-2 text-xs">Download</a>
     </header>
     <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-      {current.fileType==='VIDEO'?<video key={current.url+':'+attempt} ref={videoRef} src={current.url} controls playsInline preload="metadata" onLoadedData={()=>setMediaState('ready')} onError={()=>setMediaState('error')} className="max-h-full max-w-full object-contain"/>:
+      {current.fileType==='VIDEO'?<video key={current.url+':'+attempt} ref={videoRef} src={current.url} controls playsInline preload="metadata" onLoadedMetadata={()=>setMediaState('ready')} onLoadedData={()=>setMediaState('ready')} onError={()=>setMediaState('error')} className="max-h-full max-w-full object-contain"/>:
       <div ref={stage} className="flex h-full w-full touch-none items-center justify-center overflow-hidden" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={()=>{gesture.current=null;}} onDoubleClick={()=>changeZoom(zoom>1?1:2)}>
         <img key={current.url+':'+attempt} src={current.url} alt={current.fileName||(direct?'Shared image':'Channel image')} draggable={false} decoding="async" referrerPolicy="no-referrer" onLoad={()=>setMediaState('ready')} onError={()=>setMediaState('error')} className="max-h-full max-w-full select-none object-contain" style={{transform:`translate(${offset.x}px,${offset.y}px) scale(${zoom})`}}/>
       </div>}
-      {direct&&mediaState==='loading'&&current.fileType==='IMAGE'&&<div role="status" className="pointer-events-none absolute inset-0 grid place-items-center"><Loader2 size={25} className="animate-spin text-white/70"/></div>}
-      {direct&&mediaState==='error'&&<div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/90 p-6 text-center"><AlertCircle size={28}/><p className="text-sm">Media unavailable. If the private link expired, reopen the conversation to refresh it.</p><button type="button" onClick={()=>{setMediaState('loading');setAttempt(value=>value+1);}} className="min-h-11 rounded-xl bg-violet-600 px-4 text-sm font-semibold">Try again</button></div>}
+      {direct&&mediaState==='loading'&&current.fileType==='IMAGE'&&<div role="status" className="pointer-events-none absolute inset-0 grid place-items-center"><Loader2 size={25} className="animate-spin text-white/70 motion-reduce:animate-none"/></div>}
+      {direct&&mediaState==='error'&&<div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/90 p-6 text-center"><AlertCircle size={28}/><p className="text-sm">Media unavailable. If the private link expired, reopen the conversation to refresh it.</p><button type="button" onClick={()=>{setMediaState('loading');setAttempt(value=>value+1);}} className="min-h-11 rounded-xl bg-[var(--vanta-gold)] px-4 text-sm font-semibold text-black">Try again</button></div>}
       {index>0&&<button type="button" onClick={()=>move(index-1)} aria-label="Previous attachment" className="absolute left-2 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-black/70"><ChevronLeft size={23}/></button>}
       {index<items.length-1&&<button type="button" onClick={()=>move(index+1)} aria-label="Next attachment" className="absolute right-2 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-black/70"><ChevronRight size={23}/></button>}
       {current.fileType==='IMAGE'&&<div className="absolute bottom-2 right-2 flex rounded-full bg-black/70"><button type="button" aria-label="Zoom out" disabled={zoom<=1} onClick={()=>changeZoom(zoom-0.5)} className="grid h-11 w-11 place-items-center disabled:opacity-40"><Minus size={18}/></button><button type="button" aria-label="Zoom in" disabled={zoom>=4} onClick={()=>changeZoom(zoom+0.5)} className="grid h-11 w-11 place-items-center disabled:opacity-40"><Plus size={18}/></button></div>}
     </div>
     <footer className="shrink-0 space-y-2 bg-black px-3 pt-2 pb-[max(12px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom,0px)))]">
       {caption&&<p className="max-h-[20vh] overflow-y-auto whitespace-pre-wrap break-words text-sm text-white/90">{caption}</p>}
-      {items.length>1&&<div className="flex gap-1.5 overflow-x-auto" aria-label="Media thumbnails">{items.map((item,i)=><button key={i} type="button" aria-label={`Open attachment ${i+1}`} aria-current={index===i} onClick={()=>move(i)} className={`relative h-12 w-12 shrink-0 overflow-hidden rounded-md border-2 ${i===index?(direct?'border-violet-400':'border-[#f2c75c]'):'border-transparent opacity-70'}`}>{direct?<ChatMediaTile key={item.url} url={item.url} fileType={item.fileType} fileName={item.fileName}/>:item.fileType==='VIDEO'?<span className="grid h-full w-full place-items-center bg-white/10"><Play size={18}/></span>:<img src={item.url} alt="" loading="lazy" className="h-full w-full object-cover"/>}</button>)}</div>}
+      {items.length>1&&<div className="flex gap-1.5 overflow-x-auto" aria-label="Media thumbnails">{items.map((item,i)=><button key={i} type="button" aria-label={`Open attachment ${i+1}`} aria-current={index===i} onClick={()=>move(i)} className={`relative h-12 w-12 shrink-0 overflow-hidden rounded-md border-2 ${i===index?(direct?'border-[var(--vanta-gold-bright)]':'border-[#f2c75c]'):'border-transparent opacity-70'}`}>{item.fileType==='VIDEO'?<span className="grid h-full w-full place-items-center bg-white/10"><Play size={18}/></span>:direct?<ChatMediaTile key={item.url} url={item.url} fileType={item.fileType} fileName={item.fileName}/>:<img src={item.url} alt="" loading="lazy" className="h-full w-full object-cover"/>}</button>)}</div>}
     </footer>
   </div>;
 }
