@@ -4,6 +4,7 @@ import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 import ChannelPostEngagement from '@/components/messages/ChannelPostEngagement';
 import ChatReactionPicker from '@/components/messages/ChatReactionPicker';
 import ChannelMediaGallery, { type ChannelAlbumItem } from '@/components/messages/ChannelMediaGallery';
+import ChatMediaTile from '@/components/messages/ChatMediaTile';
 
 import { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react';
 import { captureChatAnchor, restoreChatAnchor, isChatNearBottom, scrollChatMessage } from '@/lib/chatScroll';
@@ -405,6 +406,7 @@ type GridAttachment = {
   previewUrl?: string;
   fileType: string;
   fileName?: string;
+  fileSize?: number;
 };
 
 const GRID_MAX_VISIBLE = 5;
@@ -1430,6 +1432,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     setCommunityChatSettings(null);
     setChannelViewCounts({}); viewedPosts.current.clear();
     setReactionPickerMessageId(null);
+    setMediaViewer(null);
     setMessages([]);
     setMessageCursor(null);
     setManagedEntity(null);
@@ -3484,7 +3487,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                           {(() => {
                             const allAtts: GridAttachment[] = ((msg.attachments ?? []) as any[]).map(a => ({ ...a, url: (a && (a.url || a.previewUrl)) as string, previewUrl: undefined }));
                             const mediaAtts = allAtts.filter(a => a.fileType === 'IMAGE' || a.fileType === 'VIDEO');
-                            const channelAlbum = activeConv.type === 'channel' ? mediaAtts.filter(a => Boolean(a.url)).map(a => ({url:a.url!, fileType:a.fileType, fileName:a.fileName})) : [];
+                            const messageAlbum = activeConv.type === 'channel' || activeConv.type === 'direct' ? mediaAtts.filter(a => Boolean(a.url)).map(a => ({url:a.url!, fileType:a.fileType, fileName:a.fileName})) : [];
                             const otherAtts = allAtts.filter(a => a.fileType !== 'IMAGE' && a.fileType !== 'VIDEO');
                             const total = mediaAtts.length;
                             const visible = total > GRID_MAX_VISIBLE ? mediaAtts.slice(0, GRID_MAX_VISIBLE) : mediaAtts;
@@ -3492,16 +3495,16 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                             return (
                               <>
                                 {total > 0 && (
-                                  <div className={cn('grid w-full overflow-hidden rounded-[14px]', activeConv.type === 'channel' ? 'gap-0.5' : 'gap-1.5', gridAspectClass(total), gridColumnsClass(total))}>
+                                  <div className={cn('grid w-full overflow-hidden rounded-[14px]', activeConv.type === 'channel' ? 'gap-0.5' : 'gap-1.5', activeConv.type === 'direct' && total === 1 ? 'vanta-direct-single-media aspect-[4/3]' : gridAspectClass(total), gridColumnsClass(total))}>
                                     {visible.map((att, index) => (
                                       <div key={att.id || `${att.url}-${index}`} className={cn('relative min-w-0 overflow-hidden', gridTileClass(total, index))}>
                                         <button
                                           type="button"
-                                          onClick={() => openMediaViewer({ ...att, url: att.url!, ...(channelAlbum.length > 0 && (channelAlbum.length > 1 || att.fileType === 'IMAGE') ? {album: channelAlbum, initialIndex: Math.max(0,mediaAtts.slice(0,index).filter(a=>Boolean(a.url)).length), caption: visibleMessageText(msg)} : {}) })}
+                                          onClick={() => openMediaViewer({ ...att, url: att.url!, ...(messageAlbum.length > 0 && (activeConv.type === 'direct' || messageAlbum.length > 1 || att.fileType === 'IMAGE') ? {album: messageAlbum, initialIndex: Math.max(0,mediaAtts.slice(0,index).filter(a=>Boolean(a.url)).length), caption: visibleMessageText(msg)} : {}) })}
                                           className="group block h-full w-full bg-[#0d0d0f] text-left"
                                           aria-label={`Open ${att.fileName || (att.fileType === 'VIDEO' ? 'video' : 'image')} in media viewer`}
                                         >
-                                          {att.fileType === 'VIDEO' ? (
+                                          {activeConv.type === 'direct' ? <ChatMediaTile key={att.url} url={att.url} fileType={att.fileType} fileName={att.fileName} contain={total === 1}/> : att.fileType === 'VIDEO' ? (
                                             <>
                                               {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
                                               <video src={att.url} muted playsInline preload="metadata" className="h-full w-full object-cover" />
@@ -3521,15 +3524,15 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                                   </div>
                                 )}
                                 {otherAtts.map((att, index) => att.fileType === 'AUDIO'
-                                  ? <div key={att.id || `extra-${index}`} className={cn('min-w-0 px-3', visibleMessageText(msg) ? 'pt-2 pb-1' : 'py-2.5')}><VoiceNotePlayer src={att.url!} name={att.fileName} sentAt={currentDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })} isOwn={msg.isOwn} /></div>
+                                  ? <div key={att.id || `extra-${index}`} className={cn('min-w-0 px-3', visibleMessageText(msg) ? 'pt-2 pb-1' : 'py-2.5')}><VoiceNotePlayer key={att.url} src={att.url!} name={att.fileName} fileSize={att.fileSize} sentAt={activeConv.type === 'direct' ? undefined : currentDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })} isOwn={msg.isOwn} /></div>
                                   : <a key={att.id || `extra-${index}`} href={att.url} target="_blank" rel="noreferrer" className="flex min-w-0 max-w-full items-center gap-2 px-3 py-2.5 text-xs underline underline-offset-2 text-white/70 hover:text-white">{<FileText size={13} className="shrink-0 text-white/40" />}<span className="min-w-0 truncate">{att.fileName || 'Download attachment'}</span></a>)}
                               </>
                             );
                           })()}
-                          {(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg)).trim() && <p className={cn('whitespace-pre-wrap break-normal [overflow-wrap:break-word]',activeConv.type === 'channel' ? 'w-full px-1 py-2' : 'px-3 py-2 max-w-[min(420px,65vw)]')}>{showMessageTime && !msg.deletedAt && !(msg.isOwn && hasAudioAttachment) && <span className={cn('vanta-message-time float-right ml-2 inline-flex translate-y-[3px] items-center gap-1 select-none text-[10px] leading-none tabular-nums', msg.isOwn ? 'text-white/75' : 'text-white/40')}>{currentDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}{msg.isOwn && (msg.failed ? <button onClick={() => retryFailedMessage(msg)} className="text-[9px] text-red-100">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : outgoingReceiptState(msg) === 'read' ? <CheckCheck size={12} aria-label="Read" /> : <Check size={12} aria-label="Sent" />)}</span>}{renderTextWithLinks(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg), 'linkify', { mentions: true, hashtags: true })}{msg.editedAt && <span className="ml-1 text-[9px] opacity-60">edited</span>}</p>}
+                          {(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg)).trim() && <p className={cn('whitespace-pre-wrap break-normal [overflow-wrap:break-word]',activeConv.type === 'channel' ? 'w-full px-1 py-2' : 'px-3 py-2 max-w-[min(420px,65vw)]')}>{showMessageTime && !msg.deletedAt && !(activeConv.type !== 'direct' && msg.isOwn && hasAudioAttachment) && <span className={cn('vanta-message-time float-right ml-2 inline-flex translate-y-[3px] items-center gap-1 select-none text-[10px] leading-none tabular-nums', msg.isOwn ? 'text-white/75' : 'text-white/40')}>{currentDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}{msg.isOwn && (msg.failed ? <button onClick={() => retryFailedMessage(msg)} className="text-[9px] text-red-100">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : outgoingReceiptState(msg) === 'read' ? <CheckCheck size={12} aria-label="Read" /> : <Check size={12} aria-label="Sent" />)}</span>}{renderTextWithLinks(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg), 'linkify', { mentions: true, hashtags: true })}{msg.editedAt && <span className="ml-1 text-[9px] opacity-60">edited</span>}</p>}
                           {!msg.deletedAt && chatMediaLinksOf(visibleMessageText(msg)).map(link => <div key={link.url} className="w-[min(320px,65vw)] max-w-full px-2 pb-2 pt-1">{link.kind === 'video' ? <video src={link.url} controls playsInline preload="metadata" className="max-h-64 w-full rounded-xl bg-black object-cover" /> : link.kind === 'image' ? <a href={link.url} target="_blank" rel="noreferrer"><img src={link.url} alt="" loading="lazy" className="max-h-64 w-full rounded-xl object-cover" /></a> : <a href={link.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-xl border border-white/[.12] bg-white/[.04] px-3 py-2 text-[13px] text-white"><FileText size={16} className="shrink-0 text-[#f2c75c]" /><span className="truncate">{link.name}</span></a>}</div>)}
                           {chatQuoteOf(msg) && <div className="w-[min(320px,65vw)] max-w-full px-2 pb-2 pt-1"><QuoteEmbed quote={chatQuoteOf(msg)!.ref} /></div>}
-                          {!(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg)).trim() && showMessageTime && !msg.deletedAt && !(msg.isOwn && hasAudioAttachment) && (
+                          {!(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg)).trim() && showMessageTime && !msg.deletedAt && !(activeConv.type !== 'direct' && msg.isOwn && hasAudioAttachment) && (
                           <div className={cn('vanta-message-time flex items-center gap-1 px-3 pb-1.5 pt-0.5 text-[10px] tabular-nums', msg.isOwn ? 'justify-end text-white/75' : 'text-white/40')}>
                             <span>{currentDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}</span>
                             {msg.isOwn && (msg.failed ? <button onClick={() => retryFailedMessage(msg)} className="text-[9px] text-red-100">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : outgoingReceiptState(msg) === 'read' ? <CheckCheck size={12} aria-label="Read" /> : <Check size={12} aria-label="Sent" />)}
@@ -3982,7 +3985,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           onProfile={() => { if (activeConv.username) router.push(`/profile/${encodeURIComponent(activeConv.username)}`); }}
           onMute={toggleMute} onBlock={blockActiveUser} onReport={() => void reportActiveConversation()}
           onCall={kind => { closeProfileToChat(); void chatCalls.startCall(kind); }}
-          onMedia={attachment => openMediaViewer(attachment)}
+          onMedia={attachment => openMediaViewer({ ...attachment, album: directArchive.media, initialIndex: directArchive.media.indexOf(attachment) })}
           onLoadMore={() => void loadOlderMessages()} onRetry={() => void fetchMessages(activeConv.id)}
         />
         </> : <div className="mx-auto w-full max-w-2xl space-y-3 px-4 pb-[max(24px,env(safe-area-inset-bottom))] pt-3">
@@ -4048,7 +4051,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       )}
 
       <AnimatePresence>
-        {mediaViewer && (mediaViewer.album ? <ChannelMediaGallery key={mediaViewer.url} items={mediaViewer.album} initialIndex={mediaViewer.initialIndex ?? 0} caption={mediaViewer.caption ?? ''} onClose={() => closeChatSubview(() => setMediaViewer(null))}/> : mediaViewer.fileType === 'VIDEO' ? (
+        {mediaViewer && (mediaViewer.album ? <ChannelMediaGallery key={mediaViewer.url} direct={activeConv?.type === 'direct'} items={mediaViewer.album} initialIndex={mediaViewer.initialIndex ?? 0} caption={mediaViewer.caption ?? ''} onClose={() => closeChatSubview(() => setMediaViewer(null))}/> : mediaViewer.fileType === 'VIDEO' ? (
           <VideoFullscreenPlayer
             key={mediaViewer.url}
             attachment={mediaViewer}
