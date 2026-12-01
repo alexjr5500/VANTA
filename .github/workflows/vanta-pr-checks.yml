@@ -39,6 +39,7 @@ jobs:
           import os
           import re
           import urllib.request
+          import urllib.error
           from urllib.parse import urlsplit
 
           PROJECT = "9351616a-94c7-463d-b72c-a37ad3e08204"
@@ -86,8 +87,14 @@ jobs:
               try:
                   with opener.open(req, timeout=25) as res:
                       data = json.loads(res.read(1024 * 1024))
-              except Exception:
-                  fail(label + " failed; response withheld to protect credentials.")
+              except urllib.error.HTTPError as exc:
+                  # Report status only, never an HTTP response body or headers.
+                  fail(label + " HTTP " + str(exc.code) + "; response withheld.")
+              except urllib.error.URLError as exc:
+                  # Exception text can contain request metadata; do not log it.
+                  fail(label + " network/TLS failure (" + type(exc.reason).__name__ + ").")
+              except (ValueError, OSError) as exc:
+                  fail(label + " invalid response (" + type(exc).__name__ + ").")
               if not isinstance(data, dict) or data.get("errors") or not isinstance(data.get("data"), dict):
                   fail(label + " rejected; response withheld to protect credentials.")
               return data["data"]
