@@ -133,6 +133,7 @@ type CommunityInsightsData = {
   currentMembersJoinedLast7Days: number | null;
   asOf: string;
   auditEnabled: boolean;
+  channelEngagement?: { views: number; comments: number; reactions: number; topPosts: { id: string; type: string; createdAt: string; _count: { channelViews: number; channelComments: number; reactions: number } }[] } | null;
   recentActions: { id: string; label: string; actor: string | null; createdAt: string }[];
 };
 
@@ -163,6 +164,17 @@ function CommunityInsights({ kind, entityId }: { kind: 'group' | 'channel'; enti
       <div className="grid grid-cols-2 gap-2">
         {[{ label: kind === 'group' ? 'Total members' : 'Total subscribers', value: data.members }, { label: kind === 'group' ? 'Messages · 7 days' : 'Posts · 7 days', value: data.messagesLast7Days }, { label: 'Current members joined · 7 days', value: data.currentMembersJoinedLast7Days }].map(metric => <div key={metric.label} className="min-w-0 rounded-xl border border-white/[0.08] bg-[#151517] p-4"><p className="break-words text-2xl font-semibold tabular-nums text-[#f2c75c]">{formatCount(metric.value)}</p><p className="mt-1 text-xs text-white/55">{metric.label}</p></div>)}
       </div>
+      {kind === 'channel' && (data.channelEngagement ? <>
+        <div className="vanta-channel-panel rounded-2xl border p-4">
+          <h3 className="vanta-channel-accent text-sm font-semibold">Engagement · last 7 days</h3>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center">{[{name:'Post views',value:data.channelEngagement.views},{name:'Comments',value:data.channelEngagement.comments},{name:'Reactions',value:data.channelEngagement.reactions}].map(metric=><div key={metric.name} className="min-w-0"><p className="break-words text-xl font-semibold tabular-nums">{metric.value.toLocaleString()}</p><p className="vanta-channel-muted mt-1 text-xs">{metric.name}</p></div>)}</div>
+          <p className="vanta-channel-muted mt-3 text-xs">Views count distinct viewer/post pairs, not unique channel reach. Comments and reactions reflect retained records.</p>
+        </div>
+        <div className="vanta-channel-panel rounded-2xl border p-4">
+          <h3 className="vanta-channel-accent text-sm font-semibold">Most viewed recent posts</h3><p className="vanta-channel-muted mt-1 text-xs">Posts published in the last 7 days, ranked by recorded views.</p>
+          {data.channelEngagement.topPosts.length===0?<p className="vanta-channel-muted mt-4 text-sm">No recent posts.</p>:<div className="mt-3 space-y-4">{data.channelEngagement.topPosts.map((post,index)=>{const max=Math.max(1,...data.channelEngagement!.topPosts.map(item=>item._count.channelViews));return <div key={post.id}><div className="flex items-center justify-between gap-2 text-xs"><span className="min-w-0 break-words">{index+1}. {post.type.toLowerCase()} · {new Date(post.createdAt).toLocaleDateString()}</span><strong className="shrink-0 tabular-nums">{post._count.channelViews.toLocaleString()} views</strong></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-[#d6a83f]/10"><div className="h-full rounded-full bg-[#d6a83f]" style={{width:(post._count.channelViews/max*100)+'%'}}/></div><p className="vanta-channel-muted mt-1 text-xs">{post._count.channelComments} comments · {post._count.reactions} reactions</p></div>;})}</div>}
+        </div>
+      </> : <p className="vanta-channel-muted text-sm">Engagement details are unavailable.</p>)}
       <p className="text-xs text-white/45">Updated {new Date(data.asOf).toLocaleString()}. Join counts exclude people who have since left.</p>
       <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#151517]">
         <div className="border-b border-white/[0.08] p-4"><h3 className="text-sm font-semibold text-[#f2c75c]">Recent actions</h3><p className="mt-1 text-xs text-white/50">Up to 50 recorded management actions in the last 30 days.</p></div>
