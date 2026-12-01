@@ -45,7 +45,9 @@
     "postcss": "^8.5.32",
     "cross-spawn": "7.1.0",
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.1"
-    }
+      "minimatch": "11.0.8"
+    },
+    "ws@7": "7.5.14",
+    "ws@8": "8.23.0"
   }
 }
