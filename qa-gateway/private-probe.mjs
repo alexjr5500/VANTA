@@ -1,8 +1,9 @@
 import http from 'node:http';
 import {randomBytes} from 'node:crypto';
 import {createGateway} from './gateway.mjs';
+import {provisionAndTest} from './synthetic-accounts.mjs';
 
-export async function probePrivateGateway(config){
+export async function probePrivateGateway(config,accounts=null){
   if(config.enabled)throw Error('Private probe requires locked gateway');
   if(!/^https:\/\/[a-z0-9-]+-vanta-73db\.vercel\.app$/.test(config.origin||''))throw Error('Missing exact QA origin for private probe');
   const secret=randomBytes(32).toString('hex');
@@ -57,6 +58,7 @@ export async function probePrivateGateway(config){
       req.on('response',res=>{res.resume();finish(Error('upgrade denied'))});req.on('error',()=>finish(Error('request error')));req.end();
     });
     console.log('QA_PRIVATE_PROBE PASS real Engine.IO WebSocket upgrade and opening packet');
+    if(accounts){check='synthetic accounts and live smoke';await provisionAndTest({config,accounts,base,cookie});}
   }catch{
     console.error('QA_PRIVATE_PROBE FAIL '+check+' (details withheld)');
     throw Error('Private QA integration check failed');
