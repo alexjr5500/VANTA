@@ -454,7 +454,7 @@ jobs:
   live-media-performance-baseline:
     name: Disposable paired LiveKit media performance baseline
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -492,6 +492,13 @@ jobs:
         env:
           TS_NODE_PROJECT: backend/tsconfig.json
         run: node backend/scripts/livekit-performance-baseline.cjs
+      - name: Verify paired capture reuse and real media lifecycle
+        env:
+          TS_NODE_PROJECT: backend/tsconfig.json
+          VANTA_LIVE_CAPTURE_REUSE_ACCEPTANCE: 'yes'
+        run: |
+          node --check backend/scripts/livekit-performance-baseline.cjs
+          node backend/scripts/livekit-performance-baseline.cjs
       - name: Destroy disposable server and credentials
         if: always()
         run: |
