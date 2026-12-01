@@ -20,6 +20,7 @@ import ErrorBoundary from "@/components/ErrorBoundary";
 import { NotificationProvider } from "@/context/NotificationContext";
 import { ChatUnreadProvider } from "@/context/ChatUnreadContext";
 import { CallProvider } from "@/context/CallContext";
+import QaAccessGate from "@/components/QaAccessGate";
 import { PushProvider } from "@/context/PushContext";
 
 export const metadata: Metadata = {
@@ -141,6 +142,7 @@ export default async function RootLayout({
         />
       </head>
       <body className="bg-[var(--background)] text-[var(--foreground)] min-h-dvh flex flex-col antialiased">
+        <QaAccessGate>
         <I18nProvider>
           <AccessibilityProvider>
             <ThemeProvider>
@@ -169,6 +171,7 @@ export default async function RootLayout({
             </ThemeProvider>
           </AccessibilityProvider>
         </I18nProvider>
+        </QaAccessGate>
       </body>
     </html>
   );

@@ -392,6 +392,7 @@ export const apiUpload = async <T>(
           });
           
           xhr.open(method, url);
+          if (process.env.NEXT_PUBLIC_VANTA_LIVE_QA === '1') xhr.withCredentials = true;
           
           // Set auth header
           if (token) {
