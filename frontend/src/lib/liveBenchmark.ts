@@ -2,7 +2,7 @@
  * ICE addresses or raw stats are recorded. Never sends data over the network.
  */
 export type BenchmarkRole = 'host' | 'viewer' | 'guest';
-export type BenchmarkStage = 'capture-ready' | 'room-ready' | 'token-ready' | 'signal-start' | 'connected' | 'published' | 'first-frame' | 'first-frame-fallback' | 'failed' | 'ended';
+export type BenchmarkStage = 'capture-ready' | 'room-ready' | 'token-ready' | 'signal-start' | 'connected' | 'publish-start' | 'published' | 'first-frame' | 'first-frame-fallback' | 'failed' | 'ended';
 type Playback = { total: number; dropped: number; width: number; height: number };
 type Sample = { elapsedMs: number; fps: number; droppedFrames: number; renderedFrames: number; width: number; height: number };
 type RecoveryStatus = 'reconnecting' | 'awaiting-frame' | 'presented' | 'superseded' | 'ended';
