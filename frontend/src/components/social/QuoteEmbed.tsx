@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Avatar from '@/components/ui/Avatar';
 import VerificationBadge from '@/components/ui/VerificationBadge';
@@ -20,26 +20,40 @@ const mediaOf = (item: Record<string, any>) => {
 const isVideoUrl = (url: string) => /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(url);
 
 // X-style quoted post card: author, text, first media, clickable to the source post.
-export default function QuoteEmbed({ quote, className = '' }: { quote: QuoteRef; className?: string }) {
+export default function QuoteEmbed({ quote, className = '', defer = false }: { quote: QuoteRef; className?: string; defer?: boolean }) {
   const router = useRouter();
   const { token } = useAuth();
   const key = `${quote.kind}:${quote.id}`;
+  const previewRef = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  const shouldLoad = !defer || visible;
+  useEffect(() => {
+    if (shouldLoad) return;
+    const node = previewRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') { setVisible(true); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { setVisible(true); observer.disconnect(); }
+    }, { rootMargin: '240px' });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [shouldLoad]);
   const [result, setResult] = useState<{ key: string; token: string | null; data: Loaded }>();
   const data = result?.key === key && result.token === token ? result.data : undefined;
 
   useEffect(() => {
+    if (!shouldLoad) return;
     let active = true;
     const path = quote.kind === 'reel' ? `/api/reels/${encodeURIComponent(quote.id)}` : `/api/feed/${encodeURIComponent(quote.id)}`;
     void apiGet<Record<string, any>>(path, token || undefined, { skipCache: true })
       .then(res => { const v = res?.id ? res : null; if (active) setResult({ key, token, data: v }); })
       .catch(() => { if (active) setResult({ key, token, data: null }); });
     return () => { active = false; };
-  }, [key, quote.id, quote.kind, token]);
+  }, [key, quote.id, quote.kind, token, shouldLoad]);
 
   const open = (e: React.SyntheticEvent) => { e.stopPropagation(); router.push(quote.path); };
   const base = `block w-full min-w-0 overflow-hidden rounded-xl border border-white/[.12] bg-white/[.02] text-left transition hover:bg-white/[.045] ${className}`;
 
-  if (data === undefined) return <div className={`${base} h-20 animate-pulse`} aria-busy="true" />;
+  if (data === undefined) return <div ref={previewRef} className={`${base} flex min-h-20 items-center px-3 text-xs opacity-75`} aria-busy={shouldLoad}>{shouldLoad ? "Loading shared post…" : "Shared post"}</div>;
   if (data === null) return <button type="button" onClick={open} className={`${base} p-3 text-[13px] text-[#8a8a8a]`}>This post is unavailable. Tap to open the link.</button>;
 
   const author = authorOf(data);
@@ -58,7 +72,7 @@ export default function QuoteEmbed({ quote, className = '' }: { quote: QuoteRef;
       {media && (isVideoUrl(media)
         ? <video src={media} muted playsInline preload="metadata" className="mt-2 max-h-64 w-full bg-black object-cover" />
         // eslint-disable-next-line @next/next/no-img-element
-        : <img src={media} alt="" loading="lazy" className="mt-2 max-h-64 w-full object-cover" />)}
+        : <img src={media} alt="" loading="lazy" decoding="async" className="mt-2 max-h-64 w-full object-cover" />)}
       <div className="h-2.5" />
     </button>
   );
