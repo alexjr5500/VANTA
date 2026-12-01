@@ -9,7 +9,7 @@ plugin and disables the release/debug variants. The ordinary production release
 path is unchanged. Do not distribute or install an APK before verification.
 
 ## Compile-only CI
-The Android Live QA isolation workflow uses a throwaway signing key and a
+The Android Live QA isolation job in the standard pull request workflow uses a throwaway signing key and a
 synthetic preview URL. It must never launch the app or upload its APK. It verifies
 origin rejection, package identity, label, non-debuggable status, manifest,
 certificate and absent Google Services generated resources. It proves build
@@ -47,3 +47,17 @@ Verify package/signature/manifest before installation on a controlled device.
 Use the existing live-device-evidence.mjs collector, synthetic media, and
 separate Android startup/recovery/audio-sync measurements. No production APK
 release, public download, real payments or provider migration is authorized.
+
+
+## Viewer recovery instrumentation
+The opt-in live benchmark now records SDK signaling duration and the elapsed
+time from SDK reconnecting to the first video presentation at or after
+reconnected. Only viewer benchmark surfaces participate; local host previews
+are excluded. Hidden tabs, stale callback generations, failed sessions and
+superseded recoveries cannot be reported as successful recoveries. Unsupported
+requestVideoFrameCallback remains unmeasured. One-shot observers are armed
+on recovery and cleaned up on remount/visibility changes. Reports are local
+and bounded to 20 recovery attempts. Presentation is not proof of fresh
+incoming RTP, audio recovery, or time from physical network restoration.
+Physical Android tests remain mandatory; no provider selection or startup
+speedup is inferred from these diagnostics.
