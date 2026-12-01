@@ -502,7 +502,7 @@ const logCall = useCallback(
       };
       if (state === 'connected') {
         clearDisconnect();
-        if (statusRef.current === 'connecting' || statusRef.current === 'active') {
+        if (statusRef.current === 'connecting' || statusRef.current === 'active' || statusRef.current === 'outgoing' || statusRef.current === 'ringing') {
           if (!activeAtRef.current) activeAtRef.current = Date.now();
           updateStatus('active');
         }
@@ -670,8 +670,12 @@ const startCall = useCallback(async (type: CallType) => {
       });
       if (type === 'video') await applyContinuousAutofocus(stream.getVideoTracks()[0]);
     } catch (mediaError) {
-      setPermissionError(readPermissionError(mediaError));
-      updateStatus('idle');
+      const message = readPermissionError(mediaError);
+      setPermissionError(message);
+      setPeerLabel(peerName || '');
+      setCallType(type);
+      setEndedReason(message);
+      updateStatus('ended');
       return;
     }
 
@@ -706,14 +710,18 @@ const startCall = useCallback(async (type: CallType) => {
     if (!ringbackRef.current) ringbackRef.current = new RingbackTone();
     ringbackRef.current.start();
 
-    const pc = await attachPeerConnection(stream);
+    let pc: RTCPeerConnection;
     let offer: RTCSessionDescriptionInit;
     try {
+      pc = await attachPeerConnection(stream);
       offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
     } catch {
+      teardownPeerConnection();
+      setLocalStream(null);
       setError('Could not start the call. Please try again.');
-      cleanupCall();
+      setEndedReason('Could not start the call. Please try again.');
+      updateStatus('ended');
       return;
     }
 
@@ -756,7 +764,7 @@ const startCall = useCallback(async (type: CallType) => {
         setTimeout(() => cleanupCall(), 1500);
       }
     }, RING_TIMEOUT_MS);
-  }, [activeConversationId, isDirect, peerPartnerId, peerName, peerAvatar, attachPeerConnection, cleanupCall, logCall, updateStatus]);
+  }, [activeConversationId, isDirect, peerPartnerId, peerName, peerAvatar, attachPeerConnection, cleanupCall, logCall, teardownPeerConnection, updateStatus]);
 
   const acceptCall = useCallback(async () => {
     const socketNow = socketRef.current;
@@ -845,7 +853,7 @@ const declineCall = useCallback(() => {
     const socketNow = socketRef.current;
     const session = sessionRef.current;
     const currentStatus = statusRef.current;
-    if (!session) return;
+    if (!session || currentStatus === 'ended') { cleanupCall(); return; }
     if (socketNow) {
       if (currentStatus === 'active' || currentStatus === 'connecting') {
         socketNow.emit('call:end', {
