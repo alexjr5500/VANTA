@@ -3,10 +3,12 @@
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 import ChannelPostEngagement from '@/components/messages/ChannelPostEngagement';
 import ChatReactionPicker from '@/components/messages/ChatReactionPicker';
+import { ChannelIdentity, ChannelAction, ChannelMediaPreview } from '@/components/messages/ChannelPresentation';
+import { ChannelManagementHub, ChannelSubscribers, type ChannelManagementTab } from '@/components/messages/ChannelManagement';
 import ChannelMediaGallery, { type ChannelAlbumItem } from '@/components/messages/ChannelMediaGallery';
 import ChatMediaTile from '@/components/messages/ChatMediaTile';
 
-import { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useLayoutEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { captureChatAnchor, restoreChatAnchor, isChatNearBottom, scrollChatMessage } from '@/lib/chatScroll';
 import { useChatSystemBars } from '@/lib/nativeSettings';
 import type { PointerEvent as ReactPointerEvent } from 'react';
@@ -42,7 +44,7 @@ import ChatEmojiPanel from '@/components/messages/ChatEmojiPanel';
 import DirectConversationInfo from '@/components/messages/DirectConversationInfo';
 import { buildDirectArchive } from '@/lib/directChatArchive';
 import { insertChatEmoji } from '@/lib/chatEmojiSearch';
-import { chatMediaFile, type ChatPanelMedia } from '@/lib/chatPanelMedia';
+import { chatMediaFile, isCompactChatExpression, type ChatPanelMedia } from '@/lib/chatPanelMedia';
 import { activeReplyFor, createReply, type ReplyState } from '@/lib/replyState';
 import { hasVisibleReadReceipt, outgoingReceiptState, shouldRefreshReadReceipts } from '@/lib/messageReceipt';
 import { isSecureMediaContext, mapMediaError } from '@/lib/mediaPermissions';
@@ -138,6 +140,7 @@ type CommunityInsightsData = {
   currentMembersJoinedLast7Days: number | null;
   asOf: string;
   auditEnabled: boolean;
+  channelEngagement?: { views: number; comments: number; reactions: number; joins?: { start: string; end: string; count: number }[]; topPosts: { id: string; type: string; createdAt: string; _count: { channelViews: number; channelComments: number; reactions: number } }[] } | null;
   recentActions: { id: string; label: string; actor: string | null; createdAt: string }[];
 };
 
@@ -168,6 +171,22 @@ function CommunityInsights({ kind, entityId }: { kind: 'group' | 'channel'; enti
       <div className="grid grid-cols-2 gap-2">
         {[{ label: kind === 'group' ? 'Total members' : 'Total subscribers', value: data.members }, { label: kind === 'group' ? 'Messages · 7 days' : 'Posts · 7 days', value: data.messagesLast7Days }, { label: 'Current members joined · 7 days', value: data.currentMembersJoinedLast7Days }].map(metric => <div key={metric.label} className="min-w-0 rounded-xl border border-white/[0.08] bg-[#151517] p-4"><p className="break-words text-2xl font-semibold tabular-nums text-[#f2c75c]">{formatCount(metric.value)}</p><p className="mt-1 text-xs text-white/55">{metric.label}</p></div>)}
       </div>
+      {kind === 'channel' && (data.channelEngagement ? <>
+        <div className="vanta-channel-panel rounded-2xl border p-4">
+          <h3 className="vanta-channel-accent text-sm font-semibold">Engagement · last 7 days</h3>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center">{[{name:'Post views',value:data.channelEngagement.views},{name:'Comments',value:data.channelEngagement.comments},{name:'Reactions',value:data.channelEngagement.reactions}].map(metric=><div key={metric.name} className="min-w-0"><p className="break-words text-xl font-semibold tabular-nums">{metric.value.toLocaleString()}</p><p className="vanta-channel-muted mt-1 text-xs">{metric.name}</p></div>)}</div>
+          <p className="vanta-channel-muted mt-3 text-xs">Views count distinct viewer/post pairs, not unique channel reach. Comments and reactions reflect retained records.</p>
+        </div>
+        {data.channelEngagement.joins?.length ? <div className="vanta-channel-panel rounded-2xl border p-4">
+          <h3 className="vanta-channel-accent text-sm font-semibold">Subscriber joins</h3><p className="vanta-channel-muted mt-1 text-xs">Current subscribers who joined in each of the last seven 24-hour windows.</p>
+          <div className="mt-4 grid grid-cols-7 gap-1.5">{data.channelEngagement.joins.map(bucket=>{const max=Math.max(1,...(data.channelEngagement?.joins||[]).map(item=>item.count));const label=new Date(bucket.start).toLocaleDateString(undefined,{month:'short',day:'numeric'});return <div key={bucket.start} className="min-w-0 text-center" aria-label={label+': '+bucket.count+' joins'}><p className="text-xs tabular-nums">{bucket.count}</p><div className="mt-1 flex h-24 items-end justify-center rounded-lg bg-[#d6a83f]/5"><div className="w-3/4 rounded-t bg-[#d6a83f]" style={{height:(bucket.count/max*100)+'%'}}/></div><p className="vanta-channel-muted mt-1 truncate text-[10px]">{label}</p></div>;})}</div>
+          <p className="vanta-channel-muted mt-3 text-xs">Excludes departed members; this is not historical net subscriber growth.</p>
+        </div>:null}
+        <div className="vanta-channel-panel rounded-2xl border p-4">
+          <h3 className="vanta-channel-accent text-sm font-semibold">Most viewed recent posts</h3><p className="vanta-channel-muted mt-1 text-xs">Posts published in the last 7 days, ranked by recorded views.</p>
+          {data.channelEngagement.topPosts.length===0?<p className="vanta-channel-muted mt-4 text-sm">No recent posts.</p>:<div className="mt-3 space-y-4">{data.channelEngagement.topPosts.map((post,index)=>{const max=Math.max(1,...data.channelEngagement!.topPosts.map(item=>item._count.channelViews));return <div key={post.id}><div className="flex items-center justify-between gap-2 text-xs"><span className="min-w-0 break-words">{index+1}. {post.type.toLowerCase()} · {new Date(post.createdAt).toLocaleDateString()}</span><strong className="shrink-0 tabular-nums">{post._count.channelViews.toLocaleString()} views</strong></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-[#d6a83f]/10"><div className="h-full rounded-full bg-[#d6a83f]" style={{width:(post._count.channelViews/max*100)+'%'}}/></div><p className="vanta-channel-muted mt-1 text-xs">{post._count.channelComments} comments · {post._count.reactions} reactions</p></div>;})}</div>}
+        </div>
+      </> : <p className="vanta-channel-muted text-sm">Engagement details are unavailable.</p>)}
       <p className="text-xs text-white/45">Updated {new Date(data.asOf).toLocaleString()}. Join counts exclude people who have since left.</p>
       <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#151517]">
         <div className="border-b border-white/[0.08] p-4"><h3 className="text-sm font-semibold text-[#f2c75c]">Recent actions</h3><p className="mt-1 text-xs text-white/50">Up to 50 recorded management actions in the last 30 days.</p></div>
@@ -500,6 +519,8 @@ export default function MessagesPage() {
   const viewedPosts=useRef(new Set<string>());
   const [messageLoad, setMessageLoad] = useState<{id: string; state: 'loading' | 'ready' | 'error'} | null>(null);
   const messageLoadRequest = useRef(0);
+  const historyAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => { historyAbortRef.current?.abort(); }, [token]);
   const [messageInput, setMessageInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [showMobileList, setShowMobileList] = useState(true);
@@ -531,6 +552,7 @@ export default function MessagesPage() {
   const [specialSending, setSpecialSending] = useState(false);
   const specialSendLockRef = useRef(false);
   const pollSubmitLockRef = useRef(false);
+  const [pollSubmitting, setPollSubmitting] = useState(false);
   const musicInputRef = useRef<HTMLInputElement>(null);
   const [createName, setCreateName] = useState('');
   const [createDescription, setCreateDescription] = useState('');
@@ -559,6 +581,7 @@ const wasNearBottomRef = useRef(true);
 const [firstUnreadId, setFirstUnreadId] = useState<string | null>(null);
 const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [awayFromLatest, setAwayFromLatest] = useState(false);
+  const directScrollGeometryRef = useRef<{ viewport: HTMLElement; height: number; content: number } | null>(null);
   const directConversation = conversations.some(c => c.id === activeConversation && c.type === 'direct');
 
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -660,6 +683,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const managementSearchRequestRef = useRef(0);
   const [managementBusy, setManagementBusy] = useState<string | null>(null);
   const [ownershipConfirm, setOwnershipConfirm] = useState<any | null>(null);
+  const [ownershipAcknowledged, setOwnershipAcknowledged] = useState(false);
   const [isSavingEntity, setIsSavingEntity] = useState(false);
   const entitySaveInFlightRef = useRef(false);
   const editAvatarInputRef = useRef<HTMLInputElement>(null);
@@ -690,7 +714,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [blockConfirmOpen, setBlockConfirmOpen] = useState(false);
   const [memberBrowserOpen, setMemberBrowserOpen] = useState(false);
   const [entityProfileTab, setEntityProfileTab] = useState<'people' | 'media' | 'files' | 'links'>('people');
-  const [entitySettingsTab, setEntitySettingsTab] = useState<'info' | 'people' | 'permissions' | 'engagement' | 'ownership' | 'insights'>('info');
+  const [entitySettingsTab, setEntitySettingsTab] = useState<ChannelManagementTab | 'hub'>('info');
   const [managementMemberFilter, setManagementMemberFilter] = useState<'all' | 'admins'>('all');
   const [memberBrowserQuery, setMemberBrowserQuery] = useState('');
   const [isLoadingEntityInfo, setIsLoadingEntityInfo] = useState(false);
@@ -757,6 +781,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     const viewport = messagesViewportRef.current;
     if (!viewport) return;
     const onScroll = () => {
+      // IME resizing can clamp scrollTop before ResizeObserver runs. Do not
+      // mistake that layout-generated scroll for the reader changing intent.
+      const geometry = directScrollGeometryRef.current;
+      if (directConversation && geometry?.viewport === viewport && (geometry.height !== viewport.clientHeight || geometry.content !== viewport.scrollHeight)) return;
       const near = isChatNearBottom(viewport);
       wasNearBottomRef.current = near;
       if (directConversation) setAwayFromLatest(!near);
@@ -1009,11 +1037,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
   const fetchMessages = useCallback(async (conversationId: string) => {
     if (!token) return;
+    historyAbortRef.current?.abort();
+    const controller = new AbortController();
+    historyAbortRef.current = controller;
     const request = ++messageLoadRequest.current;
-    const current = () => activeConversationRef.current === conversationId && messageLoadRequest.current === request;
+    const current = () => !controller.signal.aborted && activeConversationRef.current === conversationId && messageLoadRequest.current === request;
     setMessageLoad({id: conversationId, state: 'loading'});
     try {
-      const data = await apiGet<any>(`/api/messages/${conversationId}?limit=50`, token, { skipCache: true });
+      const data = await apiGet<any>(`/api/messages/${conversationId}?limit=50`, token, { skipCache: true, signal: controller.signal });
       if (!current()) return;
       setCommunityChatSettings({ conversationId, allowedReactions: Array.isArray(data?.allowedReactions) ? data.allowedReactions.filter((reaction: unknown) => COMMUNITY_REACTIONS.some(item => item === reaction)) : [...COMMUNITY_REACTIONS], welcome: data?.welcome || null });
       const msgList = Array.isArray(data) ? data : data?.messages ?? data?.data ?? [];
@@ -1258,6 +1289,28 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     if (!token || !user?.id) return;
     const socket = createSocket(token, `messages-page-${user.id}`);
     socketRef.current = socket;
+    // Realtime bursts (message, receipt and conversation refresh) share one
+    // bounded trailing refresh. Keep direct message updates synchronous.
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    let refreshing = false;
+    let refreshPending = false;
+    let disposed = false;
+    const scheduleConversationRefresh = () => {
+      if (disposed) return;
+      refreshPending = true;
+      if (refreshTimer !== null || refreshing) return;
+      refreshTimer = setTimeout(async () => {
+        refreshTimer = null;
+        if (disposed) return;
+        refreshing = true;
+        refreshPending = false;
+        try { await fetchConversations(); }
+        finally {
+          refreshing = false;
+          if (refreshPending && !disposed) scheduleConversationRefresh();
+        }
+      }, 1500);
+    };
     const onMessage = (raw: any) => {
       const message = normalizeMessage(raw);
       // A message that arrives already deleted never enters the visible list.
@@ -1266,7 +1319,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         setMessages(previous => previous.some(item => item.id === message.id) ? previous.map(item => item.id === message.id ? { ...message, _count: message._count ?? item._count } : item) : [...previous.filter(item => !(item.pending && item.text === message.text && item.senderId === message.senderId)), message]);
         apiPut<any>(`/api/messages/${message.conversationId}/read`, {}, token).catch(() => undefined);
       }
-      fetchConversations();
+      scheduleConversationRefresh();
     };
     // `message:updated` and `message:deleted` share one handler: an updated/deleted
     // message must finish its lifecycle in the same place. Deleted messages are
@@ -1279,7 +1332,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       } else {
         setMessages(previous => previous.map(item => item.id === message.id ? message : item));
       }
-      fetchConversations();
+      scheduleConversationRefresh();
     };
     const onRead = (data: any) => {
       if (!shouldRefreshReadReceipts(data, activeConversationRef.current, user.id)) return;
@@ -1304,7 +1357,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           ));
         })
         .catch(() => undefined);
-      fetchConversations();
+      scheduleConversationRefresh();
     };
     const onPresence = (data: any) => setConversations(previous => previous.map(conversation => {
       if (conversation.type === 'direct') {
@@ -1347,9 +1400,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         typingExpiryRef.current[data.conversationId] = setTimeout(() => clearTypingFor(data.conversationId), 5000);
       }
     };
-    socket.on('message:new', onMessage); socket.on('message:updated', onUpdated); socket.on('message:deleted', onUpdated); socket.on('messages:read', onRead); socket.on('presence:changed', onPresence); socket.on('typing:changed', onTyping); socket.on('conversations:refresh', fetchConversations);
+    socket.on('message:new', onMessage); socket.on('message:updated', onUpdated); socket.on('message:deleted', onUpdated); socket.on('messages:read', onRead); socket.on('presence:changed', onPresence); socket.on('typing:changed', onTyping); socket.on('conversations:refresh', scheduleConversationRefresh);
     socket.connect();
-    return () => { socket.off('message:new', onMessage); socket.off('message:updated', onUpdated); socket.off('message:deleted', onUpdated); socket.off('messages:read', onRead); socket.off('presence:changed', onPresence); socket.off('typing:changed', onTyping); socket.off('conversations:refresh', fetchConversations); socket.disconnect(); stopOutgoingTyping(); };
+    return () => { disposed = true; if (refreshTimer !== null) clearTimeout(refreshTimer); socket.off('message:new', onMessage); socket.off('message:updated', onUpdated); socket.off('message:deleted', onUpdated); socket.off('messages:read', onRead); socket.off('presence:changed', onPresence); socket.off('typing:changed', onTyping); socket.off('conversations:refresh', scheduleConversationRefresh); socket.disconnect(); stopOutgoingTyping(); };
   }, [token, user?.id, fetchConversations, normalizeMessage]);
 
   // Global cleanups when the chat screen unmounts.
@@ -1408,6 +1461,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const handleSelectConversation = (id: string) => {
+    if (activeConversationRef.current === id) { setShowMobileList(false); return; }
+    historyAbortRef.current?.abort();
+    setPollDraft(null);
     stopOutgoingTyping();
     closeMessageSelection();
     // Leaving a conversation cancels any unsent reply/edits — a reply belongs to
@@ -1451,6 +1507,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const handleCloseConversation = useCallback(() => {
+    historyAbortRef.current?.abort();
+    setPollDraft(null);
     if (typingActiveRef.current) { typingActiveRef.current = false; socketRef.current?.emit('typing:stop', { conversationId: activeConversationRef.current }); }
     if (typingRenewRef.current) { clearInterval(typingRenewRef.current); typingRenewRef.current = null; }
     if (typingTimerRef.current) { clearTimeout(typingTimerRef.current); typingTimerRef.current = null; }
@@ -1502,7 +1560,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       if (leaveDialog) return handled(() => setLeaveDialog(false));
       if (photoCrop) return handled(() => setPhotoCrop(null));
       if (createModalOpen) return handled(() => createBackRef.current());
-      if (pollDraft) return handled(() => setPollDraft(null));
+      if (pollDraft) return handled(() => { if (!pollSubmitLockRef.current) setPollDraft(null); });
       if (selectedMessageIds.size > 0) return handled(() => closeMessageSelection());
       if (memberBrowserOpen && !mediaViewer && !editEntityOpen) return handled(() => setMemberBrowserOpen(false));
       if (mediaViewer || detailsOpen || editEntityOpen || searchParams.get('view')) {
@@ -1549,6 +1607,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     const requestedConversation = searchParams.get('conversation');
     if (!requestedConversation) {
       if (activeConversationRef.current) {
+        historyAbortRef.current?.abort();
+        setPollDraft(null);
         entityInfoRequestRef.current += 1;
         managementSearchRequestRef.current += 1;
         socketRef.current?.emit('leave_conversation', activeConversationRef.current);
@@ -1624,7 +1684,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     try {
       const result = await apiPost<any>('/api/messages/send', { conversationId: activeConversation, content: JSON.stringify(payload), type, attachments }, token);
       const saved = normalizeMessage(result.data ?? result.message ?? result);
-      setMessages(previous => [...previous.filter(item => item.id !== pendingId && item.id !== saved.id), saved]);
+      if (activeConversationRef.current === activeConversation) setMessages(previous => [...previous.filter(item => item.id !== pendingId && item.id !== saved.id), saved]);
       fetchConversations();
       setSpecialSending(false);
       specialSendLockRef.current = false;
@@ -1694,34 +1754,37 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const submitPoll = async () => {
-    if (!pollDraft || pollSubmitLockRef.current) return;
+    if (!pollDraft || !token || !activeConversation || pollSubmitLockRef.current || specialSendLockRef.current) return;
+    const draft = pollDraft;
+    const conversationId = activeConversation;
+    const question = draft.question.trim();
+    const options = draft.options.map(option => option.trim()).filter(Boolean);
+    if (!question) { showToast?.({ type: 'error', title: 'Add a question', message: 'Enter a question before creating the poll.' }); return; }
+    if (options.length < 2) { showToast?.({ type: 'error', title: 'Add more options', message: 'A poll needs at least two non-empty options.' }); return; }
     pollSubmitLockRef.current = true;
-    const question = pollDraft.question.trim();
-    const options = pollDraft.options.map(option => option.trim()).filter(Boolean);
-    if (!question) { pollSubmitLockRef.current = false; showToast?.({ type: 'error', title: 'Add a question', message: 'Enter a question before creating the poll.' }); return; }
-    if (options.length < 2) { pollSubmitLockRef.current = false; showToast?.({ type: 'error', title: 'Add more options', message: 'A poll needs at least two non-empty options.' }); return; }
-    let imageUrl: string | undefined;
-    let imageAttachment: any[] = [];
-    if (pollDraft.imageFile) {
-      if (!token || !activeConversation) { pollSubmitLockRef.current = false; return; }
-      try {
+    setPollSubmitting(true);
+    try {
+      let imageUrl: string | undefined;
+      let imageAttachment: any[] = [];
+      if (draft.imageFile) {
         const form = new FormData();
-        form.append('file', pollDraft.imageFile);
-        form.append('conversationId', activeConversation);
+        form.append('file', draft.imageFile);
+        form.append('conversationId', conversationId);
         const uploaded = await apiUpload<any>('/api/upload/message', form, token);
         imageUrl = uploaded.url ?? uploaded.data?.url;
         const fileId = uploaded.fileId ?? uploaded.id ?? uploaded.data?.fileId;
         if (!imageUrl || !fileId) throw new Error('Upload did not return a usable image attachment');
-        imageAttachment = [{ fileId, url: imageUrl, fileType: 'IMAGE', fileName: pollDraft.imageFile.name, fileSize: pollDraft.imageFile.size }];
-      } catch (err: any) {
-        showToast?.({ type: 'error', title: 'Poll image upload failed', message: errorMessage(err, { action: 'upload the poll image', context: 'photo', fallback: 'Please choose another image.' }) });
-        pollSubmitLockRef.current = false;
-        return;
+        imageAttachment = [{ fileId, url: imageUrl, fileType: 'IMAGE', fileName: draft.imageFile.name, fileSize: draft.imageFile.size }];
       }
+      if (activeConversationRef.current !== conversationId) return;
+      const sent = await sendSpecialMessage('POLL', { question, options, allowMultiple: draft.allowMultiple, ...(imageUrl ? { imageUrl } : {}), votes: [] }, 'Poll', imageAttachment);
+      if (sent && activeConversationRef.current === conversationId) { setPollDraft(null); setShowAttachmentSheet(false); }
+    } catch (err: any) {
+      if (activeConversationRef.current === conversationId) showToast?.({ type: 'error', title: 'Poll image upload failed', message: errorMessage(err, { action: 'upload the poll image', context: 'photo', fallback: 'Please choose another image.' }) });
+    } finally {
+      pollSubmitLockRef.current = false;
+      setPollSubmitting(false);
     }
-    const sent = await sendSpecialMessage('POLL', { question, options, allowMultiple: pollDraft.allowMultiple, ...(imageUrl ? { imageUrl } : {}), votes: [] }, 'Poll', imageAttachment);
-    if (sent) { setPollDraft(null); setShowAttachmentSheet(false); }
-    pollSubmitLockRef.current = false;
   };
 
   const voteOnPoll = async (message: Message, optionIndex: number) => {
@@ -2645,13 +2708,17 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     try { const result = await apiPost<any>('/api/messages/start', { participantIds: [person.id] }, token); const id = result.conversation?.id ?? result.id; await fetchConversations(); setNewChatSearch(''); setNewChatResults([]); handleSelectConversation(id); } catch (err: any) { if (err?.message?.includes('Contact approval required')) { router.push('/chat/requests?to=' + encodeURIComponent(person.username || '')); return; } showToast?.({ type: 'error', title: 'Could not start chat', message: err?.message || 'Please try again.' }); }
   };
 
-  const filteredConversations = conversations.filter(conv => {
+  const filteredConversations = useMemo(() => conversations.filter(conv => {
     const matchesFilter = filter === 'all' || (filter === 'unread' ? conv.unread > 0 : conv.type === filter);
     const query = debouncedSearch.toLowerCase();
     return matchesFilter && (!query || conv.name.toLowerCase().includes(query) || conv.username?.toLowerCase().includes(query) || conv.lastMessage?.text.toLowerCase().includes(query));
-  });
+  }), [conversations, filter, debouncedSearch]);
 
   const activeConv = conversations.find(c => c.id === activeConversation);
+  const messagePresentation = useMemo(() => new Map(messages.map(message => {
+    const text = visibleMessageText(message);
+    return [message.id, { text, quote: chatQuoteOf(message), links: chatMediaLinksOf(text) }] as const;
+  })), [messages]);
   // The history owns scrolling. Reflow of the reserved header/footer (keyboard,
   // selection, reply or draft) should keep a reader at the newest edge only
   // when they were already following it. Older history stays at its own offset.
@@ -2660,18 +2727,23 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     if (activeConv?.type !== 'direct' || !viewport || showMobileList || typeof ResizeObserver === 'undefined') return;
     let previousHeight = viewport.clientHeight;
     let previousScrollHeight = viewport.scrollHeight;
+    directScrollGeometryRef.current = { viewport, height: previousHeight, content: previousScrollHeight };
     const observer = new ResizeObserver(() => {
       const height = viewport.clientHeight;
       const scrollHeight = viewport.scrollHeight;
       if (!height || (height === previousHeight && scrollHeight === previousScrollHeight)) return;
       previousHeight = height;
       previousScrollHeight = scrollHeight;
+      directScrollGeometryRef.current = { viewport, height, content: scrollHeight };
       if (initialScrollDoneRef.current && wasNearBottomRef.current) viewport.scrollTop = viewport.scrollHeight;
       if (initialScrollDoneRef.current) setAwayFromLatest(!isChatNearBottom(viewport));
     });
     observer.observe(viewport);
     if (messagesContentRef.current) observer.observe(messagesContentRef.current);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (directScrollGeometryRef.current?.viewport === viewport) directScrollGeometryRef.current = null;
+    };
   }, [activeConversation, activeConv?.type, showMobileList]);
   useEffect(()=>{
     const viewport=messagesViewportRef.current;
@@ -2756,7 +2828,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const canEditEntity = activeConv?.type === 'group'
     ? isGroupPrivileged || managedEntity?.permissions?.changeGroupInfo === true || managedEntity?.permissions?.addMembers === true
     : activeConv?.type === 'channel' && ['OWNER', 'ADMIN', 'MODERATOR'].includes(activeConv.currentRole || '')
-      && (isManagedOwner || managedEntity?.permissions?.manageChannelInfo !== false || managedEntity?.permissions?.manageSubscribers !== false);
+      && (isManagedOwner || ['OWNER', 'ADMIN'].includes(activeConv.currentRole || '') || managedEntity?.permissions?.manageChannelInfo !== false || managedEntity?.permissions?.manageSubscribers !== false);
   const canEditEntityInfo = activeConv?.type === 'group'
     ? isGroupPrivileged || managedEntity?.permissions?.changeGroupInfo === true
     : activeConv?.type === 'channel' && ['OWNER', 'ADMIN', 'MODERATOR'].includes(activeConv.currentRole || '')
@@ -2836,7 +2908,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     );
   };
 
-  const openEntityEditor = async (initialTab: 'info' | 'people' | 'permissions' | 'engagement' | 'ownership' | 'insights' = 'info') => {
+  const openEntityEditor = async (initialTab: ChannelManagementTab | 'hub' = activeConv?.type === 'channel' ? 'hub' : 'info') => {
     if (!token || !activeConv || !canEditEntity || activeConv.type === 'direct') return;
     const conversationId = activeConv.id;
     const requestId = ++entityInfoRequestRef.current;
@@ -2856,6 +2928,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       setManagementResults([]);
       setManagementMemberFilter('all');
       setOwnershipConfirm(null);
+      setOwnershipAcknowledged(false);
       setEntitySettingsTab(initialTab === 'info' && !canEditEntityInfo ? 'people' : initialTab);
       setEditEntityOpen(true);
       pushChatView('settings');
@@ -2995,14 +3068,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     } finally { entitySaveInFlightRef.current = false; setIsSavingEntity(false); }
   };
 
-  const confirmOwnershipTransfer = async () => {
-    if (!token || !activeConv || !editEntityId || !ownershipConfirm || activeConv.type === 'direct' || !isManagedOwner || managementBusy || !ownershipConfirm.userId || ownershipConfirm.userId === user?.id) return;
+  const confirmOwnershipTransfer = async (password?: string, code?: string) => {
+    if (!token || !activeConv || !editEntityId || !ownershipConfirm || activeConv.type === 'direct' || !isManagedOwner || managementBusy || !ownershipConfirm.userId || ownershipConfirm.userId === user?.id || (activeConv.type === 'channel' && (!ownershipAcknowledged || !password || !code || !/^\d{6}$/.test(code)))) return;
     const conversationId = activeConv.id;
     const requestId = entityInfoRequestRef.current;
     setManagementBusy('ownership');
     try {
       const endpoint = activeConv.type === 'group' ? 'groups' : 'channels';
-      const updated = await apiPost<any>(`/api/${endpoint}/${editEntityId}/transfer-ownership`, { targetUserId: ownershipConfirm.userId }, token);
+      const updated = await apiPost<any>(`/api/${endpoint}/${editEntityId}/transfer-ownership`, { targetUserId: ownershipConfirm.userId, ...(activeConv.type === 'channel' ? {password, code} : {}) }, token, undefined, { noRetry: true });
       if (entityInfoRequestRef.current !== requestId || activeConversationRef.current !== conversationId) return;
       setManagedEntity(updated);
       setOwnershipConfirm(null);
@@ -3201,6 +3274,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       <div className={cn(
         'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#050505]',
         activeConv?.type === 'direct' && 'vanta-direct-chat',
+        activeConv?.type === 'channel' && 'vanta-channel-screen',
         showMobileList && 'hidden md:flex'
       )}>
         {activeConversation && activeConv ? (
@@ -3216,7 +3290,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 <button type="button" onClick={() => setSelectedMessageIds(current => messages.filter(message => !message.pending).every(message => current.has(message.id)) ? new Set() : new Set(messages.filter(message => !message.pending).map(message => message.id)))} className="rounded-full px-3 py-2 text-[11px] font-semibold text-[#f2c75c] transition hover:bg-[#d6a83f]/10">{messages.filter(message => !message.pending).every(message => selectedMessageIds.has(message.id)) ? "Clear all" : "Select all shown"}</button>
               </header>
             )}
-            <header className={cn("relative z-20 flex h-14 min-h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#0d0d0f]/95 px-3 backdrop-blur-xl", selectedMessageIds.size > 0 && "hidden", activeConv.type === 'direct' && 'vanta-direct-header')}>
+            <header className={cn("relative z-20 flex h-14 min-h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#0d0d0f]/95 px-3 backdrop-blur-xl", selectedMessageIds.size > 0 && "hidden", activeConv.type === 'direct' && 'vanta-direct-header', activeConv.type === 'channel' && 'vanta-channel-header')}>
               <div className="flex min-w-0 items-center gap-3">
                 <button
                   onClick={handleCloseConversation}
@@ -3230,7 +3304,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 <div className="min-w-0">
                    <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-[#f5f5f5]"><span className="min-w-0 truncate">{activeConv.name}</span>{activeConv.verified && activeConv.verificationType && <VerificationBadge verified type={activeConv.verificationType} size="sm" className="shrink-0" />}</p>
                   <p className="truncate text-[10px] text-white/40">
-                    {activeConv.type === 'channel' ? `${activeConv.memberCount || 1} subscribers · broadcast` : activeConv.type === 'group' ? (typingUserId ? `${activeConv.participants?.find((p: any) => p.id === typingUserId)?.fullName || 'Someone'} is typing…` : `${activeConv.memberCount || 1} members${activeConv.onlineMemberCount ? ` · ${activeConv.onlineMemberCount} online` : ''}`) : typingUserId ? 'Typing…' : activeConv.online ? 'Online' : activeConv.lastSeen ? `Last seen ${formatRelativePresenceTime(activeConv.lastSeen)}` : 'Offline'}
+                    {activeConv.type === 'channel' ? (activeConv.memberCount === undefined ? 'Broadcast channel' : `${activeConv.memberCount.toLocaleString()} subscribers · broadcast`) : activeConv.type === 'group' ? (typingUserId ? `${activeConv.participants?.find((p: any) => p.id === typingUserId)?.fullName || 'Someone'} is typing…` : `${activeConv.memberCount || 1} members${activeConv.onlineMemberCount ? ` · ${activeConv.onlineMemberCount} online` : ''}`) : typingUserId ? 'Typing…' : activeConv.online ? 'Online' : activeConv.lastSeen ? `Last seen ${formatRelativePresenceTime(activeConv.lastSeen)}` : 'Offline'}
                   </p>
                 </div></button>
               </div>
@@ -3302,9 +3376,23 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
             {(searchingMessages || messageSearchResults.length > 0) && <div className="vanta-message-search border-b border-white/[0.08] bg-[#101010] px-4 py-2"><div className="flex items-center justify-between"><span className="text-[10px] text-white/40">{searchingMessages ? 'Searching chat...' : `${messageSearchResults.length} result${messageSearchResults.length === 1 ? '' : 's'}`}</span><button onClick={() => setMessageSearchResults([])} className="text-white/40" aria-label="Close search results"><X size={13}/></button></div>{messageSearchResults.slice(0, 5).map(result => <button key={result.id} onClick={() => scrollChatMessage(messagesViewportRef.current, document.getElementById(`message-${result.id}`), 'center')} className="mt-1 block w-full truncate rounded bg-white/[0.03] px-2 py-1 text-left text-[10px] text-white/60">@{result.sender.username}: {result.text}</button>)}</div>}
 
+            {activeConv.type === 'channel' && !messageSearchOpen && !selectedMessageIds.size && <div className="vanta-channel-feed-tools shrink-0 border-b px-3 py-2">
+              <div className="mx-auto max-w-[520px] space-y-2">
+                <ChannelIdentity compact name={activeConv.name} avatar={activeConv.avatar} description={activeConv.description} count={activeConv.memberCount} />
+                <div className="grid grid-cols-3 gap-2">
+                  {canPublish ? <ChannelAction primary onClick={() => messageInputRef.current?.focus()}><Pencil size={15}/>New post</ChannelAction> : <ChannelAction primary onClick={() => void openConversationInfo()}><Info size={15}/>Info</ChannelAction>}
+                  <ChannelAction onClick={() => canEditEntity ? void openEntityEditor() : setMessageSearchOpen(true)}>{canEditEntity ? <><Shield size={15}/>Manage</> : <><Search size={15}/>Search</>}</ChannelAction>
+                  <ChannelAction pressed={Boolean(activeConv.muted)} onClick={() => void toggleMute()}>{activeConv.muted ? <Bell size={15}/> : <BellOff size={15}/>} {activeConv.muted ? 'Unmute' : 'Mute'}</ChannelAction>
+                </div>
+                <nav className="flex gap-1" aria-label="Channel content">
+                  <span className="vanta-channel-active-tab flex min-h-10 flex-1 items-center justify-center border-b-2 text-xs font-semibold" aria-current="page">Feed</span>
+                  {(['media','files','links'] as const).map(tab => <button type="button" key={tab} onClick={() => { void openConversationInfo(); setEntityProfileTab(tab); }} className="vanta-channel-muted min-h-10 flex-1 text-xs font-medium capitalize">{tab}</button>)}
+                </nav>
+              </div>
+            </div>}
             {/* Messages: the jump control is outside the scrolling content. */}
             <div className="relative flex min-h-0 flex-1 flex-col">
-            <div ref={messagesViewportRef} className={cn("relative min-h-0 flex-1 touch-pan-y overscroll-contain overflow-x-hidden overflow-y-auto scrollbar-hide bg-[#050505] px-3 py-4 pb-6 [overflow-anchor:none] [-webkit-overflow-scrolling:touch]", activeConv.type === 'direct' && 'vanta-direct-wallpaper', selectedMessageIds.size > 0 && "pt-4 pb-4")}>
+            <div ref={messagesViewportRef} className={cn("relative min-h-0 flex-1 touch-pan-y overscroll-contain overflow-x-hidden overflow-y-auto scrollbar-hide bg-[#050505] px-3 py-4 pb-6 [overflow-anchor:none] [-webkit-overflow-scrolling:touch]", activeConv.type === 'direct' && 'vanta-direct-wallpaper', activeConv.type === 'channel' && 'vanta-channel-viewport', selectedMessageIds.size > 0 && "pt-4 pb-4")}>
               <div ref={messagesContentRef} className={activeConv.type === 'direct' ? 'min-h-full' : 'contents'}>
               {messageCursor && <div className="flex justify-center"><button onClick={loadOlderMessages} disabled={loadingOlder} className="rounded-full bg-white/[0.05] px-3 py-1 text-[10px] text-white/50 disabled:opacity-50">{loadingOlder ? 'Loading…' : 'Load older messages'}</button></div>}
               {messages.length === 0 && (messageLoad?.id !== activeConv.id || messageLoad.state === 'loading') ? (
@@ -3319,6 +3407,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 </div>
               ) : (
                 messages.map((msg, index) => {
+                  const presentation = messagePresentation.get(msg.id)!;
                   const currentDate = new Date(msg.timestamp);
                   const previousDate = index > 0 ? new Date(messages[index - 1].timestamp) : null;
                   const showDate = !previousDate || currentDate.toDateString() !== previousDate.toDateString();
@@ -3340,6 +3429,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     || nextDate!.toDateString() !== currentDate.toDateString()
                     || nextDate!.getTime() - currentDate.getTime() >= 60_000;
                   const showMessageTime = activeConv.type !== 'channel' && (msg.isOwn || endsIncomingGroup);
+                  const compactExpression = activeConv.type === 'direct' && msg.attachments?.length === 1 && isCompactChatExpression(msg.attachments[0]) && !presentation.text.trim() && !msg.replyTo;
                   const hasAudioAttachment = (msg.attachments ?? []).some(attachment => attachment.fileType === 'AUDIO');
                   const reactionButtons = (msg.reactions && msg.reactions.length > 0 && <div className={cn('mt-1 flex flex-wrap gap-1', activeConv.type !== 'channel' && msg.isOwn && 'justify-end')}>{Array.from(new Set(msg.reactions.map(item => item.reaction))).map(reaction => {
                     const mine = Boolean(msg.reactions?.some(item => item.reaction === reaction && item.userId === user?.id));
@@ -3352,7 +3442,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   // Group/channel conversations retain sender identity for each run.
                   const isGroupLike = activeConv?.type === 'group' || activeConv?.type === 'channel';
                   const showSenderIdentity = activeConv.type === 'channel' || (isGroupLike && !inSameRun);
-                  return <div key={msg.id} className={activeConv.type === 'channel' ? 'mb-2' : inSameRun ? 'mt-[3px]' : ''}>{showDate && <div className="my-4 flex justify-center"><span className="vanta-chat-date rounded-full bg-[#243646]/95 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-sm">{dateLabel}</span></div>}{msg.id === firstUnreadId && <div className="vanta-unread-divider my-4 flex items-center gap-3"><span className="h-px flex-1 bg-[#d6a83f]/25"/><span className="rounded-full border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#f2c75c]">New messages</span><span className="h-px flex-1 bg-[#d6a83f]/25"/></div>}
+                  return <div key={msg.id} className={activeConv.type === 'channel' ? 'mb-3' : inSameRun ? 'mt-[3px]' : ''}>{showDate && <div className="my-4 flex justify-center"><span className="vanta-chat-date rounded-full bg-[#243646]/95 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-sm">{dateLabel}</span></div>}{msg.id === firstUnreadId && <div className="vanta-unread-divider my-4 flex items-center gap-3"><span className="h-px flex-1 bg-[#d6a83f]/25"/><span className="rounded-full border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#f2c75c]">New messages</span><span className="h-px flex-1 bg-[#d6a83f]/25"/></div>}
                   <div
                     id={`message-${msg.id}`}
                     data-chat-message-row=""
@@ -3360,7 +3450,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     className={cn('flex relative scroll-mt-24 transition-shadow touch-pan-y select-none', swipeOffset?.id === msg.id && 'will-change-transform', activeConv.type === 'channel' ? 'justify-center' : msg.isOwn ? 'justify-end' : 'justify-start', selectedMessageIds.size > 0 && 'cursor-pointer transition-colors duration-150 [&_*]:pointer-events-none select-none', selectedMessageIds.size > 0 && (activeConv.type === 'direct' ? 'vanta-direct-selectable rounded-xl' : '-mx-3 w-[calc(100%+1.5rem)] py-1.5 pl-[3.25rem] pr-3'), selectedMessageIds.has(msg.id) && (activeConv.type === 'direct' ? 'vanta-direct-selected' : 'bg-[#d6a83f]/[0.14] shadow-[inset_3px_0_0_#d6a83f]'))}
                     style={swipeOffset?.id === msg.id ? { transform: `translateX(${swipeOffset.offset}px)` } : undefined}
                     role={selectedMessageIds.size > 0 ? "checkbox" : undefined}
-                    aria-label={selectedMessageIds.size > 0 ? `Message from ${msg.isOwn ? "you" : senderName}: ${visibleMessageText(msg).slice(0, 100) || "Attachment"}` : undefined}
+                    aria-label={selectedMessageIds.size > 0 ? `Message from ${msg.isOwn ? "you" : senderName}: ${presentation.text.slice(0, 100) || "Attachment"}` : undefined}
                     aria-checked={selectedMessageIds.size > 0 ? selectedMessageIds.has(msg.id) : undefined}
                     aria-disabled={selectedMessageIds.size > 0 && msg.pending ? true : undefined}
                     tabIndex={selectedMessageIds.size > 0 && !msg.pending ? 0 : undefined}
@@ -3373,7 +3463,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     onPointerLeave={() => { cancelMessageLongPress(); finishMessageSwipe(); }}
                     onPointerMove={event => { const start = swipeStartRef.current; if (start && start.id === msg.id && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) cancelMessageLongPress(); trackMessageSwipe(event, msg); }}
                   >
-                    {selectedMessageIds.size > 0 && !msg.pending && <span aria-hidden="true" className={cn('absolute top-1/2 z-10 grid h-[22px] w-[22px] -translate-y-1/2 place-items-center rounded-full border-2 transition-colors duration-150', activeConv.type === 'direct' && !msg.isOwn ? 'right-1.5' : 'left-2.5', selectedMessageIds.has(msg.id) ? (activeConv.type === 'direct' ? 'border-[#a78bfa] bg-[#7236c9] text-white' : 'scale-100 border-[#e8c65f] bg-gradient-to-b from-[#f2d777] to-[#c49a2f] text-[#17130a]') : 'scale-95 border-white/30 bg-black/30 text-transparent')}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>}
+                    {selectedMessageIds.size > 0 && !msg.pending && <span aria-hidden="true" className={cn('absolute top-1/2 z-10 grid h-[22px] w-[22px] -translate-y-1/2 place-items-center rounded-full border-2 transition-colors duration-150', activeConv.type === 'direct' && !msg.isOwn ? 'right-1.5' : 'left-2.5', selectedMessageIds.has(msg.id) ? (activeConv.type === 'direct' ? 'border-[var(--active-bright)] bg-[var(--active)] text-[var(--active-foreground)]' : 'scale-100 border-[#e8c65f] bg-gradient-to-b from-[#f2d777] to-[#c49a2f] text-[#17130a]') : 'scale-95 border-white/30 bg-black/30 text-transparent')}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>}
                     <div className={cn('flex w-full min-w-0 items-start gap-2.5', activeConv.type === 'channel' ? 'justify-center' : msg.isOwn ? 'flex-row-reverse' : 'flex-row')}>
                       <div className={cn('min-w-[3.5rem]', activeConv.type === 'channel' ? 'w-full max-w-[520px]' : activeConv.type === 'direct' ? 'w-fit max-w-[min(85vw,410px)]' : 'w-fit max-w-[calc(100%-2.75rem)]')}>
                         {showSenderIdentity && (
@@ -3391,8 +3481,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       <div data-chat-reaction-anchor="" className={cn(
                         'chat-bubble-text w-fit max-w-full overflow-hidden rounded-2xl px-3 py-2 text-[15px] leading-[1.45] shadow-sm',
                         activeConv.type === 'direct' && (msg.isOwn ? 'vanta-bubble-own' : 'vanta-bubble-peer'),
+                        compactExpression && 'vanta-compact-expression',
                         activeConv.type === 'direct' && endsIncomingGroup && !msg.deletedAt && msg.type !== 'CALL' && 'vanta-bubble-tail',
-                        activeConv.type === 'channel' ? 'w-full !px-2 !py-2 rounded-xl border border-white/10 bg-[#202b37] text-white' : activeConv.type === 'direct'
+                        activeConv.type === 'channel' ? 'vanta-channel-post w-full !px-3 !py-3 rounded-2xl border text-white' : activeConv.type === 'direct'
                           ? msg.isOwn
                             ? 'rounded-br-md bg-gradient-to-br from-[#5c54d9] to-[#2989de] text-white'
                             : 'rounded-bl-md bg-[#243444] text-white'
@@ -3489,7 +3580,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                           {msg.replyTo && <div className="mx-3 mt-2 mb-0.5 flex min-w-0 max-w-[min(100%,360px)] flex-col border-l-2 border-[#d6a83f] rounded-sm bg-black/20 pr-2 pl-2 pt-1.5 pb-1.5"><button type="button" className="min-w-0 max-w-full text-left" onClick={() => { const original = document.getElementById(`message-${msg.replyTo.id}`); scrollChatMessage(messagesViewportRef.current, original, 'center'); original?.classList.add('ring-1', 'ring-[#d6a83f]/70'); window.setTimeout(() => original?.classList.remove('ring-1', 'ring-[#d6a83f]/70'), 1200); }}><strong className="block truncate text-[9px] text-[#f2c75c]">{msg.replyTo.sender?.fullName || `@${msg.replyTo.sender?.username || 'user'}`}</strong><span className="block truncate text-[10px] text-white/55">{msg.replyTo.content || msg.replyTo.text || 'Attachment'}</span></button></div>}
                           {(() => {
                             const allAtts: GridAttachment[] = ((msg.attachments ?? []) as any[]).map(a => ({ ...a, url: (a && (a.url || a.previewUrl)) as string, previewUrl: undefined }));
-                            const mediaAtts = allAtts.filter(a => a.fileType === 'IMAGE' || a.fileType === 'VIDEO');
+                            const mediaAtts = allAtts.filter(a => (a.fileType === 'IMAGE' || a.fileType === 'VIDEO') && (activeConv.type !== 'channel' || Boolean(a.url)));
                             const messageAlbum = activeConv.type === 'channel' || activeConv.type === 'direct' ? mediaAtts.filter(a => Boolean(a.url)).map(a => ({url:a.url!, fileType:a.fileType, fileName:a.fileName})) : [];
                             const otherAtts = allAtts.filter(a => a.fileType !== 'IMAGE' && a.fileType !== 'VIDEO');
                             const total = mediaAtts.length;
@@ -3497,17 +3588,18 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                             const hiddenCount = total - visible.length;
                             return (
                               <>
+                                {activeConv.type === 'channel' && allAtts.some(a => ['IMAGE','VIDEO'].includes(a.fileType) && !a.url) && <p className="vanta-channel-muted my-2 rounded-lg border border-white/10 p-3 text-xs">Some media attachments are unavailable.</p>}
                                 {total > 0 && (
-                                  <div className={cn('grid w-full overflow-hidden rounded-[14px]', activeConv.type === 'channel' ? 'gap-0.5' : 'gap-1.5', activeConv.type === 'direct' && 'vanta-direct-media-grid', gridAspectClass(total), gridColumnsClass(total))}>
+                                  <div className={cn('grid w-full overflow-hidden rounded-[14px]', activeConv.type === 'channel' ? 'gap-0.5' : 'gap-1.5', activeConv.type === 'direct' && 'vanta-direct-media-grid', compactExpression ? 'vanta-compact-expression-grid aspect-square' : gridAspectClass(total), gridColumnsClass(total))}>
                                     {visible.map((att, index) => (
                                       <div key={att.id || `${att.url}-${index}`} className={cn('relative min-w-0 overflow-hidden', gridTileClass(total, index))}>
                                         <button
                                           type="button"
-                                          onClick={() => openMediaViewer({ ...att, url: att.url!, ...(messageAlbum.length > 0 && (activeConv.type === 'direct' || messageAlbum.length > 1 || att.fileType === 'IMAGE') ? {album: messageAlbum, initialIndex: Math.max(0,mediaAtts.slice(0,index).filter(a=>Boolean(a.url)).length), caption: visibleMessageText(msg)} : {}) })}
-                                          className="group block h-full w-full bg-[#0d0d0f] text-left"
+                                          onClick={() => openMediaViewer({ ...att, url: att.url!, ...(messageAlbum.length > 0 && (activeConv.type === 'direct' || messageAlbum.length > 1 || att.fileType === 'IMAGE') ? {album: messageAlbum, initialIndex: Math.max(0,mediaAtts.slice(0,index).filter(a=>Boolean(a.url)).length), caption: presentation.text} : {}) })}
+                                          className={cn('group block h-full w-full text-left', compactExpression ? 'bg-transparent' : 'bg-[#0d0d0f]')}
                                           aria-label={`Open ${att.fileName || (att.fileType === 'VIDEO' ? 'video' : 'image')} in media viewer`}
                                         >
-                                          {activeConv.type === 'direct' ? <ChatMediaTile key={att.url} url={att.url} fileType={att.fileType} fileName={att.fileName} contain={total === 1}/> : att.fileType === 'VIDEO' ? (
+                                          {activeConv.type === 'channel' ? <ChannelMediaPreview url={att.url} type={att.fileType} name={att.fileName}/> : activeConv.type === 'direct' ? <ChatMediaTile key={att.url} url={att.url} fileType={att.fileType} fileName={att.fileName} contain={total === 1} transparent={compactExpression}/> : att.fileType === 'VIDEO' ? (
                                             <>
                                               {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
                                               <video src={att.url} muted playsInline preload="metadata" className="h-full w-full object-cover" />
@@ -3527,15 +3619,15 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                                   </div>
                                 )}
                                 {otherAtts.map((att, index) => att.fileType === 'AUDIO'
-                                  ? <div key={att.id || `extra-${index}`} className={cn('min-w-0 px-3', visibleMessageText(msg) ? 'pt-2 pb-1' : 'py-2.5')}><VoiceNotePlayer key={att.url} src={att.url!} name={att.fileName} fileSize={att.fileSize} sentAt={activeConv.type === 'direct' ? undefined : currentDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })} isOwn={msg.isOwn} /></div>
+                                  ? <div key={att.id || `extra-${index}`} className={cn('min-w-0 px-3', presentation.text ? 'pt-2 pb-1' : 'py-2.5')}><VoiceNotePlayer key={att.url} src={att.url!} name={att.fileName} fileSize={att.fileSize} sentAt={activeConv.type === 'direct' ? undefined : currentDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })} isOwn={msg.isOwn} /></div>
                                   : <a key={att.id || `extra-${index}`} href={att.url} target="_blank" rel="noreferrer" className="flex min-w-0 max-w-full items-center gap-2 px-3 py-2.5 text-xs underline underline-offset-2 text-white/70 hover:text-white">{<FileText size={13} className="shrink-0 text-white/40" />}<span className="min-w-0 truncate">{att.fileName || 'Download attachment'}</span></a>)}
                               </>
                             );
                           })()}
-                          {(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg)).trim() && <p className={cn('whitespace-pre-wrap break-normal [overflow-wrap:break-word]',activeConv.type === 'channel' ? 'w-full px-1 py-2' : 'px-3 py-2 max-w-[min(420px,65vw)]')}>{showMessageTime && !msg.deletedAt && !(activeConv.type !== 'direct' && msg.isOwn && hasAudioAttachment) && <span className={cn('vanta-message-time float-right ml-2 inline-flex translate-y-[3px] items-center gap-1 select-none text-[10px] leading-none tabular-nums', msg.isOwn ? 'text-white/75' : 'text-white/40')}>{currentDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}{msg.isOwn && (msg.failed ? <button onClick={() => retryFailedMessage(msg)} className="text-[9px] text-red-100">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : outgoingReceiptState(msg) === 'read' ? <CheckCheck size={12} aria-label="Read" /> : <Check size={12} aria-label="Sent" />)}</span>}{renderTextWithLinks(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg), 'linkify', { mentions: true, hashtags: true })}{msg.editedAt && <span className="ml-1 text-[9px] opacity-60">edited</span>}</p>}
-                          {!msg.deletedAt && chatMediaLinksOf(visibleMessageText(msg)).map(link => <div key={link.url} className="w-[min(320px,65vw)] max-w-full px-2 pb-2 pt-1">{activeConv.type === 'direct' ? <a href={link.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2.5 text-xs"><FileText size={16} className="shrink-0"/><span className="min-w-0 flex-1 truncate">{link.name}</span><span className="shrink-0">Open link</span></a> : link.kind === 'video' ? <video src={link.url} controls playsInline preload="metadata" className="max-h-64 w-full rounded-xl bg-black object-cover" /> : link.kind === 'image' ? <a href={link.url} target="_blank" rel="noreferrer"><img src={link.url} alt="" loading="lazy" className="max-h-64 w-full rounded-xl object-cover" /></a> : <a href={link.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-xl border border-white/[.12] bg-white/[.04] px-3 py-2 text-[13px] text-white"><FileText size={16} className="shrink-0 text-[#f2c75c]" /><span className="truncate">{link.name}</span></a>}</div>)}
-                          {chatQuoteOf(msg) && <div className="w-[min(320px,65vw)] max-w-full px-2 pb-2 pt-1"><QuoteEmbed quote={chatQuoteOf(msg)!.ref} /></div>}
-                          {!(chatQuoteOf(msg)?.rest ?? visibleMessageText(msg)).trim() && showMessageTime && !msg.deletedAt && !(activeConv.type !== 'direct' && msg.isOwn && hasAudioAttachment) && (
+                          {(presentation.quote?.rest ?? presentation.text).trim() && <p className={cn('whitespace-pre-wrap break-normal [overflow-wrap:break-word]',activeConv.type === 'channel' ? 'w-full px-1 py-2' : 'px-3 py-2 max-w-[min(420px,65vw)]')}>{showMessageTime && !msg.deletedAt && !(activeConv.type !== 'direct' && msg.isOwn && hasAudioAttachment) && <span className={cn('vanta-message-time float-right ml-2 inline-flex translate-y-[3px] items-center gap-1 select-none text-[10px] leading-none tabular-nums', msg.isOwn ? 'text-white/75' : 'text-white/40')}>{currentDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}{msg.isOwn && (msg.failed ? <button onClick={() => retryFailedMessage(msg)} className="text-[9px] text-red-100">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : outgoingReceiptState(msg) === 'read' ? <CheckCheck size={12} aria-label="Read" /> : <Check size={12} aria-label="Sent" />)}</span>}{renderTextWithLinks(presentation.quote?.rest ?? presentation.text, 'linkify', { mentions: true, hashtags: true })}{msg.editedAt && <span className="ml-1 text-[9px] opacity-60">edited</span>}</p>}
+                          {!msg.deletedAt && presentation.links.map(link => <div key={link.url} className="w-[min(320px,65vw)] max-w-full px-2 pb-2 pt-1">{activeConv.type === 'direct' ? <a href={link.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2.5 text-xs"><FileText size={16} className="shrink-0"/><span className="min-w-0 flex-1 truncate">{link.name}</span><span className="shrink-0">Open link</span></a> : link.kind === 'video' ? <video src={link.url} controls playsInline preload="metadata" className="max-h-64 w-full rounded-xl bg-black object-cover" /> : link.kind === 'image' ? <a href={link.url} target="_blank" rel="noreferrer"><img src={link.url} alt="" loading="lazy" className="max-h-64 w-full rounded-xl object-cover" /></a> : <a href={link.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-xl border border-white/[.12] bg-white/[.04] px-3 py-2 text-[13px] text-white"><FileText size={16} className="shrink-0 text-[#f2c75c]" /><span className="truncate">{link.name}</span></a>}</div>)}
+                          {presentation.quote && <div className="w-[min(320px,65vw)] max-w-full px-2 pb-2 pt-1"><QuoteEmbed quote={presentation.quote!.ref} defer={activeConv.type === 'direct'} /></div>}
+                          {!(presentation.quote?.rest ?? presentation.text).trim() && showMessageTime && !msg.deletedAt && !(activeConv.type !== 'direct' && msg.isOwn && hasAudioAttachment) && (
                           <div className={cn('vanta-message-time flex items-center gap-1 px-3 pb-1.5 pt-0.5 text-[10px] tabular-nums', msg.isOwn ? 'justify-end text-white/75' : 'text-white/40')}>
                             <span>{currentDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}</span>
                             {msg.isOwn && (msg.failed ? <button onClick={() => retryFailedMessage(msg)} className="text-[9px] text-red-100">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : outgoingReceiptState(msg) === 'read' ? <CheckCheck size={12} aria-label="Read" /> : <Check size={12} aria-label="Sent" />)}
@@ -3604,7 +3696,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   {canDeleteSelection && <button type="button" onClick={requestDeleteSelectedMessages} className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl bg-[#4a2c32] text-[10px] font-semibold text-[#ffb9bd] transition hover:bg-[#5a343b]"><Trash2 size={17}/>Delete</button>}
                 </div>
               </div>
-            ) : canPublish ? <div className={cn("vanta-chat-composer z-30 shrink-0 bg-transparent px-2.5 pb-[max(8px,env(safe-area-inset-bottom))] pt-2", activeConv.type === 'direct' ? 'vanta-direct-composer relative' : 'sticky bottom-0')}>
+            ) : canPublish ? <div className={cn("vanta-chat-composer z-30 shrink-0 bg-transparent px-2.5 pb-[max(8px,env(safe-area-inset-bottom))] pt-2", activeConv.type === 'direct' ? 'vanta-direct-composer relative' : 'sticky bottom-0', activeConv.type === 'channel' && 'vanta-channel-composer')}>
               {editingMessage && <div className="vanta-direct-compose-notice mb-2 flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-white/70"><span>Editing message</span><button onClick={() => { setEditingMessage(null); setMessageInput(''); }} aria-label="Cancel editing"><X size={14} /></button></div>}
               {activeReply && <div className="vanta-direct-reply-strip mb-1.5 flex items-center gap-2 border-l-2 border-[#d6a83f] pr-2 pl-2 py-1"><button type="button" className="min-w-0 flex-1 truncate text-left text-[11px]" onClick={() => { const original = document.getElementById(`message-${activeReply.id}`); scrollChatMessage(messagesViewportRef.current, original, 'center'); original?.classList.add('ring-1', 'ring-[#d6a83f]/70'); window.setTimeout(() => original?.classList.remove('ring-1', 'ring-[#d6a83f]/70'), 1200); }}><span className="font-semibold text-[#f2c75c]">@{activeReply.sender?.username || 'user'}</span><span className="text-white/45"> · {activeReply.text || activeReply.content || 'Attachment'}</span></button><button className="grid h-6 w-6 shrink-0 place-items-center rounded text-white/40" onClick={() => setReplyingTo(null)} aria-label="Cancel reply"><X size={12} /></button></div>}
               {(recordingState === 'recording' || recordingState === 'ready' || recordingState === 'uploading') && (
@@ -3690,10 +3782,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                         <button type="button" onClick={openCamera} disabled={isUploadingAttachment || hasBusyDraft(attachmentDrafts)} aria-label="Open camera" className="relative flex aspect-[3/4] items-start justify-end bg-[#0e141b] p-3 text-white disabled:opacity-50">
                           <Camera size={25} />
                         </button>
-                        {recentChatMedia.map(item => (
+                        {recentChatMedia.map((item, index) => (
                           <button type="button" key={item.id} onClick={() => void pickChatRecentMedia(item)} disabled={Boolean(chatPickingMediaId) || isUploadingAttachment || hasBusyDraft(attachmentDrafts)} className="relative aspect-[3/4] overflow-hidden bg-[#101820] disabled:opacity-50" aria-label={`Attach ${item.name}`}>
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={item.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+                            <img src={item.thumbnailUrl} alt="" loading={index < 8 ? "eager" : "lazy"} decoding="async" className="h-full w-full object-cover" />
                             {item.mimeType.startsWith('video/') && <span className="absolute bottom-2 left-2 flex items-center gap-1 rounded bg-black/65 px-1.5 py-0.5 text-xs text-white"><Play size={12} fill="currentColor" /> Video</span>}
                             {chatPickingMediaId === item.id && <Loader2 className="absolute right-3 top-3 animate-spin text-white" size={22} />}
                           </button>
@@ -3707,12 +3799,12 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                         <button type="button" onClick={() => { setShowAttachmentSheet(false); window.requestAnimationFrame(() => attachmentInputRef.current?.click()); }} className="m-4 rounded-xl bg-white/10 px-4 py-3 text-sm text-white">Browse device photos and videos</button>
                       )}
                     </div>
-                    <nav aria-label="Attachment options" className="vanta-chat-attachment-tabs flex shrink-0 gap-1.5 overflow-x-auto border-t border-white/10 bg-[#1d2b38] px-3 pt-2 pb-[env(safe-area-inset-bottom,0px)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    <nav aria-label="Attachment options" className={cn("vanta-chat-attachment-tabs flex shrink-0 gap-1.5 overflow-x-auto border-t border-white/10 bg-[#1d2b38] px-3 pt-2 pb-[env(safe-area-inset-bottom,0px)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", activeConv.type === "direct" && "vanta-direct-attachment-actions")}>
                       <button type="button" onClick={() => { setShowAttachmentSheet(false); window.requestAnimationFrame(() => attachmentInputRef.current?.click()); }} className="flex min-w-[80px] shrink-0 flex-col items-center gap-1 rounded-2xl bg-[#254666] px-3 py-2 text-xs font-semibold text-[#51b7ff]"><ImageIcon size={24}/>Gallery</button>
                       <button type="button" onClick={() => { setShowAttachmentSheet(false); window.requestAnimationFrame(() => fileInputRef.current?.click()); }} className="flex min-w-[70px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white"><FileText size={24}/>File</button>
                       <button type="button" onClick={() => { setShowAttachmentSheet(false); openWallet(); }} disabled={specialSending} className="flex min-w-[70px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white disabled:opacity-40"><WalletIcon size={24}/>Money</button>
                       <button type="button" onClick={() => { setShowAttachmentSheet(false); sendLocationMessage(); }} disabled={specialSending} className="flex min-w-[80px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white disabled:opacity-40"><MapPin size={24}/>Location</button>
-                      <button type="button" onClick={() => { setShowAttachmentSheet(false); setPollDraft({ question: '', options: ['', ''], allowMultiple: false, imageFile: null }); }} disabled={specialSending} className="flex min-w-[75px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white disabled:opacity-40"><BarChart3 size={24}/>Poll</button>
+                      <button type="button" onClick={() => { setShowAttachmentSheet(false); setPollDraft({ question: '', options: ['', ''], allowMultiple: false, imageFile: null }); }} disabled={specialSending || pollSubmitting} className="flex min-w-[75px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white disabled:opacity-40"><BarChart3 size={24}/>Poll</button>
                       <button type="button" onClick={() => { setShowAttachmentSheet(false); setContactPickerOpen(true); }} disabled={specialSending} className="flex min-w-[80px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white disabled:opacity-40"><User size={24}/>Contact</button>
                       <button type="button" onClick={() => { setShowAttachmentSheet(false); musicInputRef.current?.click(); }} disabled={specialSending} className="flex min-w-[70px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white disabled:opacity-40"><Music2 size={24}/>Music</button>
                     </nav>
@@ -3722,11 +3814,12 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               {pollDraft && (
                 <>
                   <section role="dialog" aria-modal="true" aria-label="Create a poll" className="fixed inset-0 z-[90] flex h-[var(--chat-viewport-height,100dvh)] w-screen flex-col overflow-y-auto overscroll-contain bg-[#1F2630] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]">
-                    <header className="sticky top-0 z-10 -mx-4 mb-5 flex h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#1F2630]/95 px-4 backdrop-blur-xl">
-                      <button type="button" onClick={() => setPollDraft(null)} className="grid h-10 w-10 place-items-center rounded-full text-white/75 hover:bg-white/[0.06]" aria-label="Back to chat"><ArrowLeft size={19}/></button>
+                    <header className="sticky top-0 z-10 -mx-4 mb-5 flex h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#1F2630] px-4">
+                      <button type="button" disabled={pollSubmitting} onClick={() => setPollDraft(null)} className="grid h-10 w-10 place-items-center rounded-full text-white/75 hover:bg-white/[0.06]" aria-label="Back to chat"><ArrowLeft size={19}/></button>
                       <h3 className="text-sm font-semibold text-white">Create a poll</h3>
-                      <button type="button" onClick={() => setPollDraft(null)} className="text-xs font-medium text-white/55">Cancel</button>
+                      <button type="button" disabled={pollSubmitting} onClick={() => setPollDraft(null)} className="text-xs font-medium text-white/55">Cancel</button>
                     </header>
+                    <fieldset disabled={pollSubmitting || specialSending} className="min-w-0">
                     <input value={pollDraft.question} onChange={event => setPollDraft(draft => draft ? { ...draft, question: event.target.value } : draft)} maxLength={200} placeholder="Ask a question" className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#161616] px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#d6a83f]/40" />
                     <div className="mt-3 flex items-center gap-3">
                       <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg bg-white/[0.06] px-3 text-xs font-medium text-white/80 hover:bg-white/[0.1]">
@@ -3750,7 +3843,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       ))}
                       {pollDraft.options.length < 10 && <button type="button" onClick={() => setPollDraft(draft => draft ? { ...draft, options: [...draft.options, ''] } : draft)} className="self-start text-[11px] font-semibold text-[#f2c75c]">+ Add option</button>}
                     </div>
-                    <button type="button" onClick={() => void submitPoll()} disabled={specialSending} className="btn-gold sticky bottom-0 mt-6 h-12 w-full shrink-0 rounded-xl text-sm font-semibold disabled:opacity-50">{specialSending ? <><Loader2 size={16} className="mr-2 inline animate-spin"/>Creating poll…</> : "Create poll"}</button>
+                    </fieldset>
+                    <button type="button" onClick={() => void submitPoll()} disabled={specialSending || pollSubmitting || !pollDraft.question.trim() || pollDraft.options.filter(option => option.trim()).length < 2} className="btn-gold sticky bottom-0 mt-6 h-12 w-full shrink-0 rounded-xl text-sm font-semibold disabled:opacity-50">{specialSending || pollSubmitting ? <><Loader2 size={16} className="mr-2 inline animate-spin"/>Creating poll…</> : "Create poll"}</button>
                   </section>
                 </>
               )}
@@ -3823,7 +3917,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       // scroll inside the input. Keeps the composer compact.
                       const el = e.currentTarget;
                       el.style.height = 'auto';
-                      el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+                      el.style.height = `${Math.min(el.scrollHeight, 100)}px`;
                       if (!activeConversation || activeConv?.type === 'channel') return;
                       if (!typingActiveRef.current) {
                         typingActiveRef.current = true;
@@ -3843,7 +3937,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       }, 1500);
                     }}
                     disabled={recordingState !== 'idle'}
-                    placeholder="Message"
+                    placeholder={activeConv.type === 'channel' ? 'Write a channel post…' : 'Message'}
                     aria-label="Message"
                     mirrorTextColor={activeConv.type === 'direct' ? 'var(--chat-ink)' : undefined}
                     className="min-h-10 max-h-[100px] w-full resize-none overflow-y-auto rounded-2xl border-0 bg-[#27313d] px-3.5 py-2.5 text-[16px] leading-5 text-white outline-none placeholder:text-white/40 focus:bg-[#354252]"
@@ -3867,14 +3961,12 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   <button
                     onClick={sendComposer}
                     className="vanta-direct-primary-action flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full bg-[#2b9de4] text-white transition-colors hover:bg-[#168bd0]"
-                    aria-label="Send message"
+                    aria-label={activeConv.type === 'channel' ? 'Publish post' : 'Send message'}
                   >
                     <Send size={16} />
                   </button>
                 ) : recordingState === 'idle' ? (
-                  <motion.button
-                    initial={reduceMotion ? false : { scale: 0 }}
-                    animate={{ scale: 1 }}
+                  <button
                     type="button"
                     onClick={() => void startVoiceRecording()}
                     className="vanta-direct-primary-action flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full bg-[#2b9de4] text-white transition-colors hover:bg-[#168bd0]"
@@ -3882,13 +3974,11 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     title="Record voice note"
                   >
                     <Mic size={16} />
-                  </motion.button>
+                  </button>
                 ) : recordingState === 'uploading' ? (
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/[0.06] bg-[#151517] text-gray-500" aria-label="Uploading voice note"><Loader2 size={16} className="animate-spin" /></span>
                 ) : recordingState === 'ready' ? (
-                  <motion.button
-                    initial={reduceMotion ? false : { scale: 0 }}
-                    animate={{ scale: 1 }}
+                  <button
                     type="button"
                     onClick={() => void sendVoiceNote()}
                     className="vanta-direct-primary-action flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#d6a83f]/60 bg-[#d6a83f] text-[#171b20] transition-all hover:bg-[#f2c75c]"
@@ -3896,11 +3986,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     title="Send voice note"
                   >
                     <Send size={16} />
-                  </motion.button>
+                  </button>
                 ) : (
-                  <motion.button
-                    initial={reduceMotion ? false : { scale: 0 }}
-                    animate={{ scale: 1 }}
+                  <button
                     type="button"
                     onClick={stopRecordingPhase}
                     className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-red-400/40 bg-red-500/15 text-red-300 transition-all hover:bg-red-500/25"
@@ -3908,7 +3996,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     title="Stop recording"
                   >
                     <Square size={14} />
-                  </motion.button>
+                  </button>
                 )}
               </div>
               {activeConv.type === 'direct' && composerEmojiOpen && (
@@ -3932,11 +4020,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
       {activeConv?.type === 'direct' && directMenuOpen && (
         <>
-          <button type="button" aria-label="Close conversation actions" onClick={() => setDirectMenuOpen(false)} className="fixed inset-0 z-[80] bg-black/65 backdrop-blur-[2px]" />
+          <button type="button" aria-label="Close conversation actions" onClick={() => setDirectMenuOpen(false)} className="fixed inset-0 z-[80] bg-black/65" />
           <motion.section
-            initial={reduceMotion ? false : { opacity: 0, y: 18, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduceMotion ? { opacity: 1 } : { opacity: 0, y: 12, scale: 0.98 }}
+            initial={false}
+            animate={{ opacity: 1 }}
             role="dialog"
             aria-modal="true"
             aria-labelledby="direct-chat-actions-title"
@@ -3974,7 +4061,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         </>
       )}
 
-      {activeConv && detailsOpen && <motion.aside initial={reduceMotion ? false : { x: '100%' }} animate={{ x: 0 }} exit={{ x: reduceMotion ? 0 : '100%' }} transition={reduceMotion ? { duration: 0 } : { type: 'spring', damping: 30, stiffness: 320 }} className={cn("fixed inset-0 z-50 h-[var(--chat-viewport-height,100dvh)] w-full overscroll-contain md:left-0 md:right-0 md:w-full", activeConv.type === 'direct' ? 'vanta-direct-info-shell overflow-hidden' : 'vanta-conversation-info overflow-y-auto border-l border-white/[0.08] bg-[#1F2630]')}>
+      {activeConv && detailsOpen && <motion.aside initial={reduceMotion || activeConv.type === 'direct' ? false : { x: '100%' }} animate={{ x: 0 }} exit={{ x: reduceMotion || activeConv.type === 'direct' ? 0 : '100%' }} transition={reduceMotion || activeConv.type === 'direct' ? { duration: 0 } : { duration: 0.16, ease: 'easeOut' }} className={cn("fixed inset-0 z-50 h-[var(--chat-viewport-height,100dvh)] w-full overscroll-contain md:left-0 md:right-0 md:w-full", activeConv.type === 'direct' ? 'vanta-direct-info-shell overflow-hidden' : 'vanta-conversation-info overflow-y-auto border-l border-white/[0.08] bg-[#1F2630]', activeConv.type === 'channel' && 'vanta-channel-info')}>
         {memberBrowserOpen && activeConv.type !== 'direct' ? <section role="dialog" aria-modal="true" aria-label={activeConv.type === 'group' ? 'Group members' : 'Channel administrators'} className="fixed inset-0 z-[60] flex h-[var(--chat-viewport-height,100dvh)] flex-col bg-[#0d0d0f]"><header className="flex min-h-16 items-center gap-3 border-b border-white/[0.08] px-3 pt-[max(0px,env(safe-area-inset-top))]"><button type="button" onClick={() => setMemberBrowserOpen(false)} className="btn-icon h-10 w-10 shrink-0" aria-label="Back to information"><ArrowLeft size={18}/></button><div className="min-w-0 flex-1"><h2 className="text-sm font-semibold text-white">{activeConv.type === 'group' ? 'Members' : 'Administrators'}</h2><p className="mt-0.5 text-[10px] text-white/35">{activeConv.type === 'group' ? managedEntity?._count?.members ?? activeConv.memberCount ?? activeConv.participants?.length ?? 0 : managedEntity?.members?.filter((member: any) => ['OWNER','ADMIN','MODERATOR'].includes(member.role)).length ?? 0} {activeConv.type === 'group' ? 'people in this group' : 'channel administrators'}</p></div></header><div className="border-b border-white/[0.07] p-3"><div className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#151517] px-3"><Search size={15} className="shrink-0 text-white/35"/><input autoFocus type="search" value={memberBrowserQuery} onChange={event => setMemberBrowserQuery(event.target.value)} placeholder={activeConv.type === 'group' ? 'Find a member' : 'Find an administrator'} className="h-11 min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/30"/></div></div><div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(20px,env(safe-area-inset-bottom))]"><div className="divide-y divide-white/[0.06]">{(managedEntity?.members || activeConv.participants || []).filter((member: any) => activeConv.type !== 'channel' || ['OWNER','ADMIN','MODERATOR'].includes(member.role)).filter((member: any) => { const person = member.user || member; const query = memberBrowserQuery.trim().toLowerCase(); return !query || `${person.fullName || ''} ${person.username || ''} ${member.role || ''}`.toLowerCase().includes(query); }).map((member: any) => { const person = member.user || member; const role = member.role || member.membershipRole; return <div key={member.userId || person.id} className="flex items-center gap-3 py-3"><Avatar src={person.avatar} alt={person.username || person.fullName || 'Member'} size="sm"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-white/85">{person.fullName || person.username || 'Member'}</p><p className="mt-0.5 truncate text-[11px] text-white/35">{person.username ? `@${person.username}` : ''}</p></div>{role && role !== 'MEMBER' && <span className="rounded-full bg-[#d6a83f]/10 px-2 py-1 text-[9px] font-semibold uppercase tracking-wide text-[#d6a83f]">{role.toLowerCase()}</span>}</div>; })}{(managedEntity?.members || activeConv.participants || []).filter((member: any) => activeConv.type !== 'channel' || ['OWNER','ADMIN','MODERATOR'].includes(member.role)).filter((member: any) => { const person = member.user || member; const query = memberBrowserQuery.trim().toLowerCase(); return !query || `${person.fullName || ''} ${person.username || ''} ${member.role || ''}`.toLowerCase().includes(query); }).length === 0 && <p className="py-10 text-center text-xs text-white/35">{memberBrowserQuery ? 'No matching people found.' : 'Member details are unavailable.'}</p>}</div></div></section> : <>{activeConv.type !== 'direct' && <div className="vanta-community-compact-header sticky top-0 z-10 grid min-h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center border-b border-white/[0.08] bg-[#1F2630]/95 px-3 pt-[max(0px,env(safe-area-inset-top))] backdrop-blur-xl"><button onClick={() => closeChatSubview(() => setDetailsOpen(false))} className="btn-icon h-10 w-10 shrink-0" aria-label={`Close ${activeConv.type === 'group' ? 'group' : 'channel'} information`}><ArrowLeft size={18}/></button><div className="min-w-0 text-center"><h2 className="truncate text-sm font-semibold text-white">{activeConv.type === 'group' ? 'Group info' : 'Channel info'}</h2></div>{canEditEntity ? <button onClick={() => void openEntityEditor()} className="btn-icon h-10 w-10 shrink-0 text-[#f2c75c]" aria-label={`Manage ${activeConv.type === 'group' ? 'group' : 'channel'}`} title={`Edit ${activeConv.type === 'group' ? 'group' : 'channel'}`}><Pencil size={16}/></button> : <span className="h-10 w-10 shrink-0" aria-hidden="true"/>}</div>}
         {activeConv.type === 'direct' ? <><DirectConversationInfo
           key={activeConv.id}
@@ -3994,29 +4081,44 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           onLoadMore={() => void loadOlderMessages()} onRetry={() => void fetchMessages(activeConv.id)}
         />
         </> : <div className="mx-auto w-full max-w-2xl space-y-3 px-4 pb-[max(24px,env(safe-area-inset-bottom))] pt-3">
-          <div className="flex flex-col items-center px-3 text-center">
+          {activeConv.type === 'channel' && <header className="vanta-community-compact-header sticky top-0 z-10 -mx-4 -mt-3 flex items-center gap-3 border-b border-[var(--border)] bg-[var(--header-surface)] px-3">
+            <button type="button" onClick={closeProfileToChat} aria-label="Back to channel feed" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--text-primary)]"><ArrowLeft size={20}/></button>
+            <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-[var(--text-primary)]">Channel Info</h2>
+          </header>}
+          {activeConv.type === 'channel' ? <ChannelIdentity name={managedEntity?.name || activeConv.name} avatar={managedEntity?.avatar || activeConv.avatar} description={managedEntity?.description || activeConv.description} count={profileMemberCount} handle={managedEntity?.handle || activeConv.handle} badge={activeConv.verified && activeConv.verificationType ? <VerificationBadge verified type={activeConv.verificationType} size="sm"/> : undefined}/> : <div className="flex flex-col items-center px-3 text-center">
             <Avatar src={managedEntity?.avatar || activeConv.avatar} alt={activeConv.name} size="xl" wrapperClassName="!h-24 !w-24" className="!h-24 !w-24"/>
             <h3 className="mt-3 break-words text-xl font-semibold text-white">{managedEntity?.name || activeConv.name}</h3>
             <p className="mt-1 text-sm text-white/50">{profileMemberCount === undefined ? (activeConv.type === 'group' ? 'Group' : 'Channel') : <>{profileMemberCount.toLocaleString()} {activeConv.type === 'group' ? 'members' : 'subscribers'}</>}</p>
-            {activeConv.type === 'channel' && (managedEntity?.handle || activeConv.handle) && <p className="mt-1 text-xs text-[#f2c75c]">@{managedEntity?.handle || activeConv.handle}</p>}
-          </div>
+          </div>}
 
-          <div className={cn('grid gap-2', profileIsOwner ? 'grid-cols-3' : 'grid-cols-4')} aria-label="Conversation actions">
+          {activeConv.type === 'channel' ? <>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Channel actions">
+              <ChannelAction primary onClick={closeProfileToChat}><MessageCircle size={16}/>View posts</ChannelAction>
+              {canEditEntity && <ChannelAction onClick={() => void openEntityEditor()}><Pencil size={16}/>Manage</ChannelAction>}
+              <ChannelAction pressed={Boolean(activeConv.muted)} onClick={() => void toggleMute()}>{activeConv.muted ? <Bell size={16}/> : <BellOff size={16}/>} {activeConv.muted ? 'Unmute' : 'Mute'}</ChannelAction>
+              <ChannelAction onClick={openProfileSearch}><Search size={16}/>Search</ChannelAction>
+              {!profileIsOwner && <ChannelAction onClick={() => setLeaveDialog(true)}><UserMinus size={16}/><span className="text-[var(--error)]">Leave</span></ChannelAction>}
+            </div>
+            <div className="vanta-channel-metrics grid grid-cols-3 gap-1 rounded-2xl border p-3 text-center" aria-label="Loaded channel content">
+              {[{label:'Posts',value:profileMessages.length},{label:'Media',value:profileMedia.length},{label:'Links',value:profileLinks.length}].map(item => <div key={item.label} className="min-w-0"><p className="text-lg font-semibold tabular-nums">{item.value.toLocaleString()}</p><p className="vanta-channel-muted text-xs">{item.label}</p></div>)}
+              <p className="vanta-channel-muted col-span-3 mt-1 text-[11px]">From loaded conversation history</p>
+            </div>
+          </> : <div className={cn('grid gap-2', profileIsOwner ? 'grid-cols-3' : 'grid-cols-4')} aria-label="Conversation actions">
             <button type="button" onClick={closeProfileToChat} className="flex min-h-16 min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl bg-[#151517] px-1 py-2 text-xs text-[#f2c75c] hover:bg-white/[0.08]"><MessageCircle size={21}/><span>{activeConv.type === 'group' ? 'Message' : 'View posts'}</span></button>
             <button type="button" onClick={() => void toggleMute()} aria-pressed={Boolean(activeConv.muted)} className="flex min-h-16 min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl bg-[#151517] px-1 py-2 text-xs text-[#f2c75c] hover:bg-white/[0.08]">{activeConv.muted ? <Bell size={21}/> : <BellOff size={21}/>}<span>{activeConv.muted ? 'Unmute' : 'Mute'}</span></button>
             <button type="button" onClick={openProfileSearch} className="flex min-h-16 min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl bg-[#151517] px-1 py-2 text-xs text-[#f2c75c] hover:bg-white/[0.08]"><Search size={21}/><span>Search</span></button>
             {!profileIsOwner && <button type="button" onClick={() => setLeaveDialog(true)} className="flex min-h-16 min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl bg-[#151517] px-1 py-2 text-xs text-red-300 hover:bg-red-500/[0.08]"><UserMinus size={21}/><span>Leave</span></button>}
-          </div>
+          </div>}
 
           <div className="vanta-community-card px-4 py-3">
-              <h4 className="text-xs font-semibold text-[#f2c75c]">Info</h4>
+              <h4 className="text-sm font-semibold text-[#f2c75c]">{activeConv.type === 'channel' ? 'About' : 'Info'}</h4>
               <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-white/85">{(managedEntity?.description || activeConv.description || '').trim() || 'No description yet.'}</p>
               {managedEntity?.visibility && <p className="mt-2 flex items-center gap-1.5 text-xs text-white/50">{managedEntity.visibility === 'PRIVATE' ? <Lock size={13}/> : <Globe2 size={13}/>} {managedEntity.visibility === 'PRIVATE' ? 'Private' : 'Public'} {activeConv.type}</p>}
           </div>
           <div className="vanta-community-card overflow-hidden">
             {managedEntity?.visibility === 'PUBLIC' && managedEntity?.id && <PublicCommunityShare key={managedEntity.id} entityId={managedEntity.id}/>}
             {managedEntity?.visibility === 'PRIVATE' && managedEntity?.id && isManagedOwner && <PrivateCommunityInvites key={managedEntity.id} kind={activeConv.type === 'channel' ? 'channel' : 'group'} entityId={managedEntity.id}/>}
-            <button type="button" onClick={() => { setMemberBrowserQuery(''); setMemberBrowserOpen(true); }} className="flex min-h-12 w-full items-center gap-3 border-t border-white/[0.07] px-4 text-left text-sm text-white/85 hover:bg-white/[0.05]"><Users size={18} className="text-[#d6a83f]"/><span className="flex-1">{activeConv.type === 'group' ? 'Members' : 'Administrators'}</span><span className="text-xs text-white/50">{activeConv.type === 'group' ? profileMemberCount : managedEntity ? profilePeople.length : ''}</span><ChevronRight size={16} className="text-white/35"/></button>
+            {activeConv.type === 'group' && <button type="button" onClick={() => { setMemberBrowserQuery(''); setMemberBrowserOpen(true); }} className="flex min-h-12 w-full items-center gap-3 border-t border-white/[0.07] px-4 text-left text-sm text-white/85 hover:bg-white/[0.05]"><Users size={18} className="text-[#d6a83f]"/><span className="flex-1">{activeConv.type === 'group' ? 'Members' : 'Administrators'}</span><span className="text-xs text-white/50">{activeConv.type === 'group' ? profileMemberCount : managedEntity ? profilePeople.length : ''}</span><ChevronRight size={16} className="text-white/35"/></button>}
             {canManageEntityMembers && <button type="button" onClick={() => void openEntityEditor('people')} className="flex min-h-12 w-full items-center gap-3 border-t border-white/[0.07] px-4 text-left text-sm text-white/85 hover:bg-white/[0.05]"><UserPlus size={18} className="text-[#d6a83f]"/><span className="flex-1">{activeConv.type === 'group' ? 'Manage members' : 'Manage subscribers'}</span><ChevronRight size={16} className="text-white/35"/></button>}
           </div>
 
@@ -4079,13 +4181,16 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         {deleteSelectedConfirmOpen && <DeleteConfirmDialog title="Delete selected messages" description={activeConv?.type === 'channel' ? 'These posts will be removed for everyone in the channel.' : 'By default this removes the selected messages only for you.'} confirmLabel={activeConv?.type === 'channel' ? 'Delete for everyone' : 'Delete'} checkboxLabel={activeConv?.type !== 'channel' && messages.some(message => selectedMessageIds.has(message.id) && message.isOwn) ? (activeConv?.type === "direct" ? "Also delete for @" + (activeConv.username || activeConv.name) : "Also delete for everyone") : undefined} checkboxChecked={deleteForEveryone} onCheckboxChange={setDeleteForEveryone} onCancel={() => { setDeleteSelectedConfirmOpen(false); setDeleteForEveryone(false); }} onConfirm={() => void confirmDeleteSelectedMessages()} />}
         {editEntityOpen && activeConv && activeConv.type !== 'direct' && (<>
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => closeChatSubview(() => setEditEntityOpen(false))} className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm" aria-label="Close management" />
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] pointer-events-none"><motion.div initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', damping: 30, stiffness: 320 }} className="vanta-entity-settings pointer-events-auto ml-auto h-[var(--chat-viewport-height,100dvh)] w-full max-w-none overflow-y-auto overscroll-contain border-0 bg-[#1F2630] pb-[max(16px,env(safe-area-inset-bottom))]">
-          <header className="vanta-community-compact-header sticky top-0 z-10 flex min-h-12 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#1F2630]/95 px-4 pt-[max(0px,env(safe-area-inset-top))] backdrop-blur-xl"><button onClick={() => closeChatSubview(() => setEditEntityOpen(false))} className="btn-icon h-9 w-9 shrink-0" aria-label="Close management"><ArrowLeft size={18}/></button><div className="min-w-0 text-center"><h2 className="text-sm font-semibold text-[#f5f5f5]">{activeConv.type === 'group' ? 'Group settings' : 'Channel settings'}</h2><p className="text-[9px] uppercase tracking-[.16em] text-[#d6a83f]">{isManagedOwner ? 'Owner controls' : 'Administrator controls'}</p></div>{entitySettingsTab === 'info' && canEditEntityInfo ? <button onClick={saveEntityChanges} disabled={isSavingEntity || isUploadingAvatar || !editName.trim()} className="btn-gold-ghost h-9 px-4 text-xs disabled:opacity-40 font-semibold">{isSavingEntity ? <Loader2 size={15} className="animate-spin"/> : 'Save'}</button> : <span className="w-12 shrink-0" aria-hidden="true"/>}</header>
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] pointer-events-none"><motion.div initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', damping: 30, stiffness: 320 }} className={cn("vanta-entity-settings pointer-events-auto ml-auto h-[var(--chat-viewport-height,100dvh)] w-full max-w-none overflow-y-auto overscroll-contain border-0 bg-[#1F2630] pb-[max(16px,env(safe-area-inset-bottom))]", activeConv.type === 'channel' && 'vanta-channel-settings')}>
+          <header className="vanta-community-compact-header sticky top-0 z-10 flex min-h-12 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#1F2630]/95 px-4 pt-[max(0px,env(safe-area-inset-top))] backdrop-blur-xl"><button onClick={() => { if (activeConv.type === 'channel' && entitySettingsTab !== 'hub') { setEntitySettingsTab('hub'); setOwnershipConfirm(null); setOwnershipAcknowledged(false); } else closeChatSubview(() => setEditEntityOpen(false)); }} className="btn-icon h-11 w-11 shrink-0" aria-label={activeConv.type === 'channel' && entitySettingsTab !== 'hub' ? 'Back to manage channel' : 'Close management'}><ArrowLeft size={18}/></button><div className="min-w-0 text-center"><h2 className="text-sm font-semibold text-[#f5f5f5]">{activeConv.type === 'group' ? 'Group settings' : ({hub:'Manage Channel',info:'Edit Channel',people:'Subscribers',permissions:'Permissions',engagement:'Reactions & welcome',ownership:'Transfer Ownership',insights:'Channel Statistics'} as const)[entitySettingsTab]}</h2><p className="text-[9px] uppercase tracking-[.16em] text-[#d6a83f]">{isManagedOwner ? 'Owner controls' : 'Administrator controls'}</p></div>{entitySettingsTab === 'info' && canEditEntityInfo ? <button onClick={saveEntityChanges} disabled={isSavingEntity || isUploadingAvatar || !editName.trim()} className="btn-gold-ghost h-9 px-4 text-xs disabled:opacity-40 font-semibold">{isSavingEntity ? <Loader2 size={15} className="animate-spin"/> : 'Save'}</button> : <span className="w-12 shrink-0" aria-hidden="true"/>}</header>
           <div className="mx-auto w-full max-w-2xl px-3.5">
-            <nav className="vanta-community-settings-nav sticky z-[5] grid grid-cols-2 gap-2 bg-[#1F2630] py-2 sm:grid-cols-3" aria-label="Management sections">
-              {([{ id: 'info', label: 'Information', icon: Info, visible: canEditEntityInfo }, { id: 'people', label: activeConv.type === 'group' ? 'Members' : 'Subscribers', icon: Users, visible: canManageEntityMembers }, { id: 'permissions', label: 'Permissions', icon: Shield, visible: canManageEntityPermissions }, { id: 'engagement', label: 'Reactions & welcome', icon: Smile, visible: canManageEntityPermissions }, { id: 'ownership', label: 'Ownership', icon: Crown, visible: isManagedOwner }, { id: 'insights', label: 'Statistics', icon: BarChart3, visible: canViewEntityInsights }] as const).filter(item => item.visible).map(item => <button key={item.id} type="button" aria-pressed={entitySettingsTab === item.id} onClick={() => { setEntitySettingsTab(item.id); setOwnershipConfirm(null); }} className={cn('flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl border px-2 text-xs font-semibold', entitySettingsTab === item.id ? 'border-[#d6a83f]/45 bg-[#d6a83f]/10 text-[#f2c75c]' : 'border-white/[0.08] bg-[#151517] text-white/65')}><item.icon size={15}/>{item.label}</button>)}
-            </nav>
+            {activeConv.type === 'channel' ? entitySettingsTab === 'hub' && <ChannelManagementHub name={managedEntity?.name || activeConv.name} avatar={managedEntity?.avatar || activeConv.avatar} description={managedEntity?.description || activeConv.description} count={managedEntity?._count?.members ?? activeConv.memberCount} allowed={([
+              canEditEntityInfo && 'info', canManageEntityMembers && 'people', canManageEntityPermissions && 'permissions', canManageEntityPermissions && 'engagement', isManagedOwner && 'ownership', canViewEntityInsights && 'insights'
+            ].filter(Boolean) as ChannelManagementTab[])} onSelect={tab=>{setEntitySettingsTab(tab);setOwnershipConfirm(null);setOwnershipAcknowledged(false);}}/> : <nav className="vanta-community-settings-nav sticky z-[5] grid grid-cols-2 gap-2 bg-[#1F2630] py-2 sm:grid-cols-3" aria-label="Management sections">
+              {([{ id: 'info', label: 'Information', icon: Info, visible: canEditEntityInfo }, { id: 'people', label: 'Members', icon: Users, visible: canManageEntityMembers }, { id: 'permissions', label: 'Permissions', icon: Shield, visible: canManageEntityPermissions }, { id: 'engagement', label: 'Reactions & welcome', icon: Smile, visible: canManageEntityPermissions }, { id: 'ownership', label: 'Ownership', icon: Crown, visible: isManagedOwner }, { id: 'insights', label: 'Statistics', icon: BarChart3, visible: canViewEntityInsights }] as const).filter(item => item.visible).map(item => <button key={item.id} type="button" aria-pressed={entitySettingsTab === item.id} onClick={() => { setEntitySettingsTab(item.id); setOwnershipConfirm(null); }} className={cn('flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl border px-2 text-xs font-semibold', entitySettingsTab === item.id ? 'border-[#d6a83f]/45 bg-[#d6a83f]/10 text-[#f2c75c]' : 'border-white/[0.08] bg-[#151517] text-white/65')}><item.icon size={15}/>{item.label}</button>)}
+            </nav>}
             <div hidden={entitySettingsTab !== 'info' || !canEditEntityInfo}>
+            {activeConv.type === 'channel' && <div className="py-3"><p className="vanta-channel-muted mb-2 text-xs">Live identity preview</p><ChannelIdentity name={editName || activeConv.name} avatar={editAvatar} description={editDescription} handle={editHandle} count={managedEntity?._count?.members ?? activeConv.memberCount}/></div>}
             <section className="flex flex-col items-center border-b border-white/[0.06] px-4 pb-5 pt-6"><div className="relative"><button onClick={() => editAvatarInputRef.current?.click()} disabled={!canEditEntityInfo || isUploadingAvatar} className="relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border border-[#d6a83f]/25 bg-[#151517]" aria-label="Change photo">{editAvatar ? <Avatar src={editAvatar} alt={`${activeConv.name} photo`} size="xl" className="!h-full !w-full"/> : <Camera size={20} className="text-white/35"/>}{isUploadingAvatar && <span className="absolute inset-0 grid place-items-center bg-black/70"><Loader2 size={16} className="animate-spin"/></span>}<span className="absolute inset-x-0 bottom-0 grid h-7 place-items-center bg-black/60"><Camera size={13} className="text-white/85"/></span></button></div><input ref={editAvatarInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={uploadEntityAvatar}/><h3 className="mt-3 text-lg font-semibold text-[#f5f5f5]">{editName || activeConv.name}</h3><p className="mt-0.5 text-xs text-[#c8c8cc]/55">{managedEntity?._count?.members ?? managedEntity?.members?.length ?? 0} {activeConv.type === 'channel' ? 'subscribers' : 'members'}</p><div className="mt-3 flex gap-2">{editAvatar && <button onClick={() => setEditAvatar(null)} disabled={!canEditEntityInfo} className="btn-ghost h-8 rounded-full border border-white/[0.1] px-4 text-[11px] text-red-300 hover:text-red-200 disabled:opacity-40">Remove</button>}</div></section>
 
             {/* Identity */}
@@ -4102,13 +4207,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
             </div>
             <div hidden={entitySettingsTab !== 'people' || !canManageEntityMembers}>
-            <section className="vanta-community-card mt-3 p-2"><div className="flex items-center justify-between border-b border-white/[0.06] px-4 pb-3 pt-3"><div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.16em] text-white/30">{activeConv.type === 'channel' ? <Globe2 size={13} className="text-[#d6a83f]"/> : <Users size={13} className="text-[#d6a83f]"/>}{activeConv.type === 'channel' ? 'Audience' : 'Members'}</div><span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white/[0.06] px-1.5 text-[10px] tabular-nums text-white/50">{managedEntity?._count?.members ?? managedEntity?.members?.length ?? 0}</span></div>
-              <div className="flex gap-2 px-3 py-3" aria-label="Filter people">
+            {activeConv.type === 'channel' && entitySettingsTab === 'people' && canManageEntityMembers && <ChannelSubscribers key={editEntityId} members={managedEntity?.members || []} ownerId={managedEntity?.ownerId} currentUserId={user?.id} count={managedEntity?._count?.members ?? activeConv.memberCount} busy={Boolean(managementBusy)} canChangeRole={isManagedOwner} canRemove={canRemoveEntityMembers} onRole={(member,role)=>void changeManagedRole(member,role)} onRemove={removeManagedMember}/>}
+            <section className="vanta-community-card mt-3 p-2"><div className="flex items-center justify-between border-b border-white/[0.06] px-4 pb-3 pt-3"><div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.16em] text-white/30">{activeConv.type === 'channel' ? <Globe2 size={13} className="text-[#d6a83f]"/> : <Users size={13} className="text-[#d6a83f]"/>}{activeConv.type === 'channel' ? 'Add subscribers' : 'Members'}</div><span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white/[0.06] px-1.5 text-[10px] tabular-nums text-white/50">{managedEntity?._count?.members ?? managedEntity?.members?.length ?? 0}</span></div>
+              {activeConv.type === 'group' && <div className="flex gap-2 px-3 py-3" aria-label="Filter people">
                 {(['all', 'admins'] as const).map(filter => <button key={filter} type="button" aria-pressed={managementMemberFilter === filter} onClick={() => setManagementMemberFilter(filter)} className={cn('min-h-10 rounded-lg px-4 text-xs font-medium', managementMemberFilter === filter ? 'bg-[#d6a83f]/15 text-[#f2c75c]' : 'bg-white/[0.04] text-white/60')}>{filter === 'all' ? 'Everyone' : 'Administrators'}</button>)}
-              </div>
+              </div>}
               {canManageEntityMembers && <><div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#101012] px-3 py-2.5"><Search size={14} className="text-white/30"/><input value={managementSearch} onChange={event => void searchManagementUsers(event.target.value)} placeholder="Search people to add" className="min-w-0 flex-1 bg-transparent text-xs text-white outline-none placeholder:text-white/25"/>{managementBusy === 'members' && <Loader2 size={13} className="animate-spin text-[#d6a83f]"/>}</div>
               {managementResults.length > 0 && <div className="border-y border-white/[0.06] bg-[#101012]">{managementResults.slice(0, 8).map(person => <button key={person.id} onClick={() => void addManagedMember(person)} className="flex w-full items-center gap-3 border-b border-white/[0.05] px-3 py-2.5 text-left last:border-0"><Avatar src={person.avatar} alt={person.username || person.fullName} size="sm"/><div className="min-w-0 flex-1"><p className="truncate text-xs text-white">{person.fullName || person.username}</p><p className="truncate text-[10px] text-white/35">@{person.username}</p></div><span className="inline-flex items-center gap-1 rounded-full bg-[#d6a83f]/10 px-2 py-0.5 text-[10px] text-[#f2c75c]"><UserPlus size={12}/>Add</span></button>)}</div>}
-              </>}<div className="mt-3 space-y-2">{(managedEntity?.members || []).filter((member: any) => managementMemberFilter === 'all' || member.userId === managedEntity?.ownerId || ['OWNER', 'ADMIN', 'MODERATOR'].includes(member.role)).map((member: any) => { const owner = member.userId === managedEntity?.ownerId; const elevated = owner || ['ADMIN', 'MODERATOR'].includes(member.role); return <div key={member.userId} className="vanta-community-person-card flex items-center gap-3 px-3 py-3"><Avatar src={member.user?.avatar} alt={member.user?.username || 'Member'} size="sm"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-[#f5f5f5]">{member.user?.fullName || member.user?.username}</p><div className="mt-0.5 flex items-center gap-1.5"><span className="truncate text-[10px] text-white/35">@{member.user?.username}</span>{elevated && <span className="inline-flex items-center gap-1 rounded-full bg-[#d6a83f]/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[#d6a83f]">{owner ? <Crown size={9}/> : <Shield size={9}/>} {owner ? 'Owner' : member.role === 'MODERATOR' ? 'Moderator' : 'Admin'}</span>}</div></div>{!owner && member.userId !== user?.id && <div className="flex items-center gap-1.5">{isManagedOwner && <button disabled={managementBusy === member.userId} onClick={() => void changeManagedRole(member, elevated ? 'MEMBER' : 'ADMIN')} className="btn-ghost h-8 px-2.5 text-[11px] text-[#d6a83f] hover:text-[#f2c75c]" aria-label={elevated ? 'Remove administrator rights' : 'Promote to administrator'}>{managementBusy === member.userId ? <Loader2 size={13} className="animate-spin"/> : elevated ? 'Demote' : 'Promote'}</button>}{canRemoveEntityMembers && (!elevated || isManagedOwner) && <button onClick={() => removeManagedMember(member)} className="btn-ghost h-8 px-2.5 text-[11px] text-red-300 hover:text-red-200" aria-label="Remove member"><UserMinus size={13}/>Remove</button>}</div>}</div>})}</div>
+              </>}{activeConv.type === 'group' && <div className="mt-3 space-y-2">{(managedEntity?.members || []).filter((member: any) => managementMemberFilter === 'all' || member.userId === managedEntity?.ownerId || ['OWNER', 'ADMIN', 'MODERATOR'].includes(member.role)).map((member: any) => { const owner = member.userId === managedEntity?.ownerId; const elevated = owner || ['ADMIN', 'MODERATOR'].includes(member.role); return <div key={member.userId} className="vanta-community-person-card flex items-center gap-3 px-3 py-3"><Avatar src={member.user?.avatar} alt={member.user?.username || 'Member'} size="sm"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-[#f5f5f5]">{member.user?.fullName || member.user?.username}</p><div className="mt-0.5 flex items-center gap-1.5"><span className="truncate text-[10px] text-white/35">@{member.user?.username}</span>{elevated && <span className="inline-flex items-center gap-1 rounded-full bg-[#d6a83f]/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[#d6a83f]">{owner ? <Crown size={9}/> : <Shield size={9}/>} {owner ? 'Owner' : member.role === 'MODERATOR' ? 'Moderator' : 'Admin'}</span>}</div></div>{!owner && member.userId !== user?.id && <div className="flex items-center gap-1.5">{isManagedOwner && <button disabled={managementBusy === member.userId} onClick={() => void changeManagedRole(member, elevated ? 'MEMBER' : 'ADMIN')} className="btn-ghost h-8 px-2.5 text-[11px] text-[#d6a83f] hover:text-[#f2c75c]" aria-label={elevated ? 'Remove administrator rights' : 'Promote to administrator'}>{managementBusy === member.userId ? <Loader2 size={13} className="animate-spin"/> : elevated ? 'Demote' : 'Promote'}</button>}{canRemoveEntityMembers && (!elevated || isManagedOwner) && <button onClick={() => removeManagedMember(member)} className="btn-ghost h-8 px-2.5 text-[11px] text-red-300 hover:text-red-200" aria-label="Remove member"><UserMinus size={13}/>Remove</button>}</div>}</div>})}</div>}
             </section>
 
             </div>
@@ -4117,22 +4223,28 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               <section className="mt-4 rounded-2xl border border-[#d6a83f]/25 bg-[#d6a83f]/[0.04]">
                 <div className="flex items-center gap-2 border-b border-[#d6a83f]/15 px-4 pb-3 pt-3 text-[10px] font-semibold uppercase tracking-[.16em] text-[#d6a83f]"><Crown size={13}/>Transfer ownership</div>
                 <div className="px-3 py-3">
-                  <p className="text-[10px] leading-relaxed text-white/40">Pass this {activeConv.type === 'group' ? 'group' : 'channel'} to another member. You will keep administrator access but will no longer be the owner.</p>
+                  <p className="text-xs leading-relaxed text-white/65">Pass this {activeConv.type === 'group' ? 'group' : 'channel'} to another member. You will keep administrator access but will no longer be the owner.</p>
                   {ownershipConfirm ? (
                     <div className="mt-3">
                       <div className="rounded-xl border border-[#d6a83f]/25 bg-[#d6a83f]/[0.07] px-3.5 py-3">
                         <p className="text-xs font-semibold text-[#f5f5f5]">Transfer to @{ownershipConfirm.user?.username || 'this member'}?</p>
                         <p className="mt-1.5 text-[10px] leading-relaxed text-white/40">After confirming, they become the owner and can manage members, permissions and settings. This only takes effect after you confirm.</p>
                       </div>
-                      <div className="mt-3 flex items-center gap-2">
+                      {activeConv.type === 'channel' && <label className="mt-4 flex min-h-12 items-start gap-3 rounded-xl border border-[#d6a83f]/30 p-3 text-sm"><input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-[#d6a83f]" checked={ownershipAcknowledged} onChange={event=>setOwnershipAcknowledged(event.target.checked)}/><span>I understand that I will no longer own this channel and cannot reverse the transfer myself.</span></label>}
+                      {activeConv.type === 'channel' ? <form key={ownershipConfirm.userId} className="mt-4 space-y-3" onSubmit={event=>{event.preventDefault();const form=event.currentTarget;const values=new FormData(form);const password=String(values.get('currentPassword')||'');const code=String(values.get('authenticatorCode')||'');form.reset();void confirmOwnershipTransfer(password,code);}}>
+                        <h3 className="text-sm font-semibold">Verify your identity</h3><p className="vanta-channel-muted text-xs leading-relaxed">A current VANTA password and enabled two-step verification are required. Enter a fresh authenticator code; reused codes are rejected.</p>
+                        <label className="block text-sm">Current password<input name="currentPassword" type="password" autoComplete="current-password" required maxLength={1024} className="vanta-channel-panel mt-1 block min-h-12 w-full rounded-xl border px-3 outline-none" disabled={managementBusy==='ownership'}/></label>
+                        <label className="block text-sm">Authenticator code<input name="authenticatorCode" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required className="vanta-channel-panel mt-1 block min-h-12 w-full rounded-xl border px-3 outline-none" disabled={managementBusy==='ownership'}/></label>
+                        <div className="flex gap-2"><button type="button" onClick={()=>{setOwnershipConfirm(null);setOwnershipAcknowledged(false);}} disabled={managementBusy==='ownership'} className="vanta-channel-action min-h-12 flex-1 rounded-xl border text-sm">Cancel</button><button type="submit" disabled={!ownershipAcknowledged||managementBusy==='ownership'} className="min-h-12 flex-1 rounded-xl bg-[#d6a83f] px-2 text-sm font-semibold text-black disabled:opacity-50">{managementBusy==='ownership'?'Verifying…':'Verify and transfer'}</button></div>
+                      </form> : <div className="mt-3 flex items-center gap-2">
                         <button type="button" onClick={() => setOwnershipConfirm(null)} disabled={managementBusy === 'ownership'} className="btn-ghost h-9 flex-1 text-xs disabled:opacity-50">Cancel</button>
-                        <button type="button" onClick={() => void confirmOwnershipTransfer()} disabled={managementBusy === 'ownership'} className="btn-gold h-9 flex-1 text-xs disabled:opacity-60">{managementBusy === 'ownership' ? <Loader2 size={14} className="animate-spin"/> : 'Confirm transfer'}</button>
-                      </div>
+                        <button type="button" onClick={() => void confirmOwnershipTransfer()} disabled={managementBusy === 'ownership'} className="btn-gold h-12 flex-1 text-xs disabled:opacity-60">{managementBusy === 'ownership' ? <Loader2 size={14} className="animate-spin"/> : 'Confirm transfer'}</button>
+                      </div>}
                     </div>
                   ) : (
                     <div className="mt-3 space-y-0.5">
                       {(managedEntity?.members || []).filter((member: any) => member.userId !== user?.id).map((member: any) => (
-                        <button key={member.userId} type="button" onClick={() => setOwnershipConfirm(member)} className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition hover:bg-white/[0.05]" aria-label={`Transfer ownership to ${member.user?.fullName || member.user?.username}`}>
+                        <button key={member.userId} type="button" onClick={() => {setOwnershipConfirm(member);setOwnershipAcknowledged(false);}} className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition hover:bg-white/[0.05]" aria-label={`Transfer ownership to ${member.user?.fullName || member.user?.username}`}>
                           <Avatar src={member.user?.avatar} alt={member.user?.username || 'Member'} size="sm" />
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-xs font-medium text-[#f5f5f5]">{member.user?.fullName || member.user?.username}</p>
@@ -4151,7 +4263,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
             )}
 
             </div>
-            {entitySettingsTab === 'permissions' && canManageEntityPermissions && <div className="space-y-3 pb-4">
+            {entitySettingsTab === 'permissions' && canManageEntityPermissions && <div className="space-y-3 pb-4 pt-3">
+              {activeConv.type === 'channel' && <div className="vanta-channel-panel rounded-2xl border p-4"><h3 className="vanta-channel-accent mb-3 text-sm font-semibold">Role summary</h3><div className="space-y-3 text-sm"><p><strong>Owner</strong><span className="vanta-channel-muted block text-xs">Controls ownership and permission settings.</span></p><p><strong>Administrators and moderators</strong><span className="vanta-channel-muted block text-xs">Management access follows the current server-enforced settings.</span></p><p><strong>Subscribers</strong><span className="vanta-channel-muted block text-xs">Read and engage, with publishing only when enabled.</span></p></div></div>}
               <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#18212b]">
                 <div className="px-4 pb-2 pt-4 text-xs font-semibold text-[#f2c75c]">{activeConv.type === 'group' ? 'What can members of this group do?' : 'Channel publishing and administration'}</div>
                 <div className="divide-y divide-white/[0.06]">
@@ -4169,8 +4282,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
             </div>}
             {entitySettingsTab === 'engagement' && canManageEntityPermissions && <div className="space-y-4 pb-4">
               <div className="rounded-xl border border-white/[0.08] bg-[#151517] p-4">
-                <div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-[#f2c75c]">Reactions</h3><p className="mt-1 text-xs text-white/50">Choose which reactions members can add.</p></div><button type="button" role="switch" aria-label="Enable reactions" aria-checked={permissionDraft.reactionsEnabled !== false} onClick={() => setPermissionDraft(previous => ({ ...previous, reactionsEnabled: previous.reactionsEnabled === false }))} className={cn('relative h-7 w-12 shrink-0 rounded-full border', permissionDraft.reactionsEnabled !== false ? 'border-[#d6a83f]/60 bg-[#d6a83f]/25' : 'border-white/15 bg-[#202023]')}><span className={cn('absolute top-1 h-5 w-5 rounded-full transition-all', permissionDraft.reactionsEnabled !== false ? 'left-6 bg-[#f2c75c]' : 'left-1 bg-white/50')}/></button></div>
-                {permissionDraft.reactionsEnabled !== false && <div className="mt-4 grid grid-cols-5 gap-2"><div className="col-span-5 flex justify-between text-xs text-[#f2c75c]"><button type="button" className="min-h-10" onClick={() => setPermissionDraft(previous => withReactionSelection(previous, () => true))}>Select all</button><button type="button" className="min-h-10" onClick={() => setPermissionDraft(previous => withReactionSelection(previous, () => false))}>Deselect all</button></div>{COMMUNITY_REACTIONS.map((reaction, index) => <button key={reaction} type="button" aria-label={`Allow ${reaction} reaction`} aria-pressed={reactionEnabled(permissionDraft, index)} onClick={() => setPermissionDraft(previous => withReactionSelection(previous, i => i === index ? !reactionEnabled(previous, i) : reactionEnabled(previous, i)))} className={cn('min-h-12 rounded-lg border text-xl', reactionEnabled(permissionDraft, index) ? 'border-[#d6a83f]/45 bg-[#d6a83f]/10' : 'border-white/10 opacity-40')}>{reaction}</button>)}</div>}
+                <div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-[#f2c75c]">Reactions</h3><p className="mt-1 text-xs text-white/50">Choose which reactions members can add.</p>{activeConv.type === 'channel' && <p className="vanta-channel-muted mt-2 text-xs">{COMMUNITY_REACTIONS.filter((_,index)=>reactionEnabled(permissionDraft,index)).length} of {COMMUNITY_REACTIONS.length} selected</p>}</div><button type="button" role="switch" aria-label="Enable reactions" aria-checked={permissionDraft.reactionsEnabled !== false} onClick={() => setPermissionDraft(previous => ({ ...previous, reactionsEnabled: previous.reactionsEnabled === false }))} className={cn('relative h-7 w-12 shrink-0 rounded-full border', permissionDraft.reactionsEnabled !== false ? 'border-[#d6a83f]/60 bg-[#d6a83f]/25' : 'border-white/15 bg-[#202023]')}><span className={cn('absolute top-1 h-5 w-5 rounded-full transition-all', permissionDraft.reactionsEnabled !== false ? 'left-6 bg-[#f2c75c]' : 'left-1 bg-white/50')}/></button></div>
+                {permissionDraft.reactionsEnabled !== false && <div className="mt-4 grid grid-cols-5 gap-2"><div className="col-span-5 flex justify-between text-xs text-[#f2c75c]"><button type="button" className="min-h-10" onClick={() => setPermissionDraft(previous => withReactionSelection(previous, () => true))}>Select all</button><button type="button" className="min-h-10" onClick={() => setPermissionDraft(previous => withReactionSelection(previous, () => false))}>Deselect all</button></div>{COMMUNITY_REACTIONS.map((reaction, index) => <button key={reaction} type="button" aria-label={`Allow ${reaction} reaction`} aria-pressed={reactionEnabled(permissionDraft, index)} onClick={() => setPermissionDraft(previous => withReactionSelection(previous, i => i === index ? !reactionEnabled(previous, i) : reactionEnabled(previous, i)))} className={cn('min-h-12 rounded-lg border text-xl', reactionEnabled(permissionDraft, index) ? 'border-[#d6a83f]/45 bg-[#d6a83f]/10' : 'border-white/10 opacity-60')}>{reaction}</button>)}</div>}
+                {activeConv.type === 'channel' && permissionDraft.reactionsEnabled !== false && <div className="vanta-channel-panel mt-4 rounded-xl border p-3"><p className="vanta-channel-muted mb-2 text-xs">Reaction preview</p><div className="flex flex-wrap gap-2">{COMMUNITY_REACTIONS.filter((_,index)=>reactionEnabled(permissionDraft,index)).map(reaction=><span key={reaction} className="rounded-full border border-[#d6a83f]/25 px-2 py-1 text-sm">{reaction}</span>)}</div></div>}
                 {activeConv.type === 'channel' && <label className="mb-2 mt-4 flex min-h-11 items-center justify-between gap-3 text-sm text-white/85"><span>Allow post comments</span><input type="checkbox" checked={permissionDraft.channelCommentsEnabled === true} onChange={event=>setPermissionDraft(previous=>({...previous,channelCommentsEnabled:event.target.checked}))} className="h-5 w-5 accent-[#d6a83f]"/></label>}
                 {activeConv.type === 'channel' && <label className="mt-4 block text-sm text-white/85">Maximum different reactions per post <span className="float-right text-[#f2c75c]">{typeof permissionDraft.maxReactionsPerPost === 'number' ? permissionDraft.maxReactionsPerPost : COMMUNITY_REACTIONS.length}</span><input type="range" min={1} max={COMMUNITY_REACTIONS.length} value={typeof permissionDraft.maxReactionsPerPost === 'number' ? permissionDraft.maxReactionsPerPost : COMMUNITY_REACTIONS.length} onChange={event => setPermissionDraft(previous => ({...previous,maxReactionsPerPost:Number(event.target.value)}))} className="mt-3 w-full accent-[#d6a83f]" /></label>}
               </div>
@@ -4183,7 +4297,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
             </div>}
             {entitySettingsTab === 'insights' && canViewEntityInsights && editEntityId && <CommunityInsights key={editEntityId} kind={activeConv.type} entityId={editEntityId}/>}
             {/* Danger zone — irreversible actions kept apart (not shown to the owner: they cannot leave and must delete the group instead) */}
-            {!isManagedOwner && <section className="mt-4 rounded-2xl border border-red-500/20 bg-red-500/[0.04]"><div className="flex items-center gap-2 border-b border-red-500/15 px-4 pb-3 pt-3 text-[10px] font-semibold uppercase tracking-[.16em] text-red-400"><Ban size={13}/>Danger zone</div><div className="flex items-start gap-3 px-4 py-3.5"><div className="min-w-0 flex-1"><p className="text-sm text-white/80">Leave this {activeConv.type === 'group' ? 'group' : 'channel'}</p><p className="text-[10px] text-white/40">You will lose access to this conversation and its messages.</p></div><button onClick={() => setLeaveDialog(true)} className="btn-destructive h-9 px-3 text-xs">Leave {activeConv.type === 'group' ? 'Group' : 'Channel'}</button></div></section>}
+            {!isManagedOwner && (activeConv.type !== 'channel' || entitySettingsTab === 'hub') && <section className="mt-4 rounded-2xl border border-red-500/20 bg-red-500/[0.04]"><div className="flex items-center gap-2 border-b border-red-500/15 px-4 pb-3 pt-3 text-[10px] font-semibold uppercase tracking-[.16em] text-red-400"><Ban size={13}/>Danger zone</div><div className="flex items-start gap-3 px-4 py-3.5"><div className="min-w-0 flex-1"><p className="text-sm text-white/80">Leave this {activeConv.type === 'group' ? 'group' : 'channel'}</p><p className="text-[10px] text-white/40">You will lose access to this conversation and its messages.</p></div><button onClick={() => setLeaveDialog(true)} className="btn-destructive h-9 px-3 text-xs">Leave {activeConv.type === 'group' ? 'Group' : 'Channel'}</button></div></section>}
           </div>
         </motion.div></motion.div>
           </>
