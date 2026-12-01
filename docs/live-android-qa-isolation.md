@@ -61,3 +61,26 @@ and bounded to 20 recovery attempts. Presentation is not proof of fresh
 incoming RTP, audio recovery, or time from physical network restoration.
 Physical Android tests remain mandatory; no provider selection or startup
 speedup is inferred from these diagnostics.
+
+## Adaptive viewer A/B experiment
+On a verified isolated preview, use the normal viewer URL with
+`?liveBenchmark=1` for control and `?liveBenchmark=1&liveAdaptive=1` for the
+candidate (new room/session per run). No default behavior changes. The candidate
+disables SDK element-size adaptation only for the opt-in viewer room and sets
+maximum requested simulcast quality on already-subscribed video publications.
+It starts at medium, drops to low after two spaced poor readings or one lost
+reading, upgrades one level after four spaced healthy readings, resets on
+connection and visibility changes, and discards evidence across long gaps.
+The SDK's local connection quality estimate is sampled at two-second intervals;
+repeated estimates are not independent network measurements. Actual received
+resolution depends on available layers and the server. Never changes audio,
+subscription authorization, host capture settings or provider selection.
+Local logs contain requested caps only, not actual decoded resolution.
+
+Compare 30 randomized paired attempts on the same isolated host/viewer devices,
+Wi-Fi and weak network (1.5 Mbps down / 0.8 Mbps up / 150 ms RTT / 2% loss),
+with identical capture, scene and background state. Measure first presentation,
+HD readiness, freezes, received frame rate/bitrate, audio continuity, recovery
+after a 10-second outage, and 30-minute battery/thermal evidence. Include failed
+attempts and distinguish SDK signaling from presented-frame recovery. Do not
+claim superiority, release readiness or battery savings from policy unit tests.
