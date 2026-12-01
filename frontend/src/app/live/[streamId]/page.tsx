@@ -142,7 +142,6 @@ const CHAT_RECONCILE: { idOf: (l: ChatLineLike) => unknown; fingerprintOf: (l: C
 /** Attaches a MediaStream (remote host video + audio) to a <video>. */
 function ViewerVideo({ stream, muted = false }: { stream: MediaStream | null; muted?: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const backdropRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -156,24 +155,11 @@ function ViewerVideo({ stream, muted = false }: { stream: MediaStream | null; mu
     video.play().catch(() => undefined);
   }, [stream, muted]);
   useEffect(() => {
-    // Blurred full-bleed backdrop behind the contained copy (kept muted).
-    const back = backdropRef.current;
-    if (!back) return;
-    if (!stream) {
-      back.pause();
-      if (back.srcObject) back.srcObject = null;
-      return;
-    }
-    if (back.srcObject !== stream) back.srcObject = stream;
-    back.muted = true;
-    back.play().catch(() => undefined);
-  }, [stream]);
-  useEffect(() => {
     // Browsers defer audible autoplay until the first interaction. On any
     // pointer/touch/key, retry the deferred remote audio (mirrors Reels).
     const retry = () => {
       const video = videoRef.current;
-      if (video && stream && !document.hidden) void video.play().catch(() => undefined);
+      if (video?.paused && stream && !document.hidden) void video.play().catch(() => undefined);
     };
     window.addEventListener('pointerdown', retry);
     window.addEventListener('touchstart', retry);
@@ -186,22 +172,12 @@ function ViewerVideo({ stream, muted = false }: { stream: MediaStream | null; mu
   }, [stream, muted]);
   return (
     <>
-      {stream && (
-        <video
-          ref={backdropRef}
-          playsInline
-          autoPlay
-          muted
-          aria-hidden
-          className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-[16px] bg-[#050505]"
-        />
-      )}
       <video
         ref={videoRef}
         playsInline
         autoPlay
         muted={muted}
-        className="relative z-[1] h-full w-full object-contain bg-[#050505]"
+        className="absolute inset-0 h-full w-full bg-[#050505] object-cover object-center sm:object-contain"
         aria-label="Live stream"
       />
     </>

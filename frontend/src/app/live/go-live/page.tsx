@@ -213,7 +213,6 @@ const HOST_CHAT_RECONCILE = {
 /** Camera <video> that attaches the real device MediaStream. */
 function CameraFeed({ stream, mirror, muted, ariaLabel }: { stream: MediaStream | null; mirror?: boolean; muted?: boolean; ariaLabel?: string }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const backdropRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -224,20 +223,6 @@ function CameraFeed({ stream, mirror, muted, ariaLabel }: { stream: MediaStream 
     }
     if (video.srcObject !== stream) video.srcObject = stream;
     video.play().catch(() => undefined);
-  }, [stream]);
-  useEffect(() => {
-    // Full-bleed ambient backdrop showing the same source (kept muted — only
-    // the contained primary copy is audible).
-    const back = backdropRef.current;
-    if (!back) return;
-    if (!stream) {
-      back.pause();
-      if (back.srcObject) back.srcObject = null;
-      return;
-    }
-    if (back.srcObject !== stream) back.srcObject = stream;
-    back.muted = true;
-    back.play().catch(() => undefined);
   }, [stream]);
   if (!stream) {
     return (
@@ -252,26 +237,13 @@ function CameraFeed({ stream, mirror, muted, ariaLabel }: { stream: MediaStream 
   const mirrorTransform = mirror ? 'scaleX(-1)' : undefined;
   return (
     <>
-      {/* Blurred, full-bleed copy of the own camera behind the contained feed —
-          the primary layer is `object-contain` so the ENTIRE camera field of
-          view (head/shoulders + surroundings) stays visible instead of a tight
-          `object-cover` crop that looks like a digital zoom. */}
-      <video
-        ref={backdropRef}
-        playsInline
-        autoPlay
-        muted
-        aria-hidden
-        className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-[16px] bg-[#050505]"
-        style={{ transform: mirrorTransform }}
-      />
       <video
         ref={videoRef}
         playsInline
         autoPlay
         muted={muted ?? true}
         aria-label={ariaLabel || 'Live camera'}
-        className="relative h-full w-full object-contain bg-[#050505]"
+        className="absolute inset-0 h-full w-full bg-[#050505] object-cover object-center sm:object-contain"
         style={{ transform: mirrorTransform }}
       />
     </>

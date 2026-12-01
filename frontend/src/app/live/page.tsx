@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState, useRef } from 'react';
 import { readDefaultSection } from '@/lib/defaultSection';
-import { motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { Radio, RefreshCw, Users, WifiOff, Heart, TrendingUp, Sparkles } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -85,14 +84,14 @@ export default function LivePage() {
   useEffect(() => { void load(tab); }, [load, tab]);
 
   useEffect(() => {
-    const id = window.setInterval(() => { void load(tab, true); }, 30_000);
-    return () => window.clearInterval(id);
+    const refreshVisible = () => { if (!document.hidden) void load(tab, true); };
+    const id = window.setInterval(refreshVisible, 30_000);
+    document.addEventListener('visibilitychange', refreshVisible);
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', refreshVisible); };
   }, [load, tab]);
 
   return (
-    <motion.main
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
+    <main
       data-vanta-page="live" className="mx-auto min-w-0 w-full space-y-4 pb-24"
     >
       <header className="sticky top-0 z-30 -mx-4 flex h-14 w-[calc(100%+2rem)] items-center gap-0 border-b border-white/[.07] bg-[var(--header-surface)] px-4">
@@ -183,6 +182,6 @@ export default function LivePage() {
           </div>
         </section>
       )}
-    </motion.main>
+    </main>
   );
 }
