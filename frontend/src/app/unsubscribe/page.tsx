@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import { API_BASE_URL } from '@/lib/api';
@@ -7,7 +7,10 @@ import { API_BASE_URL } from '@/lib/api';
 export default function UnsubscribePage() {
   const [token, setToken] = useState('');
   const [status, setStatus] = useState<'ready' | 'busy' | 'done' | 'error'>('ready');
+  const linkRead = useRef(false);
   useEffect(() => {
+    if (linkRead.current) return;
+    linkRead.current = true;
     const raw = window.location.hash.slice(1);
     try { setToken(decodeURIComponent(raw)); } catch { setToken(''); }
     window.history.replaceState(null, '', window.location.pathname);
