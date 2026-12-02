@@ -22,7 +22,7 @@ import {
   Send, Paperclip, Check, CheckCheck,
   Loader2, Users, ArrowLeft, X, UserPlus, Camera, BellOff, AtSign,
   Pin, Image as ImageIcon, FileText, Info, ChevronRight, Flag, Ban, Pencil, RefreshCw,
-  Shield, Trash2, Crown, Globe2, Lock, UserMinus, Copy, Forward, Smile, MoreVertical, MapPin, BarChart3, Music2, Wallet as WalletIcon,
+  Shield, Trash2, Crown, Globe2, Lock, UserMinus, Copy, Forward, Smile, Keyboard, MoreVertical, MapPin, BarChart3, Music2, Wallet as WalletIcon,
   Mic, Square, Phone, Video, Play, QrCode,
 } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
@@ -41,11 +41,11 @@ import { useNotifications } from '@/context/NotificationContext';
 import VideoTrimModal from '@/components/video/VideoTrimModal';
 import type { VideoTrimResult } from '@/components/video/VideoTrimEditor';
 import { VoiceNotePlayer, VideoFullscreenPlayer } from '@/components/messages/ChatMediaPlayer';
-import ChatEmojiPanel from '@/components/messages/ChatEmojiPanel';
+import ChatEmojiPanel, { type ExpressionPreferences } from '@/components/messages/ChatEmojiPanel';
 import DirectConversationInfo from '@/components/messages/DirectConversationInfo';
 import { buildDirectArchive } from '@/lib/directChatArchive';
 import { insertChatEmoji } from '@/lib/chatEmojiSearch';
-import { chatMediaFile, isCompactChatExpression, type ChatPanelMedia } from '@/lib/chatPanelMedia';
+import { chatMediaFile, isCompactChatExpression, CHAT_STICKER_PACKS, type ChatPanelMedia } from '@/lib/chatPanelMedia';
 import { activeReplyFor, createReply, type ReplyState } from '@/lib/replyState';
 import { hasVisibleReadReceipt, outgoingReceiptState, shouldRefreshReadReceipts } from '@/lib/messageReceipt';
 import { isSecureMediaContext, mapMediaError } from '@/lib/mediaPermissions';
@@ -634,6 +634,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [chatGalleryStatus, setChatGalleryStatus] = useState<NativeGalleryStatus>('unavailable');
   const [chatPickingMediaId, setChatPickingMediaId] = useState<string | null>(null);
   const [composerEmojiOpen, setComposerEmojiOpen] = useState(false);
+  const expressionSendingRef = useRef(false);
+  const [expressionSending, setExpressionSending] = useState(false);
+  const [expressionPreferences, setExpressionPreferences] = useState<ExpressionPreferences>({ recentEmoji: [], recentMedia: [], enabledPacks: CHAT_STICKER_PACKS.map(pack => pack.id) });
   const emojiCaretRef = useRef<{ start: number; end: number } | null>(null);
   useLayoutEffect(() => {
     if (!composerEmojiOpen || !messageInputRef.current) return;
@@ -728,6 +731,31 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   // on selection, when the user taps outside, on back navigation, and the
   // moment a call starts (the in-call overlay takes over).
   const [callMenuOpen, setCallMenuOpen] = useState(false);
+  const directHeaderActionsRef = useRef<HTMLDivElement>(null);
+  const callMenuTriggerRef = useRef<HTMLButtonElement>(null);
+  const directMenuTriggerRef = useRef<HTMLButtonElement>(null);
+  // Anchored disclosures close without a dimming or click-capturing overlay.
+  useEffect(() => {
+    if (!callMenuOpen && !directMenuOpen) return;
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && directHeaderActionsRef.current?.contains(event.target)) return;
+      setCallMenuOpen(false);
+      setDirectMenuOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      (callMenuOpen ? callMenuTriggerRef : directMenuTriggerRef).current?.focus();
+      setCallMenuOpen(false);
+      setDirectMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [callMenuOpen, directMenuOpen]);
   const [messageSearchResults, setMessageSearchResults] = useState<Message[]>([]);
   const [searchingMessages, setSearchingMessages] = useState(false);
   const [messageSearchOpen, setMessageSearchOpen] = useState(false);
@@ -931,7 +959,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const handleOpenConversationActions = useCallback(() => {
     const selectedConversation = conversations.find(item => item.id === activeConversation);
     if (selectedConversation?.type === 'direct') {
-      setDirectMenuOpen(true);
+      setDirectMenuOpen(value => !value);
       setCallMenuOpen(false);
       return;
     }
@@ -1636,6 +1664,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     setOwnershipConfirm(null);
     setManagementResults([]);
     setDirectMenuOpen(false);
+    setCallMenuOpen(false);
     router.replace('/chat', { scroll: false });
   }, [router]);
 
@@ -2203,27 +2232,29 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
    * chatting while large files upload. When the uploads finish the same message
    * is swapped for the saved server message.
    */
-  const uploadAndSendMedia = async (drafts: AttachmentDraft[], content: string, replyToId?: string): Promise<void> => {
+  const uploadAndSendMedia = async (drafts: AttachmentDraft[], content: string, replyToId?: string, preserveComposer = false): Promise<void> => {
     if (!token || !user || !activeConversation || !drafts.length) return;
     const sendConv = activeConversation;
-    const pendingId = `pending-media-${Date.now()}`;
-    const previewAttachments = drafts.map(draft => ({ url: draft.previewUrl, fileType: draft.fileType, fileName: draft.file.name }));
+    const pendingId = `pending-media-${typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`}`;
+    const previewAttachments = drafts.map(draft => ({ url: draft.previewUrl, fileType: draft.fileType, fileName: draft.file.name, fileSize: draft.file.size }));
     const pending = normalizeMessage({
       id: pendingId, conversationId: sendConv, senderId: user.id, sender: user,
       content, attachments: previewAttachments, createdAt: new Date().toISOString(),
       pending: true, uploading: true, uploadProgress: 0,
-      replyTo: activeReply ? { id: activeReply.id, content: activeReply.text, sender: activeReply.sender } : undefined,
+      replyTo: !preserveComposer && activeReply ? { id: activeReply.id, content: activeReply.text, sender: activeReply.sender } : undefined,
     });
     setMessages(previous => [...previous, pending]);
     // Retain local files + preview URLs so a failed upload can be retried.
     pendingMediaRef.current[pendingId] = drafts.map(draft => ({ file: draft.file, fileType: draft.fileType, fileName: draft.file.name, previewUrl: draft.previewUrl }));
     // Release the composer + media-selection UI immediately.
-    setReplyingTo(null);
-    setMessageInput('');
-    setAttachmentDrafts([]);
-    resetComposerHeight();
-    stopOutgoingTyping();
-    clearTypingFor(activeConversation);
+    if (!preserveComposer) {
+      setReplyingTo(null);
+      setMessageInput('');
+      setAttachmentDrafts([]);
+      resetComposerHeight();
+      stopOutgoingTyping();
+      clearTypingFor(activeConversation);
+    }
 
     const updateProgress = (value: number) => {
       if (activeConversationRef.current !== sendConv) return;
@@ -2236,7 +2267,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
     for (const draft of drafts) {
       const controller = new AbortController();
-      uploadAbortRef.current = controller;
+      if (!preserveComposer) uploadAbortRef.current = controller;
       try {
         const form = new FormData();
         form.append('file', draft.file);
@@ -2252,14 +2283,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         completed += 1;
         updateProgress(Math.round((completed / total) * 100));
       } catch (err: any) {
-        if (err?.statusCode !== 499) firstError = firstError ?? err;
+        firstError = firstError ?? err;
         break;
       } finally {
-        uploadAbortRef.current = null;
+        if (uploadAbortRef.current === controller) uploadAbortRef.current = null;
       }
     }
 
-    if (firstError) {
+    if (firstError || metas.length !== drafts.length) {
       setMessages(previous => previous.map(item => item.id === pendingId ? { ...item, pending: false, uploading: false, failed: true } : item));
       showToast?.({ type: 'error', title: 'Upload failed', message: errorMessage(firstError, { action: 'upload the attachment', context: 'file', fallback: 'Tap retry to upload again.' }) });
       return;
@@ -2311,7 +2342,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       }));
       delete pendingMediaRef.current[message.id];
       setMessages(previous => previous.filter(item => item.id !== message.id));
-      await uploadAndSendMedia(drafts, message.text || '', undefined);
+      await uploadAndSendMedia(drafts, message.text || '', undefined, drafts.length === 1 && isCompactChatExpression({ fileType: drafts[0].fileType, fileName: drafts[0].file.name, fileSize: drafts[0].file.size }));
     } else {
       // Remove the old failed bubble when its replacement retry is initiated.
       setMessages(previous => previous.filter(item => item.id !== message.id));
@@ -2322,7 +2353,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
   const toggleComposerEmoji = () => {
     if (recordingState !== 'idle') return;
-    if (composerEmojiOpen) { setComposerEmojiOpen(false); return; }
+    if (composerEmojiOpen) { setComposerEmojiOpen(false); messageInputRef.current?.focus({ preventScroll: true }); return; }
     const input = messageInputRef.current;
     emojiCaretRef.current = { start: input?.selectionStart ?? messageInput.length, end: input?.selectionEnd ?? messageInput.length };
     input?.blur();
@@ -2337,12 +2368,22 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     setMessageInput(result.text);
   };
 
-  const attachChatPanelMedia = (media: ChatPanelMedia) => {
-    if (!activeConversation || editingMessage || recordingState !== 'idle' || isUploadingAttachment || hasBusyDraft(attachmentDrafts)) return;
-    const file = chatMediaFile(media);
-    const previewUrl = URL.createObjectURL(file);
-    setAttachmentDrafts(previous => addDrafts(previous, [{ file, fileType: 'IMAGE' }], () => previewUrl));
-    setComposerEmojiOpen(false);
+  const sendChatPanelMedia = async (media: ChatPanelMedia) => {
+    if (!token || !user || !activeConversation || activeConv?.type !== 'direct' || editingMessage ||
+      recordingState !== 'idle' || isUploadingAttachment || uploadAbortRef.current ||
+      expressionSendingRef.current || hasBusyDraft(attachmentDrafts)) return;
+    expressionSendingRef.current = true;
+    setExpressionSending(true);
+    try {
+      const file = chatMediaFile(media);
+      const drafts = addDrafts([], [{ file, fileType: 'IMAGE' }], selected => URL.createObjectURL(selected));
+      // Expressions are standalone messages, never drafts or image-editor inputs.
+      // Preserve typed text, pending attachments and the open picker.
+      await uploadAndSendMedia(drafts, '', undefined, true);
+    } finally {
+      expressionSendingRef.current = false;
+      setExpressionSending(false);
+    }
   };
 
   const sendComposer = () => {
@@ -2922,7 +2963,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   // The moment a call leaves the idle state the in-call overlay appears, so the
   // call-type menu must disappear with it (prevents a stale floating menu).
   useEffect(() => {
-    if (chatCalls.status !== 'idle') setCallMenuOpen(false);
+    if (chatCalls.status !== 'idle') { setCallMenuOpen(false); setDirectMenuOpen(false); }
   }, [chatCalls.status]);
   const isManagedOwner = Boolean(managedEntity?.ownerId && managedEntity.ownerId === user?.id);
   const isGroupPrivileged = ['OWNER', 'ADMIN'].includes(activeConv?.currentRole || '');
@@ -3433,66 +3474,71 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   </p>
                 </div></button>
               </div>
-              <div className="flex items-center gap-1">
+              <div ref={directHeaderActionsRef} className="flex items-center gap-1">
                 {activeConv.type === 'direct' && (
                   <>
                     <div className="relative">
                       <button
-                        onClick={() => setCallMenuOpen(value => !value)}
+                        ref={callMenuTriggerRef}
+                        onClick={() => { setDirectMenuOpen(false); setCallMenuOpen(value => !value); }}
                         disabled={chatCalls.status !== 'idle'}
                         className="btn-icon h-9 w-9"
                         aria-label="Start a call"
-                        aria-haspopup="menu"
+                        aria-controls={callMenuOpen ? "vanta-call-dropdown" : undefined}
                         aria-expanded={callMenuOpen}
                         title="Call"
                       >
                         <Phone size={15} />
                       </button>
                       {callMenuOpen && (
-                        <>
-                          {/* Transparent capture layer: tap outside closes the menu. */}
                           <div
-                            aria-hidden="true"
-                            className="fixed inset-0 z-[69]"
-                            onClick={() => setCallMenuOpen(false)}
-                          />
-                          <div
-                            role="menu"
+                            id="vanta-call-dropdown"
+                            role="group"
                             aria-label="Choose call type"
-                            className="vanta-direct-call-menu absolute right-0 top-[calc(100%+6px)] z-[70] w-44 overflow-hidden rounded-xl border border-white/[0.1] bg-[#151517] p-1 shadow-[0_14px_40px_rgba(0,0,0,.55)] backdrop-blur-xl"
+                            className="vanta-direct-call-menu vanta-direct-header-dropdown w-44"
                           >
                             <button
                               type="button"
-                              role="menuitem"
                               onClick={() => {
                                 setCallMenuOpen(false);
                                 void chatCalls.startCall('voice');
                               }}
-                              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-medium text-white transition hover:bg-white/[0.06]"
+                              className="vanta-direct-dropdown-item"
                             >
                               <Phone size={15} className="text-[#8b93a6]" />
                               Voice Call
                             </button>
                             <button
                               type="button"
-                              role="menuitem"
                               onClick={() => {
                                 setCallMenuOpen(false);
                                 void chatCalls.startCall('video');
                               }}
-                              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-medium text-white transition hover:bg-white/[0.06]"
+                              className="vanta-direct-dropdown-item"
                             >
                               <Video size={15} className="text-[#d6a83f]" />
                               Video Call
                             </button>
                           </div>
-                        </>
                       )}
                     </div>
                   </>
                 )}
                 <button onClick={() => setMessageSearchOpen(value => !value)} className={cn("btn-icon h-9 w-9", activeConv.type === 'direct' && 'hidden')} aria-label="Search chat"><Search size={15} /></button>
-                 <button onClick={handleOpenConversationActions} className="btn-icon h-9 w-9" aria-label={activeConv.type === 'direct' ? 'Open conversation actions' : `Open ${activeConv.type === 'group' ? 'group' : 'channel'} information`}><MoreVertical size={17} /></button>
+                {activeConv.type === 'direct' ? (
+                  <div className="relative">
+                    <button type="button" ref={directMenuTriggerRef} onClick={handleOpenConversationActions} className="btn-icon h-9 w-9" aria-label="Open conversation actions" aria-expanded={directMenuOpen} aria-controls={directMenuOpen ? "vanta-conversation-dropdown" : undefined}><MoreVertical size={17}/></button>
+                    {directMenuOpen && (
+                      <div id="vanta-conversation-dropdown" role="group" aria-label="Conversation actions" className="vanta-direct-more-menu vanta-direct-header-dropdown w-56">
+                        <button type="button" onClick={() => { setDirectMenuOpen(false); setMessageSearchOpen(true); }} className="vanta-direct-dropdown-item"><Search size={17}/>Search chat</button>
+                        <button type="button" onClick={() => { setDirectMenuOpen(false); void toggleMute(); }} className="vanta-direct-dropdown-item"><BellOff size={17}/>{activeConv.muted ? 'Unmute notifications' : 'Mute notifications'}</button>
+                        {activeConv.username && <a href={`/profile/${encodeURIComponent(activeConv.username)}`} onClick={() => setDirectMenuOpen(false)} className="vanta-direct-dropdown-item"><User size={17}/>View profile</a>}
+                        {activeConv.partnerId && <button type="button" onClick={() => { setDirectMenuOpen(false); void blockActiveUser(); }} className="vanta-direct-dropdown-item vanta-direct-dropdown-danger"><Ban size={17}/>Block account</button>}
+                        <button type="button" onClick={() => { setDirectMenuOpen(false); void reportActiveConversation(); }} className="vanta-direct-dropdown-item vanta-direct-dropdown-danger"><Flag size={17}/>Report account</button>
+                      </div>
+                    )}
+                  </div>
+                ) : <button onClick={handleOpenConversationActions} className="btn-icon h-9 w-9" aria-label={`Open ${activeConv.type === 'group' ? 'group' : 'channel'} information`}><MoreVertical size={17}/></button>}
               </div>
             </header>
 
@@ -4015,7 +4061,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 )}
                 {activeConv.type === 'direct' && (
                   <button type="button" aria-label={composerEmojiOpen ? "Close expression picker" : "Choose emoji, GIF or sticker"} aria-expanded={composerEmojiOpen} disabled={recordingState !== 'idle'} onPointerDown={event => event.preventDefault()} onClick={toggleComposerEmoji}
-                    className="vanta-composer-emoji grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/65 hover:text-white"><Smile size={23}/></button>
+                    className="vanta-composer-emoji grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/65 hover:text-white">{composerEmojiOpen ? <Keyboard size={21}/> : <Smile size={23}/>}</button>
                 )}
                 <div className="flex-1 relative">
                   <div className="absolute bottom-full left-0 right-0 mb-2 z-[95]"><MentionSuggestions mention={mentions} className="rounded-2xl" /></div>
@@ -4117,7 +4163,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 )}
               </div>
               {activeConv.type === 'direct' && composerEmojiOpen && (
-                <ChatEmojiPanel key={activeConversation} onEmoji={insertComposerEmoji} onMedia={attachChatPanelMedia} onClose={() => setComposerEmojiOpen(false)} onKeyboard={() => { setComposerEmojiOpen(false); messageInputRef.current?.focus({ preventScroll: true }); }} mediaDisabled={Boolean(editingMessage) || recordingState !== 'idle' || isUploadingAttachment || hasBusyDraft(attachmentDrafts)} />
+                <ChatEmojiPanel key={activeConversation} onEmoji={insertComposerEmoji} onMedia={sendChatPanelMedia} preferences={expressionPreferences} onPreferencesChange={setExpressionPreferences} onClose={() => setComposerEmojiOpen(false)} onKeyboard={() => { setComposerEmojiOpen(false); messageInputRef.current?.focus({ preventScroll: true }); }} mediaDisabled={expressionSending || Boolean(editingMessage) || recordingState !== 'idle' || isUploadingAttachment || hasBusyDraft(attachmentDrafts)} />
               )}
             </div> : <div className="shrink-0 border-t border-white/[0.06] bg-[#1F2630] px-3 pb-[max(8px,env(safe-area-inset-bottom))] pt-2"><p className="text-center text-xs text-white/55">Only channel administrators can publish posts.</p><div className="mt-1 flex justify-center gap-3"><button type="button" onClick={()=>setMessageSearchOpen(true)} className="flex min-h-11 flex-1 items-center justify-center gap-2 text-xs text-white/85"><Search size={16}/>Search</button><button type="button" onClick={()=>void toggleMute()} className="flex min-h-11 flex-1 items-center justify-center gap-2 text-xs text-white/85">{activeConv.muted?<Bell size={16}/>:<BellOff size={16}/>} {activeConv.muted?'Unmute':'Mute'}</button></div></div>}
           </>
@@ -4134,49 +4180,6 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           </div>
         )}
       </div>
-
-      {activeConv?.type === 'direct' && directMenuOpen && (
-        <>
-          <button type="button" aria-label="Close conversation actions" onClick={() => setDirectMenuOpen(false)} className="fixed inset-0 z-[80] bg-black/65" />
-          <motion.section
-            initial={false}
-            animate={{ opacity: 1 }}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="direct-chat-actions-title"
-            className="vanta-direct-action-sheet fixed inset-x-0 bottom-0 z-[81] mx-auto w-full max-w-lg rounded-t-3xl border border-white/[0.08] bg-[#1F2630] px-4 pb-[max(18px,env(safe-area-inset-bottom))] pt-3 text-white shadow-[0_-18px_60px_rgba(0,0,0,.5)] sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
-          >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 sm:hidden" />
-            <div className="flex items-center gap-3 border-b border-white/[0.07] pb-4">
-              <Avatar src={activeConv.avatar} alt={activeConv.name} size="lg" />
-              <div className="min-w-0 flex-1">
-                <h2 id="direct-chat-actions-title" className="truncate text-sm font-semibold">{activeConv.name}</h2>
-                {activeConv.username && <p className="mt-0.5 truncate text-[11px] text-white/40">@{activeConv.username}</p>}
-              </div>
-              <button type="button" onClick={() => setDirectMenuOpen(false)} className="grid h-9 w-9 place-items-center rounded-full text-white/50 transition hover:bg-white/[0.07] hover:text-white" aria-label="Close menu"><X size={17}/></button>
-            </div>
-            <div className="grid gap-1 py-3">
-              <button type="button" onClick={() => { setDirectMenuOpen(false); setMessageSearchOpen(true); }} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-left text-sm text-white/80 transition hover:bg-white/[0.06]">
-                <Search size={17} className="text-white/55"/>Search chat
-              </button>
-              <button type="button" onClick={() => { setDirectMenuOpen(false); void toggleMute(); }} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-left text-sm text-white/80 transition hover:bg-white/[0.06]">
-                <BellOff size={17} className="text-white/55"/>{activeConv.muted ? 'Unmute notifications' : 'Mute notifications'}
-              </button>
-              {activeConv.username && <a href={`/profile/${activeConv.username}`} onClick={() => setDirectMenuOpen(false)} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm text-white/80 transition hover:bg-white/[0.06]">
-                <User size={17} className="text-white/55"/>View profile
-              </a>}
-            </div>
-            <div className="border-t border-white/[0.07] pt-2">
-              {activeConv.partnerId && <button type="button" onClick={() => { setDirectMenuOpen(false); void blockActiveUser(); }} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm text-red-300/90 transition hover:bg-red-500/[0.08]">
-                <Ban size={17}/>Block account
-              </button>}
-              <button type="button" onClick={() => { setDirectMenuOpen(false); void reportActiveConversation(); }} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm text-red-300/90 transition hover:bg-red-500/[0.08]">
-                <Flag size={17}/>Report account
-              </button>
-            </div>
-          </motion.section>
-        </>
-      )}
 
       {activeConv && detailsOpen && <motion.aside initial={false} animate={{ x: 0 }} exit={{ x: 0 }} transition={{ duration: 0 }} className={cn("fixed inset-0 z-50 h-[var(--chat-viewport-height,100dvh)] w-full overscroll-contain md:left-0 md:right-0 md:w-full", activeConv.type === 'direct' ? 'vanta-direct-info-shell overflow-hidden' : 'vanta-conversation-info overflow-y-auto border-l border-[var(--border)] bg-[var(--background)]', activeConv.type === 'channel' && 'vanta-channel-info')}>
         {memberBrowserOpen && activeConv.type !== 'direct' ? <section role="dialog" aria-modal="true" aria-label={activeConv.type === 'group' ? 'Group members' : 'Channel administrators'} className="fixed inset-0 z-[60] flex h-[var(--chat-viewport-height,100dvh)] flex-col bg-[#1F2630]"><header className="flex min-h-16 items-center gap-3 border-b border-white/[0.08] px-3 pt-[max(0px,env(safe-area-inset-top))]"><button type="button" onClick={() => setMemberBrowserOpen(false)} className="btn-icon h-10 w-10 shrink-0" aria-label="Back to information"><ArrowLeft size={18}/></button><div className="min-w-0 flex-1"><h2 className="text-sm font-semibold text-white">{activeConv.type === 'group' ? 'Members' : 'Administrators'}</h2><p className="mt-0.5 text-[10px] text-white/35">{activeConv.type === 'group' ? managedEntity?._count?.members ?? activeConv.memberCount ?? activeConv.participants?.length ?? 0 : managedEntity?.members?.filter((member: any) => ['OWNER','ADMIN','MODERATOR'].includes(member.role)).length ?? 0} {activeConv.type === 'group' ? 'people in this group' : 'channel administrators'}</p></div></header><div className="border-b border-white/[0.07] p-3"><div className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#151517] px-3"><Search size={15} className="shrink-0 text-white/35"/><input type="search" aria-label={activeConv.type === 'group' ? 'Find a member' : 'Find an administrator'} value={memberBrowserQuery} onChange={event => { setMemberBrowserQuery(event.target.value); setMemberBrowserLimit(50); }} placeholder={activeConv.type === 'group' ? 'Find a member' : 'Find an administrator'} className="h-11 min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/30"/></div></div><div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(20px,env(safe-area-inset-bottom))]"><div className="divide-y divide-white/[0.06]">{visibleBrowserPeople.slice(0, memberBrowserLimit).map((member: any) => { const person = member.user || member; const role = member.role || member.membershipRole; return <div key={member.userId || person.id} className="flex min-h-12 items-center gap-3 py-2"><Avatar src={person.avatar} alt={person.username || person.fullName || 'Member'} size="sm"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-white/85">{person.fullName || person.username || 'Member'}</p><p className="mt-0.5 truncate text-[11px] text-white/35">{person.username ? `@${person.username}` : ''}</p></div>{role && role !== 'MEMBER' && <span className="rounded-full bg-[#d6a83f]/10 px-2 py-1 text-[9px] font-semibold uppercase tracking-wide text-[#d6a83f]">{role.toLowerCase()}</span>}</div>; })}{visibleBrowserPeople.length > memberBrowserLimit && <button type="button" onClick={() => setMemberBrowserLimit(n => n + 50)} className="min-h-12 w-full text-sm font-medium text-[#f2c75c]">Show more people</button>}{visibleBrowserPeople.length === 0 && <p className="py-10 text-center text-xs text-white/35">{memberBrowserQuery ? 'No matching people found.' : 'Member details are unavailable.'}</p>}</div></div></section> : <>{activeConv.type !== 'direct' && <div className="vanta-community-compact-header sticky top-0 z-10 grid min-h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center border-b border-white/[0.08] bg-[#1F2630]/95 px-3 pt-[max(0px,env(safe-area-inset-top))] backdrop-blur-xl"><button onClick={() => closeChatSubview(() => setDetailsOpen(false))} className="btn-icon h-10 w-10 shrink-0" aria-label={`Close ${activeConv.type === 'group' ? 'group' : 'channel'} information`}><ArrowLeft size={18}/></button><div className="min-w-0 text-center"><h2 className="truncate text-sm font-semibold text-white">{activeConv.type === 'group' ? 'Group info' : 'Channel info'}</h2></div>{canEditEntity ? <button onClick={() => void openEntityEditor()} className="btn-icon h-10 w-10 shrink-0 text-[#f2c75c]" aria-label={`Manage ${activeConv.type === 'group' ? 'group' : 'channel'}`} title={`Manage ${activeConv.type === 'group' ? 'group' : 'channel'}`}><Pencil size={16}/></button> : <span className="h-10 w-10 shrink-0" aria-hidden="true"/>}</div>}

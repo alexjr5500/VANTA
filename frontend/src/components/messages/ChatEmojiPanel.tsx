@@ -1,54 +1,96 @@
 'use client';
 
-import { useState } from 'react';
-import { Search, X, Smile, Sticker, Film, Keyboard } from 'lucide-react';
-import { CHAT_EMOJI_CATEGORIES, searchChatEmojis, matchesChatPanelQuery } from '@/lib/chatEmojiSearch';
-import { CHAT_PANEL_MEDIA, chatMediaDataUrl, type ChatPanelMedia } from '@/lib/chatPanelMedia';
+import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { Search, X, Smile, Sticker, Keyboard, Clock, Heart, Hand, Gamepad2, Leaf, Utensils, Star, Settings2, ChevronLeft, Users, MapPin, Flag, Hash } from 'lucide-react';
+import { CHAT_EMOJI_CATEGORIES, CHAT_EMOJIS, searchChatEmojis, matchesChatPanelQuery } from '@/lib/chatEmojiSearch';
+import { CHAT_PANEL_MEDIA, CHAT_STICKER_PACKS, chatMediaDataUrl, type ChatPanelMedia } from '@/lib/chatPanelMedia';
 
 type Tab = 'emoji' | 'gif' | 'sticker';
+export type ExpressionPreferences = { recentEmoji: string[]; recentMedia: string[]; enabledPacks: string[] };
 type Props = {
+  preferences: ExpressionPreferences;
+  onPreferencesChange: Dispatch<SetStateAction<ExpressionPreferences>>;
   onEmoji: (emoji: string) => void;
-  onMedia: (media: ChatPanelMedia) => void;
+  onMedia: (media: ChatPanelMedia) => void | Promise<void>;
   onClose: () => void;
   onKeyboard: () => void;
   mediaDisabled?: boolean;
 };
-const tabs = [{ id:'emoji', label:'Emoji', Icon:Smile }, { id:'gif', label:'GIFs', Icon:Film }, { id:'sticker', label:'Stickers', Icon:Sticker }] as const;
+const categories = { Faces: Smile, Gestures: Hand, Hearts: Heart, Objects: Gamepad2, Nature: Leaf, Food: Utensils, People: Users, Travel: MapPin, Symbols: Hash, Flags: Flag } as const;
+const moods = [{name:'All', symbol:''}, {name:'Happy', symbol:'😄'}, {name:'Love', symbol:'❤️'}, {name:'Wow', symbol:'🤩'}, {name:'Celebration', symbol:'🎉'}, {name:'Sad', symbol:'😢'}, {name:'Hello', symbol:'👋'}, {name:'Sleep', symbol:'😴'}, {name:'Thanks', symbol:'🙏'}];
+const stickerPacks = CHAT_STICKER_PACKS;
+const stickerById = (id: string) => CHAT_PANEL_MEDIA.find(item => item.id === id);
+const recent = (items: string[], id: string) => [id, ...items.filter(item => item !== id)].slice(0, 32);
 
-export default function ChatEmojiPanel({ onEmoji, onMedia, onClose, onKeyboard, mediaDisabled }: Props) {
+export default function ChatEmojiPanel({ onEmoji, onMedia, onClose, onKeyboard, mediaDisabled, preferences, onPreferencesChange }: Props) {
   const [tab, setTab] = useState<Tab>('emoji');
   const [category, setCategory] = useState('Faces');
   const [query, setQuery] = useState('');
-  const emojis = tab === 'emoji' ? searchChatEmojis(query, category) : [];
-  const media = tab === 'emoji' ? [] : CHAT_PANEL_MEDIA.filter(item => item.mime === (tab === 'gif' ? 'image/gif' : 'image/png') && matchesChatPanelQuery(item.name + ' ' + item.keywords, query));
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [mood, setMood] = useState('All');
+  const [pack, setPack] = useState('all');
+  const { recentEmoji, recentMedia, enabledPacks } = preferences;
+  const [manage, setManage] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const resetScroll = () => { if (scrollRef.current) scrollRef.current.scrollTop = 0; };
+  const switchTab = (next: Tab) => { searchRef.current?.blur(); setTab(next); setQuery(''); setSearchOpen(false); setManage(false); resetScroll(); };
+  const emojis = query.trim() ? searchChatEmojis(query, category) : category === 'Recent' ? recentEmoji.flatMap(symbol => CHAT_EMOJIS.filter(item => item.symbol === symbol)) : searchChatEmojis('', category);
+  const stickers = CHAT_PANEL_MEDIA.filter(item => item.mime === 'image/png' && stickerPacks.some(group => enabledPacks.includes(group.id) && group.ids.some(id => id === item.id)));
+  const filteredMedia = (tab === 'gif' ? CHAT_PANEL_MEDIA.filter(item => item.mime === 'image/gif') : stickers).filter(item => {
+    if (query.trim()) return matchesChatPanelQuery(item.name + ' ' + item.keywords, query);
+    if (tab === 'gif') return mood === 'All' || matchesChatPanelQuery(item.name + ' ' + item.keywords, mood);
+    return pack === 'all' || (pack === 'recent' ? recentMedia.includes(item.id) : stickerPacks.some(group => group.id === pack && group.ids.some(id => id === item.id)));
+  });
+  const media = tab === 'sticker' && pack === 'recent' && !query.trim() ? recentMedia.flatMap(id => filteredMedia.filter(item => item.id === id)) : filteredMedia;
   const label = tab === 'emoji' ? 'emoji' : tab === 'gif' ? 'GIFs' : 'stickers';
   return (
     <section className="vanta-chat-emoji-panel flex min-w-0 shrink-0 flex-col overflow-hidden border-t" aria-label="Chat expression picker">
-      <div className="flex shrink-0 items-center gap-1 px-2 pt-1" role="group" aria-label="Expression type">
-        {tabs.map(({id,label: title,Icon}) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => { setTab(id); setQuery(''); }} className="vanta-chat-expression-tab flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold"><Icon size={16}/>{title}</button>)}
-        <button type="button" aria-label="Switch to keyboard" onClick={onKeyboard} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl"><Keyboard size={19}/></button>
-        <button type="button" aria-label="Close expression picker" onClick={onClose} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl"><X size={18}/></button>
+      <div className="vanta-expression-handle" aria-hidden="true"/>
+      <div className="vanta-expression-header flex shrink-0 items-center gap-1 px-2">
+        <button type="button" aria-label={searchOpen ? 'Close search' : 'Search ' + label} aria-expanded={searchOpen} onClick={() => { setSearchOpen(value => !value); setQuery(''); resetScroll(); }} className="vanta-expression-icon"><Search size={19}/></button>
+        <div className="vanta-expression-switch" role="group" aria-label="Expression type">
+          <button type="button" aria-label="Emoji" aria-pressed={tab === 'emoji'} onClick={() => switchTab('emoji')}><Smile size={19}/></button>
+          <button type="button" aria-label="GIFs" aria-pressed={tab === 'gif'} onClick={() => switchTab('gif')}>GIF</button>
+          <button type="button" aria-label="Stickers" aria-pressed={tab === 'sticker'} onClick={() => switchTab('sticker')}><Sticker size={19}/></button>
+        </div>
+        {tab === 'sticker' ? <button type="button" onClick={() => setManage(value => !value)} aria-label="Manage sticker packs" aria-pressed={manage} className="vanta-expression-icon"><Settings2 size={19}/></button> : <button type="button" onClick={onKeyboard} aria-label="Switch to keyboard" className="vanta-expression-icon"><Keyboard size={19}/></button>}
+        <button type="button" onClick={onClose} aria-label="Close expression picker" className="vanta-expression-icon"><X size={17}/></button>
       </div>
-      <div className="relative mx-3 my-1 shrink-0">
+      {searchOpen && !manage && <div className="relative mx-3 my-1 shrink-0">
         <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 opacity-65"/>
-        <input className="vanta-chat-expression-search w-full rounded-xl min-h-11 py-2 pl-9 pr-11 text-base outline-none" value={query} onChange={event => setQuery(event.target.value)} placeholder={`Search ${label}`} aria-label={`Search ${label}`} autoComplete="off" enterKeyHint="search"/>
-        {query && <button type="button" aria-label="Clear search" onClick={() => setQuery('')} className="absolute right-1 top-0 grid h-full w-11 place-items-center"><X size={14}/></button>}
-      </div>
-      {tab === 'emoji' && !query.trim() && <div className="flex shrink-0 gap-1 overflow-x-auto px-3 pb-1 scrollbar-hide" role="group" aria-label="Emoji categories">{CHAT_EMOJI_CATEGORIES.map(item => <button type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)} className="vanta-chat-expression-tab min-h-11 shrink-0 rounded-full px-3 text-xs font-medium">{item}</button>)}</div>}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-2" key={tab + ':' + category + ':' + query}>
+        <input ref={searchRef} className="vanta-chat-expression-search w-full rounded-xl min-h-11 py-2 pl-9 pr-11 text-base outline-none" value={query} onChange={event => { setQuery(event.target.value); resetScroll(); }} placeholder={`Search ${label}`} aria-label={`Search ${label}`} autoComplete="off" enterKeyHint="search"/>
+        {query && <button type="button" aria-label="Clear search" onClick={() => { setQuery(''); resetScroll(); }} className="absolute right-1 top-0 grid h-full w-11 place-items-center"><X size={14}/></button>}
+      </div>}
+      {tab === 'gif' && !query.trim() && <div className="vanta-expression-moods flex shrink-0 gap-1 overflow-x-auto px-2 scrollbar-hide" role="group" aria-label="GIF categories">{moods.map(item => <button key={item.name} type="button" aria-pressed={mood === item.name} onClick={() => { setMood(item.name); resetScroll(); }} className="vanta-chat-expression-tab shrink-0 rounded-full px-3 text-xs">{item.symbol} {item.name}</button>)}</div>}
+      <div ref={scrollRef} className="vanta-expression-results min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {tab === 'emoji' ? (
-          emojis.length ? <div className="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-0.5">{emojis.map(entry => <button key={entry.symbol} type="button" title={entry.name} aria-label={entry.name} className="vanta-chat-expression-option grid min-h-11 place-items-center rounded-xl text-[25px]" onPointerDown={event => event.preventDefault()} onClick={() => onEmoji(entry.symbol)}>{entry.symbol}</button>)}</div> : <p className="py-5 text-center text-sm opacity-70" role="status">No matching emojis</p>
-        ) : (
-          <>
-            <p className="mb-2 text-xs opacity-70">VANTA starter pack · tap to attach</p>
-            {media.length ? <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">{media.map(item => <button type="button" key={item.id} disabled={mediaDisabled} aria-label={`Attach ${item.name}`} onClick={() => onMedia(item)} className="vanta-chat-expression-option flex min-h-20 flex-col items-center justify-center gap-1 rounded-xl p-2 disabled:opacity-50">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={chatMediaDataUrl(item)} alt="" width={48} height={48} className="h-12 w-12 object-contain"/>
-              <span className="text-center text-[11px]">{item.name}</span>
-            </button>)}</div> : <p className="py-5 text-center text-sm opacity-70" role="status">No matching {label}</p>}
-          </>
-        )}
+          emojis.length ? <div className="vanta-expression-emoji-grid">{emojis.map(entry => <button key={entry.symbol} type="button" title={entry.name} aria-label={entry.name} className="vanta-chat-expression-option grid min-h-11 place-items-center rounded-xl text-[26px]" onPointerDown={event => event.preventDefault()} onClick={() => { onEmoji(entry.symbol); onPreferencesChange(previous => ({...previous, recentEmoji: recent(previous.recentEmoji, entry.symbol)})); }}>{entry.symbol}</button>)}</div> : <p className="py-5 text-center text-sm opacity-70" role="status">{category === 'Recent' && !query.trim() ? 'Recently used emojis appear here' : 'No matching emojis'}</p>
+        ) : manage && tab === 'sticker' ? (
+          <div className="px-3 py-2">
+            <button type="button" className="flex min-h-11 items-center gap-1 text-sm font-semibold" onClick={() => setManage(false)}><ChevronLeft size={19}/>Sticker packs</button>
+            {stickerPacks.map(group => <label key={group.id} className="flex min-h-12 items-center justify-between gap-2 border-b border-[var(--border)] py-1"><span>{group.name}</span><input type="checkbox" checked={enabledPacks.includes(group.id)} onChange={event => { const checked = event.target.checked; onPreferencesChange(previous => ({...previous, enabledPacks: checked ? [...new Set([...previous.enabledPacks, group.id])] : previous.enabledPacks.filter(id => id !== group.id)})); setPack('all'); }} className="h-5 w-5 accent-[var(--active)]"/></label>)}
+          </div>
+        ) : media.length ? (
+          <div className={tab === 'gif' ? 'vanta-expression-gif-grid' : 'vanta-expression-sticker-grid'}>{media.map(item => <button type="button" key={item.id} disabled={mediaDisabled} aria-label={`Send ${item.name}`} title={item.name} onClick={() => { if (mediaDisabled) return; onPreferencesChange(previous => ({...previous, recentMedia: recent(previous.recentMedia, item.id)})); void onMedia(item); }} className="vanta-chat-expression-option vanta-expression-media disabled:opacity-50">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={chatMediaDataUrl(item)} alt="" loading="lazy" width={48} height={48}/>
+          </button>)}</div>
+        ) : <p className="py-5 text-center text-sm opacity-70" role="status">{pack === 'recent' && tab === 'sticker' && !query.trim() ? 'Recently used stickers appear here' : 'No matching ' + label}</p>}
       </div>
+      {tab === 'emoji' && !query.trim() && <div className="vanta-expression-categories flex shrink-0 items-center overflow-x-auto scrollbar-hide" role="group" aria-label="Emoji categories">
+        <button type="button" className="vanta-chat-expression-tab" aria-label="Recent emojis" aria-pressed={category === 'Recent'} onClick={() => { setCategory('Recent'); resetScroll(); }}><Clock size={20}/></button>
+        {CHAT_EMOJI_CATEGORIES.map(item => { const Icon = categories[item as keyof typeof categories] || Star; return <button key={item} type="button" aria-label={item} aria-pressed={category === item} onClick={() => { setCategory(item); resetScroll(); }} className="vanta-chat-expression-tab"><Icon size={20}/></button>; })}
+      </div>}
+      {tab === 'sticker' && !manage && !query.trim() && <div className="vanta-expression-categories flex shrink-0 items-center overflow-x-auto scrollbar-hide" role="group" aria-label="Sticker packs">
+        <button type="button" className="vanta-chat-expression-tab" aria-label="Recent stickers" aria-pressed={pack === 'recent'} onClick={() => { setPack('recent'); resetScroll(); }}><Clock size={20}/></button>
+        <button type="button" className="vanta-chat-expression-tab" aria-label="All stickers" aria-pressed={pack === 'all'} onClick={() => { setPack('all'); resetScroll(); }}><Sticker size={20}/></button>
+        {stickerPacks.filter(group => enabledPacks.includes(group.id)).map(group => { const icon = stickerById(group.icon); return <button key={group.id} type="button" aria-label={group.name} aria-pressed={pack === group.id} className="vanta-chat-expression-tab" onClick={() => { setPack(group.id); resetScroll(); }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {icon && <img alt="" src={chatMediaDataUrl(icon)} width={27} height={27}/>}
+        </button>; })}
+        <button type="button" aria-label="Manage sticker packs" className="vanta-chat-expression-tab" onClick={() => setManage(true)}><Settings2 size={20}/></button>
+      </div>}
     </section>
   );
 }
