@@ -731,6 +731,31 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   // on selection, when the user taps outside, on back navigation, and the
   // moment a call starts (the in-call overlay takes over).
   const [callMenuOpen, setCallMenuOpen] = useState(false);
+  const directHeaderActionsRef = useRef<HTMLDivElement>(null);
+  const callMenuTriggerRef = useRef<HTMLButtonElement>(null);
+  const directMenuTriggerRef = useRef<HTMLButtonElement>(null);
+  // Anchored disclosures close without a dimming or click-capturing overlay.
+  useEffect(() => {
+    if (!callMenuOpen && !directMenuOpen) return;
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && directHeaderActionsRef.current?.contains(event.target)) return;
+      setCallMenuOpen(false);
+      setDirectMenuOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      (callMenuOpen ? callMenuTriggerRef : directMenuTriggerRef).current?.focus();
+      setCallMenuOpen(false);
+      setDirectMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [callMenuOpen, directMenuOpen]);
   const [messageSearchResults, setMessageSearchResults] = useState<Message[]>([]);
   const [searchingMessages, setSearchingMessages] = useState(false);
   const [messageSearchOpen, setMessageSearchOpen] = useState(false);
@@ -934,7 +959,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const handleOpenConversationActions = useCallback(() => {
     const selectedConversation = conversations.find(item => item.id === activeConversation);
     if (selectedConversation?.type === 'direct') {
-      setDirectMenuOpen(true);
+      setDirectMenuOpen(value => !value);
       setCallMenuOpen(false);
       return;
     }
@@ -1639,6 +1664,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     setOwnershipConfirm(null);
     setManagementResults([]);
     setDirectMenuOpen(false);
+    setCallMenuOpen(false);
     router.replace('/chat', { scroll: false });
   }, [router]);
 
@@ -2937,7 +2963,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   // The moment a call leaves the idle state the in-call overlay appears, so the
   // call-type menu must disappear with it (prevents a stale floating menu).
   useEffect(() => {
-    if (chatCalls.status !== 'idle') setCallMenuOpen(false);
+    if (chatCalls.status !== 'idle') { setCallMenuOpen(false); setDirectMenuOpen(false); }
   }, [chatCalls.status]);
   const isManagedOwner = Boolean(managedEntity?.ownerId && managedEntity.ownerId === user?.id);
   const isGroupPrivileged = ['OWNER', 'ADMIN'].includes(activeConv?.currentRole || '');
@@ -3448,66 +3474,71 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   </p>
                 </div></button>
               </div>
-              <div className="flex items-center gap-1">
+              <div ref={directHeaderActionsRef} className="flex items-center gap-1">
                 {activeConv.type === 'direct' && (
                   <>
                     <div className="relative">
                       <button
-                        onClick={() => setCallMenuOpen(value => !value)}
+                        ref={callMenuTriggerRef}
+                        onClick={() => { setDirectMenuOpen(false); setCallMenuOpen(value => !value); }}
                         disabled={chatCalls.status !== 'idle'}
                         className="btn-icon h-9 w-9"
                         aria-label="Start a call"
-                        aria-haspopup="menu"
+                        aria-controls={callMenuOpen ? "vanta-call-dropdown" : undefined}
                         aria-expanded={callMenuOpen}
                         title="Call"
                       >
                         <Phone size={15} />
                       </button>
                       {callMenuOpen && (
-                        <>
-                          {/* Transparent capture layer: tap outside closes the menu. */}
                           <div
-                            aria-hidden="true"
-                            className="fixed inset-0 z-[69]"
-                            onClick={() => setCallMenuOpen(false)}
-                          />
-                          <div
-                            role="menu"
+                            id="vanta-call-dropdown"
+                            role="group"
                             aria-label="Choose call type"
-                            className="vanta-direct-call-menu absolute right-0 top-[calc(100%+6px)] z-[70] w-44 overflow-hidden rounded-xl border border-white/[0.1] bg-[#151517] p-1 shadow-[0_14px_40px_rgba(0,0,0,.55)] backdrop-blur-xl"
+                            className="vanta-direct-call-menu vanta-direct-header-dropdown w-44"
                           >
                             <button
                               type="button"
-                              role="menuitem"
                               onClick={() => {
                                 setCallMenuOpen(false);
                                 void chatCalls.startCall('voice');
                               }}
-                              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-medium text-white transition hover:bg-white/[0.06]"
+                              className="vanta-direct-dropdown-item"
                             >
                               <Phone size={15} className="text-[#8b93a6]" />
                               Voice Call
                             </button>
                             <button
                               type="button"
-                              role="menuitem"
                               onClick={() => {
                                 setCallMenuOpen(false);
                                 void chatCalls.startCall('video');
                               }}
-                              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-medium text-white transition hover:bg-white/[0.06]"
+                              className="vanta-direct-dropdown-item"
                             >
                               <Video size={15} className="text-[#d6a83f]" />
                               Video Call
                             </button>
                           </div>
-                        </>
                       )}
                     </div>
                   </>
                 )}
                 <button onClick={() => setMessageSearchOpen(value => !value)} className={cn("btn-icon h-9 w-9", activeConv.type === 'direct' && 'hidden')} aria-label="Search chat"><Search size={15} /></button>
-                 <button onClick={handleOpenConversationActions} className="btn-icon h-9 w-9" aria-label={activeConv.type === 'direct' ? 'Open conversation actions' : `Open ${activeConv.type === 'group' ? 'group' : 'channel'} information`}><MoreVertical size={17} /></button>
+                {activeConv.type === 'direct' ? (
+                  <div className="relative">
+                    <button type="button" ref={directMenuTriggerRef} onClick={handleOpenConversationActions} className="btn-icon h-9 w-9" aria-label="Open conversation actions" aria-expanded={directMenuOpen} aria-controls={directMenuOpen ? "vanta-conversation-dropdown" : undefined}><MoreVertical size={17}/></button>
+                    {directMenuOpen && (
+                      <div id="vanta-conversation-dropdown" role="group" aria-label="Conversation actions" className="vanta-direct-more-menu vanta-direct-header-dropdown w-56">
+                        <button type="button" onClick={() => { setDirectMenuOpen(false); setMessageSearchOpen(true); }} className="vanta-direct-dropdown-item"><Search size={17}/>Search chat</button>
+                        <button type="button" onClick={() => { setDirectMenuOpen(false); void toggleMute(); }} className="vanta-direct-dropdown-item"><BellOff size={17}/>{activeConv.muted ? 'Unmute notifications' : 'Mute notifications'}</button>
+                        {activeConv.username && <a href={`/profile/${encodeURIComponent(activeConv.username)}`} onClick={() => setDirectMenuOpen(false)} className="vanta-direct-dropdown-item"><User size={17}/>View profile</a>}
+                        {activeConv.partnerId && <button type="button" onClick={() => { setDirectMenuOpen(false); void blockActiveUser(); }} className="vanta-direct-dropdown-item vanta-direct-dropdown-danger"><Ban size={17}/>Block account</button>}
+                        <button type="button" onClick={() => { setDirectMenuOpen(false); void reportActiveConversation(); }} className="vanta-direct-dropdown-item vanta-direct-dropdown-danger"><Flag size={17}/>Report account</button>
+                      </div>
+                    )}
+                  </div>
+                ) : <button onClick={handleOpenConversationActions} className="btn-icon h-9 w-9" aria-label={`Open ${activeConv.type === 'group' ? 'group' : 'channel'} information`}><MoreVertical size={17}/></button>}
               </div>
             </header>
 
@@ -4149,49 +4180,6 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           </div>
         )}
       </div>
-
-      {activeConv?.type === 'direct' && directMenuOpen && (
-        <>
-          <button type="button" aria-label="Close conversation actions" onClick={() => setDirectMenuOpen(false)} className="fixed inset-0 z-[80] bg-black/65" />
-          <motion.section
-            initial={false}
-            animate={{ opacity: 1 }}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="direct-chat-actions-title"
-            className="vanta-direct-action-sheet fixed inset-x-0 bottom-0 z-[81] mx-auto w-full max-w-lg rounded-t-3xl border border-white/[0.08] bg-[#1F2630] px-4 pb-[max(18px,env(safe-area-inset-bottom))] pt-3 text-white shadow-[0_-18px_60px_rgba(0,0,0,.5)] sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
-          >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 sm:hidden" />
-            <div className="flex items-center gap-3 border-b border-white/[0.07] pb-4">
-              <Avatar src={activeConv.avatar} alt={activeConv.name} size="lg" />
-              <div className="min-w-0 flex-1">
-                <h2 id="direct-chat-actions-title" className="truncate text-sm font-semibold">{activeConv.name}</h2>
-                {activeConv.username && <p className="mt-0.5 truncate text-[11px] text-white/40">@{activeConv.username}</p>}
-              </div>
-              <button type="button" onClick={() => setDirectMenuOpen(false)} className="grid h-9 w-9 place-items-center rounded-full text-white/50 transition hover:bg-white/[0.07] hover:text-white" aria-label="Close menu"><X size={17}/></button>
-            </div>
-            <div className="grid gap-1 py-3">
-              <button type="button" onClick={() => { setDirectMenuOpen(false); setMessageSearchOpen(true); }} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-left text-sm text-white/80 transition hover:bg-white/[0.06]">
-                <Search size={17} className="text-white/55"/>Search chat
-              </button>
-              <button type="button" onClick={() => { setDirectMenuOpen(false); void toggleMute(); }} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-left text-sm text-white/80 transition hover:bg-white/[0.06]">
-                <BellOff size={17} className="text-white/55"/>{activeConv.muted ? 'Unmute notifications' : 'Mute notifications'}
-              </button>
-              {activeConv.username && <a href={`/profile/${activeConv.username}`} onClick={() => setDirectMenuOpen(false)} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm text-white/80 transition hover:bg-white/[0.06]">
-                <User size={17} className="text-white/55"/>View profile
-              </a>}
-            </div>
-            <div className="border-t border-white/[0.07] pt-2">
-              {activeConv.partnerId && <button type="button" onClick={() => { setDirectMenuOpen(false); void blockActiveUser(); }} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm text-red-300/90 transition hover:bg-red-500/[0.08]">
-                <Ban size={17}/>Block account
-              </button>}
-              <button type="button" onClick={() => { setDirectMenuOpen(false); void reportActiveConversation(); }} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm text-red-300/90 transition hover:bg-red-500/[0.08]">
-                <Flag size={17}/>Report account
-              </button>
-            </div>
-          </motion.section>
-        </>
-      )}
 
       {activeConv && detailsOpen && <motion.aside initial={false} animate={{ x: 0 }} exit={{ x: 0 }} transition={{ duration: 0 }} className={cn("fixed inset-0 z-50 h-[var(--chat-viewport-height,100dvh)] w-full overscroll-contain md:left-0 md:right-0 md:w-full", activeConv.type === 'direct' ? 'vanta-direct-info-shell overflow-hidden' : 'vanta-conversation-info overflow-y-auto border-l border-[var(--border)] bg-[var(--background)]', activeConv.type === 'channel' && 'vanta-channel-info')}>
         {memberBrowserOpen && activeConv.type !== 'direct' ? <section role="dialog" aria-modal="true" aria-label={activeConv.type === 'group' ? 'Group members' : 'Channel administrators'} className="fixed inset-0 z-[60] flex h-[var(--chat-viewport-height,100dvh)] flex-col bg-[#1F2630]"><header className="flex min-h-16 items-center gap-3 border-b border-white/[0.08] px-3 pt-[max(0px,env(safe-area-inset-top))]"><button type="button" onClick={() => setMemberBrowserOpen(false)} className="btn-icon h-10 w-10 shrink-0" aria-label="Back to information"><ArrowLeft size={18}/></button><div className="min-w-0 flex-1"><h2 className="text-sm font-semibold text-white">{activeConv.type === 'group' ? 'Members' : 'Administrators'}</h2><p className="mt-0.5 text-[10px] text-white/35">{activeConv.type === 'group' ? managedEntity?._count?.members ?? activeConv.memberCount ?? activeConv.participants?.length ?? 0 : managedEntity?.members?.filter((member: any) => ['OWNER','ADMIN','MODERATOR'].includes(member.role)).length ?? 0} {activeConv.type === 'group' ? 'people in this group' : 'channel administrators'}</p></div></header><div className="border-b border-white/[0.07] p-3"><div className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#151517] px-3"><Search size={15} className="shrink-0 text-white/35"/><input type="search" aria-label={activeConv.type === 'group' ? 'Find a member' : 'Find an administrator'} value={memberBrowserQuery} onChange={event => { setMemberBrowserQuery(event.target.value); setMemberBrowserLimit(50); }} placeholder={activeConv.type === 'group' ? 'Find a member' : 'Find an administrator'} className="h-11 min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/30"/></div></div><div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(20px,env(safe-area-inset-bottom))]"><div className="divide-y divide-white/[0.06]">{visibleBrowserPeople.slice(0, memberBrowserLimit).map((member: any) => { const person = member.user || member; const role = member.role || member.membershipRole; return <div key={member.userId || person.id} className="flex min-h-12 items-center gap-3 py-2"><Avatar src={person.avatar} alt={person.username || person.fullName || 'Member'} size="sm"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-white/85">{person.fullName || person.username || 'Member'}</p><p className="mt-0.5 truncate text-[11px] text-white/35">{person.username ? `@${person.username}` : ''}</p></div>{role && role !== 'MEMBER' && <span className="rounded-full bg-[#d6a83f]/10 px-2 py-1 text-[9px] font-semibold uppercase tracking-wide text-[#d6a83f]">{role.toLowerCase()}</span>}</div>; })}{visibleBrowserPeople.length > memberBrowserLimit && <button type="button" onClick={() => setMemberBrowserLimit(n => n + 50)} className="min-h-12 w-full text-sm font-medium text-[#f2c75c]">Show more people</button>}{visibleBrowserPeople.length === 0 && <p className="py-10 text-center text-xs text-white/35">{memberBrowserQuery ? 'No matching people found.' : 'Member details are unavailable.'}</p>}</div></div></section> : <>{activeConv.type !== 'direct' && <div className="vanta-community-compact-header sticky top-0 z-10 grid min-h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center border-b border-white/[0.08] bg-[#1F2630]/95 px-3 pt-[max(0px,env(safe-area-inset-top))] backdrop-blur-xl"><button onClick={() => closeChatSubview(() => setDetailsOpen(false))} className="btn-icon h-10 w-10 shrink-0" aria-label={`Close ${activeConv.type === 'group' ? 'group' : 'channel'} information`}><ArrowLeft size={18}/></button><div className="min-w-0 text-center"><h2 className="truncate text-sm font-semibold text-white">{activeConv.type === 'group' ? 'Group info' : 'Channel info'}</h2></div>{canEditEntity ? <button onClick={() => void openEntityEditor()} className="btn-icon h-10 w-10 shrink-0 text-[#f2c75c]" aria-label={`Manage ${activeConv.type === 'group' ? 'group' : 'channel'}`} title={`Manage ${activeConv.type === 'group' ? 'group' : 'channel'}`}><Pencil size={16}/></button> : <span className="h-10 w-10 shrink-0" aria-hidden="true"/>}</div>}
