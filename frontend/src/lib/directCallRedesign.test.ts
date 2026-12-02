@@ -36,7 +36,7 @@ describe('Direct call redesign contracts', () => {
 
 describe('Voice call stabilization contracts', () => {
   it('retains early ICE and rejects stale signaling', () => {
-    expect(hook).toContain('if (!pc || pc.remoteDescription === null)');
+    expect(hook).toContain('if (!pc || pc.remoteDescription === null || pc.signalingState');
     expect(hook).toContain('pendingCandidatesRef.current.length < 256');
     expect(hook).toContain('session.peerId !== payload.from');
     expect(hook).toContain('if (sessionRef.current?.callId === payload.callId) return;');
@@ -73,5 +73,15 @@ describe('Video call stabilization contracts', () => {
     expect(overlay).toContain('webkit-media-controls-start-playback-button');
     expect(overlay).toContain('remoteStream && remoteVideoLive');
     expect(overlay).toContain('<RemoteAudio stream={remoteStream} />');
+  });
+});
+
+
+describe('Video upgrade acceptance contract', () => {
+  it('waits for a remote answer before announcing an upgraded call', () => {
+    expect(hook).toContain('const accepted = await new Promise<boolean>');
+    expect(hook).toContain('pending.finish(false), 12000');
+    expect(hook).toContain('videoAnswerRef.current.finish(true)');
+    expect(hook).toContain('videoAnswerRef.current?.finish(false)');
   });
 });

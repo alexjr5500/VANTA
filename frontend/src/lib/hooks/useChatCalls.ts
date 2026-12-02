@@ -311,6 +311,7 @@ export function useChatCalls(options: UseChatCallsOptions): UseChatCallsReturn {
   const answerInFlightRef = useRef<RTCPeerConnection | null>(null);
   const cameraOperationRef = useRef<symbol | null>(null);
   const renegotiatingRef = useRef<RTCPeerConnection | null>(null);
+  const videoAnswerRef = useRef<{ pc: RTCPeerConnection; finish: (ok: boolean) => void } | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const pendingCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
   // The caller's ICE gathering can begin before the initial call offer has
@@ -386,6 +387,7 @@ const logCall = useCallback(
     answerInFlightRef.current = null;
     cameraOperationRef.current = null;
     renegotiatingRef.current = null;
+    videoAnswerRef.current?.finish(false);
     if (ringingTimerRef.current) {
       clearTimeout(ringingTimerRef.current);
       ringingTimerRef.current = null;
@@ -997,11 +999,28 @@ const declineCall = useCallback(() => {
       if (pcRef.current !== pc || sessionRef.current?.callId !== session.callId || (pc.signalingState as RTCSignalingState) !== 'stable') return false;
       await pc.setLocalDescription(offer);
       if (pcRef.current !== pc || sessionRef.current?.callId !== session.callId || !pc.localDescription || pc.localDescription.type !== 'offer') return false;
-      socketNow.emit('call:renegotiate', {
-        conversationId: session.conversationId, callId: session.callId, to: session.peerId,
-        data: pc.localDescription, type: 'offer',
+      // Do not announce video mode until the remote endpoint has accepted SDP.
+      const accepted = await new Promise<boolean>(resolve => {
+        let timer: ReturnType<typeof setTimeout>;
+        const pending = {
+          pc,
+          finish: (ok: boolean) => {
+            clearTimeout(timer);
+            if (videoAnswerRef.current === pending) videoAnswerRef.current = null;
+            resolve(ok);
+          },
+        };
+        timer = setTimeout(() => pending.finish(false), 12000);
+        videoAnswerRef.current = pending;
+        socketNow.emit('call:renegotiate', {
+          conversationId: session.conversationId, callId: session.callId, to: session.peerId,
+          data: pc.localDescription, type: 'offer',
+        });
       });
-      return true;
+      if (!accepted && pcRef.current === pc && (pc.signalingState as RTCSignalingState) === 'have-local-offer') {
+        await pc.setLocalDescription({ type: 'rollback' }).catch(() => undefined);
+      }
+      return accepted && pcRef.current === pc && sessionRef.current?.callId === session.callId;
     } catch {
       // Never relay a stale initial SDP when renegotiation fails.
       return false;
@@ -1439,7 +1458,10 @@ const declineCall = useCallback(() => {
           if (description.type === 'answer') {
             if (pc.signalingState !== 'have-local-offer') return;
             await pc.setRemoteDescription(description);
-            if (current()) await flushPendingCandidates();
+            if (current()) {
+              await flushPendingCandidates();
+              if (videoAnswerRef.current?.pc === pc) videoAnswerRef.current.finish(true);
+            }
             return;
           }
           if (description.type !== 'offer') return;
@@ -1447,8 +1469,10 @@ const declineCall = useCallback(() => {
           // offers the original callee is polite and rolls its local offer back.
           if (pc.signalingState !== 'stable' || renegotiatingRef.current === pc) {
             if (session.callerId === userRef.current?.id) return;
-            if (pc.signalingState === 'have-local-offer') await pc.setLocalDescription({ type: 'rollback' });
-            else if (pc.signalingState !== 'stable') return;
+            if (pc.signalingState === 'have-local-offer') {
+              await pc.setLocalDescription({ type: 'rollback' });
+              if (videoAnswerRef.current?.pc === pc) videoAnswerRef.current.finish(false);
+            } else if (pc.signalingState !== 'stable') return;
           }
           if (!current()) return;
           await pc.setRemoteDescription(description);
