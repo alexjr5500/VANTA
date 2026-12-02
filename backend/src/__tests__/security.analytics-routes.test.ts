@@ -142,10 +142,10 @@ describe('/api/analytics authorization (VANTA-002)', () => {
     });
     expect(denied.status).toBe(204);
     expect(prisma.consentRecord.findFirst).toHaveBeenCalledWith(expect.objectContaining({
-      where: { userId: 'user-1', type: 'analytics' },
+      where: { userId: 'user-1', type: { in: ['analytics', 'analytics:NOT_SET'] } },
     }));
 
-    (prisma.consentRecord.findFirst as jest.Mock).mockResolvedValueOnce({ granted: true });
+    (prisma.consentRecord.findFirst as jest.Mock).mockResolvedValueOnce({ type: 'analytics', granted: true });
     const allowed = await fetch(`${baseUrl}/api/analytics/track`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -158,8 +158,8 @@ describe('/api/analytics authorization (VANTA-002)', () => {
     mockSession('user-1', 'USER');
     const token = signToken('user-1', 'USER', 'sess-1');
     (prisma.consentRecord.findFirst as jest.Mock)
-      .mockResolvedValueOnce({ granted: true })
-      .mockResolvedValueOnce({ granted: false });
+      .mockResolvedValueOnce({ type: 'analytics', granted: true })
+      .mockResolvedValueOnce({ type: 'marketing:NOT_SET', granted: false });
 
     const denied = await fetch(`${baseUrl}/api/analytics/track`, {
       method: 'POST',
@@ -169,8 +169,8 @@ describe('/api/analytics authorization (VANTA-002)', () => {
     expect(denied.status).toBe(204);
 
     (prisma.consentRecord.findFirst as jest.Mock)
-      .mockResolvedValueOnce({ granted: true })
-      .mockResolvedValueOnce({ granted: true });
+      .mockResolvedValueOnce({ type: 'analytics', granted: true })
+      .mockResolvedValueOnce({ type: 'marketing', granted: true });
     const allowed = await fetch(`${baseUrl}/api/analytics/track`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
