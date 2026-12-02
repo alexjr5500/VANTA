@@ -843,6 +843,30 @@ async function startServer() {
     };
     backgroundDrain.schedule(coordinated('verificationExpiry', sweepVerificationBadges), 60 * 60 * 1000);
 
+    // Irreversible privacy jobs require explicit activation and a dedicated
+    // writable-primary coordination connection on every replica.
+    if (process.env.VANTA_PRIVACY_DELETION_ENABLED === 'true') {
+      if (!maintenanceConnectionUrl(process.env)) {
+        console.error('[Privacy] Deletion worker disabled: distributed maintenance is required');
+      } else {
+        backgroundDrain.schedule(coordinated('privacyDeletion', async () => {
+          const { complianceService } = await import('./services/compliance.service');
+          const result = await complianceService.permanentlyDeleteExpiredAccounts();
+          console.info('[Privacy] Account deletion sweep', result);
+        }), 15 * 60_000);
+      }
+    }
+    if (process.env.VANTA_PRIVACY_RETENTION_ENABLED === 'true') {
+      if (!maintenanceConnectionUrl(process.env)) {
+        console.error('[Privacy] Retention worker disabled: distributed maintenance is required');
+      } else {
+        backgroundDrain.schedule(coordinated('privacyRetention', async () => {
+          const { sweepPrivacyRetention } = await import('./services/privacy-retention.service');
+          console.info('[Privacy] Retention sweep', await sweepPrivacyRetention());
+        }), 60 * 60_000);
+      }
+    }
+
     // CEO/Admin initial allocation: grants the canonical CEO account exactly
     // 1,000,000 VANTA Coins ONCE through the real wallet/ledger system. The
     // service is idempotent and database-gated — safe to run on every startup
