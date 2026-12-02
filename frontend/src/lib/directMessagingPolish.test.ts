@@ -23,6 +23,21 @@ describe('Direct messaging final polish contracts', () => {
     expect(chat).toContain("'vanta-messaging-theme'");
     expect(calls).toContain('bg-[var(--chat-wall)]');
   });
+  it('uses anchored, shadowless direct-chat dropdowns without a modal backdrop', () => {
+    expect(chat).toContain('id="vanta-call-dropdown"');
+    expect(chat).toContain('id="vanta-conversation-dropdown"');
+    expect(chat).toContain('vanta-direct-call-menu vanta-direct-header-dropdown');
+    expect(chat).toContain('vanta-direct-more-menu vanta-direct-header-dropdown');
+    expect(chat).not.toContain('vanta-direct-action-sheet');
+    expect(css).not.toContain('vanta-direct-action-sheet');
+    expect(css).toMatch(/\.vanta-direct-chat \.vanta-direct-header-dropdown\s*\{[^}]*position:\s*absolute;[^}]*top:\s*calc\(100% \+ 6px\);[^}]*box-shadow:\s*none !important;[^}]*backdrop-filter:\s*none;/);
+    expect(chat).toContain("document.addEventListener('pointerdown', outside, true)");
+    expect(chat).toContain("document.removeEventListener('pointerdown', outside, true)");
+    expect(chat).toContain('setDirectMenuOpen(false); setCallMenuOpen(value => !value);');
+    expect(chat).toContain('setDirectMenuOpen(value => !value);');
+    const menu = chat.slice(chat.indexOf('id="vanta-conversation-dropdown"'), chat.indexOf('id="vanta-conversation-dropdown"') + 3200);
+    for (const action of ['Search chat', 'Mute notifications', 'View profile', 'Block account', 'Report account']) expect(menu).toContain(action);
+  });
   it('honors reduced motion for chat, incoming calls and call overlays', () => {
     for (const component of [chat, calls, banner]) {
       expect(component).toContain('useReducedMotion()');
