@@ -1705,9 +1705,11 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     try {
       const result = await apiPost<any>('/api/messages/send', { conversationId: activeConversation, content, type: attachments[0]?.fileType || 'TEXT', attachments, replyToId: activeReply?.id }, token);
       const saved = normalizeMessage(result.data ?? result.message ?? result);
-      setMessages(previous => [...previous.filter(item => item.id !== pendingId && item.id !== saved.id), saved]);
+      if (activeConversationRef.current === activeConversation) {
+        setMessages(previous => [...previous.filter(item => item.id !== pendingId && item.id !== saved.id), saved]);
+        setReplyingTo(null);
+      }
       fetchConversations();
-      setReplyingTo(null);
     } catch (err: any) {
       setMessages(previous => previous.map(item => item.id === pendingId ? { ...item, pending: false, failed: true } : item));
       showToast?.({ type: 'error', title: 'Message not sent', message: errorMessage(err, { action: 'send the message', context: 'message', fallback: 'Tap retry to send again.' }) });
@@ -2268,7 +2270,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       setMessages(previous => previous.filter(item => item.id !== message.id));
       await uploadAndSendMedia(drafts, message.text || '', undefined);
     } else {
-      await sendCurrentMessage(message.text, message.attachments || []);
+      // Remove the old failed bubble when its replacement retry is initiated.
+      setMessages(previous => previous.filter(item => item.id !== message.id));
+      try { await sendCurrentMessage(message.text, message.attachments || []); }
+      catch { /* sendCurrentMessage preserves the replacement failed bubble */ }
     }
   };
 
