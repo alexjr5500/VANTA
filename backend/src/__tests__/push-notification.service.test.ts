@@ -36,6 +36,7 @@ jest.mock("../prisma", () => ({
       findUnique: jest.fn(),
     },
     callSession: {
+      findUnique: jest.fn(),
       findMany: jest.fn(),
       updateMany: jest.fn(),
     },
@@ -367,5 +368,53 @@ describe("PushNotificationService — conversation notification identity", () =>
     expect(send).toHaveBeenCalledTimes(3);
     send.mockRestore();
     (prisma.notificationPreferences.findUnique as jest.Mock).mockResolvedValue(undefined);
+  });
+});
+
+
+describe("Incoming call push lifetime", () => {
+  const incoming = { eventId: "call:call-a", type: "incoming_call", title: "Incoming call", body: "Caller", data: {
+    callId: "call-a", callerId: "caller", conversationId: "chat-a",
+  }, ttlSeconds: 90 };
+  const android = deviceRow({ id: "android-device", platform: "android", provider: "fcm" });
+  const session = { calleeId: "user1", callerId: "caller", conversationId: "chat-a", status: "RINGING", expiresAt: new Date(Date.now() + 20_000) };
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (prisma.pushDevice.findUnique as jest.Mock).mockResolvedValue(android);
+    (prisma.pushDelivery.findUnique as jest.Mock).mockResolvedValue(null);
+    (prisma.notificationPreferences.findUnique as jest.Mock).mockResolvedValue({ pushAlerts: true });
+    (prisma.callSession.findUnique as jest.Mock).mockResolvedValue({ ...session, expiresAt: new Date(Date.now() + 20_000) });
+  });
+  afterEach(() => {
+    (prisma.notificationPreferences.findUnique as jest.Mock).mockResolvedValue(undefined);
+  });
+  test("uses the persisted call deadline for an Android retry", async () => {
+    const result = await new PushNotificationService().deliverByDeviceId(android.id, incoming);
+    expect(result?.status).toBe("SENT");
+    const sent = (fcmProvider.send as jest.Mock).mock.calls[0][1];
+    expect(sent.ttlSeconds).toBeGreaterThan(0);
+    expect(sent.ttlSeconds).toBeLessThanOrEqual(20);
+    expect(sent.data.expiresAt).toBeGreaterThan(Date.now());
+  });
+  test.each(["ANSWERED", "CANCELLED", "DECLINED", "EXPIRED"])("does not ring a %s call again", async status => {
+    (prisma.callSession.findUnique as jest.Mock).mockResolvedValue({ ...session, status });
+    const result = await new PushNotificationService().deliverByDeviceId(android.id, incoming);
+    expect(result?.status).toBe("SKIPPED");
+    expect(fcmProvider.send).not.toHaveBeenCalled();
+  });
+  test("does not send an expired ringing call", async () => {
+    (prisma.callSession.findUnique as jest.Mock).mockResolvedValue({ ...session, expiresAt: new Date(Date.now() - 1) });
+    expect((await new PushNotificationService().deliverByDeviceId(android.id, incoming))?.status).toBe("SKIPPED");
+    expect(fcmProvider.send).not.toHaveBeenCalled();
+  });
+  test("does not deliver to the wrong callee", async () => {
+    (prisma.callSession.findUnique as jest.Mock).mockResolvedValue({ ...session, calleeId: "other-user" });
+    expect((await new PushNotificationService().deliverByDeviceId(android.id, incoming))?.status).toBe("SKIPPED");
+    expect(fcmProvider.send).not.toHaveBeenCalled();
+  });
+  test("respects disabled pushes during a queued retry", async () => {
+    (prisma.notificationPreferences.findUnique as jest.Mock).mockResolvedValue({ pushAlerts: false });
+    expect(await new PushNotificationService().deliverByDeviceId(android.id, incoming)).toBeNull();
+    expect(fcmProvider.send).not.toHaveBeenCalled();
   });
 });

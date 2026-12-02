@@ -166,6 +166,8 @@ function handlePush(payload) {
   return (async function () {
     if (type === 'incoming_call') {
       var ringCallId = payload.data && payload.data.callId;
+      var expiresAt = Number(payload.data && payload.data.expiresAt);
+      if (expiresAt > 0 && expiresAt <= Date.now()) return;
       // The page already surfaced this exact call via socket while focused.
       if (handledCalls.has(String(ringCallId))) return;
       var focused = await hasFocusedApp();
