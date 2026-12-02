@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Check, Eye, EyeOff, Loader2, LockKeyhole, Mail, Send, UserRound, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { authLogin, authRegister, authComplete2FALogin } from '@/lib/authApi';
+import { authLogin, authRegister, authComplete2FALogin, REGISTRATION_POLICY_VERSION } from '@/lib/authApi';
 import { apiGet } from '@/lib/apiClient';
 import { ApiError } from '@/lib/api';
 import { storeAppealContext } from '@/lib/appealApi';
@@ -219,7 +219,7 @@ useEffect(() => { if (!isLoading && token) router.replace(destination); }, [isLo
           username: username.trim().replace(/^@/, ''),
           fullName: fullName.trim() || undefined,
           dateOfBirth,
-          termsAccepted: terms, policyVersion: '2026-12-02', campaignConsent: campaignTrackingAllowed(), campaignCode: campaignTrackingAllowed() ? campaignCode : undefined,
+          termsAccepted: terms, policyVersion: REGISTRATION_POLICY_VERSION, campaignConsent: campaignTrackingAllowed(), campaignCode: campaignTrackingAllowed() ? campaignCode : undefined,
         });
         if (!response.user || !response.token) throw new Error('Invalid authentication response');
         await login(response.user, response.token, response.refreshToken);
@@ -248,7 +248,7 @@ useEffect(() => { if (!isLoading && token) router.replace(destination); }, [isLo
     setBusy(true);
     try {
       const response = register
-        ? await authRegister({ email: email.trim(), username: username.trim().replace(/^@/, ''), password, fullName: fullName.trim() || undefined, dateOfBirth, termsAccepted: terms, policyVersion: '2026-12-02', campaignConsent: campaignTrackingAllowed(), campaignCode: campaignTrackingAllowed() ? campaignCode : undefined })
+        ? await authRegister({ email: email.trim(), username: username.trim().replace(/^@/, ''), password, fullName: fullName.trim() || undefined, dateOfBirth, termsAccepted: terms, policyVersion: REGISTRATION_POLICY_VERSION, campaignConsent: campaignTrackingAllowed(), campaignCode: campaignTrackingAllowed() ? campaignCode : undefined })
         : await authLogin({ identifier: identifier.trim(), password, rememberMe: remember });
       // The backend holds the login for two-factor verification (it never
       // issues a token until the authenticator/backup code is confirmed).
