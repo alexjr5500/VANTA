@@ -3887,7 +3887,6 @@ html.light .vanta-direct-chat .vanta-bubble-own :is([class~="text-white"],[class
 .vanta-direct-chat .vanta-direct-selection-actions > button { overflow-wrap: anywhere; }
 .vanta-direct-chat .vanta-direct-input-row .vanta-composer-emoji svg { width: 21px; height: 21px; }
 .vanta-direct-chat .vanta-direct-input-row > button:last-child svg { width: 19px; height: 19px; }
-.vanta-direct-chat .vanta-direct-selected { outline-offset: -2px; }
 @media (max-width: 360px) {
   .vanta-direct-chat .vanta-direct-header { padding-inline: 4px; gap: 2px; }
   .vanta-direct-chat .vanta-direct-wallpaper { padding-inline: 8px; }
@@ -4091,10 +4090,123 @@ html.vanta-keyboard-overlap .vanta-direct-chat .vanta-chat-emoji-panel > div:las
   border-color: var(--active-bright);
 }
 
-/* Selection does not change bubble widths or row padding in direct messages. */
+/* Selection owns the full history width; only the bubble content is inset.
+   Adjacent rows touch without borders, rounded corners or gaps. */
+.vanta-direct-chat .vanta-direct-wallpaper.vanta-direct-selection-mode {
+  padding-inline: 0;
+}
+.vanta-direct-selection-mode .vanta-direct-message-item {
+  margin-top: 0;
+}
+.vanta-direct-selection-mode .vanta-direct-selectable {
+  width: 100%;
+  margin: 0;
+  padding: 2px 12px 2px 46px;
+  border-radius: 0;
+}
+.vanta-direct-selection-mode .vanta-direct-bubble-wrap {
+  max-width: min(100%, 410px, 85vw);
+}
+.vanta-direct-chat .vanta-direct-selection-indicator {
+  left: 12px;
+  top: auto;
+  bottom: 8px;
+  transform: none;
+}
 .vanta-direct-chat .vanta-direct-selected {
   background: var(--active-soft);
-  box-shadow: inset 0 0 0 1px var(--active-border);
+  box-shadow: none;
+  border-radius: 0;
+}
+.vanta-direct-chat .vanta-direct-selection-header {
+  height: auto;
+  min-height: 64px;
+  border-bottom: 0;
+  padding: 6px 10px;
+  gap: 6px;
+}
+.vanta-selection-close,
+.vanta-selection-count,
+.vanta-selection-toolbar {
+  background: var(--surface);
+  color: var(--text-primary);
+  border-radius: 999px;
+}
+.vanta-selection-close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+}
+.vanta-selection-count {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.vanta-selection-toolbar {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-around;
+  gap: 0;
+  padding-inline: 3px;
+}
+.vanta-selection-toolbar > button,
+.vanta-selection-overflow > summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 999px;
+  color: var(--text-primary);
+  font-size: 10px;
+  cursor: pointer;
+}
+.vanta-selection-overflow { position: relative; }
+.vanta-selection-overflow > summary { list-style: none; }
+.vanta-selection-overflow > summary::-webkit-details-marker { display: none; }
+.vanta-selection-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 156px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+}
+.vanta-selection-menu > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 10px;
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.vanta-selection-toolbar button:hover,
+.vanta-selection-menu button:hover,
+.vanta-selection-overflow > summary:hover,
+.vanta-selection-close:hover { background: var(--surface-hover); }
+@media (max-width: 380px) {
+  .vanta-direct-chat .vanta-direct-selection-header { padding-inline: 4px; gap: 4px; }
+  .vanta-selection-count { padding-inline: 6px; font-size: 12px; }
+  .vanta-selection-toolbar > button > span { display: none; }
 }
 .vanta-direct-chat .vanta-direct-selection-header p:first-child { color: var(--chat-ink); }
 .vanta-direct-chat .vanta-direct-selection-header p:last-child { color: var(--chat-muted); }
