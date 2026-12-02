@@ -72,6 +72,16 @@ describe('Direct messaging in-flow layout contract', () => {
     expect(chat).toContain('insertChatEmoji(messageInput, emoji, caret.start, caret.end)');
     expect(chat).toContain('draftConversationRef.current === activeConversation');
     expect(chat).toContain('chatMediaFile(media)');
+    expect(chat).toContain('onMedia={sendChatPanelMedia}');
+    const sendExpression = chat.slice(chat.indexOf('const sendChatPanelMedia = async'), chat.indexOf('const sendComposer ='));
+    expect(sendExpression).toContain("await uploadAndSendMedia(drafts, '', undefined, true)");
+    expect(sendExpression).toContain('expressionSendingRef.current');
+    expect(sendExpression).not.toContain('setAttachmentDrafts(');
+    expect(sendExpression).not.toContain('setComposerEmojiOpen(false)');
+    expect(chat).toContain('if (!preserveComposer) {');
+    expect(chat).toContain('fileName: draft.file.name, fileSize: draft.file.size');
+    expect(chat).toContain('if (firstError || metas.length !== drafts.length)');
+    expect(chat).toContain('preferences={expressionPreferences}');
     expect(css).toContain('.vanta-direct-chat .vanta-chat-emoji-panel');
   });
   it('uses an isolated direct conversation profile and existing history/privacy actions', () => {
