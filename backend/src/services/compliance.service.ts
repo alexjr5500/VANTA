@@ -104,6 +104,7 @@ class ComplianceService {
     'analytics',
     'personalization',
     'marketing',
+    'marketingEmail',
     'aiFeatures',
     'notifications',
     'cookies',
