@@ -78,6 +78,14 @@ export default function AuthExperience({ mode }: Props) {
   const [fullName, setFullName] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [campaignCode, setCampaignCode] = useState('');
+  const [campaignConsent, setCampaignConsent] = useState(false);
+  const campaignTrackingAllowed = () => {
+    try {
+      return campaignCode === 'GOMINE' && campaignConsent &&
+        localStorage.getItem('vanta_cookie_device_analytics') === 'granted' &&
+        localStorage.getItem('vanta_cookie_device_marketing') === 'granted';
+    } catch { return false; }
+  };
   const [signupStep, setSignupStep] = useState(1);
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -211,7 +219,7 @@ useEffect(() => { if (!isLoading && token) router.replace(destination); }, [isLo
           username: username.trim().replace(/^@/, ''),
           fullName: fullName.trim() || undefined,
           dateOfBirth,
-          campaignCode: campaignCode === 'GOMINE' ? campaignCode : undefined,
+          termsAccepted: terms, policyVersion: '2026-12-02', campaignConsent: campaignTrackingAllowed(), campaignCode: campaignTrackingAllowed() ? campaignCode : undefined,
         });
         if (!response.user || !response.token) throw new Error('Invalid authentication response');
         await login(response.user, response.token, response.refreshToken);
@@ -240,7 +248,7 @@ useEffect(() => { if (!isLoading && token) router.replace(destination); }, [isLo
     setBusy(true);
     try {
       const response = register
-        ? await authRegister({ email: email.trim(), username: username.trim().replace(/^@/, ''), password, fullName: fullName.trim() || undefined, dateOfBirth, campaignCode: campaignCode === 'GOMINE' ? campaignCode : undefined })
+        ? await authRegister({ email: email.trim(), username: username.trim().replace(/^@/, ''), password, fullName: fullName.trim() || undefined, dateOfBirth, termsAccepted: terms, policyVersion: '2026-12-02', campaignConsent: campaignTrackingAllowed(), campaignCode: campaignTrackingAllowed() ? campaignCode : undefined })
         : await authLogin({ identifier: identifier.trim(), password, rememberMe: remember });
       // The backend holds the login for two-factor verification (it never
       // issues a token until the authenticator/backup code is confirmed).
@@ -314,7 +322,7 @@ return (
       <div className="auth-atmosphere" aria-hidden="true"><VantaLogo size={260} /></div>
       <section className="auth-shell" aria-labelledby="auth-title">
         <Logo />
-        {register && <label className="block text-sm">Optional campaign code (allows VANTA to count this new account toward the campaign)<input className="block w-full rounded border p-2" value={campaignCode} maxLength={6} onChange={e => setCampaignCode(e.target.value.toUpperCase())} placeholder="Campaign code" /></label>}
+        {register && <div><label className="block text-sm">Optional campaign code<input className="block w-full rounded border p-2" value={campaignCode} maxLength={6} onChange={e => { setCampaignCode(e.target.value.toUpperCase()); setCampaignConsent(false); }} placeholder="Campaign code" /></label>{campaignCode === "GOMINE" && <label className="auth-check"><input type="checkbox" checked={campaignConsent} onChange={e => setCampaignConsent(e.target.checked)} /><span>Allow VANTA to count this registration toward the GoMine campaign. This is optional and also requires analytics and marketing cookie permission. You can register without it.</span></label>}</div>}
         <header className="auth-header">
           <span className="auth-kicker">VANTA / {register ? 'JOIN' : 'SIGN IN'}</span>
           <h1 id="auth-title">{register ? (oauthSignup ? 'Finish your profile' : signupStep === 1 ? 'Create your account' : signupStep === 2 ? 'Secure your account' : 'Tell us about yourself') : 'Welcome back'}</h1>
