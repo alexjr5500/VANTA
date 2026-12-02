@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatRefreshGate } from './chatRefreshGate';
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); });
 
 describe('chat list refresh guard', () => {
   it('coalesces overlapping requests for the same session and target', async () => {
