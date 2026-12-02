@@ -209,7 +209,9 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 
 // Request logging
-app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+// Never log raw URLs, query strings, referrers, IP addresses or user agents here.
+// OAuth callbacks and other request URLs may contain credentials or personal data.
+app.use(morgan(':method :status :response-time ms'));
 
 // API Latency tracking (performance monitoring)
 app.use(apiLatencyMiddleware);
