@@ -80,7 +80,7 @@ describe('/api/analytics telemetry identity (VANTA-007)', () => {
       expiresAt: new Date(Date.now() + 60_000),
     });
     (prisma.session.update as jest.Mock).mockResolvedValue({});
-    (prisma.consentRecord.findFirst as jest.Mock).mockResolvedValue({ granted: true });
+    (prisma.consentRecord.findFirst as jest.Mock).mockImplementation(async (args: any) => ({ granted: true, type: args.where.type.in[0] }));
     (prisma.user.findUnique as jest.Mock).mockResolvedValue({
       id: 'real-user',
       status: 'ACTIVE',
@@ -154,6 +154,25 @@ describe('/api/analytics telemetry identity (VANTA-007)', () => {
     ]);
   });
 
+  test.each([{ type: 'analytics:NOT_SET', granted: false }, { type: 'analytics', granted: false }, null])('blocks revoked or missing analytics consent (%j)', async (record) => {
+    (prisma.consentRecord.findFirst as jest.Mock).mockResolvedValue(record);
+    const response = await fetch(`${baseUrl}/api/analytics/track`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signToken('real-user', 'session-authenticated')}`, 'x-vanta-analytics-consent': 'granted' },
+      body: JSON.stringify({ eventType: 'page_view' }),
+    });
+    expect(response.status).toBe(204);
+    expect(analyticsEventsService.track).not.toHaveBeenCalled();
+    expect(prisma.consentRecord.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'real-user', type: { in: ['analytics', 'analytics:NOT_SET'] } } }));
+  });
+  test('marketing revocation removes only marketing events from a batch', async () => {
+    (prisma.consentRecord.findFirst as jest.Mock).mockImplementation(async (args: any) => args.where.type.in[0] === 'analytics' ? { type: 'analytics', granted: true } : { type: 'marketing:NOT_SET', granted: false });
+    const response = await fetch(`${baseUrl}/api/analytics/track/batch`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signToken('real-user', 'session-authenticated')}` },
+      body: JSON.stringify({ events: [{ eventType: 'page_view' }, { eventType: 'gomine.apk_download_click' }] }),
+    });
+    expect(response.status).toBe(200);
+    expect(analyticsEventsService.trackBatch).toHaveBeenCalledWith([expect.objectContaining({ eventType: 'page_view' })]);
+  });
   test('an invalid bearer token is rejected rather than downgraded to anonymous tracking', async () => {
     const response = await fetch(`${baseUrl}/api/analytics/track`, {
       method: 'POST',
