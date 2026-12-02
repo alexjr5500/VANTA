@@ -556,7 +556,8 @@ export default function PrivacyCenterPage() {
     const consentCategories = [
       { key: 'analytics', label: 'Analytics', desc: 'Help us improve VANTA with usage data' },
       { key: 'personalization', label: 'Personalization', desc: 'Personalized content recommendations' },
-      { key: 'marketing', label: 'Marketing', desc: 'Receive promotional offers and updates' },
+      { key: 'marketing', label: 'Marketing measurement', desc: 'Optional referral and advertising measurement' },
+      { key: 'marketingEmail', label: 'Promotional email', desc: 'Optional offers by email. Deny to unsubscribe; essential security and account messages are unaffected.' },
       { key: 'aiFeatures', label: 'AI Features', desc: 'AI-powered features and recommendations' },
       { key: 'notifications', label: 'Notifications', desc: 'Push and email notifications' },
       { key: 'cookies', label: 'Cookies', desc: 'Cookie-based functionality and tracking' },
