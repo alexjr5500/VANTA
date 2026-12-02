@@ -247,6 +247,43 @@ jobs:
           DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
         run: node backend/scripts/verify-reference-gift-migration.cjs
 
+  privacy-postgres:
+    name: Privacy erasure and retention on disposable PostgreSQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: vanta_privacy_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d vanta_privacy_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_privacy_test?schema=public
+      JWT_SECRET: test-jwt-secret-long-enough-for-tests
+      JWT_REFRESH_SECRET: test-jwt-refresh-secret-long-enough-for-tests
+      ENCRYPTION_KEY: test-encryption-key-for-ci-only-32-bytes
+      ENCRYPTION_SALT: a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0fedcba9876543210
+      VANTA_RUN_PRIVACY_INTEGRATION: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install backend dependencies
+        run: npm --prefix backend install
+      - name: Create fresh active schema and generate Prisma client
+        working-directory: backend
+        run: npx prisma db push
+      - name: Test actual storage erasure and retention
+        run: npm --prefix backend run test -- --runInBand src/__tests__/privacy-enforcement.postgres.integration.test.ts
+
   durable-media:
     name: Durable media handlers and real FFmpeg integration
     runs-on: ubuntu-latest
