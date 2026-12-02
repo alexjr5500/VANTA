@@ -679,6 +679,18 @@ describe('completeOAuthRegistration', () => {
       expect(prisma.providerAccount.create).not.toHaveBeenCalled();
     });
 
+    test.each([undefined, false, 'true'])('rejects registration without explicit acceptance: %s', async (termsAccepted) => {
+      const { completeOAuthRegistration } = await import('../services/oauth.service');
+      await expect(completeOAuthRegistration({ ticket: makeTicket(), username: 'newuser', dateOfBirth: '1995-06-15', termsAccepted, policyVersion: '2026-12-02' }, requestLike() as any)).rejects.toMatchObject({ code: 'policy-acceptance-required' });
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    });
+
+    test('rejects stale policy version', async () => {
+      const { completeOAuthRegistration } = await import('../services/oauth.service');
+      await expect(completeOAuthRegistration({ ticket: makeTicket(), username: 'newuser', dateOfBirth: '1995-06-15', termsAccepted: true, policyVersion: '2026-11-29' }, requestLike() as any)).rejects.toMatchObject({ code: 'policy-acceptance-required' });
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    });
+
     test('rejects an invalid/expired ticket', async () => {
       const { completeOAuthRegistration } = await import('../services/oauth.service');
       await expect(completeOAuthRegistration({ ticket: 'garbage', username: 'user1' }, requestLike() as any))
