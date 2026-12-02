@@ -49,7 +49,12 @@ export interface AuthResponse extends ApiResponse {
   twoFactorChallenge?: string;
 }
 
+export const REGISTRATION_POLICY_VERSION = '2026-12-02';
+
 export interface RegisterPayload {
+  termsAccepted: boolean;
+  policyVersion: string;
+  campaignConsent?: boolean;
   campaignCode?: string;
   email: string;
   username: string;
