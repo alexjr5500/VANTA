@@ -479,7 +479,7 @@ For questions about your data, contact privacy@vanta.app
 
   async scheduleAccountDeletion(userId: string, reason?: string, scheduledDate?: Date) {
     const deleteDate = scheduledDate || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    if (deleteDate <= new Date()) throw new Error('The scheduled deletion date must be in the future.');
+    if (!Number.isFinite(deleteDate.getTime()) || deleteDate <= new Date()) throw new Error('The scheduled deletion date must be in the future.');
     const existing = await prisma.accountDeactivation.findUnique({ where: { userId } });
     if (existing?.status === 'DELETED') throw new Error('Account has already been deleted.');
     if (existing?.status === 'SCHEDULED_FOR_DELETION') throw new Error('Account is already scheduled for deletion.');
@@ -502,7 +502,7 @@ For questions about your data, contact privacy@vanta.app
       throw new Error('The account recovery period has expired.');
     }
     const updated = await prisma.$transaction(async (tx) => {
-      const record = await tx.accountDeactivation.update({ where: { userId }, data: { status: 'RECOVERED', recoveredAt: new Date(), scheduledFor: null, recoveryPeriodEnd: null, recoveryToken: null } });
+      const record = await tx.accountDeactivation.update({ where: { userId, status: deactivation.status, recoveryToken: deactivation.recoveryToken, OR: [{ recoveryPeriodEnd: null }, { recoveryPeriodEnd: { gt: new Date() } }] }, data: { status: 'RECOVERED', recoveredAt: new Date(), scheduledFor: null, recoveryPeriodEnd: null, recoveryToken: null } });
       await tx.user.update({ where: { id: userId }, data: { status: 'ACTIVE' } });
       await tx.accountDeletionRequest.updateMany({ where: { userId, status: 'PENDING' }, data: { status: 'CANCELLED', processedAt: new Date() } });
       return record;
@@ -519,7 +519,7 @@ For questions about your data, contact privacy@vanta.app
     if (deactivation.recoveryToken !== recoveryToken) throw new Error('Invalid recovery token.');
     if (deactivation.recoveryPeriodEnd && deactivation.recoveryPeriodEnd <= new Date()) throw new Error('Recovery period has expired. Account has been permanently deleted.');
     const updated = await prisma.$transaction(async (tx) => {
-      const record = await tx.accountDeactivation.update({ where: { userId }, data: { status: 'RECOVERED', recoveredAt: new Date(), scheduledFor: null, recoveryPeriodEnd: null, recoveryToken: null } });
+      const record = await tx.accountDeactivation.update({ where: { userId, status: deactivation.status, recoveryToken: deactivation.recoveryToken, OR: [{ recoveryPeriodEnd: null }, { recoveryPeriodEnd: { gt: new Date() } }] }, data: { status: 'RECOVERED', recoveredAt: new Date(), scheduledFor: null, recoveryPeriodEnd: null, recoveryToken: null } });
       await tx.user.update({ where: { id: userId }, data: { status: 'ACTIVE' } });
       await tx.accountDeletionRequest.updateMany({ where: { userId, status: 'PENDING' }, data: { status: 'CANCELLED', processedAt: new Date() } });
       return record;
@@ -532,13 +532,13 @@ For questions about your data, contact privacy@vanta.app
   async permanentlyDeleteExpiredAccounts() {
     const now = new Date();
     const [scheduled, unrecovered] = await Promise.all([
-      prisma.accountDeactivation.findMany({ where: { status: 'SCHEDULED_FOR_DELETION', scheduledFor: { lte: now } } }),
-      prisma.accountDeactivation.findMany({ where: { status: 'DEACTIVATED', recoveryPeriodEnd: { lte: now } } }),
+      prisma.accountDeactivation.findMany({ where: { status: 'SCHEDULED_FOR_DELETION', scheduledFor: { lte: now } }, orderBy: [{ scheduledFor: 'asc' }, { userId: 'asc' }], take: 10 }),
+      prisma.accountDeactivation.findMany({ where: { status: 'DEACTIVATED', recoveryPeriodEnd: { lte: now } }, orderBy: [{ recoveryPeriodEnd: 'asc' }, { userId: 'asc' }], take: 10 }),
     ]);
-    const [scheduledResults, unrecoveredResults] = await Promise.all([
-      Promise.all(scheduled.map((record) => this.permanentlyDeleteUser(record.userId))),
-      Promise.all(unrecovered.map((record) => this.permanentlyDeleteUser(record.userId))),
-    ]);
+    const scheduledResults: boolean[] = [];
+    const unrecoveredResults: boolean[] = [];
+    for (const record of scheduled) scheduledResults.push(await this.permanentlyDeleteUser(record.userId));
+    for (const record of unrecovered) unrecoveredResults.push(await this.permanentlyDeleteUser(record.userId));
     return {
       deleted: scheduledResults.filter(Boolean).length,
       unrecovered: unrecoveredResults.filter(Boolean).length,
@@ -555,6 +555,12 @@ For questions about your data, contact privacy@vanta.app
         const scheduledExpired = record.status === 'SCHEDULED_FOR_DELETION' && !!record.scheduledFor && record.scheduledFor <= now;
         const deactivationExpired = record.status === 'DEACTIVATED' && !!record.recoveryPeriodEnd && record.recoveryPeriodEnd <= now;
         if (!scheduledExpired && !deactivationExpired) return false;
+        // Claim the exact expired state before touching user data.
+        const claim = await tx.accountDeactivation.updateMany({
+          where: { userId, status: record.status, ...(scheduledExpired ? { scheduledFor: { lte: now } } : { recoveryPeriodEnd: { lte: now } }) },
+          data: { status: 'DELETED', permanentlyDeletedAt: now, recoveryToken: null },
+        });
+        if (claim.count !== 1) return false;
         const user = await tx.user.findUnique({ where: { id: userId } });
         if (user) {
           // Retain financial/audit records, but remove account credentials and non-essential social content atomically.
@@ -694,10 +700,9 @@ For questions about your data, contact privacy@vanta.app
             },
           });
         }
-        await tx.accountDeactivation.update({ where: { userId }, data: { status: 'DELETED', permanentlyDeletedAt: now, recoveryToken: null } });
         await tx.accountDeletionRequest.updateMany({ where: { userId, status: 'PENDING' }, data: { status: 'PROCESSED', processedAt: now } });
         return true;
-      });
+      }, { timeout: 60_000 });
       if (deleted) {
         // UploadedFile is intentionally not FK-cascaded from User. Remove the
         // actual private/public media after the database transaction commits;
