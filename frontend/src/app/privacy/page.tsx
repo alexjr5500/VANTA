@@ -19,6 +19,7 @@ export default function PrivacyPage() {
       <div className="w-full px-4 pb-16 pt-5 sm:px-6 lg:px-8">
         <div className="w-full border-b border-white/[0.08] pb-6">
           <p className="text-sm leading-relaxed text-white/80">How we handle your data</p>
+          <p className="mt-2 text-xs text-white/70">Policy version: December 2, 2026</p>
         </div>
 
         <div className="w-full space-y-8 text-sm leading-7 text-white/80">
