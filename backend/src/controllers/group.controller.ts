@@ -1,6 +1,7 @@
 import { Response } from "express";
 import { AuthRequest } from "../middleware/auth.middleware";
 import { groupService } from "../services";
+import { chatService } from "../services/chat.service";
 import { sendError, AppError, badRequest } from "../utils/api-error";
 import { broadcastMessageEvent } from "../sockets/chat.socket";
 import { logCommunityUpdate, logCommunityAction } from "../services/community-insights";
@@ -122,6 +123,9 @@ export const sendGroupMessage = async (req: AuthRequest, res: Response): Promise
     if (!content || !content.trim()) throw badRequest("VALIDATION_ERROR", "Message content is required.");
 
     const message = await groupService.sendMessage(req.params.id, userId, content.trim());
+    // Persistence succeeded; a temporary realtime failure must not encourage a duplicate post.
+    await broadcastMessageEvent(message.conversationId, 'message:new', message).catch(() => undefined);
+    await chatService.dispatchRecipientNotifications(message);
     res.status(201).json(message);
   } catch (error) {
     sendError(res, error, { diagnostic: { action: "sendGroupMessage", id: req.params.id } });

@@ -1055,8 +1055,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       setMessages(msgList.map((msg: any) => normalizeMessageRecord(msg, user?.id)).filter((msg: Message) => !msg.deletedAt));
       setMessageCursor(data?.nextCursor ?? null);
       setMessageLoad({id: conversationId, state: 'ready'});
-      await apiPut<any>(`/api/messages/${conversationId}/read`, {}, token).catch(() => undefined);
-      if (current()) {
+      if (document.visibilityState !== 'visible') return;
+      const markedRead = await apiPut<any>(`/api/messages/${conversationId}/read`, {}, token).then(() => true).catch(() => false);
+      if (current() && markedRead) {
         setConversations(previous => previous.map(conversation => conversation.id === conversationId ? { ...conversation, unread: 0 } : conversation));
       }
     } catch (err: any) {
@@ -1315,13 +1316,23 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         }
       }, 1500);
     };
+    let readTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRead = (conversationId: string) => {
+      if (readTimer !== null) clearTimeout(readTimer);
+      readTimer = setTimeout(() => {
+        readTimer = null;
+        if (!disposed && activeConversationRef.current === conversationId && document.visibilityState === 'visible') {
+          void apiPut<any>(`/api/messages/${conversationId}/read`, {}, token).catch(() => undefined);
+        }
+      }, 350);
+    };
     const onMessage = (raw: any) => {
       const message = normalizeMessage(raw);
       // A message that arrives already deleted never enters the visible list.
       if (message.deletedAt) return;
       if (message.conversationId === activeConversationRef.current) {
-        setMessages(previous => previous.some(item => item.id === message.id) ? previous.map(item => item.id === message.id ? { ...message, _count: message._count ?? item._count } : item) : [...previous.filter(item => !(item.pending && item.text === message.text && item.senderId === message.senderId)), message]);
-        apiPut<any>(`/api/messages/${message.conversationId}/read`, {}, token).catch(() => undefined);
+        setMessages(previous => previous.some(item => item.id === message.id) ? previous.map(item => item.id === message.id ? { ...message, _count: message._count ?? item._count } : item) : [...previous, message]);
+        if (message.senderId !== user.id && document.visibilityState === 'visible') scheduleRead(message.conversationId);
       }
       scheduleConversationRefresh();
     };
@@ -1331,6 +1342,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     // never existed. On refresh / other devices the backend omits them too.
     const onUpdated = (raw: any) => {
       const message = normalizeMessage(raw);
+      if (message.conversationId !== activeConversationRef.current) { scheduleConversationRefresh(); return; }
       if (message.deletedAt) {
         setMessages(previous => previous.filter(item => item.id !== message.id));
       } else {
@@ -1405,9 +1417,19 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       }
     };
     socket.on('message:new', onMessage); socket.on('message:updated', onUpdated); socket.on('message:deleted', onUpdated); socket.on('messages:read', onRead); socket.on('presence:changed', onPresence); socket.on('typing:changed', onTyping); socket.on('conversations:refresh', scheduleConversationRefresh);
+    let connectedOnce = false;
+    const onConnect = () => {
+      if (connectedOnce) {
+        scheduleConversationRefresh();
+        const conversationId = activeConversationRef.current;
+        if (conversationId) void fetchMessages(conversationId);
+      }
+      connectedOnce = true;
+    };
+    socket.on('connect', onConnect);
     socket.connect();
-    return () => { disposed = true; if (refreshTimer !== null) clearTimeout(refreshTimer); socket.off('message:new', onMessage); socket.off('message:updated', onUpdated); socket.off('message:deleted', onUpdated); socket.off('messages:read', onRead); socket.off('presence:changed', onPresence); socket.off('typing:changed', onTyping); socket.off('conversations:refresh', scheduleConversationRefresh); socket.disconnect(); stopOutgoingTyping(); };
-  }, [token, user?.id, fetchConversations, normalizeMessage]);
+    return () => { disposed = true; socket.off('connect', onConnect); if (readTimer !== null) clearTimeout(readTimer); if (refreshTimer !== null) clearTimeout(refreshTimer); socket.off('message:new', onMessage); socket.off('message:updated', onUpdated); socket.off('message:deleted', onUpdated); socket.off('messages:read', onRead); socket.off('presence:changed', onPresence); socket.off('typing:changed', onTyping); socket.off('conversations:refresh', scheduleConversationRefresh); socket.disconnect(); stopOutgoingTyping(); };
+  }, [token, user?.id, fetchConversations, fetchMessages, normalizeMessage]);
 
   // Global cleanups when the chat screen unmounts.
   useEffect(() => () => {

@@ -266,22 +266,24 @@ export class ChannelService {
     });
     if (existing) return existing;
 
-    const joined = await prisma.channelMember.create({
-      data: { channelId, userId },
-      include: { user: { select: { id: true, username: true, avatar: true } } },
+    return prisma.$transaction(async tx => {
+      const joined = await tx.channelMember.create({
+        data: { channelId, userId },
+        include: { user: { select: { id: true, username: true, avatar: true } } },
+      });
+      if (channel.conversationId) await tx.participant.upsert({ where: { userId_conversationId: { userId, conversationId: channel.conversationId } }, create: { userId, conversationId: channel.conversationId }, update: {} });
+      return joined;
     });
-    if (channel?.conversationId) await prisma.participant.upsert({ where: { userId_conversationId: { userId, conversationId: channel.conversationId } }, create: { userId, conversationId: channel.conversationId }, update: {} });
-    return joined;
   }
 
   async leaveChannel(channelId: string, userId: string) {
     const channel: any = await prisma.channel.findUnique({ where: { id: channelId } });
     if (!channel) throw new Error("Channel not found");
     if (channel.ownerId === userId) throw new Error("The channel owner cannot leave the channel");
-    await prisma.channelMember.deleteMany({
-      where: { channelId, userId },
+    await prisma.$transaction(async tx => {
+      await tx.channelMember.deleteMany({ where: { channelId, userId } });
+      if (channel.conversationId) await tx.participant.deleteMany({ where: { conversationId: channel.conversationId, userId } });
     });
-    if (channel?.conversationId) await prisma.participant.deleteMany({ where: { conversationId: channel.conversationId, userId } });
     return { success: true };
   }
 
