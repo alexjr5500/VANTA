@@ -41,7 +41,7 @@ import { useNotifications } from '@/context/NotificationContext';
 import VideoTrimModal from '@/components/video/VideoTrimModal';
 import type { VideoTrimResult } from '@/components/video/VideoTrimEditor';
 import { VoiceNotePlayer, VideoFullscreenPlayer } from '@/components/messages/ChatMediaPlayer';
-import ChatEmojiPanel from '@/components/messages/ChatEmojiPanel';
+import ChatEmojiPanel, { type ExpressionPreferences } from '@/components/messages/ChatEmojiPanel';
 import DirectConversationInfo from '@/components/messages/DirectConversationInfo';
 import { buildDirectArchive } from '@/lib/directChatArchive';
 import { insertChatEmoji } from '@/lib/chatEmojiSearch';
@@ -636,6 +636,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [composerEmojiOpen, setComposerEmojiOpen] = useState(false);
   const expressionSendingRef = useRef(false);
   const [expressionSending, setExpressionSending] = useState(false);
+  const [expressionPreferences, setExpressionPreferences] = useState<ExpressionPreferences>({ recentEmoji: [], recentMedia: [], enabledPacks: ['reactions', 'celebrations'] });
   const emojiCaretRef = useRef<{ start: number; end: number } | null>(null);
   useLayoutEffect(() => {
     if (!composerEmojiOpen || !messageInputRef.current) return;
@@ -2208,7 +2209,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const uploadAndSendMedia = async (drafts: AttachmentDraft[], content: string, replyToId?: string, preserveComposer = false): Promise<void> => {
     if (!token || !user || !activeConversation || !drafts.length) return;
     const sendConv = activeConversation;
-    const pendingId = `pending-media-${crypto.randomUUID()}`;
+    const pendingId = `pending-media-${typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`}`;
     const previewAttachments = drafts.map(draft => ({ url: draft.previewUrl, fileType: draft.fileType, fileName: draft.file.name, fileSize: draft.file.size }));
     const pending = normalizeMessage({
       id: pendingId, conversationId: sendConv, senderId: user.id, sender: user,
@@ -2240,7 +2241,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
     for (const draft of drafts) {
       const controller = new AbortController();
-      uploadAbortRef.current = controller;
+      if (!preserveComposer) uploadAbortRef.current = controller;
       try {
         const form = new FormData();
         form.append('file', draft.file);
@@ -2259,7 +2260,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         firstError = firstError ?? err;
         break;
       } finally {
-        uploadAbortRef.current = null;
+        if (uploadAbortRef.current === controller) uploadAbortRef.current = null;
       }
     }
 
@@ -4131,7 +4132,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 )}
               </div>
               {activeConv.type === 'direct' && composerEmojiOpen && (
-                <ChatEmojiPanel key={activeConversation} onEmoji={insertComposerEmoji} onMedia={sendChatPanelMedia} onClose={() => setComposerEmojiOpen(false)} onKeyboard={() => { setComposerEmojiOpen(false); messageInputRef.current?.focus({ preventScroll: true }); }} mediaDisabled={expressionSending || Boolean(editingMessage) || recordingState !== 'idle' || isUploadingAttachment || hasBusyDraft(attachmentDrafts)} />
+                <ChatEmojiPanel key={activeConversation} onEmoji={insertComposerEmoji} onMedia={sendChatPanelMedia} preferences={expressionPreferences} onPreferencesChange={setExpressionPreferences} onClose={() => setComposerEmojiOpen(false)} onKeyboard={() => { setComposerEmojiOpen(false); messageInputRef.current?.focus({ preventScroll: true }); }} mediaDisabled={expressionSending || Boolean(editingMessage) || recordingState !== 'idle' || isUploadingAttachment || hasBusyDraft(attachmentDrafts)} />
               )}
             </div> : <div className="shrink-0 border-t border-white/[0.06] bg-[#1F2630] px-3 pb-[max(8px,env(safe-area-inset-bottom))] pt-2"><p className="text-center text-xs text-white/55">Only channel administrators can publish posts.</p><div className="mt-1 flex justify-center gap-3"><button type="button" onClick={()=>setMessageSearchOpen(true)} className="flex min-h-11 flex-1 items-center justify-center gap-2 text-xs text-white/85"><Search size={16}/>Search</button><button type="button" onClick={()=>void toggleMute()} className="flex min-h-11 flex-1 items-center justify-center gap-2 text-xs text-white/85">{activeConv.muted?<Bell size={16}/>:<BellOff size={16}/>} {activeConv.muted?'Unmute':'Mute'}</button></div></div>}
           </>
