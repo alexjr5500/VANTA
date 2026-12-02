@@ -14,7 +14,11 @@ import { InvalidRefreshSessionError } from '../security/sessionManager';
 
 export const register = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { email, password, username, fullName, dateOfBirth } = req.body;
+    const { email, password, username, fullName, dateOfBirth, termsAccepted, policyVersion } = req.body;
+    if (termsAccepted !== true || policyVersion !== '2026-12-02') {
+      res.status(400).json({ error: 'Accept the current Terms of Service and acknowledge the Privacy Policy before registering.' });
+      return;
+    }
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
     const normalizedUsername = typeof username === 'string' ? username.trim().replace(/^@/, '').toLowerCase() : '';
 
@@ -82,6 +86,10 @@ export const register = async (req: Request, res: Response): Promise<void> => {
         wallet: { create: {} },
         userSettings: { create: {} },
         notificationPrefs: { create: {} },
+        policyAcceptances: { create: [
+          { policyType: 'TERMS_OF_SERVICE', policyVersion },
+          { policyType: 'PRIVACY_POLICY', policyVersion },
+        ] },
       },
     });
 
@@ -102,7 +110,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
     await auditLog.log({ userId: user.id, action: 'REGISTER_SUCCESS', ipAddress, userAgent });
     await botProtection.recordLegitimateActivity(ipAddress || '');
 
-    await recordGoMineAccount(user.id, req.body.campaignCode);
+    await recordGoMineAccount(user.id, req.body.campaignCode, req.body.campaignConsent);
     res.status(201).json({
       message: 'User registered successfully',
       token: finalTokenPair.accessToken,
