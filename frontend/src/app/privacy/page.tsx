@@ -532,7 +532,7 @@ export default function PrivacyPage() {
 
           <section>
             <h2 className="text-xl font-bold text-white mb-4">18. ACCOUNT DELETION</h2>
-            <p>You may request deletion of your VANTA account.</p>
+            <p>You may request deletion of your VANTA account. See <a href="/account-deletion" className="text-white underline underline-offset-4">Account and Data Deletion</a> for web and support options.</p>
             <p>
               When an account is deleted, VANTA will take reasonable steps to delete or anonymize associated personal
               information, subject to:
