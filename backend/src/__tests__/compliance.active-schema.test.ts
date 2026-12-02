@@ -315,6 +315,7 @@ describe('compliance account lifecycle transactions', () => {
     const tx = {
       accountDeactivation: {
         findUnique: jest.fn().mockResolvedValue({ userId: 'user-1', status: 'SCHEDULED_FOR_DELETION', scheduledFor: new Date(Date.now() - 1000) }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         update: jest.fn().mockResolvedValue({}),
       },
       user: { findUnique: jest.fn().mockResolvedValue({ id: 'user-1' }), update: jest.fn().mockResolvedValue({}) },
@@ -390,6 +391,7 @@ describe('compliance account lifecycle transactions', () => {
     transaction.mockImplementation(async (callback: any) => callback(tx));
     (prisma as any).uploadedFile.findMany.mockResolvedValue([{ id: 'file-1', filename: 'avatar.png' }]);
     await expect(complianceService.permanentlyDeleteExpiredAccounts()).resolves.toMatchObject({ deleted: 1, unrecovered: 0, failed: 0 });
+    expect(tx.accountDeactivation.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ userId: 'user-1', status: 'SCHEDULED_FOR_DELETION' }), data: expect.objectContaining({ status: 'DELETED' }) }));
     expect(tx.analyticsEvent.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
     expect(tx.user.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'user-1' },
