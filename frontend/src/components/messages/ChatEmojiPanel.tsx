@@ -1,9 +1,9 @@
 'use client';
 
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { Search, X, Smile, Sticker, Keyboard, Clock, Heart, Hand, Gamepad2, Leaf, Utensils, Star, Settings2, ChevronLeft } from 'lucide-react';
+import { Search, X, Smile, Sticker, Keyboard, Clock, Heart, Hand, Gamepad2, Leaf, Utensils, Star, Settings2, ChevronLeft, Users, MapPin, Flag, Hash } from 'lucide-react';
 import { CHAT_EMOJI_CATEGORIES, CHAT_EMOJIS, searchChatEmojis, matchesChatPanelQuery } from '@/lib/chatEmojiSearch';
-import { CHAT_PANEL_MEDIA, chatMediaDataUrl, type ChatPanelMedia } from '@/lib/chatPanelMedia';
+import { CHAT_PANEL_MEDIA, CHAT_STICKER_PACKS, chatMediaDataUrl, type ChatPanelMedia } from '@/lib/chatPanelMedia';
 
 type Tab = 'emoji' | 'gif' | 'sticker';
 export type ExpressionPreferences = { recentEmoji: string[]; recentMedia: string[]; enabledPacks: string[] };
@@ -16,12 +16,9 @@ type Props = {
   onKeyboard: () => void;
   mediaDisabled?: boolean;
 };
-const categories = { Faces: Smile, Gestures: Hand, Hearts: Heart, Objects: Gamepad2, Nature: Leaf, Food: Utensils } as const;
-const moods = [{name:'All', symbol:''}, {name:'Happy', symbol:'😄'}, {name:'Love', symbol:'❤️'}, {name:'Wow', symbol:'🤩'}, {name:'Celebration', symbol:'🎉'}];
-const stickerPacks = [
-  {id:'reactions', name:'Reactions', ids:['heart-sticker','smile-sticker'], icon:'smile-sticker'},
-  {id:'celebrations', name:'Celebrations', ids:['spark-sticker'], icon:'spark-sticker'},
-] as const;
+const categories = { Faces: Smile, Gestures: Hand, Hearts: Heart, Objects: Gamepad2, Nature: Leaf, Food: Utensils, People: Users, Travel: MapPin, Symbols: Hash, Flags: Flag } as const;
+const moods = [{name:'All', symbol:''}, {name:'Happy', symbol:'😄'}, {name:'Love', symbol:'❤️'}, {name:'Wow', symbol:'🤩'}, {name:'Celebration', symbol:'🎉'}, {name:'Sad', symbol:'😢'}, {name:'Hello', symbol:'👋'}, {name:'Sleep', symbol:'😴'}, {name:'Thanks', symbol:'🙏'}];
+const stickerPacks = CHAT_STICKER_PACKS;
 const stickerById = (id: string) => CHAT_PANEL_MEDIA.find(item => item.id === id);
 const recent = (items: string[], id: string) => [id, ...items.filter(item => item !== id)].slice(0, 32);
 
@@ -40,11 +37,12 @@ export default function ChatEmojiPanel({ onEmoji, onMedia, onClose, onKeyboard, 
   const switchTab = (next: Tab) => { searchRef.current?.blur(); setTab(next); setQuery(''); setSearchOpen(false); setManage(false); resetScroll(); };
   const emojis = query.trim() ? searchChatEmojis(query, category) : category === 'Recent' ? recentEmoji.flatMap(symbol => CHAT_EMOJIS.filter(item => item.symbol === symbol)) : searchChatEmojis('', category);
   const stickers = CHAT_PANEL_MEDIA.filter(item => item.mime === 'image/png' && stickerPacks.some(group => enabledPacks.includes(group.id) && group.ids.some(id => id === item.id)));
-  const media = (tab === 'gif' ? CHAT_PANEL_MEDIA.filter(item => item.mime === 'image/gif') : stickers).filter(item => {
+  const filteredMedia = (tab === 'gif' ? CHAT_PANEL_MEDIA.filter(item => item.mime === 'image/gif') : stickers).filter(item => {
     if (query.trim()) return matchesChatPanelQuery(item.name + ' ' + item.keywords, query);
     if (tab === 'gif') return mood === 'All' || matchesChatPanelQuery(item.name + ' ' + item.keywords, mood);
     return pack === 'all' || (pack === 'recent' ? recentMedia.includes(item.id) : stickerPacks.some(group => group.id === pack && group.ids.some(id => id === item.id)));
   });
+  const media = tab === 'sticker' && pack === 'recent' && !query.trim() ? recentMedia.flatMap(id => filteredMedia.filter(item => item.id === id)) : filteredMedia;
   const label = tab === 'emoji' ? 'emoji' : tab === 'gif' ? 'GIFs' : 'stickers';
   return (
     <section className="vanta-chat-emoji-panel flex min-w-0 shrink-0 flex-col overflow-hidden border-t" aria-label="Chat expression picker">
