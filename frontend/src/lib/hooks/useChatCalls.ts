@@ -307,6 +307,8 @@ export function useChatCalls(options: UseChatCallsOptions): UseChatCallsReturn {
     callerId: string; // the call initiator
   } | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
+  const mediaSetupRef = useRef<symbol | null>(null);
+  const answerInFlightRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const pendingCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
   // The caller's ICE gathering can begin before the initial call offer has
@@ -378,6 +380,8 @@ const logCall = useCallback(
   );
 
   const teardownPeerConnection = useCallback(() => {
+    mediaSetupRef.current = null;
+    answerInFlightRef.current = null;
     if (ringingTimerRef.current) {
       clearTimeout(ringingTimerRef.current);
       ringingTimerRef.current = null;
@@ -392,7 +396,15 @@ const logCall = useCallback(
     const closingPeer = pcRef.current;
     pcRef.current = null;
     try {
-      if (closingPeer) { closingPeer.onconnectionstatechange = null; closingPeer.close(); }
+      if (closingPeer) {
+        closingPeer.onconnectionstatechange = null;
+        closingPeer.onicecandidate = null;
+        closingPeer.ontrack = null;
+        closingPeer.oniceconnectionstatechange = null;
+        closingPeer.onsignalingstatechange = null;
+        closingPeer.onicegatheringstatechange = null;
+        closingPeer.close();
+      }
     } catch {
       // ignore
     }
@@ -427,8 +439,29 @@ const logCall = useCallback(
     updateStatus('idle');
   }, [teardownPeerConnection, updateStatus]);
 
+  // Bound a connecting call even if the browser never emits a failure event.
+  useEffect(() => {
+    if (status !== 'connecting') return;
+    const session = sessionRef.current;
+    if (!session) return;
+    const timer = setTimeout(() => {
+      if (sessionRef.current !== session || statusRef.current !== 'connecting') return;
+      socketRef.current?.emit('call:end', { conversationId: session.conversationId, callId: session.callId, to: session.peerId });
+      void logCall('ENDED', 0);
+      teardownPeerConnection();
+      setLocalStream(null); setRemoteStream(null);
+      setEndedReason('Could not establish the call connection.');
+      updateStatus('ended');
+    }, 30000);
+    return () => clearTimeout(timer);
+  }, [status, logCall, teardownPeerConnection, updateStatus]);
+
   const attachPeerConnection = useCallback(async (stream: MediaStream): Promise<RTCPeerConnection> => {
+    const session = sessionRef.current;
     const config = await loadRtcConfig();
+    if (!session || sessionRef.current !== session || localStreamRef.current !== stream || statusRef.current === 'ended') {
+      throw Error('Call setup cancelled');
+    }
     const pc = new RTCPeerConnection(config);
     pcRef.current = pc;
     stream.getTracks().forEach(track => {
@@ -439,7 +472,7 @@ const logCall = useCallback(
     pc.onicecandidate = (event) => {
       const socketNow = socketRef.current;
       const session = sessionRef.current;
-      if (!event.candidate || !socketNow || !session) return;
+      if (pcRef.current !== pc || !event.candidate || !socketNow || !session || statusRef.current === 'ended') return;
       const candidate = event.candidate.toJSON();
       if (!callSignalingReadyRef.current && session.callerId === userRef.current?.id) {
         pendingLocalCandidatesRef.current.push(candidate);
@@ -456,7 +489,7 @@ const logCall = useCallback(
     };
 
     pc.ontrack = (event) => {
-      if (!event.track) return;
+      if (pcRef.current !== pc || !event.track || statusRef.current === 'ended') return;
       diag('remote track received', event.track.kind, event.track.readyState, event.streams?.length ?? 0);
       const merged = new MediaStream();
       if (event.streams && event.streams.length > 0) {
@@ -464,6 +497,7 @@ const logCall = useCallback(
       }
       if (!merged.getTracks().includes(event.track)) merged.addTrack(event.track);
       setRemoteStream((previous) => {
+        if (pcRef.current !== pc) return previous;
         if (!previous) return merged;
         const combined = new MediaStream();
         [...previous.getTracks(), ...merged.getTracks()].forEach(track => {
@@ -497,6 +531,9 @@ const logCall = useCallback(
         }
         setError('The call connection was lost.');
         setEndedReason('Connection lost');
+        teardownPeerConnection();
+        setLocalStream(null);
+        setRemoteStream(null);
         updateStatus('ended');
         setTimeout(() => { if (sessionRef.current?.callId === session.callId) cleanupCall(); }, 1500);
       };
@@ -528,7 +565,7 @@ const logCall = useCallback(
     };
 
     return pc;
-  }, [cleanupCall, logCall, updateStatus]);
+  }, [cleanupCall, logCall, teardownPeerConnection, updateStatus]);
 
   const flushPendingCandidates = useCallback(async () => {
     const pc = pcRef.current;
@@ -537,6 +574,7 @@ const logCall = useCallback(
     pendingCandidatesRef.current = [];
     for (const candidate of pending) {
       try {
+        if (pcRef.current !== pc) return;
         await pc.addIceCandidate(candidate);
       } catch {
         // A candidate can race the remote description; ignore late arrivals.
@@ -644,7 +682,7 @@ const startCall = useCallback(async (type: CallType) => {
     const socketNow = socketRef.current;
     const userNow = userRef.current;
     if (!socketNow || !userNow || !activeConversationId || !isDirect) return;
-    if (statusRef.current !== 'idle') return;
+    if (statusRef.current !== 'idle' || mediaSetupRef.current) return;
 
     const targetPeerId = peerPartnerId;
     if (!targetPeerId) {
@@ -656,6 +694,8 @@ const startCall = useCallback(async (type: CallType) => {
     setError(null);
     setPermissionError(null);
 
+    const setup = Symbol('outgoing-call');
+    mediaSetupRef.current = setup;
     let stream: MediaStream;
     try {
       const devices = type === 'video'
@@ -670,6 +710,8 @@ const startCall = useCallback(async (type: CallType) => {
       });
       if (type === 'video') await applyContinuousAutofocus(stream.getVideoTracks()[0]);
     } catch (mediaError) {
+      if (mediaSetupRef.current !== setup) return;
+      mediaSetupRef.current = null;
       const message = readPermissionError(mediaError);
       setPermissionError(message);
       setPeerLabel(peerName || '');
@@ -678,6 +720,13 @@ const startCall = useCallback(async (type: CallType) => {
       updateStatus('ended');
       return;
     }
+
+    if (mediaSetupRef.current !== setup || statusRef.current !== 'idle' || userRef.current?.id !== userNow.id || socketRef.current !== socketNow) {
+      stream.getTracks().forEach(track => track.stop());
+      if (mediaSetupRef.current === setup) mediaSetupRef.current = null;
+      return;
+    }
+    mediaSetupRef.current = null;
 
     // Track which camera (front/rear) is active so the self-preview can mirror
     // the front-facing camera exactly once and stay natural on the rear camera.
@@ -717,6 +766,7 @@ const startCall = useCallback(async (type: CallType) => {
       offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
     } catch {
+      if (sessionRef.current?.callId !== callId || statusRef.current === 'ended') return;
       teardownPeerConnection();
       setLocalStream(null);
       setError('Could not start the call. Please try again.');
@@ -725,6 +775,7 @@ const startCall = useCallback(async (type: CallType) => {
       return;
     }
 
+    if (sessionRef.current?.callId !== callId || pcRef.current !== pc || statusRef.current === 'ended') return;
     // Persist/announce the initial offer before releasing queued ICE. Socket.IO
     // preserves event order, so the backend creates CallSession first and can
     // then safely buffer each candidate for a callee answering from a cold start.
@@ -761,7 +812,9 @@ const startCall = useCallback(async (type: CallType) => {
         setEndedReason('No answer. The call was automatically ended.');
         updateStatus('ended');
         // Show the "No answer" state briefly, then fully reset resources.
-        setTimeout(() => cleanupCall(), 1500);
+        teardownPeerConnection();
+        setLocalStream(null); setRemoteStream(null);
+        setTimeout(() => { if (sessionRef.current?.callId === callId) cleanupCall(); }, 1500);
       }
     }, RING_TIMEOUT_MS);
   }, [activeConversationId, isDirect, peerPartnerId, peerName, peerAvatar, attachPeerConnection, cleanupCall, logCall, teardownPeerConnection, updateStatus]);
@@ -769,7 +822,9 @@ const startCall = useCallback(async (type: CallType) => {
   const acceptCall = useCallback(async () => {
     const socketNow = socketRef.current;
     const session = sessionRef.current;
-    if (!socketNow || !session || statusRef.current !== 'incoming') return;
+    if (!socketNow || !session || statusRef.current !== 'incoming' || mediaSetupRef.current) return;
+    const setup = Symbol('accept-call');
+    mediaSetupRef.current = setup;
     setError(null);
     setPermissionError(null);
 
@@ -787,10 +842,18 @@ const startCall = useCallback(async (type: CallType) => {
       });
       if (session.type === 'video') await applyContinuousAutofocus(stream.getVideoTracks()[0]);
     } catch (mediaError) {
+      if (mediaSetupRef.current !== setup) return;
+      mediaSetupRef.current = null;
       setPermissionError(readPermissionError(mediaError));
       return;
     }
 
+    if (mediaSetupRef.current !== setup || sessionRef.current !== session || statusRef.current !== 'incoming' || socketRef.current !== socketNow) {
+      stream.getTracks().forEach(track => track.stop());
+      if (mediaSetupRef.current === setup) mediaSetupRef.current = null;
+      return;
+    }
+    mediaSetupRef.current = null;
     if (session.type === 'video') {
       const facing = stream.getVideoTracks()[0]?.getSettings?.().facingMode;
       setIsFrontCamera(facing === 'user' || facing === 'front');
@@ -808,32 +871,32 @@ const startCall = useCallback(async (type: CallType) => {
       incomingTimerRef.current = null;
     }
 
-    const pc = await attachPeerConnection(stream);
-    const offer = incomingOfferRef.current;
-    if (!offer) {
-      setError('The call offer expired. Please ask to call again.');
-      cleanupCall();
-      return;
-    }
     try {
+      const pc = await attachPeerConnection(stream);
+      const offer = incomingOfferRef.current;
+      if (!offer) throw Error('Call offer expired');
       await pc.setRemoteDescription(offer);
-    } catch (remoteDescriptionError) {
-      setError('Could not connect to the caller.');
-      cleanupCall();
+      await flushPendingCandidates();
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      if (sessionRef.current !== session || pcRef.current !== pc || statusRef.current === 'ended') return;
+      socketNow.emit('call:accept', {
+        conversationId: session.conversationId,
+        callId: session.callId,
+        signal: pc.localDescription,
+        to: session.peerId,
+      });
+    } catch {
+      if (sessionRef.current !== session || statusRef.current === 'ended') return;
+      socketNow.emit('call:end', { conversationId: session.conversationId, callId: session.callId, to: session.peerId });
+      teardownPeerConnection();
+      setLocalStream(null); setRemoteStream(null);
+      setEndedReason('Could not connect to the caller.');
+      updateStatus('ended');
       return;
     }
-    await flushPendingCandidates();
-    const answer = await pc.createAnswer();
-    await pc.setLocalDescription(answer);
-
-    socketNow.emit('call:accept', {
-      conversationId: session.conversationId,
-      callId: session.callId,
-      signal: pc.localDescription,
-      to: session.peerId,
-    });
     postToServiceWorker({ type: 'vanta-dismiss-call', callId: session.callId });
-  }, [attachPeerConnection, cleanupCall, flushPendingCandidates, updateStatus]);
+  }, [attachPeerConnection, flushPendingCandidates, teardownPeerConnection, updateStatus]);
 
 const declineCall = useCallback(() => {
     const socketNow = socketRef.current;
@@ -1139,6 +1202,8 @@ const declineCall = useCallback(() => {
     if (!socket) return;
 
     const onIncomingCall = (payload: IncomingCallPayload) => {
+      // A repeated offer for this call must not decline the same call.
+      if (sessionRef.current?.callId === payload.callId) return;
       // Already in a call: politely decline so the caller sees a clear outcome.
       if (statusRef.current !== 'idle') {
         socket.emit('call:decline', {
@@ -1148,6 +1213,7 @@ const declineCall = useCallback(() => {
         });
         return;
       }
+      mediaSetupRef.current = null;
       loggedRef.current = false;
       sessionRef.current = {
         callId: payload.callId,
@@ -1196,7 +1262,8 @@ const declineCall = useCallback(() => {
 
     const onCallSignal = (payload: CallSignalPayload) => {
       const session = sessionRef.current;
-      if (!session || session.callId !== payload.callId) return;
+      if (!session || session.callId !== payload.callId || session.conversationId !== payload.conversationId ||
+          session.peerId !== payload.from || statusRef.current === 'ended') return;
       const signal = payload.data as RTCSessionDescriptionInit | RTCIceCandidateInit;
       // Remote-side answer (caller receives it after callee accepts).
       if ((signal as RTCSessionDescriptionInit).type === 'answer') {
@@ -1206,9 +1273,9 @@ const declineCall = useCallback(() => {
       // ICE candidates.
       if ((signal as RTCIceCandidateInit).candidate) {
         const pc = pcRef.current;
-        if (!pc) return;
-        if (pc.remoteDescription === null) {
-          pendingCandidatesRef.current.push(signal as RTCIceCandidateInit);
+        if (!pc || pc.remoteDescription === null) {
+          // Candidates can arrive while the callee is still deciding to answer.
+          if (pendingCandidatesRef.current.length < 256) pendingCandidatesRef.current.push(signal as RTCIceCandidateInit);
         } else {
           pc.addIceCandidate(signal as RTCIceCandidateInit).catch(() => undefined);
         }
@@ -1236,17 +1303,22 @@ const declineCall = useCallback(() => {
         diag('SDP answer received in unexpected state', pc.signalingState, { callId: sessionRef.current?.callId });
         return;
       }
+      if (answerInFlightRef.current === pc) return;
+      answerInFlightRef.current = pc;
       pc.setRemoteDescription(signal)
         .then(() => {
+          if (pcRef.current !== pc) return;
           diag('remote SDP answer applied');
           return flushPendingCandidates();
         })
         .then(() => {
+          if (pcRef.current !== pc) return;
           if (statusRef.current === 'outgoing' || statusRef.current === 'ringing') {
             updateStatus('connecting');
           }
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => { if (answerInFlightRef.current === pc) answerInFlightRef.current = null; });
     };
 
     const onCallEndedByPeer = (payload: { callId: string }) => {
@@ -1254,8 +1326,10 @@ const declineCall = useCallback(() => {
       const wasActive = statusRef.current === 'active' || statusRef.current === 'connecting';
       if (wasActive) void logCall('ENDED', (activeAtRef.current ? Math.max(0, Math.floor((Date.now() - activeAtRef.current) / 1000)) : 0));
       setEndedReason('Call ended');
+      teardownPeerConnection();
+      setLocalStream(null); setRemoteStream(null);
       updateStatus('ended');
-      setTimeout(() => cleanupCall(), 1500);
+      setTimeout(() => { if (sessionRef.current?.callId === payload.callId) cleanupCall(); }, 1500);
     };
 
     const onCallDeclinedByPeer = (payload: { callId: string }) => {
@@ -1263,8 +1337,10 @@ const declineCall = useCallback(() => {
       const wasRinging = statusRef.current === 'outgoing' || statusRef.current === 'ringing';
       if (wasRinging) void logCall('DECLINED', 0);
       setEndedReason('Call declined');
+      teardownPeerConnection();
+      setLocalStream(null); setRemoteStream(null);
       updateStatus('ended');
-      setTimeout(() => cleanupCall(), 1500);
+      setTimeout(() => { if (sessionRef.current?.callId === payload.callId) cleanupCall(); }, 1500);
     };
 
     const onCallCancelledByPeer = (payload: { callId: string }) => {
@@ -1278,16 +1354,20 @@ const declineCall = useCallback(() => {
         return;
       }
       setEndedReason('Call cancelled');
+      teardownPeerConnection();
+      setLocalStream(null); setRemoteStream(null);
       updateStatus('ended');
-      setTimeout(() => cleanupCall(), 1500);
+      setTimeout(() => { if (sessionRef.current?.callId === payload.callId) cleanupCall(); }, 1500);
     };
 
     const onCallUnreachable = (payload: { callId: string }) => {
       if (sessionRef.current?.callId !== payload.callId) return;
       setError('The person you called is offline right now.');
       setEndedReason('The person you called is offline right now.');
+      teardownPeerConnection();
+      setLocalStream(null); setRemoteStream(null);
       updateStatus('ended');
-      setTimeout(() => cleanupCall(), 1500);
+      setTimeout(() => { if (sessionRef.current?.callId === payload.callId) cleanupCall(); }, 1500);
     };
 
     // The call was answered/declined/cancelled (possibly on ANOTHER device): a
@@ -1368,7 +1448,7 @@ const declineCall = useCallback(() => {
       socket.off('call_renegotiate', onCallRenegotiate);
       socket.off('call_ringing_stopped', onRingingStopped);
     };
-  }, [socket, cleanupCall, flushPendingCandidates, logCall, updateStatus]);
+  }, [socket, cleanupCall, flushPendingCandidates, logCall, teardownPeerConnection, updateStatus]);
 
 // Abort any active call when the chat screen unmounts or the socket
   // disconnects, and write the call-history line the same way manual hangup does.

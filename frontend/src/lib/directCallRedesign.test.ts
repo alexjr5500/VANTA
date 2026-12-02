@@ -32,3 +32,24 @@ describe('Direct call redesign contracts', () => {
     expect(history).toContain("item.status === 'EXPIRED' || item.status === 'MISSED'");
   });
 });
+
+
+describe('Voice call stabilization contracts', () => {
+  it('retains early ICE and rejects stale signaling', () => {
+    expect(hook).toContain('if (!pc || pc.remoteDescription === null)');
+    expect(hook).toContain('pendingCandidatesRef.current.length < 256');
+    expect(hook).toContain('session.peerId !== payload.from');
+    expect(hook).toContain('if (sessionRef.current?.callId === payload.callId) return;');
+    expect(hook).toContain('if (answerInFlightRef.current === pc) return;');
+  });
+  it('bounds connecting state and releases old peer handlers', () => {
+    expect(hook).toContain("Could not establish the call connection.");
+    expect(hook).toContain('closingPeer.ontrack = null');
+    expect(hook).toContain('closingPeer.onicecandidate = null');
+    expect(hook).toContain('mediaSetupRef.current = null');
+  });
+  it('uses existing call theme colors instead of purple backgrounds', () => {
+    for (const color of ['#302044', '#0b0b13', '#3f255d', '#a78bfa', '#8b5cf6']) expect(overlay).not.toContain(color);
+    expect(overlay).toContain('bg-[var(--background)]');
+  });
+});
