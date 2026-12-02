@@ -13,6 +13,18 @@ export function retentionCutoff(now: Date, days: number): Date {
   return new Date(now.getTime() - days * DAY);
 }
 
+// These are expired authentication artifacts, not the tamper-evident security
+// log. Use each artifact's stored expiry rather than inventing retention periods.
+export async function purgeExpiredAuthArtifacts(now: Date) {
+  if (!Number.isFinite(now.getTime())) throw new Error('Invalid expiry cutoff');
+  const where = { expiresAt: { lt: now } };
+  const reset = await prisma.passwordResetToken.findMany({ where, select: { id: true }, orderBy: [{ expiresAt: 'asc' }, { id: 'asc' }], take: 500 });
+  const challenges = await prisma.twoFactorLoginChallenge.findMany({ where, select: { id: true }, orderBy: [{ expiresAt: 'asc' }, { id: 'asc' }], take: 500 });
+  const passwordResets = reset.length ? (await prisma.passwordResetToken.deleteMany({ where: { ...where, id: { in: reset.map(x => x.id) } } })).count : 0;
+  const loginChallenges = challenges.length ? (await prisma.twoFactorLoginChallenge.deleteMany({ where: { ...where, id: { in: challenges.map(x => x.id) } } })).count : 0;
+  return { passwordResets, loginChallenges };
+}
+
 export async function sweepPrivacyRetention(now = new Date()) {
   const cutoff = retentionCutoff(now, config.compliance.dataRetentionDays);
   const where = { eventType: { in: optionalRetentionEvents }, createdAt: { lt: cutoff } };
@@ -41,5 +53,6 @@ export async function sweepPrivacyRetention(now = new Date()) {
       } catch { failed++; }
     }
   }
-  return { analytics, exports, failed, exportsEnabled: process.env.VANTA_PRIVACY_EXPORT_SHARED_STORAGE === 'true' };
+  const auth = await purgeExpiredAuthArtifacts(now);
+  return { analytics, exports, failed, ...auth, exportsEnabled: process.env.VANTA_PRIVACY_EXPORT_SHARED_STORAGE === 'true' };
 }
