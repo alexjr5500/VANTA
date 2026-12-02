@@ -53,3 +53,25 @@ describe('Voice call stabilization contracts', () => {
     expect(overlay).toContain('bg-[var(--background)]');
   });
 });
+
+
+describe('Video call stabilization contracts', () => {
+  it('answers offers based on SDP type, not original caller role', () => {
+    expect(hook).toContain("if (description.type === 'answer')");
+    expect(hook).toContain("if (description.type !== 'offer') return");
+    expect(hook).toContain("type: 'rollback'");
+    expect(hook).not.toContain('const amCaller = session.callerId');
+  });
+  it('requires a real sender replacement, preserves audio and releases camera', () => {
+    expect(hook).toContain('await sender.replaceTrack(replacement)');
+    expect(hook).toContain("constraints.deviceId = { exact: target.deviceId }");
+    expect(hook).toContain('old.stop(); released = true');
+    expect(hook).toContain("track.enabled = false; track.stop(); stream.removeTrack(track)");
+  });
+  it('keeps live video muted with no native controls and audio independent', () => {
+    expect(overlay).toContain('controls={false}');
+    expect(overlay).toContain('webkit-media-controls-start-playback-button');
+    expect(overlay).toContain('remoteStream && remoteVideoLive');
+    expect(overlay).toContain('<RemoteAudio stream={remoteStream} />');
+  });
+});

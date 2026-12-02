@@ -64,12 +64,7 @@ const formatTimer = (seconds: number): string => {
  * (any tap/key/touch) until the media actually starts. This is what makes the
  * remote caller's voice audible on Android Chrome / iOS Safari / PWA.
  */
-function StreamVideo({
-  stream,
-  className,
-  muted = false,
-  mirror = false,
-}: {
+function StreamVideo({ stream, className, mirror = false }: {
   stream: MediaStream | null;
   className?: string;
   muted?: boolean;
@@ -78,49 +73,46 @@ function StreamVideo({
   const ref = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
     const video = ref.current;
-    if (!video) return;
-    if (video.srcObject !== stream) video.srcObject = stream;
+    if (!video || !stream) return;
+    video.muted = true;
+    video.defaultMuted = true;
+    video.controls = false;
+    video.srcObject = stream;
     const attemptPlay = () => {
-      if (!video || video.srcObject !== stream) return;
-      if (video.paused || video.ended) {
-        void video.play().catch(() => {
-          // Playback blocked — retried on the next user gesture below.
-        });
-      }
+      if (video.srcObject === stream && video.paused) void video.play().catch(() => undefined);
     };
+    const tracks = stream.getVideoTracks();
     attemptPlay();
-    if (muted) {
-      video.muted = true;
-      return () => {
-        if (video.srcObject === stream) video.srcObject = null;
-      };
-    }
-    video.muted = false;
-    // Remote media (camera + audio) must start as soon as possible and recover
-    // from autoplay policies on the user's next interaction.
-    const resume = () => {
-      if (video && video.paused) attemptPlay();
-    };
-    window.addEventListener('pointerdown', resume, { passive: true });
-    window.addEventListener('touchstart', resume, { passive: true });
-    window.addEventListener('keydown', resume);
+    video.addEventListener('loadedmetadata', attemptPlay);
+    video.addEventListener('canplay', attemptPlay);
+    tracks.forEach(track => track.addEventListener('unmute', attemptPlay));
+    window.addEventListener('pointerdown', attemptPlay, { passive: true });
+    document.addEventListener('visibilitychange', attemptPlay);
     return () => {
-      window.removeEventListener('pointerdown', resume);
-      window.removeEventListener('touchstart', resume);
-      window.removeEventListener('keydown', resume);
-      if (video.srcObject === stream) video.srcObject = null;
+      video.removeEventListener('loadedmetadata', attemptPlay);
+      video.removeEventListener('canplay', attemptPlay);
+      tracks.forEach(track => track.removeEventListener('unmute', attemptPlay));
+      window.removeEventListener('pointerdown', attemptPlay);
+      document.removeEventListener('visibilitychange', attemptPlay);
+      if (video.srcObject === stream) { video.pause(); video.srcObject = null; }
     };
-  }, [stream, muted]);
-  return (
-    <video
-      ref={ref}
-      autoPlay
-      playsInline
-      muted={muted}
-      className={className}
-      style={mirror ? { transform: 'scaleX(-1)' } : undefined}
-    />
-  );
+  }, [stream]);
+  return <video ref={ref} autoPlay playsInline muted controls={false} disablePictureInPicture disableRemotePlayback
+    className={cn(className, 'pointer-events-none [&::-webkit-media-controls]:hidden [&::-webkit-media-controls-start-playback-button]:hidden')}
+    style={mirror ? { transform: 'scaleX(-1)' } : undefined} />;
+}
+
+function useLiveVideo(stream: MediaStream | null): boolean {
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    if (!stream) { setLive(false); return; }
+    const tracks = stream.getVideoTracks();
+    const sync = () => setLive(tracks.some(track => track.readyState === 'live' && !track.muted && track.enabled));
+    sync();
+    for (const track of tracks) for (const event of ['mute', 'unmute', 'ended']) track.addEventListener(event, sync);
+    return () => { for (const track of tracks) for (const event of ['mute', 'unmute', 'ended']) track.removeEventListener(event, sync); };
+  }, [stream]);
+  return live;
 }
 
 /** Hidden <audio> sink for VOICE calls.
@@ -204,6 +196,7 @@ export default function ChatCallOverlay(props: ChatCallOverlayProps) {
     catch { setCameraFeedback('Could not switch camera.'); }
     finally { cameraLock.current = false; setCameraBusy(false); }
   };
+  const remoteVideoLive = useLiveVideo(remoteStream);
   const showOverlay = status !== 'idle';
   if (!showOverlay) return null;
 
@@ -279,7 +272,7 @@ return (
 
       {/* Remote video / fallback content */}
       <div className="relative z-0 min-h-0 flex-1">
-        {isVideo && remoteStream ? (
+        {isVideo && remoteStream && remoteVideoLive ? (
           <StreamVideo
             stream={remoteStream}
             className="absolute inset-0 h-full w-full bg-black object-contain"
@@ -316,11 +309,11 @@ return (
         {/* Voice calls have no <video> element, so the remote audio track must be
             routed to a dedicated <audio> sink — otherwise the caller's voice never
             becomes audible. This was the root cause of silent voice calls. */}
-        {!isVideo && (status === 'active' || status === 'connecting') && (
+        {(status === 'active' || status === 'connecting') && (
           <RemoteAudio stream={remoteStream} />
         )}
 
-        {isVideo && localStream && (status === 'active' || status === 'connecting') && (
+        {isVideo && isCamOn && localStream && localStream.getVideoTracks().some(track => track.readyState === 'live' && track.enabled) && (status === 'active' || status === 'connecting') && (
           <div className="absolute right-4 top-4 z-20 w-28 overflow-hidden rounded-2xl border border-white/15 bg-[var(--surface)] shadow-2xl sm:right-6 sm:top-6 sm:w-36">
             <StreamVideo
               stream={localStream}
