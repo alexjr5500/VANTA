@@ -351,7 +351,7 @@ return (
               </div>
               )}
               {!register && !oauthSignin && <div className="auth-login-options"><label className="auth-check"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /><span>Remember me</span></label><Link className="auth-link" href="/forgot-password">Forgot password?</Link></div>}
-              {register && (signupStep === 3 || oauthSignup) && <><label className={`auth-check ${fieldErrors.terms ? 'invalid' : ''}`}><input type="checkbox" checked={terms} onChange={(event) => setTerms(event.target.checked)} required /><span>I agree to the <Link className="auth-link" href="/terms">Terms of Service</Link> and <Link className="auth-link" href="/privacy">Privacy Policy</Link>.</span></label>{fieldErrors.terms && <span className="auth-field-error auth-terms-error"><X size={12} />{fieldErrors.terms}</span>}</>}
+              {register && (signupStep === 3 || oauthSignup) && <><label className={`auth-check ${fieldErrors.terms ? 'invalid' : ''}`}><input type="checkbox" checked={terms} onChange={(event) => setTerms(event.target.checked)} required /><span>I agree to the <Link className="auth-link" href="/terms">Terms of Service</Link> and acknowledge the <Link className="auth-link" href="/privacy">Privacy Policy</Link>.</span></label>{fieldErrors.terms && <span className="auth-field-error auth-terms-error"><X size={12} />{fieldErrors.terms}</span>}</>}
               </>)}
 {error && <div className="auth-error" role="alert"><X size={15} />{error}</div>}
               {!error && oauthError && <div className="auth-error" role="alert"><X size={15} />{oauthError}</div>}
@@ -376,7 +376,7 @@ return (
           </div>
         )}
         <div className="auth-switch"><span>{register ? 'Already have an account?' : 'Don\'t have an account?'}</span><Link className="auth-link" href={(register ? '/login' : '/register') + (/^\/communities\/[A-Za-z0-9_-]+\/?$/.test(destination) ? '?next=' + encodeURIComponent(destination) : '')}>{register ? 'Sign in' : 'Create account'}</Link></div>
-        <footer className="auth-legal"><Link href="/terms">Terms</Link><i /><Link href="/privacy">Privacy</Link><i /><Link href="/download">Android app</Link></footer>
+        <footer className="auth-legal"><Link href="/terms">Terms</Link><i /><Link href="/privacy">Privacy</Link><i /><Link href="/cookie-policy">Cookies</Link><i /><Link href="/refund-policy">Refunds</Link><i /><Link href="/download">Android app</Link></footer>
       </section>
     </main>
   );
