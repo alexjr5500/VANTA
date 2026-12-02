@@ -365,6 +365,8 @@ export default function PrivacyCenterPage() {
             value ? 'granted' : 'denied',
           );
           localStorage.setItem(key === 'cookieAnalytics' ? 'vanta_cookie_device_analytics' : 'vanta_cookie_device_marketing', value ? 'granted' : 'denied');
+          localStorage.removeItem('vanta_cookie_pending_login_choice');
+          localStorage.removeItem('vanta_cookie_pending_login_owner');
           window.dispatchEvent(new Event('vanta-consent-updated'));
         }
         showToast('Privacy setting updated');
@@ -567,8 +569,11 @@ export default function PrivacyCenterPage() {
         if (key === 'analytics' || key === 'marketing') {
           localStorage.setItem(
             key === 'analytics' ? 'vanta_cookie_analytics_consent' : 'vanta_cookie_marketing_consent',
-            value,
+            value === 'granted' ? 'granted' : 'denied',
           );
+          localStorage.setItem(key === 'analytics' ? 'vanta_cookie_device_analytics' : 'vanta_cookie_device_marketing', value === 'granted' ? 'granted' : 'denied');
+          localStorage.removeItem('vanta_cookie_pending_login_choice');
+          localStorage.removeItem('vanta_cookie_pending_login_owner');
           window.dispatchEvent(new Event('vanta-consent-updated'));
           if (key === 'analytics' && privacySettings) {
             const enabled = value === 'granted';
