@@ -494,7 +494,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       return;
     }
 
-    if (token && accountStatus === 'ACTIVE' && (user?.ageEligibility === 'required' || user?.ageEligibility === 'underage') && !accountRoute && !['/terms', '/privacy', '/community-guidelines'].includes(pathname)) {
+    if (token && accountStatus === 'ACTIVE' && (user?.ageEligibility === 'required' || user?.ageEligibility === 'underage') && !accountRoute && !['/terms', '/privacy', '/community-guidelines', '/cookie-policy', '/refund-policy'].includes(pathname)) {
       router.replace('/account/age-eligibility');
       return;
     }
@@ -503,7 +503,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     // users. Only anonymous/auth-entry routes bounce an authenticated user
     // into the product; redirecting /terms, /privacy and /community-guidelines
     // was making the Settings links appear to open Reels instead.
-    const legalRoutes = ['/terms', '/privacy', '/community-guidelines'];
+    const legalRoutes = ['/terms', '/privacy', '/community-guidelines', '/cookie-policy', '/refund-policy'];
     const entryRoutes = ['/login', '/register', '/forgot-password', '/reset-password', '/'];
     // Public invitation shell reveals no community data until authentication.
     const isCommunityInvite = /^\/communities\/[^/]+\/?$/.test(pathname);
