@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import Link from "next/link";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { API_BASE_URL } from "@/lib/api";
@@ -48,6 +49,13 @@ export default function AnalyticsWrapper() {
   const sensitiveRoute = pathname === '/login' || pathname === '/register' || pathname.startsWith('/communities/invite-');
   const [promptChoice, setPromptChoice] = useState<Choice | null>(null);
   const [promptReady, setPromptReady] = useState(false);
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
+  useEffect(() => {
+    const open = () => setPreferencesOpen(true);
+    window.addEventListener("vanta-cookie-preferences-open", open);
+    return () => window.removeEventListener("vanta-cookie-preferences-open", open);
+  }, []);
+  const publicConsentRoute = ["/", "/login", "/register", "/download", "/terms", "/privacy", "/cookie-policy", "/refund-policy", "/community-guidelines", "/forgot-password"].includes(pathname);
   useEffect(() => {
     const read = () => { const saved = readPromptChoice(); setPromptChoice(previous => saved ?? previous); setPromptReady(true); };
     read();
@@ -193,6 +201,7 @@ export default function AnalyticsWrapper() {
     }
     const choice = analytics && marketing ? "granted" : "denied";
     setPromptChoice(choice);
+    setPreferencesOpen(false);
     try {
       localStorage.setItem(PROMPT_KEY, choice);
       localStorage.setItem(PENDING_KEY, choice);
@@ -215,7 +224,7 @@ export default function AnalyticsWrapper() {
       <AndroidLaunchTelemetry consent={!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted"} token={token} />
       {!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <Analytics />}
       {!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <SpeedInsights />}
-      {(pathname === "/login" || pathname === "/download") && !token && promptReady && !authLoading && !promptChoice && (
+      {publicConsentRoute && !token && promptReady && !authLoading && (preferencesOpen || !promptChoice) && (
         <aside
           role="dialog"
           aria-label="Cookie preferences"
@@ -224,20 +233,21 @@ export default function AnalyticsWrapper() {
           <p className="text-sm font-semibold text-white">Your privacy matters</p>
           <p className="mt-1 text-xs leading-5 text-gray-300">
             VANTA uses optional analytics and marketing cookies to improve the experience and measure referrals.
-            Essential functionality remains enabled. You can change this choice later in Privacy Center.
+            Essential functionality remains enabled. You can change your choice later through the{" "}
+            <Link href="/cookie-policy" className="font-semibold text-white underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Cookie Policy</Link>.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => saveConsent(true, true)}
-              className="flex-1 rounded-lg border border-white/20 px-3 py-2.5 text-xs font-semibold text-white"
+              className="flex-1 rounded-lg border border-white/20 px-3 py-2.5 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
             >
               Accept optional cookies
             </button>
             <button
               type="button"
               onClick={() => saveConsent(false, false)}
-              className="flex-1 rounded-lg border border-white/20 px-3 py-2.5 text-xs font-semibold text-white"
+              className="flex-1 rounded-lg border border-white/20 px-3 py-2.5 text-xs font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
             >
               Reject optional cookies
             </button>
