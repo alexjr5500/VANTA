@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { authService, userService } from '../services';
 import { prisma } from '../prisma';
+import { GDPRCompliance } from '../security/gdpr';
 import { auditLog } from '../security/auditLog';
 import { activeAccountSessions, revokeOtherAccountSessions } from '../services/account-access.service';
 
@@ -162,9 +163,10 @@ export const deleteAccount = async (req: AuthRequest, res: Response): Promise<vo
   try {
     const userId = req.user?.userId;
     if (!userId) return handleUnauthorized(res);
-    await userService.deleteAccount(userId);
+    // Route the settings action through the same auditable deletion process as Privacy Center.
+    await new GDPRCompliance().requestAccountDeletion(userId);
     await authService.revokeAllSessions(userId);
-    res.status(200).json({ message: 'Account deleted successfully' });
+    res.status(200).json({ message: 'Account deletion scheduled' });
   } catch (error) {
     handleError(res, error);
   }
