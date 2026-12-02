@@ -606,7 +606,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const recordingDurationRef = useRef(0);
   const recordingTickRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordingStreamRef = useRef<MediaStream | null>(null);
-  const recordingCancelledRef = useRef(false);
+  const recordingGenerationRef = useRef(0);
+  const recordingOwnerRef = useRef<string | null>(null);
+  const recordingStartingRef = useRef(false);
+  const recordingSendingRef = useRef(false);
   const swipeStartRef = useRef<{ id: string; x: number; y: number; offset: number } | null>(null);
   const swipeOffsetRef = useRef(0);
   const [newChatSearch, setNewChatSearch] = useState('');
@@ -1141,7 +1144,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const startVoiceRecording = async () => {
-    if (recordingState !== 'idle' || !activeConversation) return;
+    if (recordingState !== 'idle' || !activeConversation || recordingStartingRef.current || recordingOwnerRef.current) return;
     setRecordingError(null);
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       setRecordingError('Voice messages are not supported in this browser.');
@@ -1156,10 +1159,18 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       showToast?.({ type: 'error', title: 'Secure connection required', message: 'Open VANTA over HTTPS to record voice notes.' });
       return;
     }
+    const owner = activeConversation;
+    const generation = ++recordingGenerationRef.current;
+    recordingOwnerRef.current = owner;
+    recordingStartingRef.current = true;
+    const current = () => recordingGenerationRef.current === generation && activeConversationRef.current === owner;
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (error) {
+      if (!current()) return;
+      recordingStartingRef.current = false;
+      recordingOwnerRef.current = null;
       // Map the raw browser error into a consistent VANTA message. This keeps
       // raw errors (e.g. NotAllowedError) out of the UI while giving the user a
       // precise, actionable explanation for camera/mic denial, missing hardware,
@@ -1174,49 +1185,67 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       });
       return;
     }
+    if (!current()) { stream.getTracks().forEach(track => track.stop()); return; }
+    recordingStartingRef.current = false;
     recordingStreamRef.current = stream;
-    const supportedTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/mpeg'];
-    const mimeType = supportedTypes.find(type => MediaRecorder.isTypeSupported(type)) || '';
-    const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-    mediaRecorderRef.current = recorder;
-    recordingChunksRef.current = [];
-    recordingDurationRef.current = 0;
-    recordingCancelledRef.current = false;
-    recorder.addEventListener('dataavailable', (event: BlobEvent) => { if (event.data && event.data.size > 0) recordingChunksRef.current.push(event.data); });
-    recorder.addEventListener('stop', () => {
-      stream.getTracks().forEach(track => track.stop());
-      recordingStreamRef.current = null;
-      if (recordingCancelledRef.current) {
-        recordingCancelledRef.current = false;
-        return;
-      }
-      const blob = new Blob(recordingChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-      if (blob.size === 0) { clearVoiceState(); return; }
-      recordingBlobRef.current = blob;
-      recordingPreviewUrlRef.current = URL.createObjectURL(blob);
-      setRecordingDuration(recordingDurationRef.current);
-      setRecordingState('ready');
-    });
-    recorder.start();
-    setRecordingState('recording');
-    recordingStartedAtRef.current = Date.now();
-    if (recordingTickRef.current) clearInterval(recordingTickRef.current);
-    recordingTickRef.current = setInterval(() => {
-      const elapsed = Math.floor((Date.now() - recordingStartedAtRef.current) / 1000);
-      recordingDurationRef.current = elapsed;
-      setRecordingDuration(elapsed);
-      if (elapsed >= 120) stopRecordingPhase();
-    }, 500);
+    const failRecording = () => {
+      if (!current()) return;
+      cancelRecording();
+      setRecordingError('Could not record voice note. Please try again.');
+      showToast?.({ type: 'error', title: 'Recording unavailable', message: 'Could not record voice note. Please try again.' });
+    };
+    try {
+      const supportedTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/mpeg'];
+      const mimeType = supportedTypes.find(type => MediaRecorder.isTypeSupported(type)) || '';
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      recordingChunksRef.current = [];
+      recordingDurationRef.current = 0;
+      recorder.addEventListener('dataavailable', (event: BlobEvent) => {
+        if (current() && event.data && event.data.size > 0) recordingChunksRef.current.push(event.data);
+      });
+      recorder.addEventListener('error', failRecording);
+      recorder.addEventListener('stop', () => {
+        stream.getTracks().forEach(track => track.stop());
+        if (!current()) return;
+        mediaRecorderRef.current = null;
+        recordingStreamRef.current = null;
+        if (recordingTickRef.current) { clearInterval(recordingTickRef.current); recordingTickRef.current = null; }
+        const blob = new Blob(recordingChunksRef.current, { type: recorder.mimeType || recordingChunksRef.current[0]?.type || 'audio/webm' });
+        if (blob.size === 0) { failRecording(); return; }
+        recordingBlobRef.current = blob;
+        recordingChunksRef.current = [];
+        recordingPreviewUrlRef.current = URL.createObjectURL(blob);
+        setRecordingDuration(recordingDurationRef.current);
+        setRecordingState('ready');
+      });
+      recordingStartedAtRef.current = Date.now();
+      recorder.start();
+      setRecordingState('recording');
+      recordingTickRef.current = setInterval(() => {
+        if (!current()) return;
+        const elapsed = Math.floor((Date.now() - recordingStartedAtRef.current) / 1000);
+        recordingDurationRef.current = elapsed;
+        setRecordingDuration(elapsed);
+        if (elapsed >= 120) stopRecordingPhase();
+      }, 500);
+    } catch { failRecording(); }
   };
 
   const stopRecordingPhase = () => {
     const recorder = mediaRecorderRef.current;
     if (!recorder || recorder.state === 'inactive') return;
     if (recordingTickRef.current) clearInterval(recordingTickRef.current);
-    recorder.stop();
+    recordingDurationRef.current = Math.min(120, Math.max(0, (Date.now() - recordingStartedAtRef.current) / 1000));
+    try { recorder.stop(); } catch { cancelRecording(); setRecordingError('Could not finish recording. Please try again.'); }
   };
 
   const clearVoiceState = () => {
+    recordingGenerationRef.current += 1;
+    recordingOwnerRef.current = null;
+    recordingStartingRef.current = false;
+    recordingSendingRef.current = false;
+    recordingChunksRef.current = [];
     if (recordingTickRef.current) clearInterval(recordingTickRef.current);
     recordingBlobRef.current = null;
     if (recordingPreviewUrlRef.current) { URL.revokeObjectURL(recordingPreviewUrlRef.current); recordingPreviewUrlRef.current = null; }
@@ -1229,20 +1258,26 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const cancelRecording = () => {
     const recorder = mediaRecorderRef.current;
     if (recordingTickRef.current) clearInterval(recordingTickRef.current);
-    recordingCancelledRef.current = true;
-    if (recorder && recorder.state !== 'inactive') recorder.stop();
+    recordingGenerationRef.current += 1;
+    mediaRecorderRef.current = null;
+    if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch { /* release tracks below */ } }
     if (recordingStreamRef.current) { recordingStreamRef.current.getTracks().forEach(track => track.stop()); recordingStreamRef.current = null; }
     clearVoiceState();
   };
 
   const sendVoiceNote = async () => {
-    if (!token || !user || !activeConversation || recordingState !== 'ready') return;
+    if (!token || !user || !activeConversation || recordingState !== 'ready' ||
+        recordingSendingRef.current || recordingOwnerRef.current !== activeConversation) return;
+    const generation = recordingGenerationRef.current;
+    const current = () => recordingGenerationRef.current === generation && activeConversationRef.current === activeConversation;
     const blob = recordingBlobRef.current;
     if (!blob) return;
     const mimeType = blob.type || 'audio/webm';
     const ext = mimeType.includes('mpeg') ? 'mp3' : mimeType.includes('mp4') ? 'm4a' : mimeType.includes('ogg') ? 'ogg' : mimeType.includes('wav') ? 'wav' : 'webm';
     const file = new File([blob], `voice-note-${Date.now()}.${ext}`, { type: mimeType });
+    recordingSendingRef.current = true;
     setRecordingState('uploading');
+    let messageAttempted = false;
     try {
       const form = new FormData();
       form.append('file', file);
@@ -1251,15 +1286,24 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       const url = uploaded.url ?? uploaded.data?.url;
       const fileId = uploaded.fileId ?? uploaded.id ?? uploaded.data?.fileId;
       if (!url || !fileId) throw new Error('Upload did not return a usable attachment');
+      if (!current()) return;
+      messageAttempted = true;
       await sendCurrentMessage('', [{ fileId, url, fileType: 'AUDIO', fileName: file.name, fileSize: file.size }]);
     } catch (err: any) {
-      if (err?.statusCode === 499) { clearVoiceState(); return; }
+      if (!current()) return;
+      // The existing failed-message bubble owns retries after a send attempt.
+      if (messageAttempted || err?.statusCode === 499) { clearVoiceState(); return; }
+      recordingSendingRef.current = false;
       setRecordingState('ready');
       showToast?.({ type: 'error', title: 'Voice note not sent', message: errorMessage(err, { action: 'send the voice note', fallback: 'The recording could not be uploaded. Try again.' }) });
       return;
     }
-    clearVoiceState();
+    if (current()) clearVoiceState();
   };
+
+  useLayoutEffect(() => {
+    if (recordingOwnerRef.current && (!token || recordingOwnerRef.current !== activeConversation)) cancelRecording();
+  }, [activeConversation, token]);
 
   const trackMessageSwipe = (event: React.PointerEvent, message: Message) => {
     const start = swipeStartRef.current;
@@ -1412,8 +1456,13 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   // Global cleanups when the chat screen unmounts.
   useEffect(() => () => {
     Object.values(typingExpiryRef.current).forEach(timer => clearTimeout(timer));
+    recordingGenerationRef.current += 1;
+    recordingOwnerRef.current = null;
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch { /* cleanup */ } }
     if (recordingStreamRef.current) recordingStreamRef.current.getTracks().forEach(track => track.stop());
     if (recordingTickRef.current) clearInterval(recordingTickRef.current);
+    if (recordingPreviewUrlRef.current) URL.revokeObjectURL(recordingPreviewUrlRef.current);
   }, []);
 
   const clearConversationLongPress = () => {
@@ -3707,7 +3756,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   </span>
                   <div className="min-w-0 flex-1">
                     {recordingState === 'ready' && recordingPreviewUrlRef.current ? (
-                      <VoiceNotePlayer src={recordingPreviewUrlRef.current} name="voice-note" />
+                      <VoiceNotePlayer src={recordingPreviewUrlRef.current} name="voice-note" localBlob={recordingBlobRef.current ?? undefined} recordedDuration={recordingDuration} />
                     ) : (
                       <>
                         <p className="text-xs font-medium text-white/80">{recordingState === 'recording' ? 'Recording voice note…' : recordingState === 'uploading' ? 'Uploading voice note…' : 'Voice note ready'}</p>
