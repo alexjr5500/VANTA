@@ -22,7 +22,7 @@ import {
   Send, Paperclip, Check, CheckCheck,
   Loader2, Users, ArrowLeft, X, UserPlus, Camera, BellOff, AtSign,
   Pin, Image as ImageIcon, FileText, Info, ChevronRight, Flag, Ban, Pencil, RefreshCw,
-  Shield, Trash2, Crown, Globe2, Lock, UserMinus, Copy, Forward, Smile, MoreVertical, MapPin, BarChart3, Music2, Wallet as WalletIcon,
+  Shield, Trash2, Crown, Globe2, Lock, UserMinus, Copy, Forward, Smile, Keyboard, MoreVertical, MapPin, BarChart3, Music2, Wallet as WalletIcon,
   Mic, Square, Phone, Video, Play, QrCode,
 } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
@@ -634,6 +634,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [chatGalleryStatus, setChatGalleryStatus] = useState<NativeGalleryStatus>('unavailable');
   const [chatPickingMediaId, setChatPickingMediaId] = useState<string | null>(null);
   const [composerEmojiOpen, setComposerEmojiOpen] = useState(false);
+  const expressionSendingRef = useRef(false);
+  const [expressionSending, setExpressionSending] = useState(false);
   const emojiCaretRef = useRef<{ start: number; end: number } | null>(null);
   useLayoutEffect(() => {
     if (!composerEmojiOpen || !messageInputRef.current) return;
@@ -2203,27 +2205,29 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
    * chatting while large files upload. When the uploads finish the same message
    * is swapped for the saved server message.
    */
-  const uploadAndSendMedia = async (drafts: AttachmentDraft[], content: string, replyToId?: string): Promise<void> => {
+  const uploadAndSendMedia = async (drafts: AttachmentDraft[], content: string, replyToId?: string, preserveComposer = false): Promise<void> => {
     if (!token || !user || !activeConversation || !drafts.length) return;
     const sendConv = activeConversation;
-    const pendingId = `pending-media-${Date.now()}`;
-    const previewAttachments = drafts.map(draft => ({ url: draft.previewUrl, fileType: draft.fileType, fileName: draft.file.name }));
+    const pendingId = `pending-media-${crypto.randomUUID()}`;
+    const previewAttachments = drafts.map(draft => ({ url: draft.previewUrl, fileType: draft.fileType, fileName: draft.file.name, fileSize: draft.file.size }));
     const pending = normalizeMessage({
       id: pendingId, conversationId: sendConv, senderId: user.id, sender: user,
       content, attachments: previewAttachments, createdAt: new Date().toISOString(),
       pending: true, uploading: true, uploadProgress: 0,
-      replyTo: activeReply ? { id: activeReply.id, content: activeReply.text, sender: activeReply.sender } : undefined,
+      replyTo: !preserveComposer && activeReply ? { id: activeReply.id, content: activeReply.text, sender: activeReply.sender } : undefined,
     });
     setMessages(previous => [...previous, pending]);
     // Retain local files + preview URLs so a failed upload can be retried.
     pendingMediaRef.current[pendingId] = drafts.map(draft => ({ file: draft.file, fileType: draft.fileType, fileName: draft.file.name, previewUrl: draft.previewUrl }));
     // Release the composer + media-selection UI immediately.
-    setReplyingTo(null);
-    setMessageInput('');
-    setAttachmentDrafts([]);
-    resetComposerHeight();
-    stopOutgoingTyping();
-    clearTypingFor(activeConversation);
+    if (!preserveComposer) {
+      setReplyingTo(null);
+      setMessageInput('');
+      setAttachmentDrafts([]);
+      resetComposerHeight();
+      stopOutgoingTyping();
+      clearTypingFor(activeConversation);
+    }
 
     const updateProgress = (value: number) => {
       if (activeConversationRef.current !== sendConv) return;
@@ -2252,14 +2256,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         completed += 1;
         updateProgress(Math.round((completed / total) * 100));
       } catch (err: any) {
-        if (err?.statusCode !== 499) firstError = firstError ?? err;
+        firstError = firstError ?? err;
         break;
       } finally {
         uploadAbortRef.current = null;
       }
     }
 
-    if (firstError) {
+    if (firstError || metas.length !== drafts.length) {
       setMessages(previous => previous.map(item => item.id === pendingId ? { ...item, pending: false, uploading: false, failed: true } : item));
       showToast?.({ type: 'error', title: 'Upload failed', message: errorMessage(firstError, { action: 'upload the attachment', context: 'file', fallback: 'Tap retry to upload again.' }) });
       return;
@@ -2311,7 +2315,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       }));
       delete pendingMediaRef.current[message.id];
       setMessages(previous => previous.filter(item => item.id !== message.id));
-      await uploadAndSendMedia(drafts, message.text || '', undefined);
+      await uploadAndSendMedia(drafts, message.text || '', undefined, drafts.length === 1 && isCompactChatExpression({ fileType: drafts[0].fileType, fileName: drafts[0].file.name, fileSize: drafts[0].file.size }));
     } else {
       // Remove the old failed bubble when its replacement retry is initiated.
       setMessages(previous => previous.filter(item => item.id !== message.id));
@@ -2322,7 +2326,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
   const toggleComposerEmoji = () => {
     if (recordingState !== 'idle') return;
-    if (composerEmojiOpen) { setComposerEmojiOpen(false); return; }
+    if (composerEmojiOpen) { setComposerEmojiOpen(false); messageInputRef.current?.focus({ preventScroll: true }); return; }
     const input = messageInputRef.current;
     emojiCaretRef.current = { start: input?.selectionStart ?? messageInput.length, end: input?.selectionEnd ?? messageInput.length };
     input?.blur();
@@ -2337,12 +2341,22 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     setMessageInput(result.text);
   };
 
-  const attachChatPanelMedia = (media: ChatPanelMedia) => {
-    if (!activeConversation || editingMessage || recordingState !== 'idle' || isUploadingAttachment || hasBusyDraft(attachmentDrafts)) return;
-    const file = chatMediaFile(media);
-    const previewUrl = URL.createObjectURL(file);
-    setAttachmentDrafts(previous => addDrafts(previous, [{ file, fileType: 'IMAGE' }], () => previewUrl));
-    setComposerEmojiOpen(false);
+  const sendChatPanelMedia = async (media: ChatPanelMedia) => {
+    if (!token || !user || !activeConversation || activeConv?.type !== 'direct' || editingMessage ||
+      recordingState !== 'idle' || isUploadingAttachment || uploadAbortRef.current ||
+      expressionSendingRef.current || hasBusyDraft(attachmentDrafts)) return;
+    expressionSendingRef.current = true;
+    setExpressionSending(true);
+    try {
+      const file = chatMediaFile(media);
+      const drafts = addDrafts([], [{ file, fileType: 'IMAGE' }], selected => URL.createObjectURL(selected));
+      // Expressions are standalone messages, never drafts or image-editor inputs.
+      // Preserve typed text, pending attachments and the open picker.
+      await uploadAndSendMedia(drafts, '', undefined, true);
+    } finally {
+      expressionSendingRef.current = false;
+      setExpressionSending(false);
+    }
   };
 
   const sendComposer = () => {
@@ -4015,7 +4029,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 )}
                 {activeConv.type === 'direct' && (
                   <button type="button" aria-label={composerEmojiOpen ? "Close expression picker" : "Choose emoji, GIF or sticker"} aria-expanded={composerEmojiOpen} disabled={recordingState !== 'idle'} onPointerDown={event => event.preventDefault()} onClick={toggleComposerEmoji}
-                    className="vanta-composer-emoji grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/65 hover:text-white"><Smile size={23}/></button>
+                    className="vanta-composer-emoji grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/65 hover:text-white">{composerEmojiOpen ? <Keyboard size={21}/> : <Smile size={23}/>}</button>
                 )}
                 <div className="flex-1 relative">
                   <div className="absolute bottom-full left-0 right-0 mb-2 z-[95]"><MentionSuggestions mention={mentions} className="rounded-2xl" /></div>
@@ -4117,7 +4131,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 )}
               </div>
               {activeConv.type === 'direct' && composerEmojiOpen && (
-                <ChatEmojiPanel key={activeConversation} onEmoji={insertComposerEmoji} onMedia={attachChatPanelMedia} onClose={() => setComposerEmojiOpen(false)} onKeyboard={() => { setComposerEmojiOpen(false); messageInputRef.current?.focus({ preventScroll: true }); }} mediaDisabled={Boolean(editingMessage) || recordingState !== 'idle' || isUploadingAttachment || hasBusyDraft(attachmentDrafts)} />
+                <ChatEmojiPanel key={activeConversation} onEmoji={insertComposerEmoji} onMedia={sendChatPanelMedia} onClose={() => setComposerEmojiOpen(false)} onKeyboard={() => { setComposerEmojiOpen(false); messageInputRef.current?.focus({ preventScroll: true }); }} mediaDisabled={expressionSending || Boolean(editingMessage) || recordingState !== 'idle' || isUploadingAttachment || hasBusyDraft(attachmentDrafts)} />
               )}
             </div> : <div className="shrink-0 border-t border-white/[0.06] bg-[#1F2630] px-3 pb-[max(8px,env(safe-area-inset-bottom))] pt-2"><p className="text-center text-xs text-white/55">Only channel administrators can publish posts.</p><div className="mt-1 flex justify-center gap-3"><button type="button" onClick={()=>setMessageSearchOpen(true)} className="flex min-h-11 flex-1 items-center justify-center gap-2 text-xs text-white/85"><Search size={16}/>Search</button><button type="button" onClick={()=>void toggleMute()} className="flex min-h-11 flex-1 items-center justify-center gap-2 text-xs text-white/85">{activeConv.muted?<Bell size={16}/>:<BellOff size={16}/>} {activeConv.muted?'Unmute':'Mute'}</button></div></div>}
           </>
