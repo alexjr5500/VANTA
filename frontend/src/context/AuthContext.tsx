@@ -476,6 +476,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     if (isLoading) return;
 
+    if (pathname === '/unsubscribe') return;
     const accountRoute = pathname.startsWith('/account/');
     const accountStatus = user?.status || null;
 
