@@ -46,7 +46,7 @@ export default function AnalyticsWrapper() {
   const pathname = usePathname();
   // Auth URLs can carry a private invitation continuation. Never intentionally
   // send these routes to optional analytics or marketing providers.
-  const sensitiveRoute = pathname === '/login' || pathname === '/register' || pathname.startsWith('/communities/invite-');
+  const sensitiveRoute = ['/login', '/register', '/forgot-password', '/reset-password', '/account-deletion', '/privacy-center'].includes(pathname) || pathname.startsWith('/account/') || pathname.startsWith('/settings/') || pathname.startsWith('/communities/');
   const [promptChoice, setPromptChoice] = useState<Choice | null>(null);
   const [promptReady, setPromptReady] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
