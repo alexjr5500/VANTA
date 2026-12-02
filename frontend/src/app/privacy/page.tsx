@@ -18,10 +18,10 @@ export default function PrivacyPage() {
       <PageHeader sticky bleed title="Privacy Policy" back />
       <div className="w-full px-4 pb-16 pt-5 sm:px-6 lg:px-8">
         <div className="w-full border-b border-white/[0.08] pb-6">
-          <p className="text-sm leading-relaxed text-white/55">How we handle your data</p>
+          <p className="text-sm leading-relaxed text-white/80">How we handle your data</p>
         </div>
 
-        <div className="w-full space-y-8 text-sm leading-7 text-white/60">
+        <div className="w-full space-y-8 text-sm leading-7 text-white/80">
           {/* Intro */}
           <section>
             <p>VANTA (&ldquo;VANTA,&rdquo; &ldquo;we,&rdquo; &ldquo;us,&rdquo; or &ldquo;our&rdquo;) respects your privacy.</p>
@@ -385,7 +385,7 @@ export default function PrivacyPage() {
               <li>Personalization;</li>
               <li>Fraud prevention.</li>
             </ul>
-            <p>Where required by law, VANTA will request consent before using non-essential cookies or similar technologies.</p>
+            <p>Where required by law, VANTA will request consent before using non-essential cookies or similar technologies. See our <a className="text-white underline underline-offset-4" href="/cookie-policy">Cookie Policy</a> to review or change optional measurement preferences.</p>
             <p>You may be able to control cookies through your browser or device settings.</p>
             <p>Disabling certain technologies may affect the functionality of VANTA.</p>
           </section>
