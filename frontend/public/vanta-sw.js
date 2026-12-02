@@ -9,7 +9,7 @@
  * IMPORTANT: served verbatim from frontend/public/vanta-sw.js (never processed
  * by Next.js). Plain JavaScript, no imports. Bump the version to force updates.
  */
-/* vanta-sw version: 1.1.0 */
+/* vanta-sw version: 1.1.1 */
 
 'use strict';
 
@@ -40,7 +40,8 @@ self.addEventListener('message', function (event) {
     handledCalls.add(String(data.callId));
     scheduleHandledPrune();
   } else if (data.type === 'vanta-dismiss-call' && data.callId) {
-    void dismissCallNotification(String(data.callId));
+    if (event.waitUntil) event.waitUntil(dismissCallNotification(String(data.callId)));
+    else void dismissCallNotification(String(data.callId));
   }
 });
 
@@ -127,8 +128,8 @@ function buildOptions(data) {
     icon: data.icon || VANTA_ICON,
     badge: data.badge || VANTA_ICON,
     data: data.data || {},
-    tag: data.tag || undefined,
-    renotify: Boolean(data.renotify),
+    tag: data.tag || (data.eventId ? 'vanta-event-' + String(data.eventId) : undefined),
+    renotify: Boolean(data.renotify && (data.tag || data.eventId)),
     requireInteraction: Boolean(data.requireInteraction),
   };
   if (data.vibrate) options.vibrate = data.vibrate;
@@ -154,14 +155,19 @@ function handlePush(payload) {
   // State-change pushes only dismiss the matching call notification + ping the app.
   if (CALL_RESOLUTIONS.has(type)) {
     var callId = payload.data && payload.data.callId;
-    void dismissCallNotification(String(callId || ''));
-    void sendToClients({ type: 'vanta-call-resolved', callId: callId, resolution: type });
-    return;
+    if (callId) handledCalls.add(String(callId));
+    scheduleHandledPrune();
+    return Promise.all([
+      dismissCallNotification(String(callId || '')),
+      sendToClients({ type: 'vanta-call-resolved', callId: callId, resolution: type }),
+    ]);
   }
 
-  void (async function () {
+  return (async function () {
     if (type === 'incoming_call') {
       var ringCallId = payload.data && payload.data.callId;
+      var expiresAt = Number(payload.data && payload.data.expiresAt);
+      if (expiresAt > 0 && expiresAt <= Date.now()) return;
       // The page already surfaced this exact call via socket while focused.
       if (handledCalls.has(String(ringCallId))) return;
       var focused = await hasFocusedApp();
@@ -182,10 +188,10 @@ function handlePush(payload) {
     try {
       await self.registration.showNotification(payload.title || 'VANTA', buildOptions(payload));
     } catch (err) {
-      // Some platforms reject a duplicate tag mid-flight — retry once without it.
+      // Preserve the tag on retry; dropping it creates duplicate alerts.
       try {
         var opts = buildOptions(payload);
-        opts.tag = undefined;
+        opts.renotify = false;
         await self.registration.showNotification(payload.title || 'VANTA', opts);
       } catch (err2) {
         /* ignore */
@@ -206,7 +212,7 @@ self.addEventListener('push', function (event) {
         } catch (err) {
           try { payload = event.data.json(); } catch (err2) { return; }
         }
-        handlePush(payload);
+        return handlePush(payload);
       })
       .catch(function () {})
   );

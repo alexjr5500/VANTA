@@ -46,6 +46,9 @@ class VantaFirebaseMessagingService : FirebaseMessagingService() {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val notificationTag = message.data["notificationTag"]?.takeIf {
+            it.matches(Regex("^vanta-(chat|event)-[a-f0-9]{64}$"))
+        }
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_vanta_notification)
             .setContentTitle(title)
@@ -57,10 +60,13 @@ class VantaFirebaseMessagingService : FirebaseMessagingService() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
         runCatching {
-            NotificationManagerCompat.from(this).notify(
-                (message.messageId ?: System.currentTimeMillis().toString()).hashCode(),
-                notification
-            )
+            val manager = NotificationManagerCompat.from(this)
+            if (notificationTag != null) {
+                // Firebase's background renderer uses the supplied tag and id 0.
+                manager.notify(notificationTag, 0, notification)
+            } else {
+                manager.notify((message.messageId ?: System.currentTimeMillis().toString()).hashCode(), notification)
+            }
         }
     }
 

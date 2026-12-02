@@ -15,6 +15,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
 import { apiDelete, apiGet, apiPost, apiPut, apiUpload, invalidateCache } from '@/lib/apiClient';
+import { ChatRefreshGate } from '@/lib/chatRefreshGate';
 import { cn } from '@/lib/utils';
 import {
   Bell, MessageCircle, Search, Compass, Radio, House, Clapperboard, User, Megaphone,
@@ -606,7 +607,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const recordingDurationRef = useRef(0);
   const recordingTickRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordingStreamRef = useRef<MediaStream | null>(null);
-  const recordingCancelledRef = useRef(false);
+  const recordingGenerationRef = useRef(0);
+  const recordingOwnerRef = useRef<string | null>(null);
+  const recordingStartingRef = useRef(false);
+  const recordingSendingRef = useRef(false);
   const swipeStartRef = useRef<{ id: string; x: number; y: number; offset: number } | null>(null);
   const swipeOffsetRef = useRef(0);
   const [newChatSearch, setNewChatSearch] = useState('');
@@ -945,83 +949,95 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [deepLinkIssue, setDeepLinkIssue] = useState<string | null>(null);
   const conversationListRequestRef = useRef(0);
   const loadedConversationSession = useRef<string | null>(null);
+  const conversationRefreshGate = useRef(new ChatRefreshGate());
+  const conversationSessionRef = useRef(token);
+  conversationSessionRef.current = token;
   const fetchConversations = useCallback(async (refresh?: unknown) => {
     // Pull-to-refresh passes an explicit `true`; legacy callers (e.g. the
     // error screen's onClick handler) pass other values and keep the default
     // full-page flow.
     const background = refresh === true;
-    if (!token) return;
-    if (!background) setError(null);
-    const request = ++conversationListRequestRef.current;
+    if (!token || conversationSessionRef.current !== token) return;
     const requested = requestedConversationRef.current;
     try {
-      const data = await apiGet<any>('/api/messages', token, background || requested ? { skipCache: true } : { cacheTTL: 1000 });
-      const convList = [...(Array.isArray(data) ? data : data?.conversations ?? data?.data ?? [])];
-      const cursor = data?.nextCursor ?? null;
-      // Resolve deep links by exact ID, without making chat-list success depend on lookup success.
-      if (requested && !convList.some((conv: any) => conv.id === requested)) {
-        try {
-          const target = await apiGet<any>(`/api/messages?conversationId=${encodeURIComponent(requested)}`, token, { skipCache: true });
-          const match = target?.conversations?.find((conv: any) => conv.id === requested);
-          if (match) convList.push(match);
-        } catch { /* Keep the normal chat list available; the target can be retried. */ }
+      await conversationRefreshGate.current.run(token, requested ?? '', async () => {
+      if (conversationSessionRef.current !== token) return;
+      const request = ++conversationListRequestRef.current;
+      const current = () => conversationSessionRef.current === token && conversationListRequestRef.current === request;
+      try {
+        const data = await apiGet<any>('/api/messages', token, { cacheTTL: 0 });
+        if (!current()) return;
+        const convList = [...(Array.isArray(data) ? data : data?.conversations ?? data?.data ?? [])];
+        const cursor = data?.nextCursor ?? null;
+        // Resolve deep links by exact ID, without making chat-list success depend on lookup success.
+        if (requested && !convList.some((conv: any) => conv.id === requested) && conversationRefreshGate.current.retryDelay(token) === 0) {
+          try {
+            const target = await apiGet<any>(`/api/messages?conversationId=${encodeURIComponent(requested)}`, token, { skipCache: true });
+            const match = target?.conversations?.find((conv: any) => conv.id === requested);
+            if (match) convList.push(match);
+          } catch (err: any) {
+            // The list itself succeeded; preserve it even if the deep link was rate limited.
+            conversationRefreshGate.current.observeFailure(token, err);
+          }
+        }
+        if (!current()) return;
+        setDeepLinkIssue(requested && !convList.some((conv: any) => conv.id === requested) ? requested : null);
+        const normalizedConversations = convList.map((conv: any) => ({
+          id: conv.id,
+        type: (conv.type || (conv.isGroup ? 'GROUP' : 'DIRECT')).toLowerCase(),
+          name: conv.name || conv.partner?.fullName || conv.partner?.username || 'Conversation',
+          avatar: conv.partner?.avatar || conv.avatar,
+          updatedAt: conv.updatedAt,
+          lastMessage: conv.lastMessage ? {
+            text: conversationPreviewText(conv.lastMessage.content ?? conv.lastMessage.text ?? '', conv.lastMessage.type),
+            sender: conv.lastMessage.sender?.username ?? 'Unknown',
+            senderId: conv.lastMessage.senderId ?? conv.lastMessage.sender?.id,
+            isOwn: (conv.lastMessage.senderId ?? conv.lastMessage.sender?.id) === user?.id,
+            timestamp: conv.lastMessage.createdAt ?? conv.lastMessage.timestamp,
+            read: conv.lastMessage.read ?? false,
+            type: conv.lastMessage.type ?? 'TEXT',
+            hasAttachments: Array.isArray(conv.lastMessage.attachments) && conv.lastMessage.attachments.length > 0,
+          } : undefined,
+          unread: conv.unreadCount ?? conv.unread ?? 0,
+          online: (conv.type || (conv.isGroup ? 'GROUP' : 'DIRECT')).toUpperCase() === 'DIRECT'
+            ? Boolean(conv.partner?.userPresence?.isOnline ?? conv.partner?.isOnline ?? conv.online)
+            : false,
+          onlineMemberCount: typeof conv.onlineMemberCount === 'number' ? conv.onlineMemberCount : undefined,
+          username: conv.partner?.username,
+          verified: Boolean(conv.partner?.verified),
+          verificationType: conv.partner?.verificationType || undefined,
+          lastSeen: conv.partner?.userPresence?.lastActive,
+          partnerId: conv.partner?.id,
+          memberCount: conv.memberCount,
+          currentRole: conv.currentRole,
+          channelCanModerateDelete: conv.channelCanModerateDelete,
+          channelCanPublish: conv.channelCanPublish,
+          channelCommentsEnabled: conv.channelCommentsEnabled,
+          entityId: conv.entityId ?? conv.group?.id ?? conv.channel?.id,
+          muted: Boolean(conv.mutedAt),
+          description: conv.description,
+          handle: conv.handle,
+          participants: conv.participants ?? conv.members?.map((member: any) => ({ ...member, user: member.user || member })) ?? [],
+        }));
+        normalizedConversations.sort((a: any, b: any) => {
+          const aTime = new Date(a.lastMessage?.timestamp || a.updatedAt || 0).getTime();
+          const bTime = new Date(b.lastMessage?.timestamp || b.updatedAt || 0).getTime();
+          return bTime - aTime;
+        });
+        loadedConversationSession.current = token;
+        setConversations(normalizedConversations);
+        setError(null);
+        setConversationCursor(cursor);
+      } catch (err: any) {
+        if (current()) setError(err?.message || 'Failed to load conversations');
+        throw err;
+      } finally {
+        if (current()) setLoading(false);
       }
-      if (conversationListRequestRef.current !== request) return;
-      setDeepLinkIssue(requested && !convList.some((conv: any) => conv.id === requested) ? requested : null);
-      const normalizedConversations = convList.map((conv: any) => ({
-        id: conv.id,
-      type: (conv.type || (conv.isGroup ? 'GROUP' : 'DIRECT')).toLowerCase(),
-        name: conv.name || conv.partner?.fullName || conv.partner?.username || 'Conversation',
-        avatar: conv.partner?.avatar || conv.avatar,
-        updatedAt: conv.updatedAt,
-        lastMessage: conv.lastMessage ? {
-          text: conversationPreviewText(conv.lastMessage.content ?? conv.lastMessage.text ?? '', conv.lastMessage.type),
-          sender: conv.lastMessage.sender?.username ?? 'Unknown',
-          senderId: conv.lastMessage.senderId ?? conv.lastMessage.sender?.id,
-          isOwn: (conv.lastMessage.senderId ?? conv.lastMessage.sender?.id) === user?.id,
-          timestamp: conv.lastMessage.createdAt ?? conv.lastMessage.timestamp,
-          read: conv.lastMessage.read ?? false,
-          type: conv.lastMessage.type ?? 'TEXT',
-          hasAttachments: Array.isArray(conv.lastMessage.attachments) && conv.lastMessage.attachments.length > 0,
-        } : undefined,
-        unread: conv.unreadCount ?? conv.unread ?? 0,
-        online: (conv.type || (conv.isGroup ? 'GROUP' : 'DIRECT')).toUpperCase() === 'DIRECT'
-          ? Boolean(conv.partner?.userPresence?.isOnline ?? conv.partner?.isOnline ?? conv.online)
-          : false,
-        onlineMemberCount: typeof conv.onlineMemberCount === 'number' ? conv.onlineMemberCount : undefined,
-        username: conv.partner?.username,
-        verified: Boolean(conv.partner?.verified),
-        verificationType: conv.partner?.verificationType || undefined,
-        lastSeen: conv.partner?.userPresence?.lastActive,
-        partnerId: conv.partner?.id,
-        memberCount: conv.memberCount,
-        currentRole: conv.currentRole,
-        channelCanModerateDelete: conv.channelCanModerateDelete,
-        channelCanPublish: conv.channelCanPublish,
-        channelCommentsEnabled: conv.channelCommentsEnabled,
-        entityId: conv.entityId ?? conv.group?.id ?? conv.channel?.id,
-        muted: Boolean(conv.mutedAt),
-        description: conv.description,
-        handle: conv.handle,
-        participants: conv.participants ?? conv.members?.map((member: any) => ({ ...member, user: member.user || member })) ?? [],
-      }));
-      normalizedConversations.sort((a: any, b: any) => {
-        const aTime = new Date(a.lastMessage?.timestamp || a.updatedAt || 0).getTime();
-        const bTime = new Date(b.lastMessage?.timestamp || b.updatedAt || 0).getTime();
-        return bTime - aTime;
       });
-      loadedConversationSession.current = token;
-      setConversations(normalizedConversations);
-      setError(null);
-      setConversationCursor(cursor);
-    } catch (err: any) {
-      if (conversationListRequestRef.current !== request) return;
-      // A pull-to-refresh failure must not replace the whole chat screen:
-      // rethrow so the gesture can show its retry hint instead.
-      if (background && loadedConversationSession.current === token) throw err;
-      setError(err.message || 'Failed to load conversations');
-    } finally {
-      if (conversationListRequestRef.current === request) setLoading(false);
+    } catch (err) {
+      // Gesture callers need the failure; automatic callers retain the existing list.
+      if (background) throw err;
     }
   }, [token, user?.id]);
 
@@ -1055,8 +1071,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       setMessages(msgList.map((msg: any) => normalizeMessageRecord(msg, user?.id)).filter((msg: Message) => !msg.deletedAt));
       setMessageCursor(data?.nextCursor ?? null);
       setMessageLoad({id: conversationId, state: 'ready'});
-      await apiPut<any>(`/api/messages/${conversationId}/read`, {}, token).catch(() => undefined);
-      if (current()) {
+      if (document.visibilityState !== 'visible') return;
+      const markedRead = await apiPut<any>(`/api/messages/${conversationId}/read`, {}, token).then(() => true).catch(() => false);
+      if (current() && markedRead) {
         setConversations(previous => previous.map(conversation => conversation.id === conversationId ? { ...conversation, unread: 0 } : conversation));
       }
     } catch (err: any) {
@@ -1141,7 +1158,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const startVoiceRecording = async () => {
-    if (recordingState !== 'idle' || !activeConversation) return;
+    if (recordingState !== 'idle' || !activeConversation || recordingStartingRef.current || recordingOwnerRef.current) return;
     setRecordingError(null);
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       setRecordingError('Voice messages are not supported in this browser.');
@@ -1156,10 +1173,18 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       showToast?.({ type: 'error', title: 'Secure connection required', message: 'Open VANTA over HTTPS to record voice notes.' });
       return;
     }
+    const owner = activeConversation;
+    const generation = ++recordingGenerationRef.current;
+    recordingOwnerRef.current = owner;
+    recordingStartingRef.current = true;
+    const current = () => recordingGenerationRef.current === generation && activeConversationRef.current === owner;
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (error) {
+      if (!current()) return;
+      recordingStartingRef.current = false;
+      recordingOwnerRef.current = null;
       // Map the raw browser error into a consistent VANTA message. This keeps
       // raw errors (e.g. NotAllowedError) out of the UI while giving the user a
       // precise, actionable explanation for camera/mic denial, missing hardware,
@@ -1174,49 +1199,67 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       });
       return;
     }
+    if (!current()) { stream.getTracks().forEach(track => track.stop()); return; }
+    recordingStartingRef.current = false;
     recordingStreamRef.current = stream;
-    const supportedTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/mpeg'];
-    const mimeType = supportedTypes.find(type => MediaRecorder.isTypeSupported(type)) || '';
-    const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-    mediaRecorderRef.current = recorder;
-    recordingChunksRef.current = [];
-    recordingDurationRef.current = 0;
-    recordingCancelledRef.current = false;
-    recorder.addEventListener('dataavailable', (event: BlobEvent) => { if (event.data && event.data.size > 0) recordingChunksRef.current.push(event.data); });
-    recorder.addEventListener('stop', () => {
-      stream.getTracks().forEach(track => track.stop());
-      recordingStreamRef.current = null;
-      if (recordingCancelledRef.current) {
-        recordingCancelledRef.current = false;
-        return;
-      }
-      const blob = new Blob(recordingChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-      if (blob.size === 0) { clearVoiceState(); return; }
-      recordingBlobRef.current = blob;
-      recordingPreviewUrlRef.current = URL.createObjectURL(blob);
-      setRecordingDuration(recordingDurationRef.current);
-      setRecordingState('ready');
-    });
-    recorder.start();
-    setRecordingState('recording');
-    recordingStartedAtRef.current = Date.now();
-    if (recordingTickRef.current) clearInterval(recordingTickRef.current);
-    recordingTickRef.current = setInterval(() => {
-      const elapsed = Math.floor((Date.now() - recordingStartedAtRef.current) / 1000);
-      recordingDurationRef.current = elapsed;
-      setRecordingDuration(elapsed);
-      if (elapsed >= 120) stopRecordingPhase();
-    }, 500);
+    const failRecording = () => {
+      if (!current()) return;
+      cancelRecording();
+      setRecordingError('Could not record voice note. Please try again.');
+      showToast?.({ type: 'error', title: 'Recording unavailable', message: 'Could not record voice note. Please try again.' });
+    };
+    try {
+      const supportedTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/mpeg'];
+      const mimeType = supportedTypes.find(type => MediaRecorder.isTypeSupported(type)) || '';
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      recordingChunksRef.current = [];
+      recordingDurationRef.current = 0;
+      recorder.addEventListener('dataavailable', (event: BlobEvent) => {
+        if (current() && event.data && event.data.size > 0) recordingChunksRef.current.push(event.data);
+      });
+      recorder.addEventListener('error', failRecording);
+      recorder.addEventListener('stop', () => {
+        stream.getTracks().forEach(track => track.stop());
+        if (!current()) return;
+        mediaRecorderRef.current = null;
+        recordingStreamRef.current = null;
+        if (recordingTickRef.current) { clearInterval(recordingTickRef.current); recordingTickRef.current = null; }
+        const blob = new Blob(recordingChunksRef.current, { type: recorder.mimeType || recordingChunksRef.current[0]?.type || 'audio/webm' });
+        if (blob.size === 0) { failRecording(); return; }
+        recordingBlobRef.current = blob;
+        recordingChunksRef.current = [];
+        recordingPreviewUrlRef.current = URL.createObjectURL(blob);
+        setRecordingDuration(recordingDurationRef.current);
+        setRecordingState('ready');
+      });
+      recordingStartedAtRef.current = Date.now();
+      recorder.start();
+      setRecordingState('recording');
+      recordingTickRef.current = setInterval(() => {
+        if (!current()) return;
+        const elapsed = Math.floor((Date.now() - recordingStartedAtRef.current) / 1000);
+        recordingDurationRef.current = elapsed;
+        setRecordingDuration(elapsed);
+        if (elapsed >= 120) stopRecordingPhase();
+      }, 500);
+    } catch { failRecording(); }
   };
 
   const stopRecordingPhase = () => {
     const recorder = mediaRecorderRef.current;
     if (!recorder || recorder.state === 'inactive') return;
     if (recordingTickRef.current) clearInterval(recordingTickRef.current);
-    recorder.stop();
+    recordingDurationRef.current = Math.min(120, Math.max(0, (Date.now() - recordingStartedAtRef.current) / 1000));
+    try { recorder.stop(); } catch { cancelRecording(); setRecordingError('Could not finish recording. Please try again.'); }
   };
 
   const clearVoiceState = () => {
+    recordingGenerationRef.current += 1;
+    recordingOwnerRef.current = null;
+    recordingStartingRef.current = false;
+    recordingSendingRef.current = false;
+    recordingChunksRef.current = [];
     if (recordingTickRef.current) clearInterval(recordingTickRef.current);
     recordingBlobRef.current = null;
     if (recordingPreviewUrlRef.current) { URL.revokeObjectURL(recordingPreviewUrlRef.current); recordingPreviewUrlRef.current = null; }
@@ -1229,20 +1272,26 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const cancelRecording = () => {
     const recorder = mediaRecorderRef.current;
     if (recordingTickRef.current) clearInterval(recordingTickRef.current);
-    recordingCancelledRef.current = true;
-    if (recorder && recorder.state !== 'inactive') recorder.stop();
+    recordingGenerationRef.current += 1;
+    mediaRecorderRef.current = null;
+    if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch { /* release tracks below */ } }
     if (recordingStreamRef.current) { recordingStreamRef.current.getTracks().forEach(track => track.stop()); recordingStreamRef.current = null; }
     clearVoiceState();
   };
 
   const sendVoiceNote = async () => {
-    if (!token || !user || !activeConversation || recordingState !== 'ready') return;
+    if (!token || !user || !activeConversation || recordingState !== 'ready' ||
+        recordingSendingRef.current || recordingOwnerRef.current !== activeConversation) return;
+    const generation = recordingGenerationRef.current;
+    const current = () => recordingGenerationRef.current === generation && activeConversationRef.current === activeConversation;
     const blob = recordingBlobRef.current;
     if (!blob) return;
     const mimeType = blob.type || 'audio/webm';
     const ext = mimeType.includes('mpeg') ? 'mp3' : mimeType.includes('mp4') ? 'm4a' : mimeType.includes('ogg') ? 'ogg' : mimeType.includes('wav') ? 'wav' : 'webm';
     const file = new File([blob], `voice-note-${Date.now()}.${ext}`, { type: mimeType });
+    recordingSendingRef.current = true;
     setRecordingState('uploading');
+    let messageAttempted = false;
     try {
       const form = new FormData();
       form.append('file', file);
@@ -1251,15 +1300,24 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       const url = uploaded.url ?? uploaded.data?.url;
       const fileId = uploaded.fileId ?? uploaded.id ?? uploaded.data?.fileId;
       if (!url || !fileId) throw new Error('Upload did not return a usable attachment');
+      if (!current()) return;
+      messageAttempted = true;
       await sendCurrentMessage('', [{ fileId, url, fileType: 'AUDIO', fileName: file.name, fileSize: file.size }]);
     } catch (err: any) {
-      if (err?.statusCode === 499) { clearVoiceState(); return; }
+      if (!current()) return;
+      // The existing failed-message bubble owns retries after a send attempt.
+      if (messageAttempted || err?.statusCode === 499) { clearVoiceState(); return; }
+      recordingSendingRef.current = false;
       setRecordingState('ready');
       showToast?.({ type: 'error', title: 'Voice note not sent', message: errorMessage(err, { action: 'send the voice note', fallback: 'The recording could not be uploaded. Try again.' }) });
       return;
     }
-    clearVoiceState();
+    if (current()) clearVoiceState();
   };
+
+  useLayoutEffect(() => {
+    if (recordingOwnerRef.current && (!token || recordingOwnerRef.current !== activeConversation)) cancelRecording();
+  }, [activeConversation, token]);
 
   const trackMessageSwipe = (event: React.PointerEvent, message: Message) => {
     const start = swipeStartRef.current;
@@ -1303,6 +1361,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       if (disposed) return;
       refreshPending = true;
       if (refreshTimer !== null || refreshing) return;
+      const delay = Math.max(1500, conversationRefreshGate.current.retryDelay(token));
       refreshTimer = setTimeout(async () => {
         refreshTimer = null;
         if (disposed) return;
@@ -1311,17 +1370,27 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         try { await fetchConversations(); }
         finally {
           refreshing = false;
-          if (refreshPending && !disposed) scheduleConversationRefresh();
+          if (!disposed && (refreshPending || conversationRefreshGate.current.retryDelay(token) > 0)) scheduleConversationRefresh();
         }
-      }, 1500);
+      }, delay);
+    };
+    let readTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRead = (conversationId: string) => {
+      if (readTimer !== null) clearTimeout(readTimer);
+      readTimer = setTimeout(() => {
+        readTimer = null;
+        if (!disposed && activeConversationRef.current === conversationId && document.visibilityState === 'visible') {
+          void apiPut<any>(`/api/messages/${conversationId}/read`, {}, token).catch(() => undefined);
+        }
+      }, 350);
     };
     const onMessage = (raw: any) => {
       const message = normalizeMessage(raw);
       // A message that arrives already deleted never enters the visible list.
       if (message.deletedAt) return;
       if (message.conversationId === activeConversationRef.current) {
-        setMessages(previous => previous.some(item => item.id === message.id) ? previous.map(item => item.id === message.id ? { ...message, _count: message._count ?? item._count } : item) : [...previous.filter(item => !(item.pending && item.text === message.text && item.senderId === message.senderId)), message]);
-        apiPut<any>(`/api/messages/${message.conversationId}/read`, {}, token).catch(() => undefined);
+        setMessages(previous => previous.some(item => item.id === message.id) ? previous.map(item => item.id === message.id ? { ...message, _count: message._count ?? item._count } : item) : [...previous, message]);
+        if (message.senderId !== user.id && document.visibilityState === 'visible') scheduleRead(message.conversationId);
       }
       scheduleConversationRefresh();
     };
@@ -1331,6 +1400,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     // never existed. On refresh / other devices the backend omits them too.
     const onUpdated = (raw: any) => {
       const message = normalizeMessage(raw);
+      if (message.conversationId !== activeConversationRef.current) { scheduleConversationRefresh(); return; }
       if (message.deletedAt) {
         setMessages(previous => previous.filter(item => item.id !== message.id));
       } else {
@@ -1338,29 +1408,36 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       }
       scheduleConversationRefresh();
     };
+    let receiptTimer: ReturnType<typeof setTimeout> | null = null;
+    let receiptInFlight = false;
+    let receiptPending: string | null = null;
+    const scheduleReceiptRefresh = (conversationId: string) => {
+      receiptPending = conversationId;
+      if (disposed || receiptTimer !== null || receiptInFlight) return;
+      receiptTimer = setTimeout(async () => {
+        receiptTimer = null;
+        const target = receiptPending;
+        receiptPending = null;
+        if (!target || disposed || activeConversationRef.current !== target) return;
+        receiptInFlight = true;
+        try {
+          const response = await apiGet<any>(`/api/messages/${encodeURIComponent(target)}?limit=100`, token, { skipCache: true });
+          if (disposed || activeConversationRef.current !== target) return;
+          const confirmed = new Map<string, boolean>((response?.messages ?? []).map((raw: any) => [
+            String(raw.id), hasVisibleReadReceipt(raw, user.id),
+          ]));
+          setMessages(previous => previous.map(message => message.isOwn && confirmed.has(message.id)
+            ? { ...message, read: confirmed.get(message.id) === true } : message));
+        } catch { /* preserve current privacy-filtered receipts */ }
+        finally {
+          receiptInFlight = false;
+          if (receiptPending && !disposed) scheduleReceiptRefresh(receiptPending);
+        }
+      }, 750);
+    };
     const onRead = (data: any) => {
       if (!shouldRefreshReadReceipts(data, activeConversationRef.current, user.id)) return;
-      // A socket event only tells us a participant opened the thread; it does
-      // not prove every message was read, nor that the reader permits receipts.
-      // Ask the authenticated API for privacy-filtered receipt rows before
-      // changing any visible tick. Never mark a whole conversation as read.
-      const conversationId = data.conversationId as string;
-      void apiGet<any>(`/api/messages/${encodeURIComponent(conversationId)}?limit=100`, token)
-        .then(response => {
-          if (activeConversationRef.current !== conversationId) return;
-          const confirmed = new Map<string, boolean>(
-            (response?.messages ?? []).map((raw: any) => [
-              String(raw.id),
-              hasVisibleReadReceipt(raw, user.id),
-            ])
-          );
-          setMessages(previous => previous.map(message =>
-            message.isOwn && confirmed.has(message.id)
-              ? { ...message, read: confirmed.get(message.id) === true }
-              : message
-          ));
-        })
-        .catch(() => undefined);
+      scheduleReceiptRefresh(data.conversationId as string);
       scheduleConversationRefresh();
     };
     const onPresence = (data: any) => setConversations(previous => previous.map(conversation => {
@@ -1405,15 +1482,30 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       }
     };
     socket.on('message:new', onMessage); socket.on('message:updated', onUpdated); socket.on('message:deleted', onUpdated); socket.on('messages:read', onRead); socket.on('presence:changed', onPresence); socket.on('typing:changed', onTyping); socket.on('conversations:refresh', scheduleConversationRefresh);
+    let connectedOnce = false;
+    const onConnect = () => {
+      if (connectedOnce) {
+        scheduleConversationRefresh();
+        const conversationId = activeConversationRef.current;
+        if (conversationId) void fetchMessages(conversationId);
+      }
+      connectedOnce = true;
+    };
+    socket.on('connect', onConnect);
     socket.connect();
-    return () => { disposed = true; if (refreshTimer !== null) clearTimeout(refreshTimer); socket.off('message:new', onMessage); socket.off('message:updated', onUpdated); socket.off('message:deleted', onUpdated); socket.off('messages:read', onRead); socket.off('presence:changed', onPresence); socket.off('typing:changed', onTyping); socket.off('conversations:refresh', scheduleConversationRefresh); socket.disconnect(); stopOutgoingTyping(); };
-  }, [token, user?.id, fetchConversations, normalizeMessage]);
+    return () => { disposed = true; socket.off('connect', onConnect); if (readTimer !== null) clearTimeout(readTimer); if (receiptTimer !== null) clearTimeout(receiptTimer); if (refreshTimer !== null) clearTimeout(refreshTimer); socket.off('message:new', onMessage); socket.off('message:updated', onUpdated); socket.off('message:deleted', onUpdated); socket.off('messages:read', onRead); socket.off('presence:changed', onPresence); socket.off('typing:changed', onTyping); socket.off('conversations:refresh', scheduleConversationRefresh); socket.disconnect(); stopOutgoingTyping(); };
+  }, [token, user?.id, fetchConversations, fetchMessages, normalizeMessage]);
 
   // Global cleanups when the chat screen unmounts.
   useEffect(() => () => {
     Object.values(typingExpiryRef.current).forEach(timer => clearTimeout(timer));
+    recordingGenerationRef.current += 1;
+    recordingOwnerRef.current = null;
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch { /* cleanup */ } }
     if (recordingStreamRef.current) recordingStreamRef.current.getTracks().forEach(track => track.stop());
     if (recordingTickRef.current) clearInterval(recordingTickRef.current);
+    if (recordingPreviewUrlRef.current) URL.revokeObjectURL(recordingPreviewUrlRef.current);
   }, []);
 
   const clearConversationLongPress = () => {
@@ -1656,9 +1748,11 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     try {
       const result = await apiPost<any>('/api/messages/send', { conversationId: activeConversation, content, type: attachments[0]?.fileType || 'TEXT', attachments, replyToId: activeReply?.id }, token);
       const saved = normalizeMessage(result.data ?? result.message ?? result);
-      setMessages(previous => [...previous.filter(item => item.id !== pendingId && item.id !== saved.id), saved]);
+      if (activeConversationRef.current === activeConversation) {
+        setMessages(previous => [...previous.filter(item => item.id !== pendingId && item.id !== saved.id), saved]);
+        setReplyingTo(null);
+      }
       fetchConversations();
-      setReplyingTo(null);
     } catch (err: any) {
       setMessages(previous => previous.map(item => item.id === pendingId ? { ...item, pending: false, failed: true } : item));
       showToast?.({ type: 'error', title: 'Message not sent', message: errorMessage(err, { action: 'send the message', context: 'message', fallback: 'Tap retry to send again.' }) });
@@ -2219,7 +2313,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       setMessages(previous => previous.filter(item => item.id !== message.id));
       await uploadAndSendMedia(drafts, message.text || '', undefined);
     } else {
-      await sendCurrentMessage(message.text, message.attachments || []);
+      // Remove the old failed bubble when its replacement retry is initiated.
+      setMessages(previous => previous.filter(item => item.id !== message.id));
+      try { await sendCurrentMessage(message.text, message.attachments || []); }
+      catch { /* sendCurrentMessage preserves the replacement failed bubble */ }
     }
   };
 
@@ -3112,7 +3209,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   if (loading) {
     return (
       <div role="status" aria-label="Loading chats" aria-busy="true" className="grid h-[var(--chat-viewport-height,100dvh)] w-screen grid-cols-1 overflow-hidden bg-[var(--background)] md:grid-cols-[minmax(300px,360px)_1fr]">
-        <div className="border-r border-white/[0.08] bg-[#0d0d0f] p-4"><div className="h-8 w-24 animate-pulse bg-white/[0.08]" /><div className="mt-5 h-10 animate-pulse bg-white/[0.05]" />{[1,2,3,4,5].map(item => <div key={item} className="mt-4 flex gap-3"><div className="h-11 w-11 animate-pulse rounded-full bg-white/[0.06]"/><div className="flex-1"><div className="h-3 w-2/3 animate-pulse bg-white/[0.06]"/><div className="mt-2 h-3 animate-pulse bg-white/[0.04]"/></div></div>)}</div>
+        <div className="border-r border-white/[0.08] bg-[var(--background)] p-4"><div className="h-8 w-24 animate-pulse bg-white/[0.08]" /><div className="mt-5 h-10 animate-pulse bg-white/[0.05]" />{[1,2,3,4,5].map(item => <div key={item} className="mt-4 flex gap-3"><div className="h-11 w-11 animate-pulse rounded-full bg-white/[0.06]"/><div className="flex-1"><div className="h-3 w-2/3 animate-pulse bg-white/[0.06]"/><div className="mt-2 h-3 animate-pulse bg-white/[0.04]"/></div></div>)}</div>
         <div className="hidden place-items-center md:grid"><Loader2 size={22} className="animate-spin text-white/30" /></div>
       </div>
     );
@@ -3121,8 +3218,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   if (error && loadedConversationSession.current !== token) {
     return (
       <div role="alert" className="flex h-[var(--chat-viewport-height,100dvh)] w-screen flex-col items-center justify-center overflow-hidden bg-[var(--background)] px-5 text-center">
-        <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center mb-4">
-          <Loader2 size={24} className="text-red-400" />
+        <div className="w-16 h-16 rounded-2xl bg-[var(--error-bg)] border border-[var(--error-border)] flex items-center justify-center mb-4">
+          <Loader2 size={24} className="text-[var(--error)]" />
         </div>
         <h3 className="text-[var(--text-primary)] font-medium text-lg mb-1">Couldn&apos;t load your chats.</h3>
         <p className="text-[var(--text-secondary)] text-sm mb-4">{error}</p>
@@ -3136,14 +3233,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       initial={reduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       className={cn(
-        'chat-screen fixed inset-x-0 top-[var(--chat-viewport-offset,0px)] bottom-0 z-10 flex min-h-0 w-screen max-w-none overflow-hidden overscroll-none bg-[#050505]',
-        activeConv?.type === 'direct' && 'vanta-messaging-theme',
+        'chat-screen fixed inset-x-0 top-[var(--chat-viewport-offset,0px)] h-[var(--chat-viewport-height,100dvh)] bottom-auto z-10 flex min-h-0 w-full max-w-none overflow-hidden overscroll-none bg-[var(--background)]',
+        'vanta-messaging-theme',
         activeConv?.type === 'direct' && !showMobileList && 'vanta-direct-screen h-[var(--chat-viewport-height,100dvh)] bottom-auto'
       )}
     >
       {/* Conversation List */}
       <div className={cn(
-        'flex h-full min-h-0 w-full shrink-0 flex-col border-r border-white/[0.08] bg-[#0d0d0f] md:w-[360px] md:max-w-[38vw]',
+        'vanta-chat-list flex h-full min-h-0 w-full shrink-0 flex-col border-r border-[var(--border)] bg-[var(--background)] md:w-[360px] md:max-w-[38vw]',
         !showMobileList && 'hidden md:flex'
       )}>
         {/* Header */}
@@ -3167,7 +3264,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               placeholder="Search chats"
-              className="w-full rounded-lg border border-white/[0.08] bg-[#161616] py-2.5 pl-9 pr-4 text-sm text-white placeholder-gray-500 outline-none transition-all"
+              className="w-full rounded-lg border border-white/[0.08] bg-[var(--surface-secondary)] py-2.5 pl-9 pr-4 text-sm text-white placeholder-gray-500 outline-none transition-all"
             />
           </div>
           <div className="mt-2 grid grid-cols-5 gap-1 rounded-lg bg-white/[0.035] p-0.5" role="tablist" aria-label="Conversation types">
@@ -3226,7 +3323,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   {conv.type === 'direct' && conv.online && (
                     <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#0a0a0f]" />
                   )}
-                  {conv.type !== 'direct' && <span className="absolute -top-1 -right-1 rounded-full border border-white/10 bg-[#161616] p-1 text-white/50">{conv.type === 'channel' ? <Megaphone size={9} /> : <Users size={9} />}</span>}
+                  {conv.type !== 'direct' && <span className="absolute -top-1 -right-1 rounded-full border border-white/10 bg-[var(--surface-secondary)] p-1 text-white/50">{conv.type === 'channel' ? <Megaphone size={9} /> : <Users size={9} />}</span>}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between">
@@ -3281,8 +3378,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
       {/* Chat Window */}
       <div className={cn(
-        'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#050505]',
+        'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--background)]',
         activeConv?.type === 'direct' && 'vanta-direct-chat',
+        activeConv?.type === 'group' && 'vanta-group-chat',
         activeConv?.type === 'channel' && 'vanta-channel-screen',
         showMobileList && 'hidden md:flex'
       )}>
@@ -3308,7 +3406,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 </div>
               </header>
             ) : (
-              <header className={cn("relative z-20 flex h-14 min-h-14 shrink-0 items-center gap-2 border-b border-white/[0.08] bg-[#1F2630] px-3")}>
+              <header className={cn("relative z-20 flex h-14 min-h-14 shrink-0 items-center gap-2 border-b border-white/[0.08] bg-[var(--background)] px-3")}>
                 <button type="button" onClick={closeMessageSelection} aria-label="Exit message selection" className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/75 transition hover:bg-white/[0.07] hover:text-white"><X size={20}/></button>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-white">{selectedMessageIds.size} selected</p>
@@ -3317,7 +3415,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 <button type="button" onClick={() => setSelectedMessageIds(current => messages.filter(message => !message.pending).every(message => current.has(message.id)) ? new Set() : new Set(messages.filter(message => !message.pending).map(message => message.id)))} className="rounded-full px-3 py-2 text-[11px] font-semibold text-[#f2c75c] transition hover:bg-[#d6a83f]/10">{messages.filter(message => !message.pending).every(message => selectedMessageIds.has(message.id)) ? "Clear all" : "Select all shown"}</button>
               </header>
             ))}
-            <header className={cn("relative z-20 flex h-14 min-h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#0d0d0f]/95 px-3 backdrop-blur-xl", selectedMessageIds.size > 0 && "hidden", activeConv.type === 'direct' && 'vanta-direct-header', activeConv.type === 'channel' && 'vanta-channel-header')}>
+            <header className={cn("relative z-20 flex h-14 min-h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[var(--background)] px-3 backdrop-blur-xl", selectedMessageIds.size > 0 && "hidden", activeConv.type === 'direct' && 'vanta-direct-header', activeConv.type === 'channel' && 'vanta-channel-header')}>
               <div className="flex min-w-0 items-center gap-3">
                 <button
                   onClick={handleCloseConversation}
@@ -3411,7 +3509,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
             </div>}
             {/* Messages: the jump control is outside the scrolling content. */}
             <div className="relative flex min-h-0 flex-1 flex-col">
-            <div ref={messagesViewportRef} className={cn("relative min-h-0 flex-1 touch-pan-y overscroll-contain overflow-x-hidden overflow-y-auto scrollbar-hide bg-[#050505] px-3 py-4 pb-6 [overflow-anchor:none] [-webkit-overflow-scrolling:touch]", activeConv.type === 'direct' && 'vanta-direct-wallpaper', activeConv.type === 'direct' && selectedMessageIds.size > 0 && 'vanta-direct-selection-mode', activeConv.type === 'channel' && 'vanta-channel-viewport', selectedMessageIds.size > 0 && "pt-4 pb-4")}>
+            <div ref={messagesViewportRef} className={cn("relative min-h-0 flex-1 touch-pan-y overscroll-contain overflow-x-hidden overflow-y-auto scrollbar-hide bg-[var(--background)] px-3 py-4 pb-6 [overflow-anchor:none] [-webkit-overflow-scrolling:touch]", activeConv.type === 'direct' && 'vanta-direct-wallpaper', activeConv.type === 'direct' && selectedMessageIds.size > 0 && 'vanta-direct-selection-mode', activeConv.type === 'channel' && 'vanta-channel-viewport', selectedMessageIds.size > 0 && "pt-4 pb-4")}>
               <div ref={messagesContentRef} className={activeConv.type === 'direct' ? 'min-h-full' : 'contents'}>
               {messageCursor && <div className="flex justify-center"><button onClick={loadOlderMessages} disabled={loadingOlder} className="rounded-full bg-white/[0.05] px-3 py-1 text-[10px] text-white/50 disabled:opacity-50">{loadingOlder ? 'Loading…' : 'Load older messages'}</button></div>}
               {messages.length === 0 && (messageLoad?.id !== activeConv.id || messageLoad.state === 'loading') ? (
@@ -3453,7 +3551,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   const reactionButtons = (msg.reactions && msg.reactions.length > 0 && <div className={cn('mt-1 flex flex-wrap gap-1', activeConv.type !== 'channel' && msg.isOwn && 'justify-end')}>{Array.from(new Set(msg.reactions.map(item => item.reaction))).map(reaction => {
                     const mine = Boolean(msg.reactions?.some(item => item.reaction === reaction && item.userId === user?.id));
                     const count = msg.reactions?.filter(item => item.reaction === reaction).length ?? 0;
-                    return <button key={reaction} type="button" onClick={() => void reactToMessage(msg, reaction)} aria-pressed={mine} aria-label={`${mine ? 'Remove' : 'Add'} reaction ${reaction}, ${count} total`} disabled={selectedMessageIds.size > 0 || !!msg.pending || !!msg.deletedAt || (!visibleReactions.includes(reaction as typeof COMMUNITY_REACTIONS[number]) && !mine)} className={cn('rounded-full border border-white/10 px-2 text-xs disabled:opacity-60',activeConv.type === 'channel' ? 'bg-black/20 py-1' : 'bg-[#161616] py-0.5', activeConv.type === 'direct' && 'vanta-chat-reaction-chip', activeConv.type === 'direct' && mine && 'vanta-chat-reaction-mine')}>{reaction} {count}</button>;
+                    return <button key={reaction} type="button" onClick={() => void reactToMessage(msg, reaction)} aria-pressed={mine} aria-label={`${mine ? 'Remove' : 'Add'} reaction ${reaction}, ${count} total`} disabled={selectedMessageIds.size > 0 || !!msg.pending || !!msg.deletedAt || (!visibleReactions.includes(reaction as typeof COMMUNITY_REACTIONS[number]) && !mine)} className={cn('rounded-full border border-white/10 px-2 text-xs disabled:opacity-60',activeConv.type === 'channel' ? 'bg-black/20 py-1' : 'bg-[var(--surface-secondary)] py-0.5', activeConv.type === 'direct' && 'vanta-chat-reaction-chip', activeConv.type === 'direct' && mine && 'vanta-chat-reaction-mine')}>{reaction} {count}</button>;
                   })}</div>);
                   const channelTimestamp = <span className="inline-flex items-center gap-1 whitespace-nowrap">{msg.pinnedAt && <Pin size={11} aria-label="Pinned"/>}{currentDate.toLocaleTimeString('en-US', {hour:'numeric',minute:'2-digit',hour12:true})}{msg.isOwn && (msg.failed ? <button type="button" onClick={() => retryFailedMessage(msg)} className="text-red-200">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : null)}</span>;
                   // Direct chats stay private and compact: no role badges, and
@@ -3615,7 +3713,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                                         <button
                                           type="button"
                                           onClick={() => openMediaViewer({ ...att, url: att.url!, ...(messageAlbum.length > 0 && (activeConv.type === 'direct' || messageAlbum.length > 1 || att.fileType === 'IMAGE') ? {album: messageAlbum, initialIndex: Math.max(0,mediaAtts.slice(0,index).filter(a=>Boolean(a.url)).length), caption: presentation.text} : {}) })}
-                                          className={cn('group block h-full w-full text-left', compactExpression ? 'bg-transparent' : 'bg-[#0d0d0f]')}
+                                          className={cn('group block h-full w-full text-left', compactExpression ? 'bg-transparent' : 'bg-[var(--surface)]')}
                                           aria-label={`Open ${att.fileName || (att.fileType === 'VIDEO' ? 'video' : 'image')} in media viewer`}
                                         >
                                           {activeConv.type === 'channel' ? <ChannelMediaPreview url={att.url} type={att.fileType} name={att.fileName}/> : activeConv.type === 'direct' ? <ChatMediaTile key={att.url} url={att.url} fileType={att.fileType} fileName={att.fileName} contain={total === 1} transparent={compactExpression}/> : att.fileType === 'VIDEO' ? (
@@ -3679,7 +3777,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       wasNearBottomRef.current = true;
                       setPendingNewMessage(false);
                     }}
-                    className="pointer-events-auto rounded-full border border-[#d6a83f]/40 bg-[#161616]/95 px-4 py-2 text-[11px] font-semibold text-[#f2c75c] shadow-lg backdrop-blur-xl transition hover:bg-[#1c1c1c]"
+                    className="pointer-events-auto rounded-full border border-[#d6a83f]/40 bg-[var(--surface-secondary)] px-4 py-2 text-[11px] font-semibold text-[#f2c75c] shadow-lg backdrop-blur-xl transition hover:bg-[#1c1c1c]"
                   >
                     New messages ↓
                   </button>
@@ -3725,7 +3823,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   </span>
                   <div className="min-w-0 flex-1">
                     {recordingState === 'ready' && recordingPreviewUrlRef.current ? (
-                      <VoiceNotePlayer src={recordingPreviewUrlRef.current} name="voice-note" />
+                      <VoiceNotePlayer src={recordingPreviewUrlRef.current} name="voice-note" localBlob={recordingBlobRef.current ?? undefined} recordedDuration={recordingDuration} />
                     ) : (
                       <>
                         <p className="text-xs font-medium text-white/80">{recordingState === 'recording' ? 'Recording voice note…' : recordingState === 'uploading' ? 'Uploading voice note…' : 'Voice note ready'}</p>
@@ -3792,7 +3890,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               {showAttachmentSheet && (
                 <>
                   <button type="button" aria-label="Close attachment picker" onClick={() => setShowAttachmentSheet(false)} className="fixed inset-0 z-[60] bg-black/60" />
-                  <section role="dialog" aria-modal="true" aria-label="Choose an attachment" className="vanta-chat-attachment-sheet fixed inset-x-0 bottom-0 z-[70] flex h-[min(68dvh,640px)] flex-col overflow-hidden rounded-t-[26px] bg-[#17232e] shadow-[0_-16px_60px_rgba(0,0,0,0.55)]">
+                  <section role="dialog" aria-modal="true" aria-label="Choose an attachment" className="vanta-chat-attachment-sheet fixed inset-x-0 bottom-0 z-[70] flex h-[min(68dvh,640px)] max-h-[var(--chat-viewport-height,100dvh)] flex-col overflow-hidden rounded-t-[26px] bg-[var(--surface)] shadow-[0_-16px_60px_rgba(0,0,0,0.55)]">
                     <div className="flex h-10 shrink-0 items-center justify-center">
                       <span className="h-1.5 w-14 rounded-full bg-white/20" aria-hidden="true" />
                     </div>
@@ -3839,7 +3937,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       <button type="button" disabled={pollSubmitting} onClick={() => setPollDraft(null)} className="text-xs font-medium text-white/55">Cancel</button>
                     </header>
                     <fieldset disabled={pollSubmitting || specialSending} className="min-w-0">
-                    <input value={pollDraft.question} onChange={event => setPollDraft(draft => draft ? { ...draft, question: event.target.value } : draft)} maxLength={200} placeholder="Ask a question" className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#161616] px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#d6a83f]/40" />
+                    <input value={pollDraft.question} onChange={event => setPollDraft(draft => draft ? { ...draft, question: event.target.value } : draft)} maxLength={200} placeholder="Ask a question" className="h-11 w-full rounded-xl border border-white/[0.08] bg-[var(--surface-secondary)] px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#d6a83f]/40" />
                     <div className="mt-3 flex items-center gap-3">
                       <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg bg-white/[0.06] px-3 text-xs font-medium text-white/80 hover:bg-white/[0.1]">
                         <ImageIcon size={15} /> Add image
@@ -3856,7 +3954,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     <div className="mt-2 flex flex-col gap-2">
                       {pollDraft.options.map((option, optionIndex) => (
                         <div key={optionIndex} className="flex items-center gap-2">
-                          <input value={option} onChange={event => setPollDraft(draft => draft ? { ...draft, options: draft.options.map((value, index) => index === optionIndex ? event.target.value : value) } : draft)} maxLength={100} placeholder={`Option ${optionIndex + 1}`} className="h-10 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#161616] px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#d6a83f]/40" />
+                          <input value={option} onChange={event => setPollDraft(draft => draft ? { ...draft, options: draft.options.map((value, index) => index === optionIndex ? event.target.value : value) } : draft)} maxLength={100} placeholder={`Option ${optionIndex + 1}`} className="h-10 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[var(--surface-secondary)] px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#d6a83f]/40" />
                           {pollDraft.options.length > 2 && <button type="button" onClick={() => setPollDraft(draft => draft ? { ...draft, options: draft.options.filter((_, index) => index !== optionIndex) } : draft)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.06] text-white/50" aria-label="Remove option"><X size={14}/></button>}
                         </div>
                       ))}
@@ -4080,7 +4178,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         </>
       )}
 
-      {activeConv && detailsOpen && <motion.aside initial={false} animate={{ x: 0 }} exit={{ x: 0 }} transition={{ duration: 0 }} className={cn("fixed inset-0 z-50 h-[var(--chat-viewport-height,100dvh)] w-full overscroll-contain md:left-0 md:right-0 md:w-full", activeConv.type === 'direct' ? 'vanta-direct-info-shell overflow-hidden' : 'vanta-conversation-info overflow-y-auto border-l border-white/[0.08] bg-[#1F2630]', activeConv.type === 'channel' && 'vanta-channel-info')}>
+      {activeConv && detailsOpen && <motion.aside initial={false} animate={{ x: 0 }} exit={{ x: 0 }} transition={{ duration: 0 }} className={cn("fixed inset-0 z-50 h-[var(--chat-viewport-height,100dvh)] w-full overscroll-contain md:left-0 md:right-0 md:w-full", activeConv.type === 'direct' ? 'vanta-direct-info-shell overflow-hidden' : 'vanta-conversation-info overflow-y-auto border-l border-[var(--border)] bg-[var(--background)]', activeConv.type === 'channel' && 'vanta-channel-info')}>
         {memberBrowserOpen && activeConv.type !== 'direct' ? <section role="dialog" aria-modal="true" aria-label={activeConv.type === 'group' ? 'Group members' : 'Channel administrators'} className="fixed inset-0 z-[60] flex h-[var(--chat-viewport-height,100dvh)] flex-col bg-[#1F2630]"><header className="flex min-h-16 items-center gap-3 border-b border-white/[0.08] px-3 pt-[max(0px,env(safe-area-inset-top))]"><button type="button" onClick={() => setMemberBrowserOpen(false)} className="btn-icon h-10 w-10 shrink-0" aria-label="Back to information"><ArrowLeft size={18}/></button><div className="min-w-0 flex-1"><h2 className="text-sm font-semibold text-white">{activeConv.type === 'group' ? 'Members' : 'Administrators'}</h2><p className="mt-0.5 text-[10px] text-white/35">{activeConv.type === 'group' ? managedEntity?._count?.members ?? activeConv.memberCount ?? activeConv.participants?.length ?? 0 : managedEntity?.members?.filter((member: any) => ['OWNER','ADMIN','MODERATOR'].includes(member.role)).length ?? 0} {activeConv.type === 'group' ? 'people in this group' : 'channel administrators'}</p></div></header><div className="border-b border-white/[0.07] p-3"><div className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#151517] px-3"><Search size={15} className="shrink-0 text-white/35"/><input type="search" aria-label={activeConv.type === 'group' ? 'Find a member' : 'Find an administrator'} value={memberBrowserQuery} onChange={event => { setMemberBrowserQuery(event.target.value); setMemberBrowserLimit(50); }} placeholder={activeConv.type === 'group' ? 'Find a member' : 'Find an administrator'} className="h-11 min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/30"/></div></div><div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(20px,env(safe-area-inset-bottom))]"><div className="divide-y divide-white/[0.06]">{visibleBrowserPeople.slice(0, memberBrowserLimit).map((member: any) => { const person = member.user || member; const role = member.role || member.membershipRole; return <div key={member.userId || person.id} className="flex min-h-12 items-center gap-3 py-2"><Avatar src={person.avatar} alt={person.username || person.fullName || 'Member'} size="sm"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-white/85">{person.fullName || person.username || 'Member'}</p><p className="mt-0.5 truncate text-[11px] text-white/35">{person.username ? `@${person.username}` : ''}</p></div>{role && role !== 'MEMBER' && <span className="rounded-full bg-[#d6a83f]/10 px-2 py-1 text-[9px] font-semibold uppercase tracking-wide text-[#d6a83f]">{role.toLowerCase()}</span>}</div>; })}{visibleBrowserPeople.length > memberBrowserLimit && <button type="button" onClick={() => setMemberBrowserLimit(n => n + 50)} className="min-h-12 w-full text-sm font-medium text-[#f2c75c]">Show more people</button>}{visibleBrowserPeople.length === 0 && <p className="py-10 text-center text-xs text-white/35">{memberBrowserQuery ? 'No matching people found.' : 'Member details are unavailable.'}</p>}</div></div></section> : <>{activeConv.type !== 'direct' && <div className="vanta-community-compact-header sticky top-0 z-10 grid min-h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center border-b border-white/[0.08] bg-[#1F2630]/95 px-3 pt-[max(0px,env(safe-area-inset-top))] backdrop-blur-xl"><button onClick={() => closeChatSubview(() => setDetailsOpen(false))} className="btn-icon h-10 w-10 shrink-0" aria-label={`Close ${activeConv.type === 'group' ? 'group' : 'channel'} information`}><ArrowLeft size={18}/></button><div className="min-w-0 text-center"><h2 className="truncate text-sm font-semibold text-white">{activeConv.type === 'group' ? 'Group info' : 'Channel info'}</h2></div>{canEditEntity ? <button onClick={() => void openEntityEditor()} className="btn-icon h-10 w-10 shrink-0 text-[#f2c75c]" aria-label={`Manage ${activeConv.type === 'group' ? 'group' : 'channel'}`} title={`Manage ${activeConv.type === 'group' ? 'group' : 'channel'}`}><Pencil size={16}/></button> : <span className="h-10 w-10 shrink-0" aria-hidden="true"/>}</div>}
         {activeConv.type === 'direct' ? <><DirectConversationInfo
           key={activeConv.id}
@@ -4196,7 +4294,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         {deleteSelectedConfirmOpen && <DeleteConfirmDialog title="Delete selected messages" description={activeConv?.type === 'channel' ? 'These posts will be removed for everyone in the channel.' : 'By default this removes the selected messages only for you.'} confirmLabel={activeConv?.type === 'channel' ? 'Delete for everyone' : 'Delete'} checkboxLabel={activeConv?.type !== 'channel' && messages.some(message => selectedMessageIds.has(message.id) && message.isOwn) ? (activeConv?.type === "direct" ? "Also delete for @" + (activeConv.username || activeConv.name) : "Also delete for everyone") : undefined} checkboxChecked={deleteForEveryone} onCheckboxChange={setDeleteForEveryone} onCancel={() => { setDeleteSelectedConfirmOpen(false); setDeleteForEveryone(false); }} onConfirm={() => void confirmDeleteSelectedMessages()} />}
         {editEntityOpen && activeConv && activeConv.type !== 'direct' && (<>
           <div onClick={() => closeChatSubview(() => setEditEntityOpen(false))} className="fixed inset-0 z-[70] bg-black/60" aria-label="Close management" />
-          <motion.div initial={false} animate={{ opacity: 1 }} exit={{ opacity: 1 }} className="fixed inset-0 z-[70] pointer-events-none"><motion.div initial={false} animate={{ x: 0 }} exit={{ x: 0 }} transition={{ duration: 0 }} className={cn("vanta-entity-settings pointer-events-auto ml-auto h-[var(--chat-viewport-height,100dvh)] w-full max-w-none overflow-y-auto overscroll-contain border-0 bg-[#1F2630] pb-[max(16px,env(safe-area-inset-bottom))]", activeConv.type === 'channel' && 'vanta-channel-settings')}>
+          <motion.div initial={false} animate={{ opacity: 1 }} exit={{ opacity: 1 }} className="fixed inset-0 z-[70] pointer-events-none"><motion.div initial={false} animate={{ x: 0 }} exit={{ x: 0 }} transition={{ duration: 0 }} className={cn("vanta-entity-settings pointer-events-auto ml-auto h-[var(--chat-viewport-height,100dvh)] w-full max-w-none overflow-y-auto overscroll-contain border-0 bg-[var(--background)] pb-[max(16px,env(safe-area-inset-bottom))]", activeConv.type === 'channel' && 'vanta-channel-settings')}>
           <header className="vanta-community-compact-header sticky top-0 z-10 flex min-h-12 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#1F2630]/95 px-4 pt-[max(0px,env(safe-area-inset-top))] backdrop-blur-xl"><button onClick={() => { if (activeConv.type === 'channel' && entitySettingsTab !== 'hub') { setEntitySettingsTab('hub'); setOwnershipConfirm(null); setOwnershipAcknowledged(false); } else closeChatSubview(() => setEditEntityOpen(false)); }} className="btn-icon h-11 w-11 shrink-0" aria-label={activeConv.type === 'channel' && entitySettingsTab !== 'hub' ? 'Back to manage channel' : 'Close management'}><ArrowLeft size={18}/></button><div className="min-w-0 text-center"><h2 className="text-sm font-semibold text-[#f5f5f5]">{activeConv.type === 'group' ? 'Group settings' : ({hub:'Manage Channel',info:'Edit Channel',people:'Subscribers',permissions:'Permissions',engagement:'Reactions & welcome',ownership:'Transfer Ownership',insights:'Channel Statistics'} as const)[entitySettingsTab]}</h2><p className="text-[9px] uppercase tracking-[.16em] text-[#d6a83f]">{isManagedOwner ? 'Owner controls' : 'Administrator controls'}</p></div>{entitySettingsTab === 'info' && canEditEntityInfo ? <button onClick={saveEntityChanges} disabled={isSavingEntity || isUploadingAvatar || !editName.trim()} className="btn-gold-ghost h-9 px-4 text-xs disabled:opacity-40 font-semibold">{isSavingEntity ? <Loader2 size={15} className="animate-spin"/> : 'Save'}</button> : <span className="w-12 shrink-0" aria-hidden="true"/>}</header>
           <div className="mx-auto w-full max-w-2xl px-3.5">
             {activeConv.type === 'channel' ? entitySettingsTab === 'hub' && <ChannelManagementHub name={managedEntity?.name || activeConv.name} avatar={managedEntity?.avatar || activeConv.avatar} description={managedEntity?.description || activeConv.description} count={managedEntity?._count?.members ?? activeConv.memberCount} allowed={([

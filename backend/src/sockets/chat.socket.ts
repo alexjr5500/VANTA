@@ -85,7 +85,7 @@ async function getDirectCallPeer(conversationId: string, userId: string): Promis
   }
 }
 
-export async function broadcastMessageEvent(conversationId: string, event: string, payload: unknown) {
+export async function broadcastMessageEvent(conversationId: string, event: string, payload: unknown, legacyEvent?: string) {
   if (!chatIO) return;
   const participants = await chatService.getParticipantIds(conversationId);
   const raw = payload && typeof payload === 'object' ? payload as { id?: string; replyTo?: { id?: string } } : null;
@@ -102,18 +102,25 @@ export async function broadcastMessageEvent(conversationId: string, event: strin
         delete (safePayload as Record<string, unknown>).hiddenBy;
       }
       chatIO.to(`user_${participantId}`).emit(event, safePayload);
+      if (legacyEvent) chatIO.to(`user_${participantId}`).emit(legacyEvent, safePayload);
     }
     chatIO.to(`user_${participantId}`).emit('conversations:refresh', { conversationId });
   }
-  // Keep every participant's Chat unread badge authoritative and realtime.
-  await emitChatUnreadCounts(conversationId);
+  // Edits, reactions and pins cannot change unread counts. Reads only change
+  // the reader's count, not every participant's count.
+  if (event === 'message:new' || event === 'message:deleted') {
+    await emitChatUnreadCounts(conversationId, participants);
+  } else if (event === 'messages:read' && payload && typeof payload === 'object' && 'readerId' in payload) {
+    const readerId = payload.readerId;
+    if (typeof readerId === 'string' && participants.includes(readerId)) await emitChatUnreadCounts(conversationId, [readerId]);
+  }
 }
 
 export async function emitLocalMessageHidden(conversationId: string, messageId: string, userId: string) {
   if (!chatIO) return;
   chatIO.to(`user_${userId}`).emit('message:deleted', { id: messageId, conversationId, deletedAt: new Date().toISOString() });
   chatIO.to(`user_${userId}`).emit('conversations:refresh', { conversationId });
-  await emitChatUnreadCounts(conversationId);
+  await emitChatUnreadCounts(conversationId, [userId]);
 }
 
 /**
@@ -121,14 +128,18 @@ export async function emitLocalMessageHidden(conversationId: string, messageId: 
  * participants. Single realtime source of truth for the Chat badge; clients
  * apply the value directly so duplicate events can never double-count.
  */
-export async function emitChatUnreadCounts(conversationId: string) {
+export async function emitChatUnreadCounts(conversationId: string, knownParticipants?: readonly string[]) {
   if (!chatIO) return;
   try {
-    const participantIds = await chatService.getParticipantIds(conversationId);
-    await Promise.all(participantIds.map(async participantId => {
-      const count = await chatService.getUnreadCount(participantId);
-      chatIO.to(`user_${participantId}`).emit('chat_unread_count', { count });
-    }));
+    const participantIds = knownParticipants ?? await chatService.getParticipantIds(conversationId);
+    // Bound database concurrency rather than launching two queries for every
+    // member of a large channel simultaneously.
+    for (let offset = 0; offset < participantIds.length; offset += 16) {
+      await Promise.all(participantIds.slice(offset, offset + 16).map(async participantId => {
+        const count = await chatService.getUnreadCount(participantId);
+        chatIO.to(`user_${participantId}`).emit('chat_unread_count', { count });
+      }));
+    }
   } catch (error) {
     console.error('[chat] emitChatUnreadCounts failed:', error);
   }
@@ -205,16 +216,16 @@ export const handleChatSocket = (io: Server, cluster?: { ready: () => boolean })
     });
 
     socket.on('leave_conversation', async (conversationId: string) => {
-      if (await chatService.isParticipant(conversationId, userId)) socket.leave(`conversation_${conversationId}`);
+      // Leaving a room must remain possible after membership has been revoked.
+      if (typeof conversationId === 'string') socket.leave(`conversation_${conversationId}`);
     });
 
     socket.on('send_message', async (data) => {
       const { conversationId, content } = data;
       try {
         const message = await chatService.sendMessage(conversationId, userId, content);
-        await broadcastMessageEvent(conversationId, 'message:new', message);
+        await broadcastMessageEvent(conversationId, 'message:new', message, 'receive_message');
         await chatService.dispatchRecipientNotifications(message);
-        io.to(`conversation_${conversationId}`).emit('receive_message', message);
         socket.emit('message_sent', message);
       } catch (error) {
         console.error('Error sending message via service:', error);
@@ -232,23 +243,33 @@ export const handleChatSocket = (io: Server, cluster?: { ready: () => boolean })
         });
         return settings?.typingIndicators !== false;
       } catch {
-        return true;
+        return false;
       }
     };
 
+    // Only current participants receive typing events, even if a removed
+    // member still has a socket in the old conversation room.
+    const emitTyping = async (conversationId: string, event: string, typing?: boolean) => {
+      if (typeof conversationId !== 'string' || !await chatService.isParticipant(conversationId, userId) || !await canSignalTyping()) return;
+      const rooms = (await chatService.getParticipantIds(conversationId)).filter(id => id !== userId).map(id => `user_${id}`);
+      if (rooms.length) socket.to(rooms).emit(event, { conversationId, userId, ...(typing === undefined ? {} : { typing }) });
+    };
+
     socket.on('typing', async (data) => {
-      const { conversationId } = data;
-      if (await chatService.isParticipant(conversationId, userId) && await canSignalTyping()) socket.to(`conversation_${conversationId}`).emit('user_typing', { userId, conversationId });
+      await emitTyping(data?.conversationId, 'user_typing').catch(() => undefined);
     });
-    socket.on('typing:start', async (data) => { if (await chatService.isParticipant(data?.conversationId, userId) && await canSignalTyping()) socket.to(`conversation_${data.conversationId}`).emit('typing:changed', { ...data, userId, typing: true }); });
-    socket.on('typing:stop', async (data) => { if (await chatService.isParticipant(data?.conversationId, userId) && await canSignalTyping()) socket.to(`conversation_${data.conversationId}`).emit('typing:changed', { ...data, userId, typing: false }); });
+    socket.on('typing:start', async (data) => { await emitTyping(data?.conversationId, 'typing:changed', true).catch(() => undefined); });
+    socket.on('typing:stop', async (data) => { await emitTyping(data?.conversationId, 'typing:changed', false).catch(() => undefined); });
 
     socket.on('read_messages', async (data) => {
       const { conversationId } = data;
       try {
         const result = await chatService.markMessagesAsRead(conversationId, userId);
-        await broadcastMessageEvent(conversationId, 'messages:read', { conversationId, readerId: userId, count: result.count });
-        socket.to(`conversation_${conversationId}`).emit('messages_read', { conversationId, readerId: userId, count: result.count });
+        if (!result.receiptsHidden && result.count > 0) {
+          await broadcastMessageEvent(conversationId, 'messages:read', { conversationId, readerId: userId, count: result.count }, 'messages_read');
+        } else {
+          await emitChatUnreadCounts(conversationId, [userId]);
+        }
         // Sync the recipient-side Notification badge with chat read state.
         await notificationService.markConversationNotificationsRead(userId, conversationId);
       } catch (error) {
@@ -305,6 +326,8 @@ export const handleChatSocket = (io: Server, cluster?: { ready: () => boolean })
         });
       } catch (error) {
         console.error('[chat] failed to persist call session:', error?.message || error);
+        // A rejected or unpersisted call must never ring or bypass call privacy.
+        return;
       }
 
       // Realtime ring for online callees (existing in-app UX) — never blocks an
@@ -322,14 +345,20 @@ export const handleChatSocket = (io: Server, cluster?: { ready: () => boolean })
       // OS-level push: rings the callee's devices EVEN when the app is closed,
       // backgrounded, locked, or recently terminated.
       try {
-        await pushNotificationService.notifyIncomingCall(calleeId, {
+        const deliveries = await pushNotificationService.notifyIncomingCall(calleeId, {
           callId,
           conversationId,
           callerId: userId,
           type: callType,
           callerName: caller?.fullName || caller?.username,
         });
-        console.log(JSON.stringify({ event: 'incoming_call_push_sent', callId, callerId: userId, calleeId }));
+        console.log(JSON.stringify({ event: 'incoming_call_push_result', callId, callerId: userId, calleeId,
+          sent: deliveries.filter(delivery => delivery.status === 'SENT').length,
+          failed: deliveries.filter(delivery => delivery.status === 'FAILED').length,
+          skipped: deliveries.filter(delivery => delivery.status === 'SKIPPED').length,
+          invalid: deliveries.filter(delivery => delivery.status === 'INVALID_TOKEN').length,
+          targets: deliveries.length,
+        }));
       } catch (error) {
         console.log(JSON.stringify({ event: 'incoming_call_push_failed', callId, callerId: userId, calleeId, error: (error as Error)?.message }));
       }

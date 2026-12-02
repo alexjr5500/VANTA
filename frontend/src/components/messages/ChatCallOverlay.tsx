@@ -64,12 +64,7 @@ const formatTimer = (seconds: number): string => {
  * (any tap/key/touch) until the media actually starts. This is what makes the
  * remote caller's voice audible on Android Chrome / iOS Safari / PWA.
  */
-function StreamVideo({
-  stream,
-  className,
-  muted = false,
-  mirror = false,
-}: {
+function StreamVideo({ stream, className, mirror = false }: {
   stream: MediaStream | null;
   className?: string;
   muted?: boolean;
@@ -78,49 +73,46 @@ function StreamVideo({
   const ref = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
     const video = ref.current;
-    if (!video) return;
-    if (video.srcObject !== stream) video.srcObject = stream;
+    if (!video || !stream) return;
+    video.muted = true;
+    video.defaultMuted = true;
+    video.controls = false;
+    video.srcObject = stream;
     const attemptPlay = () => {
-      if (!video || video.srcObject !== stream) return;
-      if (video.paused || video.ended) {
-        void video.play().catch(() => {
-          // Playback blocked — retried on the next user gesture below.
-        });
-      }
+      if (video.srcObject === stream && video.paused) void video.play().catch(() => undefined);
     };
+    const tracks = stream.getVideoTracks();
     attemptPlay();
-    if (muted) {
-      video.muted = true;
-      return () => {
-        if (video.srcObject === stream) video.srcObject = null;
-      };
-    }
-    video.muted = false;
-    // Remote media (camera + audio) must start as soon as possible and recover
-    // from autoplay policies on the user's next interaction.
-    const resume = () => {
-      if (video && video.paused) attemptPlay();
-    };
-    window.addEventListener('pointerdown', resume, { passive: true });
-    window.addEventListener('touchstart', resume, { passive: true });
-    window.addEventListener('keydown', resume);
+    video.addEventListener('loadedmetadata', attemptPlay);
+    video.addEventListener('canplay', attemptPlay);
+    tracks.forEach(track => track.addEventListener('unmute', attemptPlay));
+    window.addEventListener('pointerdown', attemptPlay, { passive: true });
+    document.addEventListener('visibilitychange', attemptPlay);
     return () => {
-      window.removeEventListener('pointerdown', resume);
-      window.removeEventListener('touchstart', resume);
-      window.removeEventListener('keydown', resume);
-      if (video.srcObject === stream) video.srcObject = null;
+      video.removeEventListener('loadedmetadata', attemptPlay);
+      video.removeEventListener('canplay', attemptPlay);
+      tracks.forEach(track => track.removeEventListener('unmute', attemptPlay));
+      window.removeEventListener('pointerdown', attemptPlay);
+      document.removeEventListener('visibilitychange', attemptPlay);
+      if (video.srcObject === stream) { video.pause(); video.srcObject = null; }
     };
-  }, [stream, muted]);
-  return (
-    <video
-      ref={ref}
-      autoPlay
-      playsInline
-      muted={muted}
-      className={className}
-      style={mirror ? { transform: 'scaleX(-1)' } : undefined}
-    />
-  );
+  }, [stream]);
+  return <video ref={ref} autoPlay playsInline muted controls={false} disablePictureInPicture disableRemotePlayback
+    className={cn(className, 'pointer-events-none [&::-webkit-media-controls]:hidden [&::-webkit-media-controls-start-playback-button]:hidden')}
+    style={mirror ? { transform: 'scaleX(-1)' } : undefined} />;
+}
+
+function useLiveVideo(stream: MediaStream | null): boolean {
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    if (!stream) { setLive(false); return; }
+    const tracks = stream.getVideoTracks();
+    const sync = () => setLive(tracks.some(track => track.readyState === 'live' && !track.muted && track.enabled));
+    sync();
+    for (const track of tracks) for (const event of ['mute', 'unmute', 'ended']) track.addEventListener(event, sync);
+    return () => { for (const track of tracks) for (const event of ['mute', 'unmute', 'ended']) track.removeEventListener(event, sync); };
+  }, [stream]);
+  return live;
 }
 
 /** Hidden <audio> sink for VOICE calls.
@@ -161,7 +153,7 @@ function RemoteAudio({ stream }: { stream: MediaStream | null }) {
 
 function ControlIconButton({ onClick, active, label, icon, danger, positive, disabled }: { onClick: () => void; active?: boolean; label: string; icon: ReactNode; danger?: boolean; positive?: boolean; disabled?: boolean }) {
   return <button type="button" onClick={onClick} disabled={disabled} aria-label={label} aria-pressed={active} className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center text-xs text-white/90 disabled:opacity-50">
-    <span className={cn('grid h-14 w-14 max-w-full place-items-center rounded-full', danger ? 'bg-red-600 text-white' : positive ? 'bg-emerald-600 text-white' : active === false ? 'bg-[#3f255d] text-[#d8baff] ring-1 ring-[#8b5cf6]/60' : 'bg-[var(--chat-input)] text-white ring-1 ring-white/10')}>{icon}</span>
+    <span className={cn('grid h-14 w-14 max-w-full place-items-center rounded-full', danger ? 'bg-[var(--error)] text-white' : positive ? 'bg-[var(--success)] text-white' : active === false ? 'bg-[var(--active-soft)] text-[var(--active-bright)] ring-1 ring-[var(--active-border)]' : 'bg-[var(--chat-input)] text-white ring-1 ring-white/10')}>{icon}</span>
     <span className="max-w-full break-words leading-tight">{label}</span>
   </button>;
 }
@@ -204,6 +196,7 @@ export default function ChatCallOverlay(props: ChatCallOverlayProps) {
     catch { setCameraFeedback('Could not switch camera.'); }
     finally { cameraLock.current = false; setCameraBusy(false); }
   };
+  const remoteVideoLive = useLiveVideo(remoteStream);
   const showOverlay = status !== 'idle';
   if (!showOverlay) return null;
 
@@ -242,7 +235,7 @@ export default function ChatCallOverlay(props: ChatCallOverlayProps) {
           <button
             type="button"
             onClick={onEnd}
-            className="min-h-11 rounded-full bg-[var(--chat-input)] px-8 py-2.5 text-sm font-medium text-white ring-1 ring-white/10 transition hover:bg-[#38324c] active:scale-95"
+            className="min-h-11 rounded-full bg-[var(--chat-input)] px-8 py-2.5 text-sm font-medium text-white ring-1 ring-white/10 transition hover:bg-[var(--surface-hover)] active:scale-95"
           >
             Done
           </button>
@@ -267,28 +260,28 @@ return (
       {/* Top bar */}
       <div className="relative z-10 flex items-center justify-between px-4 pt-[max(16px,var(--chat-safe-top))] sm:px-6">
         <div className="flex items-center gap-2 text-xs text-[var(--chat-muted)]">
-          <span className={cn("h-2 w-2 rounded-full", status === "active" && !reconnecting ? "bg-emerald-400" : reconnecting ? "bg-amber-400" : "bg-violet-400")} />
+          <span className={cn("h-2 w-2 rounded-full", status === "active" && !reconnecting ? "bg-[var(--success)]" : reconnecting ? "bg-[var(--warning)]" : "bg-[var(--active)]")} />
           <span role="status" aria-live="polite">{connectionLabel}</span>
         </div>
         <div className="flex items-center gap-2 text-[11px] text-[var(--chat-muted)]">
           {status === 'active' && <span className="tabular-nums">{formatTimer(durationSeconds)}</span>}
-          {isVideo && status !== 'active' && <Video size={13} className="text-[#a78bfa]" />}
-          {!isVideo && status !== 'active' && <Volume2 size={13} className="text-[#a78bfa]" />}
+          {isVideo && status !== 'active' && <Video size={13} className="text-[var(--active-bright)]" />}
+          {!isVideo && status !== 'active' && <Volume2 size={13} className="text-[var(--active-bright)]" />}
         </div>
       </div>
 
       {/* Remote video / fallback content */}
       <div className="relative z-0 min-h-0 flex-1">
-        {isVideo && remoteStream ? (
+        {isVideo && remoteStream && remoteVideoLive ? (
           <StreamVideo
             stream={remoteStream}
             className="absolute inset-0 h-full w-full bg-black object-contain"
           />
         ) : (
-          <div className="absolute inset-0 grid place-items-center bg-[radial-gradient(circle_at_50%_35%,#302044_0%,#0b0b13_72%)]">
+          <div className="absolute inset-0 grid place-items-center bg-[var(--background)]">
             <div className="flex flex-col items-center gap-5 text-center">
               <div className="relative flex h-20 w-20 items-center justify-center">
-                <span className="absolute -inset-1 animate-ping rounded-full border-2 border-[#a78bfa]/25" aria-hidden="true" />
+                <span className="absolute -inset-1 animate-ping rounded-full border-2 border-[var(--active-border)]" aria-hidden="true" />
                 <Avatar
                   src={peerAvatar}
                   alt={peerName || 'Caller'}
@@ -316,12 +309,12 @@ return (
         {/* Voice calls have no <video> element, so the remote audio track must be
             routed to a dedicated <audio> sink — otherwise the caller's voice never
             becomes audible. This was the root cause of silent voice calls. */}
-        {!isVideo && (status === 'active' || status === 'connecting') && (
+        {(status === 'active' || status === 'connecting') && (
           <RemoteAudio stream={remoteStream} />
         )}
 
-        {isVideo && localStream && (status === 'active' || status === 'connecting') && (
-          <div className="absolute right-4 top-4 z-20 w-28 overflow-hidden rounded-2xl border border-white/15 bg-[#171722] shadow-2xl sm:right-6 sm:top-6 sm:w-36">
+        {isVideo && isCamOn && localStream && localStream.getVideoTracks().some(track => track.readyState === 'live' && track.enabled) && (status === 'active' || status === 'connecting') && (
+          <div className="absolute right-4 top-4 z-20 w-28 overflow-hidden rounded-2xl border border-white/15 bg-[var(--surface)] shadow-2xl sm:right-6 sm:top-6 sm:w-36">
             <StreamVideo
               stream={localStream}
               muted
@@ -333,7 +326,7 @@ return (
 
         {/* Error / permission banner */}
         {(error || permissionError || cameraFeedback) && (
-          <div className="absolute inset-x-4 bottom-28 z-20 mx-auto max-w-md rounded-2xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-center text-xs leading-relaxed text-amber-200 backdrop-blur">
+          <div className="absolute inset-x-4 bottom-28 z-20 mx-auto max-w-md rounded-2xl border border-[var(--warning-border)] bg-[var(--warning-bg)] px-4 py-3 text-center text-xs leading-relaxed text-[var(--warning)] backdrop-blur">
             <ShieldAlert size={14} className="mr-1.5 inline -translate-y-px" />
             {permissionError || error || cameraFeedback}
           </div>

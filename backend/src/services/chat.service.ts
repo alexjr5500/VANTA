@@ -618,6 +618,10 @@ export class ChatService {
     if (message.senderId !== userId && !canModerateEdit) throw new Error("Message not found or unauthorized");
     const safeContent = cleanContent(content);
     if (!safeContent) throw new Error("Message content is required");
+    if (message.conversation.type === "GROUP" && !["OWNER", "ADMIN", "MODERATOR"].includes(participant.role)) {
+      if (permissions.sendMessages === false) throw new Error("Members cannot send messages in this group");
+      if (/\b(?:https?:\/\/|www\.)\S+/i.test(safeContent) && permissions.sendLinks === false) throw new Error("Members cannot send links in this group");
+    }
     return protectPersistedMessage(await prisma.message.update({ where: { id: messageId, moderationRemovedAt: null }, data: { content: safeContent, editedAt: new Date() }, include: { sender: { select: userSelect }, reads: true, attachments: true, reactions: { include: { user: { select: { id: true, username: true } } } }, replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true, hiddenBy: { where: { userId: userId }, select: { userId: true } } } } } }), userId, retentionCutoff(message.conversation?.permissions));
   }
 
@@ -808,21 +812,21 @@ export class ChatService {
       const notificationType = conversationType === "GROUP" ? "group" : conversationType === "CHANNEL" ? "channel" : "message";
       const participants = await prisma.participant.findMany({
         where: { conversationId },
-        select: { userId: true },
+        select: { userId: true, mutedAt: true },
       });
       const senderUsername = message?.sender?.username || "Someone";
       const senderName = typeof message?.sender?.fullName === "string"
         ? message.sender.fullName.trim().slice(0, 80) || senderUsername
         : senderUsername;
       await Promise.all(participants
-        .filter(participant => participant.userId !== senderId)
+        .filter(participant => participant.userId !== senderId && !participant.mutedAt)
         .map(participant =>
           notificationService
             .createNotification(
               participant.userId,
               notificationType,
-              conversationType === "GROUP" || conversationType === "CHANNEL" ? "Group Activity" : "New Message",
-              `${senderName} sent a message`,
+              senderName,
+              conversationType === "GROUP" ? "New group message" : conversationType === "CHANNEL" ? "New channel message" : "New message",
               { actorId: senderId, conversationId, senderUsername, entityType: "conversation", entityId: conversationId, messageId, referenceKey: messageId ? `message:${messageId}` : undefined }
             )
             .catch((error: any) => console.error(`[chat] notification failed for ${participant.userId}:`, error?.message || error))
@@ -834,7 +838,7 @@ export class ChatService {
       )];
       if (mentionedHandles.length) {
         const mentionedUsers = await prisma.user.findMany({
-          where: { id: { in: participants.filter(p => p.userId !== senderId).map(p => p.userId) }, username: { in: mentionedHandles, mode: "insensitive" } },
+          where: { id: { in: participants.filter(p => p.userId !== senderId && !p.mutedAt).map(p => p.userId) }, username: { in: mentionedHandles, mode: "insensitive" } },
           select: { id: true, username: true },
         });
         await Promise.all(mentionedUsers.map((mentioned: any) =>
@@ -894,9 +898,9 @@ export class ChatService {
     });
 
     const records = unreadMessages.map((message) => ({ messageId: message.id, userId }));
-    if (records.length) {
-      await prisma.messageRead.createMany({ data: records });
-    }
+    const inserted = records.length
+      ? (await prisma.messageRead.createMany({ data: records, skipDuplicates: true })).count
+      : 0;
 
     // When the reading user has disabled read receipts, their read state is
     // tracked locally (unread counts still clear) but is never broadcast to the
@@ -906,11 +910,11 @@ export class ChatService {
       select: { readReceipts: true, privacyReadReceipts: true },
     });
     const receiptMode = String(settings?.privacyReadReceipts || "everyone").toLowerCase();
-    let receiptsHidden = records.length > 0 && (
+    let receiptsHidden = (
       settings?.readReceipts === false ||
       receiptMode === "nobody" || receiptMode === "noone" || receiptMode === "none"
     );
-    if (records.length > 0 && !receiptsHidden && (receiptMode === "followers" || receiptMode === "following")) {
+    if (!receiptsHidden && (receiptMode === "followers" || receiptMode === "following")) {
       // The socket event is broadcast to the whole conversation. Only emit it
       // when every other participant is within the reader's allowed audience.
       const otherParticipantIds = conversation.participants
@@ -926,7 +930,7 @@ export class ChatService {
       }
     }
 
-    return { count: records.length, receiptsHidden };
+    return { count: inserted, receiptsHidden };
   }
 
   async searchMessages(conversationId: string, userId: string, query: string) {

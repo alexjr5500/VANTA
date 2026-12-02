@@ -185,7 +185,10 @@ const makeRequestInternal = async <T>(
       }
 
       // Retry on network errors or transient gateway/time-out 5xx with backoff
-      if (!options.noRetry && retryCount < MAX_RETRIES && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+      // An ambiguous gateway/network failure may happen after the server
+      // committed a message, poll vote or reaction toggle. Do not replay it.
+      const messagingMutation = method !== 'GET' && method !== 'HEAD' && /^\/api\/messages(?:\/|\?|$)/.test(path);
+      if (!messagingMutation && !options.noRetry && retryCount < MAX_RETRIES && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
         const delay = RETRY_DELAY * Math.pow(RETRY_BACKOFF, retryCount);
         if (process.env.NODE_ENV === 'development') {
           console.log(`[API] Retry ${retryCount + 1}/${MAX_RETRIES} for ${method} ${url} after ${delay}ms`);

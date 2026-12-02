@@ -239,7 +239,7 @@ describe('ChatService security and persistence', () => {
     (db.messageRead.createMany as jest.Mock).mockResolvedValue({ count: 2 });
     (db.userSettings.findUnique as jest.Mock).mockResolvedValue({ readReceipts: true });
     await expect(service.markMessagesAsRead('conversation', 'reader')).resolves.toEqual({ count: 2, receiptsHidden: false });
-    expect(db.messageRead.createMany).toHaveBeenCalledWith({ data: [{ messageId: 'one', userId: 'reader' }, { messageId: 'two', userId: 'reader' }] });
+    expect(db.messageRead.createMany).toHaveBeenCalledWith({ data: [{ messageId: 'one', userId: 'reader' }, { messageId: 'two', userId: 'reader' }], skipDuplicates: true });
   });
 
   it('hides the read receipt broadcast when the reader disabled read receipts', async () => {
@@ -475,5 +475,21 @@ describe('ChatService conversation list batching', () => {
     await expect(service.getConversations('viewer')).resolves.toEqual({ conversations: [], nextCursor: null });
     expect(db.message.groupBy).not.toHaveBeenCalled();
     expect(db.group.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('Concurrent community reads and edit permissions', () => {
+  it('returns the actual inserted receipt count and preserves privacy on duplicate reads', async () => {
+    (db.conversation.findUnique as jest.Mock).mockResolvedValue({ id: 'community', participants: [{ userId: 'reader' }] });
+    (db.message.findMany as jest.Mock).mockResolvedValue([{ id: 'one' }, { id: 'two' }]);
+    (db.messageRead.createMany as jest.Mock).mockResolvedValue({ count: 0 });
+    (db.userSettings.findUnique as jest.Mock).mockResolvedValue({ readReceipts: false });
+    await expect(service.markMessagesAsRead('community', 'reader')).resolves.toEqual({ count: 0, receiptsHidden: true });
+  });
+  it('does not allow members to bypass group link permissions through editing', async () => {
+    (db.message.findUnique as jest.Mock).mockResolvedValue({ id: 'message', senderId: 'member', conversation: {
+      type: 'GROUP', permissions: '{"sendLinks":false}', participants: [{ userId: 'member', role: 'MEMBER' }],
+    } });
+    await expect(service.editMessage('message', 'member', 'https://example.com')).rejects.toThrow('Members cannot send links');
   });
 });

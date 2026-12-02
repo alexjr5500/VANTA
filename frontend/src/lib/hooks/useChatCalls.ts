@@ -114,42 +114,61 @@ const RTC_CONFIG_DEFAULTS: RTCConfiguration = {
   ],
 };
 
-// ICE server configuration is fetched from the backend once per page load. The
-// backend serves the deployment's env-driven STUN/TURN list (see `RTC_ICE_SERVERS`
-// in the backend .env). When the server is unreachable or unconfigured we keep
-// the safe public-STUN default so calls still work on networks without TURN.
+// Short-lived, session-scoped configuration; never retain another account's
+// relay credentials or permanently cache a temporary STUN fallback.
+let rtcConfigSession: string | undefined;
 let rtcConfigCache: RTCConfiguration | null = null;
+let rtcConfigExpires = 0;
+let rtcConfigRequest: Promise<RTCConfiguration> | null = null;
 
-async function loadRtcConfig(): Promise<RTCConfiguration> {
-  if (rtcConfigCache) return rtcConfigCache;
-  try {
+async function loadRtcConfig(token?: string | null): Promise<RTCConfiguration> {
+  if (!token) return RTC_CONFIG_DEFAULTS;
+  if (rtcConfigSession !== token) {
+    rtcConfigSession = token;
+    rtcConfigCache = null;
+    rtcConfigExpires = 0;
+    rtcConfigRequest = null;
+  }
+  if (rtcConfigCache && Date.now() < rtcConfigExpires) return rtcConfigCache;
+  if (rtcConfigRequest) return rtcConfigRequest;
+  const request = async (): Promise<RTCConfiguration> => {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 2500);
-    const response = await fetch(`${API_BASE_URL}/api/rtc/ice-config`, {
-      signal: controller.signal,
-      headers: { Accept: 'application/json' },
-    });
-    window.clearTimeout(timeout);
-    if (response.ok) {
-      const data = (await response.json()) as { iceServers?: RTCIceServer[] };
-      const servers = Array.isArray(data?.iceServers) ? data.iceServers : [];
-      const valid = servers.filter((server) => {
-        if (!server || typeof server !== 'object') return false;
-        const urls = (server as RTCIceServer).urls;
-        return (typeof urls === 'string' && urls.trim().length > 0) ||
-          (Array.isArray(urls) && urls.some(url => typeof url === 'string' && url.trim().length > 0));
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/rtc/ice-config`, {
+        signal: controller.signal,
+        headers: { Accept: 'application/json', ...authHeaders(token) },
+        cache: 'no-store',
       });
-      if (valid.length > 0) {
-        rtcConfigCache = { iceServers: valid };
-        diag('ICE servers loaded from backend', valid.length);
-        return rtcConfigCache;
+      if (response.ok) {
+        const data = (await response.json()) as { iceServers?: RTCIceServer[] };
+        const valid = (Array.isArray(data?.iceServers) ? data.iceServers : []).filter(server => {
+          if (!server || typeof server !== 'object') return false;
+          const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
+          return urls.length > 0 && urls.every(url => typeof url === 'string' && /^(stun|stuns|turn|turns):[^\s]+$/i.test(url));
+        });
+        if (valid.length > 0) {
+          if (rtcConfigSession !== token) return RTC_CONFIG_DEFAULTS;
+          const config: RTCConfiguration = { iceServers: valid };
+          rtcConfigCache = config;
+          rtcConfigExpires = Date.now() + 60_000;
+          diag('ICE servers loaded from backend', valid.length);
+          return config;
+        }
       }
+    } catch {
+      // Backend unreachable / timeout — fallback only briefly.
+    } finally { window.clearTimeout(timeout); }
+    if (rtcConfigSession === token) {
+      rtcConfigCache = RTC_CONFIG_DEFAULTS;
+      rtcConfigExpires = Date.now() + 10_000;
     }
-  } catch {
-    // Backend unreachable / timeout — fall back to the public STUN default.
-  }
-  rtcConfigCache = { ...RTC_CONFIG_DEFAULTS };
-  return rtcConfigCache;
+    return RTC_CONFIG_DEFAULTS;
+  };
+  const pending = request();
+  rtcConfigRequest = pending;
+  try { return await pending; }
+  finally { if (rtcConfigRequest === pending) rtcConfigRequest = null; }
 }
 
 const isDebug = (): boolean =>
@@ -307,6 +326,11 @@ export function useChatCalls(options: UseChatCallsOptions): UseChatCallsReturn {
     callerId: string; // the call initiator
   } | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
+  const mediaSetupRef = useRef<symbol | null>(null);
+  const answerInFlightRef = useRef<RTCPeerConnection | null>(null);
+  const cameraOperationRef = useRef<symbol | null>(null);
+  const renegotiatingRef = useRef<RTCPeerConnection | null>(null);
+  const videoAnswerRef = useRef<{ pc: RTCPeerConnection; finish: (ok: boolean) => void } | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const pendingCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
   // The caller's ICE gathering can begin before the initial call offer has
@@ -378,6 +402,11 @@ const logCall = useCallback(
   );
 
   const teardownPeerConnection = useCallback(() => {
+    mediaSetupRef.current = null;
+    answerInFlightRef.current = null;
+    cameraOperationRef.current = null;
+    renegotiatingRef.current = null;
+    videoAnswerRef.current?.finish(false);
     if (ringingTimerRef.current) {
       clearTimeout(ringingTimerRef.current);
       ringingTimerRef.current = null;
@@ -392,7 +421,15 @@ const logCall = useCallback(
     const closingPeer = pcRef.current;
     pcRef.current = null;
     try {
-      if (closingPeer) { closingPeer.onconnectionstatechange = null; closingPeer.close(); }
+      if (closingPeer) {
+        closingPeer.onconnectionstatechange = null;
+        closingPeer.onicecandidate = null;
+        closingPeer.ontrack = null;
+        closingPeer.oniceconnectionstatechange = null;
+        closingPeer.onsignalingstatechange = null;
+        closingPeer.onicegatheringstatechange = null;
+        closingPeer.close();
+      }
     } catch {
       // ignore
     }
@@ -427,8 +464,29 @@ const logCall = useCallback(
     updateStatus('idle');
   }, [teardownPeerConnection, updateStatus]);
 
+  // Bound a connecting call even if the browser never emits a failure event.
+  useEffect(() => {
+    if (status !== 'connecting') return;
+    const session = sessionRef.current;
+    if (!session) return;
+    const timer = setTimeout(() => {
+      if (sessionRef.current !== session || statusRef.current !== 'connecting') return;
+      socketRef.current?.emit('call:end', { conversationId: session.conversationId, callId: session.callId, to: session.peerId });
+      void logCall('ENDED', 0);
+      teardownPeerConnection();
+      setLocalStream(null); setRemoteStream(null);
+      setEndedReason('Could not establish the call connection.');
+      updateStatus('ended');
+    }, 30000);
+    return () => clearTimeout(timer);
+  }, [status, logCall, teardownPeerConnection, updateStatus]);
+
   const attachPeerConnection = useCallback(async (stream: MediaStream): Promise<RTCPeerConnection> => {
-    const config = await loadRtcConfig();
+    const session = sessionRef.current;
+    const config = await loadRtcConfig(tokenRef.current);
+    if (!session || sessionRef.current !== session || localStreamRef.current !== stream || statusRef.current === 'ended') {
+      throw Error('Call setup cancelled');
+    }
     const pc = new RTCPeerConnection(config);
     pcRef.current = pc;
     stream.getTracks().forEach(track => {
@@ -439,7 +497,7 @@ const logCall = useCallback(
     pc.onicecandidate = (event) => {
       const socketNow = socketRef.current;
       const session = sessionRef.current;
-      if (!event.candidate || !socketNow || !session) return;
+      if (pcRef.current !== pc || !event.candidate || !socketNow || !session || statusRef.current === 'ended') return;
       const candidate = event.candidate.toJSON();
       if (!callSignalingReadyRef.current && session.callerId === userRef.current?.id) {
         pendingLocalCandidatesRef.current.push(candidate);
@@ -456,7 +514,7 @@ const logCall = useCallback(
     };
 
     pc.ontrack = (event) => {
-      if (!event.track) return;
+      if (pcRef.current !== pc || !event.track || statusRef.current === 'ended') return;
       diag('remote track received', event.track.kind, event.track.readyState, event.streams?.length ?? 0);
       const merged = new MediaStream();
       if (event.streams && event.streams.length > 0) {
@@ -464,6 +522,7 @@ const logCall = useCallback(
       }
       if (!merged.getTracks().includes(event.track)) merged.addTrack(event.track);
       setRemoteStream((previous) => {
+        if (pcRef.current !== pc) return previous;
         if (!previous) return merged;
         const combined = new MediaStream();
         [...previous.getTracks(), ...merged.getTracks()].forEach(track => {
@@ -497,6 +556,9 @@ const logCall = useCallback(
         }
         setError('The call connection was lost.');
         setEndedReason('Connection lost');
+        teardownPeerConnection();
+        setLocalStream(null);
+        setRemoteStream(null);
         updateStatus('ended');
         setTimeout(() => { if (sessionRef.current?.callId === session.callId) cleanupCall(); }, 1500);
       };
@@ -528,7 +590,7 @@ const logCall = useCallback(
     };
 
     return pc;
-  }, [cleanupCall, logCall, updateStatus]);
+  }, [cleanupCall, logCall, teardownPeerConnection, updateStatus]);
 
   const flushPendingCandidates = useCallback(async () => {
     const pc = pcRef.current;
@@ -537,6 +599,7 @@ const logCall = useCallback(
     pendingCandidatesRef.current = [];
     for (const candidate of pending) {
       try {
+        if (pcRef.current !== pc) return;
         await pc.addIceCandidate(candidate);
       } catch {
         // A candidate can race the remote description; ignore late arrivals.
@@ -549,9 +612,13 @@ const answerCallFromPush = useCallback(async (intent: CallAnswerIntent) => {
     const userNow = userRef.current;
     const currentToken = tokenRef.current;
     if (!socketNow || !userNow || !currentToken) return { ok: false, reason: 'no-session' };
-    if (statusRef.current !== 'idle') return { ok: false, reason: 'busy' };
+    if (statusRef.current !== 'idle' || mediaSetupRef.current) return { ok: false, reason: 'busy' };
     if (!intent.callId || !intent.conversationId || !intent.callerId) return { ok: false, reason: 'invalid' };
 
+    const setup = Symbol('push-answer');
+    mediaSetupRef.current = setup;
+    const current = () => mediaSetupRef.current === setup && statusRef.current === 'idle' && userRef.current?.id === userNow.id && socketRef.current === socketNow;
+    try {
     // Never trust the push payload: validate the call with the SERVER and fetch
     // the stored offer + buffered ICE candidates for the cold-start join.
     let sessionData: any = null;
@@ -577,6 +644,7 @@ const answerCallFromPush = useCallback(async (intent: CallAnswerIntent) => {
         sessionData.conversationId !== intent.conversationId || sessionData.callerId !== intent.callerId ||
         sessionData.calleeId !== userNow.id) return { ok: false, reason: 'unavailable' };
 
+    if (!current()) return { ok: false, reason: 'busy' };
     let stream: MediaStream;
     try {
       const devices = intent.callType === 'video' ? await navigator.mediaDevices.enumerateDevices().catch(() => []) : [];
@@ -591,6 +659,10 @@ const answerCallFromPush = useCallback(async (intent: CallAnswerIntent) => {
       return { ok: false, reason: 'permission', message: readPermissionError(mediaError) };
     }
 
+    if (!current()) {
+      stream.getTracks().forEach(track => track.stop());
+      return { ok: false, reason: 'busy' };
+    }
     setError(null);
     setPermissionError(null);
     setEndedReason(null);
@@ -612,12 +684,13 @@ const answerCallFromPush = useCallback(async (intent: CallAnswerIntent) => {
     setPeerAvatarUrl(null);
     updateStatus('connecting');
 
-    const pc = await attachPeerConnection(stream);
+    let pc: RTCPeerConnection;
     try {
+      pc = await attachPeerConnection(stream);
       const offer = typeof sessionData.offerSdp === 'string' ? JSON.parse(sessionData.offerSdp) : sessionData.offerSdp;
       await pc.setRemoteDescription(offer);
     } catch (remoteError) {
-      cleanupCall();
+      if (sessionRef.current?.callId === intent.callId && (statusRef.current as CallStatus) !== 'ended') cleanupCall();
       return { ok: false, reason: 'rtc' };
     }
     for (const candidate of sessionData.iceCandidates || []) {
@@ -627,6 +700,7 @@ const answerCallFromPush = useCallback(async (intent: CallAnswerIntent) => {
     try {
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
+      if (sessionRef.current?.callId !== intent.callId || pcRef.current !== pc || (statusRef.current as CallStatus) === 'ended') return { ok: false, reason: 'unavailable' };
       socketRef.current?.emit('call:accept', {
         conversationId: intent.conversationId,
         callId: intent.callId,
@@ -634,17 +708,20 @@ const answerCallFromPush = useCallback(async (intent: CallAnswerIntent) => {
         to: intent.callerId,
       });
     } catch (answerError) {
-      cleanupCall();
+      if (sessionRef.current?.callId === intent.callId && (statusRef.current as CallStatus) !== 'ended') cleanupCall();
       return { ok: false, reason: 'rtc' };
     }
     return { ok: true };
+    } finally {
+      if (mediaSetupRef.current === setup) mediaSetupRef.current = null;
+    }
   }, [attachPeerConnection, cleanupCall, updateStatus]);
 
 const startCall = useCallback(async (type: CallType) => {
     const socketNow = socketRef.current;
     const userNow = userRef.current;
     if (!socketNow || !userNow || !activeConversationId || !isDirect) return;
-    if (statusRef.current !== 'idle') return;
+    if (statusRef.current !== 'idle' || mediaSetupRef.current) return;
 
     const targetPeerId = peerPartnerId;
     if (!targetPeerId) {
@@ -656,6 +733,8 @@ const startCall = useCallback(async (type: CallType) => {
     setError(null);
     setPermissionError(null);
 
+    const setup = Symbol('outgoing-call');
+    mediaSetupRef.current = setup;
     let stream: MediaStream;
     try {
       const devices = type === 'video'
@@ -670,6 +749,8 @@ const startCall = useCallback(async (type: CallType) => {
       });
       if (type === 'video') await applyContinuousAutofocus(stream.getVideoTracks()[0]);
     } catch (mediaError) {
+      if (mediaSetupRef.current !== setup) return;
+      mediaSetupRef.current = null;
       const message = readPermissionError(mediaError);
       setPermissionError(message);
       setPeerLabel(peerName || '');
@@ -678,6 +759,13 @@ const startCall = useCallback(async (type: CallType) => {
       updateStatus('ended');
       return;
     }
+
+    if (mediaSetupRef.current !== setup || statusRef.current !== 'idle' || userRef.current?.id !== userNow.id || socketRef.current !== socketNow) {
+      stream.getTracks().forEach(track => track.stop());
+      if (mediaSetupRef.current === setup) mediaSetupRef.current = null;
+      return;
+    }
+    mediaSetupRef.current = null;
 
     // Track which camera (front/rear) is active so the self-preview can mirror
     // the front-facing camera exactly once and stay natural on the rear camera.
@@ -717,6 +805,7 @@ const startCall = useCallback(async (type: CallType) => {
       offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
     } catch {
+      if (sessionRef.current?.callId !== callId || (statusRef.current as CallStatus) === 'ended') return;
       teardownPeerConnection();
       setLocalStream(null);
       setError('Could not start the call. Please try again.');
@@ -725,6 +814,7 @@ const startCall = useCallback(async (type: CallType) => {
       return;
     }
 
+    if (sessionRef.current?.callId !== callId || pcRef.current !== pc || (statusRef.current as CallStatus) === 'ended') return;
     // Persist/announce the initial offer before releasing queued ICE. Socket.IO
     // preserves event order, so the backend creates CallSession first and can
     // then safely buffer each candidate for a callee answering from a cold start.
@@ -761,7 +851,9 @@ const startCall = useCallback(async (type: CallType) => {
         setEndedReason('No answer. The call was automatically ended.');
         updateStatus('ended');
         // Show the "No answer" state briefly, then fully reset resources.
-        setTimeout(() => cleanupCall(), 1500);
+        teardownPeerConnection();
+        setLocalStream(null); setRemoteStream(null);
+        setTimeout(() => { if (sessionRef.current?.callId === callId) cleanupCall(); }, 1500);
       }
     }, RING_TIMEOUT_MS);
   }, [activeConversationId, isDirect, peerPartnerId, peerName, peerAvatar, attachPeerConnection, cleanupCall, logCall, teardownPeerConnection, updateStatus]);
@@ -769,7 +861,9 @@ const startCall = useCallback(async (type: CallType) => {
   const acceptCall = useCallback(async () => {
     const socketNow = socketRef.current;
     const session = sessionRef.current;
-    if (!socketNow || !session || statusRef.current !== 'incoming') return;
+    if (!socketNow || !session || statusRef.current !== 'incoming' || mediaSetupRef.current) return;
+    const setup = Symbol('accept-call');
+    mediaSetupRef.current = setup;
     setError(null);
     setPermissionError(null);
 
@@ -787,10 +881,18 @@ const startCall = useCallback(async (type: CallType) => {
       });
       if (session.type === 'video') await applyContinuousAutofocus(stream.getVideoTracks()[0]);
     } catch (mediaError) {
+      if (mediaSetupRef.current !== setup) return;
+      mediaSetupRef.current = null;
       setPermissionError(readPermissionError(mediaError));
       return;
     }
 
+    if (mediaSetupRef.current !== setup || sessionRef.current !== session || statusRef.current !== 'incoming' || socketRef.current !== socketNow) {
+      stream.getTracks().forEach(track => track.stop());
+      if (mediaSetupRef.current === setup) mediaSetupRef.current = null;
+      return;
+    }
+    mediaSetupRef.current = null;
     if (session.type === 'video') {
       const facing = stream.getVideoTracks()[0]?.getSettings?.().facingMode;
       setIsFrontCamera(facing === 'user' || facing === 'front');
@@ -808,32 +910,32 @@ const startCall = useCallback(async (type: CallType) => {
       incomingTimerRef.current = null;
     }
 
-    const pc = await attachPeerConnection(stream);
-    const offer = incomingOfferRef.current;
-    if (!offer) {
-      setError('The call offer expired. Please ask to call again.');
-      cleanupCall();
-      return;
-    }
     try {
+      const pc = await attachPeerConnection(stream);
+      const offer = incomingOfferRef.current;
+      if (!offer) throw Error('Call offer expired');
       await pc.setRemoteDescription(offer);
-    } catch (remoteDescriptionError) {
-      setError('Could not connect to the caller.');
-      cleanupCall();
+      await flushPendingCandidates();
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      if (sessionRef.current !== session || pcRef.current !== pc || (statusRef.current as CallStatus) === 'ended') return;
+      socketNow.emit('call:accept', {
+        conversationId: session.conversationId,
+        callId: session.callId,
+        signal: pc.localDescription,
+        to: session.peerId,
+      });
+    } catch {
+      if (sessionRef.current !== session || (statusRef.current as CallStatus) === 'ended') return;
+      socketNow.emit('call:end', { conversationId: session.conversationId, callId: session.callId, to: session.peerId });
+      teardownPeerConnection();
+      setLocalStream(null); setRemoteStream(null);
+      setEndedReason('Could not connect to the caller.');
+      updateStatus('ended');
       return;
     }
-    await flushPendingCandidates();
-    const answer = await pc.createAnswer();
-    await pc.setLocalDescription(answer);
-
-    socketNow.emit('call:accept', {
-      conversationId: session.conversationId,
-      callId: session.callId,
-      signal: pc.localDescription,
-      to: session.peerId,
-    });
     postToServiceWorker({ type: 'vanta-dismiss-call', callId: session.callId });
-  }, [attachPeerConnection, cleanupCall, flushPendingCandidates, updateStatus]);
+  }, [attachPeerConnection, flushPendingCandidates, teardownPeerConnection, updateStatus]);
 
 const declineCall = useCallback(() => {
     const socketNow = socketRef.current;
@@ -909,25 +1011,41 @@ const declineCall = useCallback(() => {
     const pc = pcRef.current;
     const session = sessionRef.current;
     const socketNow = socketRef.current;
-    if (!pc || !session || !socketNow) return false;
+    if (!pc || !session || !socketNow?.connected || pc.signalingState !== 'stable' || renegotiatingRef.current) return false;
+    renegotiatingRef.current = pc;
     try {
       const offer = await pc.createOffer();
+      if (pcRef.current !== pc || sessionRef.current?.callId !== session.callId || (pc.signalingState as RTCSignalingState) !== 'stable') return false;
       await pc.setLocalDescription(offer);
-    } catch (offerError) {
-      // The local description may already contain the new m-line; sending it
-      // anyway lets the peer apply the renegotiated SDP.
-      if (!pc.localDescription) return false;
+      if (pcRef.current !== pc || sessionRef.current?.callId !== session.callId || !pc.localDescription || pc.localDescription.type !== 'offer') return false;
+      // Do not announce video mode until the remote endpoint has accepted SDP.
+      const accepted = await new Promise<boolean>(resolve => {
+        let timer: ReturnType<typeof setTimeout>;
+        const pending = {
+          pc,
+          finish: (ok: boolean) => {
+            clearTimeout(timer);
+            if (videoAnswerRef.current === pending) videoAnswerRef.current = null;
+            resolve(ok);
+          },
+        };
+        timer = setTimeout(() => pending.finish(false), 12000);
+        videoAnswerRef.current = pending;
+        socketNow.emit('call:renegotiate', {
+          conversationId: session.conversationId, callId: session.callId, to: session.peerId,
+          data: pc.localDescription, type: 'offer',
+        });
+      });
+      if (!accepted && pcRef.current === pc && (pc.signalingState as RTCSignalingState) === 'have-local-offer') {
+        await pc.setLocalDescription({ type: 'rollback' }).catch(() => undefined);
+      }
+      return accepted && pcRef.current === pc && sessionRef.current?.callId === session.callId;
+    } catch {
+      // Never relay a stale initial SDP when renegotiation fails.
+      return false;
+    } finally {
+      if (renegotiatingRef.current === pc) renegotiatingRef.current = null;
     }
-    if (!pc.localDescription) return false;
-    socketNow.emit('call:renegotiate', {
-      conversationId: session.conversationId,
-      callId: session.callId,
-      to: session.peerId,
-      data: pc.localDescription,
-      type: 'offer',
-    });
-    diag('renegotiation offer sent');
-    return true;
   }, []);
 
   /**
@@ -961,116 +1079,97 @@ const declineCall = useCallback(() => {
     const session = sessionRef.current;
     const stream = localStreamRef.current;
     const pc = pcRef.current;
-    if (!session || !stream || !pc) return false;
-    if (statusRef.current !== 'active' && statusRef.current !== 'connecting') return false;
-
-    // Camera already live for this call (e.g. re-enabling) — just agree on state.
-    const liveTrack = stream.getVideoTracks().find(track => track.enabled);
-    if (liveTrack) {
-      if (session.type !== 'video') {
-        sessionRef.current = { ...session, type: 'video' };
-        setCallType('video');
+    if (!session || !stream || !pc || statusRef.current !== 'active' || cameraOperationRef.current || pc.signalingState !== 'stable') return false;
+    const operation = Symbol('enable-video');
+    cameraOperationRef.current = operation;
+    const current = () => cameraOperationRef.current === operation && pcRef.current === pc && sessionRef.current?.callId === session.callId;
+    let track: MediaStreamTrack | null = null;
+    let sender: RTCRtpSender | undefined;
+    let reused = false;
+    let previousDirection: RTCRtpTransceiverDirection | undefined;
+    let transceiver: RTCRtpTransceiver | undefined;
+    try {
+      const existing = stream.getVideoTracks().find(t => t.readyState === 'live' && t.enabled && pc.getSenders().some(s => s.track === t));
+      if (existing) return true;
+      track = await requestCameraTrack();
+      if (!track) throw Error('No camera was found');
+      if (!current()) { track.stop(); return false; }
+      track.enabled = false;
+      // Reuse the negotiated video sender after switching to voice; do not
+      // accumulate detached camera tracks or redundant SDP media sections.
+      transceiver = pc.getTransceivers().find(t => t.receiver.track.kind === 'video' && !t.sender.track && t.direction !== 'stopped');
+      if (transceiver) {
+        previousDirection = transceiver.direction;
+        sender = transceiver.sender;
+        reused = true;
+        await sender.replaceTrack(track);
+        if (transceiver.direction === 'recvonly' || transceiver.direction === 'inactive') transceiver.direction = 'sendrecv';
+      } else {
+        sender = pc.addTrack(track, stream);
       }
+      if (!current()) { track.stop(); return false; }
+      stream.addTrack(track);
+      const needsOffer = !reused || previousDirection === 'recvonly' || previousDirection === 'inactive';
+      if (needsOffer && !await sendRenegotiation()) throw Error('Could not negotiate video');
+      if (!current()) { track.stop(); return false; }
+      for (const old of stream.getVideoTracks()) {
+        if (old !== track) { stream.removeTrack(old); old.stop(); }
+      }
+      track.enabled = true;
+      if (sessionRef.current) sessionRef.current = { ...sessionRef.current, type: 'video' };
+      setCallType('video');
       setIsCamOn(true);
+      const facing = track.getSettings().facingMode;
+      setIsFrontCamera(facing ? facing === 'user' || facing === 'front' : true);
+      setLocalStream(new MediaStream(stream.getTracks()));
+      setError(null); setPermissionError(null);
       notifyCallMediaUpdate('video');
       return true;
-    }
-
-    let videoTrack: MediaStreamTrack | null = null;
-    try {
-      videoTrack = await requestCameraTrack();
-      if (!videoTrack) {
-        setPermissionError('No camera was found on this device.');
-        return false;
+    } catch (error) {
+      if (sender && track && sender.track === track) {
+        if (reused) await sender.replaceTrack(null).catch(() => undefined);
+        else if (pcRef.current === pc) { try { pc.removeTrack(sender); } catch { /* closed */ } }
       }
-    } catch (mediaError) {
-      // Permission denied / device busy — keep the voice call alive untouched.
-      setPermissionError(readPermissionError(mediaError));
+      if (transceiver && previousDirection && pcRef.current === pc) { try { transceiver.direction = previousDirection; } catch { /* closed */ } }
+      if (track) { stream.removeTrack(track); track.stop(); }
+      if (current()) setPermissionError(readPermissionError(error));
       return false;
+    } finally {
+      if (cameraOperationRef.current === operation) cameraOperationRef.current = null;
     }
-
-    try {
-      videoTrack.enabled = false;
-      stream.addTrack(videoTrack);
-      pc.addTrack(videoTrack, stream);
-    } catch (trackError) {
-      try { stream.removeTrack(videoTrack); } catch { /* noop */ }
-      videoTrack.stop();
-      setError('Could not turn on the camera during this call.');
-      return false;
-    }
-
-    if (!(await sendRenegotiation())) {
-      try {
-        const sender = pc.getSenders().find(s => s.track === videoTrack);
-        if (sender) await sender.replaceTrack(null).catch(() => undefined);
-        stream.removeTrack(videoTrack);
-      } catch { /* noop */ }
-      videoTrack.stop();
-      setError('Could not turn on the camera during this call.');
-      return false;
-    }
-
-    videoTrack.enabled = true;
-    sessionRef.current = { ...session, type: 'video' };
-    setCallType('video');
-    setIsCamOn(true);
-    const facing = videoTrack.getSettings?.().facingMode;
-    setIsFrontCamera(facing === 'user' || facing === 'front');
-    setLocalStream(new MediaStream(stream.getTracks()));
-    setError(null);
-    setPermissionError(null);
-    notifyCallMediaUpdate('video');
-    diag('video enabled mid-call (voice -> video)');
-    return true;
   }, [notifyCallMediaUpdate, requestCameraTrack, sendRenegotiation]);
 
-  /**
-   * VIDEO -> VOICE mid-call downgrade. Video transmission stops, audio keeps
-   * flowing and the session stays intact on both ends.
-   */
   const disableVideo = useCallback(async (): Promise<boolean> => {
     const session = sessionRef.current;
     const stream = localStreamRef.current;
     const pc = pcRef.current;
-    if (!session || !stream || !pc) return false;
-    if (statusRef.current !== 'active' && statusRef.current !== 'connecting') return false;
-
-    const videoTracks = stream.getVideoTracks();
-    if (!videoTracks.length) {
-      if (session.type !== 'voice') {
-        sessionRef.current = { ...session, type: 'voice' };
-        setCallType('voice');
-      }
+    if (!session || !stream || !pc || cameraOperationRef.current || statusRef.current !== 'active') return false;
+    const operation = Symbol('disable-video');
+    cameraOperationRef.current = operation;
+    try {
+      // Stop camera capture immediately, even if sender detachment fails.
+      const tracks = stream.getVideoTracks();
+      const senders = pc.getSenders().filter(sender => sender.track?.kind === 'video');
+      tracks.forEach(track => { track.enabled = false; stream.removeTrack(track); track.stop(); });
+      await Promise.all(senders.map(sender => sender.replaceTrack(null).catch(() => undefined)));
+      if (pcRef.current !== pc || sessionRef.current?.callId !== session.callId || cameraOperationRef.current !== operation) return false;
+      sessionRef.current = { ...sessionRef.current, type: 'voice' };
+      setCallType('voice');
       setIsCamOn(false);
+      setLocalStream(new MediaStream(stream.getTracks()));
+      setError(null); setPermissionError(null);
       notifyCallMediaUpdate('voice');
       return true;
+    } finally {
+      if (cameraOperationRef.current === operation) cameraOperationRef.current = null;
     }
-
-    // Stop the sender track first so the peer stops receiving video frames,
-    // then hard-disable the local tracks. Audio keeps flowing untouched.
-    const sender = pc.getSenders().find(s => s.track?.kind === 'video');
-    try {
-      if (sender) await sender.replaceTrack(null).catch(() => undefined);
-    } catch { /* best-effort — the track disable below still stops frames */ }
-    videoTracks.forEach(track => { try { track.enabled = false; } catch { /* noop */ } });
-
-    sessionRef.current = { ...session, type: 'voice' };
-    setCallType('voice');
-    setIsCamOn(false);
-    setLocalStream(new MediaStream(stream.getTracks()));
-    setError(null);
-    setPermissionError(null);
-    notifyCallMediaUpdate('voice');
-    diag('video disabled mid-call (video -> voice)');
-    return true;
   }, [notifyCallMediaUpdate]);
 
   const toggleCamera = useCallback(() => {
     const session = sessionRef.current;
     const stream = localStreamRef.current;
-    if (!session || !stream) return;
-    const videoActive = session.type === 'video' && stream.getVideoTracks().some(track => track.enabled);
+    if (!session || !stream || cameraOperationRef.current) return;
+    const videoActive = session.type === 'video' && stream.getVideoTracks().some(track => track.enabled && track.readyState === 'live');
     if (videoActive) void disableVideo();
     else void enableVideo();
   }, [disableVideo, enableVideo]);
@@ -1079,58 +1178,85 @@ const declineCall = useCallback(() => {
     const session = sessionRef.current;
     const stream = localStreamRef.current;
     const pc = pcRef.current;
-    if (!session || session.type !== 'video' || !stream || !pc) return false;
-    const currentTrack = stream.getVideoTracks()[0];
-    if (!currentTrack) return false;
-
-    const videoInputs = (await navigator.mediaDevices.enumerateDevices().catch(() => []))
-      .filter((d): d is MediaDeviceInfo => d.kind === 'videoinput');
-    if (videoInputs.length < 2) return false;
-
-    const currentDeviceId = currentTrack.getSettings?.().deviceId;
-    const currentFacing = currentTrack.getSettings?.().facingMode;
-    const wantFront = currentFacing === 'environment' || currentFacing === 'back';
-    const next = videoInputs.find(d => d.deviceId && d.deviceId !== currentDeviceId)
-      ?? videoInputs[videoInputs.length - 1];
-
+    const old = stream?.getVideoTracks().find(track => track.readyState === 'live' && track.enabled);
+    const sender = pc?.getSenders().find(s => s.track === old);
+    if (!session || session.type !== 'video' || !stream || !pc || !old || !sender || cameraOperationRef.current) return false;
+    const operation = Symbol('flip-camera');
+    cameraOperationRef.current = operation;
+    const current = () => cameraOperationRef.current === operation && pcRef.current === pc && sessionRef.current?.callId === session.callId;
+    const settings = old.getSettings();
+    const wasFront = settings.facingMode ? ['user', 'front'].includes(settings.facingMode) : isFrontCamera;
+    const desired = wasFront ? 'environment' : 'user';
+    let replacement: MediaStreamTrack | undefined;
+    let released = false;
+    const capture = async (video: MediaTrackConstraints) => {
+      const media = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+      const track = media.getVideoTracks()[0];
+      if (!track || track.readyState !== 'live') { media.getTracks().forEach(t => t.stop()); throw Error('No live camera'); }
+      return track;
+    };
     try {
-      const constraints = pickVideoConstraints(next, {
-        deviceId: next.deviceId,
-        forceFacingMode: wantFront ? 'user' : 'environment',
-      });
-      const replacement = await getUserMediaWithFallback({ video: constraints, audio: false });
-      const newTrack = replacement.getVideoTracks()[0];
-      if (!newTrack || newTrack.readyState !== 'live') {
-        replacement.getTracks().forEach(t => t.stop());
-        return false;
-      }
-      await applyContinuousAutofocus(newTrack);
-
-      // Swap the track on the actual sender so the peer keeps receiving video
-      // without a full SDP renegotiation.
-      const sender = pc.getSenders().find(s => s.track?.kind === 'video');
-      if (sender) {
-        await sender.replaceTrack(newTrack).catch(() => {
-          // Fallback: if replaceTrack failed, push the new track onto the local
-          // stream and let the browser negotiate a replacement internally.
-          stream.addTrack(newTrack);
-        });
+      const inputs = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter(d => d.kind === 'videoinput');
+      if (!current()) return false;
+      const other = inputs.filter(d => d.deviceId && d.deviceId !== settings.deviceId);
+      const preferred = other.find(d => desired === 'user' ? /front|user|selfie/i.test(d.label) : /back|rear|environment/i.test(d.label));
+      const target = preferred ?? (other.length === 1 ? other[0] : undefined);
+      const constraints = pickVideoConstraints(target, { preferFront: !wasFront });
+      if (target?.deviceId) {
+        constraints.deviceId = { exact: target.deviceId };
+        delete constraints.facingMode;
       } else {
-        stream.addTrack(newTrack);
+        delete constraints.deviceId;
+        constraints.facingMode = { exact: desired };
       }
-      stream.removeTrack(currentTrack);
-      currentTrack.stop();
-
-      const facing = newTrack.getSettings?.().facingMode;
-      const front = facing === 'user' || facing === 'front';
-      setIsFrontCamera(front);
+      try { replacement = await capture(constraints); }
+      catch (error) {
+        // Many Android devices cannot open two cameras simultaneously.
+        if (!current() || !['NotReadableError', 'TrackStartError', 'AbortError'].includes((error as Error)?.name)) throw error;
+        old.stop(); released = true;
+        replacement = await capture(constraints);
+      }
+      if (!current()) { replacement.stop(); return false; }
+      const actual = replacement.getSettings();
+      if ((actual.deviceId && settings.deviceId && actual.deviceId === settings.deviceId) ||
+          (actual.facingMode && (['user', 'front'].includes(actual.facingMode) === wasFront))) throw Error('Camera did not switch');
+      await applyContinuousAutofocus(replacement);
+      if (!current()) { replacement.stop(); return false; }
+      // A local preview alone is not a successful switch: the sender MUST swap.
+      await sender.replaceTrack(replacement);
+      if (!current()) { replacement.stop(); return false; }
+      stream.removeTrack(old); old.stop();
+      stream.addTrack(replacement);
+      setIsFrontCamera(actual.facingMode ? ['user', 'front'].includes(actual.facingMode) : !wasFront);
       setLocalStream(new MediaStream(stream.getTracks()));
-      diag('camera flipped', front ? 'front' : 'rear', { track: newTrack.readyState });
+      setError(null); setPermissionError(null);
       return true;
     } catch {
+      replacement?.stop();
+      if (released && current()) {
+        let restored: MediaStreamTrack | undefined;
+        try {
+          restored = await capture(settings.deviceId ? { deviceId: { exact: settings.deviceId } } : { facingMode: { exact: wasFront ? 'user' : 'environment' } });
+          if (!current()) { restored.stop(); return false; }
+          await sender.replaceTrack(restored);
+          if (!current()) { restored.stop(); return false; }
+          stream.removeTrack(old); stream.addTrack(restored);
+          setLocalStream(new MediaStream(stream.getTracks()));
+        } catch {
+          restored?.stop();
+          if (current()) {
+            stream.removeTrack(old);
+            setIsCamOn(false);
+            setLocalStream(new MediaStream(stream.getTracks()));
+          }
+        }
+      }
       return false;
+    } finally {
+      if (cameraOperationRef.current === operation) cameraOperationRef.current = null;
     }
-  }, []);
+  }, [isFrontCamera]);
+
 
 // --------------------------------------------------------------------------
   // Socket signaling listeners
@@ -1139,6 +1265,8 @@ const declineCall = useCallback(() => {
     if (!socket) return;
 
     const onIncomingCall = (payload: IncomingCallPayload) => {
+      // A repeated offer for this call must not decline the same call.
+      if (sessionRef.current?.callId === payload.callId) return;
       // Already in a call: politely decline so the caller sees a clear outcome.
       if (statusRef.current !== 'idle') {
         socket.emit('call:decline', {
@@ -1148,6 +1276,7 @@ const declineCall = useCallback(() => {
         });
         return;
       }
+      mediaSetupRef.current = null;
       loggedRef.current = false;
       sessionRef.current = {
         callId: payload.callId,
@@ -1196,7 +1325,8 @@ const declineCall = useCallback(() => {
 
     const onCallSignal = (payload: CallSignalPayload) => {
       const session = sessionRef.current;
-      if (!session || session.callId !== payload.callId) return;
+      if (!session || session.callId !== payload.callId || session.conversationId !== payload.conversationId ||
+          session.peerId !== payload.from || statusRef.current === 'ended') return;
       const signal = payload.data as RTCSessionDescriptionInit | RTCIceCandidateInit;
       // Remote-side answer (caller receives it after callee accepts).
       if ((signal as RTCSessionDescriptionInit).type === 'answer') {
@@ -1206,9 +1336,9 @@ const declineCall = useCallback(() => {
       // ICE candidates.
       if ((signal as RTCIceCandidateInit).candidate) {
         const pc = pcRef.current;
-        if (!pc) return;
-        if (pc.remoteDescription === null) {
-          pendingCandidatesRef.current.push(signal as RTCIceCandidateInit);
+        if (!pc || pc.remoteDescription === null || pc.signalingState === 'have-local-offer') {
+          // Candidates can arrive while the callee is still deciding to answer.
+          if (pendingCandidatesRef.current.length < 256) pendingCandidatesRef.current.push(signal as RTCIceCandidateInit);
         } else {
           pc.addIceCandidate(signal as RTCIceCandidateInit).catch(() => undefined);
         }
@@ -1236,17 +1366,22 @@ const declineCall = useCallback(() => {
         diag('SDP answer received in unexpected state', pc.signalingState, { callId: sessionRef.current?.callId });
         return;
       }
+      if (answerInFlightRef.current === pc) return;
+      answerInFlightRef.current = pc;
       pc.setRemoteDescription(signal)
         .then(() => {
+          if (pcRef.current !== pc) return;
           diag('remote SDP answer applied');
           return flushPendingCandidates();
         })
         .then(() => {
+          if (pcRef.current !== pc) return;
           if (statusRef.current === 'outgoing' || statusRef.current === 'ringing') {
             updateStatus('connecting');
           }
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => { if (answerInFlightRef.current === pc) answerInFlightRef.current = null; });
     };
 
     const onCallEndedByPeer = (payload: { callId: string }) => {
@@ -1254,8 +1389,10 @@ const declineCall = useCallback(() => {
       const wasActive = statusRef.current === 'active' || statusRef.current === 'connecting';
       if (wasActive) void logCall('ENDED', (activeAtRef.current ? Math.max(0, Math.floor((Date.now() - activeAtRef.current) / 1000)) : 0));
       setEndedReason('Call ended');
+      teardownPeerConnection();
+      setLocalStream(null); setRemoteStream(null);
       updateStatus('ended');
-      setTimeout(() => cleanupCall(), 1500);
+      setTimeout(() => { if (sessionRef.current?.callId === payload.callId) cleanupCall(); }, 1500);
     };
 
     const onCallDeclinedByPeer = (payload: { callId: string }) => {
@@ -1263,8 +1400,10 @@ const declineCall = useCallback(() => {
       const wasRinging = statusRef.current === 'outgoing' || statusRef.current === 'ringing';
       if (wasRinging) void logCall('DECLINED', 0);
       setEndedReason('Call declined');
+      teardownPeerConnection();
+      setLocalStream(null); setRemoteStream(null);
       updateStatus('ended');
-      setTimeout(() => cleanupCall(), 1500);
+      setTimeout(() => { if (sessionRef.current?.callId === payload.callId) cleanupCall(); }, 1500);
     };
 
     const onCallCancelledByPeer = (payload: { callId: string }) => {
@@ -1278,16 +1417,20 @@ const declineCall = useCallback(() => {
         return;
       }
       setEndedReason('Call cancelled');
+      teardownPeerConnection();
+      setLocalStream(null); setRemoteStream(null);
       updateStatus('ended');
-      setTimeout(() => cleanupCall(), 1500);
+      setTimeout(() => { if (sessionRef.current?.callId === payload.callId) cleanupCall(); }, 1500);
     };
 
     const onCallUnreachable = (payload: { callId: string }) => {
       if (sessionRef.current?.callId !== payload.callId) return;
       setError('The person you called is offline right now.');
       setEndedReason('The person you called is offline right now.');
+      teardownPeerConnection();
+      setLocalStream(null); setRemoteStream(null);
       updateStatus('ended');
-      setTimeout(() => cleanupCall(), 1500);
+      setTimeout(() => { if (sessionRef.current?.callId === payload.callId) cleanupCall(); }, 1500);
     };
 
     // The call was answered/declined/cancelled (possibly on ANOTHER device): a
@@ -1304,44 +1447,65 @@ const declineCall = useCallback(() => {
     // Keep the local session type in sync so both overlays agree on the mode.
     const onCallMediaUpdated = (payload: { callId: string; conversationId: string; from: string; type: CallType }) => {
       const session = sessionRef.current;
-      if (!session || session.callId !== payload.callId) return;
+      if (!session || session.callId !== payload.callId || session.conversationId !== payload.conversationId || session.peerId !== payload.from || statusRef.current === 'ended') return;
       const nextType = payload.type === 'video' ? 'video' : 'voice';
       sessionRef.current = { ...session, type: nextType };
       setCallType(nextType);
-      if (nextType === 'voice') setIsCamOn(false);
+      if (nextType === 'voice') {
+        // A voice-only mode must not leave an invisible camera transmitting.
+        cameraOperationRef.current = null;
+        const stream = localStreamRef.current;
+        const pc = pcRef.current;
+        stream?.getVideoTracks().forEach(track => { track.enabled = false; track.stop(); stream.removeTrack(track); });
+        pc?.getSenders().filter(sender => sender.track?.kind === 'video').forEach(sender => { void sender.replaceTrack(null).catch(() => undefined); });
+        if (stream) setLocalStream(new MediaStream(stream.getTracks()));
+        setIsCamOn(false);
+      }
+      // The peer's upgrade never activates our camera without our consent.
       diag('media-update received', nextType);
     };
 
-    // SDP renegotiation relayed by the server. Used to add/remove video on a
-    // live call without restarting it. The callee answers offers; the caller
-    // applies answers.
     const onCallRenegotiate = (payload: { callId: string; conversationId: string; data: RTCSessionDescriptionInit; from: string }) => {
       const session = sessionRef.current;
       const pc = pcRef.current;
-      if (!session || !pc || session.callId !== payload.callId) return;
+      if (!session || !pc || session.callId !== payload.callId || session.conversationId !== payload.conversationId ||
+          session.peerId !== payload.from || statusRef.current === 'ended' || !payload.data) return;
+      const current = () => pcRef.current === pc && sessionRef.current?.callId === session.callId;
       void (async () => {
         try {
-          await pc.setRemoteDescription(payload.data);
-          const amCaller = session.callerId === userRef.current?.id;
-          if (!amCaller) {
-            const answer = await pc.createAnswer();
-            await pc.setLocalDescription(answer);
-            if (pc.localDescription) {
-              socketRef.current?.emit('call:renegotiate', {
-                conversationId: session.conversationId,
-                callId: session.callId,
-                to: session.peerId,
-                data: pc.localDescription,
-                type: 'answer',
-              });
-              diag('renegotiation answer sent');
+          const description = payload.data;
+          if (description.type === 'answer') {
+            if (pc.signalingState !== 'have-local-offer') return;
+            await pc.setRemoteDescription(description);
+            if (current()) {
+              await flushPendingCandidates();
+              if (videoAnswerRef.current?.pc === pc) videoAnswerRef.current.finish(true);
             }
+            return;
           }
-        } catch (error) {
-          // Renegotiation is best-effort: a failing video upgrade never kills the
-          // running audio call.
-          diag('renegotiation failed', error);
-        }
+          if (description.type !== 'offer') return;
+          // Either participant can initiate a video upgrade. On simultaneous
+          // offers the original callee is polite and rolls its local offer back.
+          if (pc.signalingState !== 'stable' || renegotiatingRef.current === pc) {
+            if (session.callerId === userRef.current?.id) return;
+            if (pc.signalingState === 'have-local-offer') {
+              await pc.setLocalDescription({ type: 'rollback' });
+              if (videoAnswerRef.current?.pc === pc) videoAnswerRef.current.finish(false);
+            } else if (pc.signalingState !== 'stable') return;
+          }
+          if (!current()) return;
+          await pc.setRemoteDescription(description);
+          if (!current()) return;
+          await flushPendingCandidates();
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          if (current() && pc.localDescription?.type === 'answer') {
+            socketRef.current?.emit('call:renegotiate', {
+              conversationId: session.conversationId, callId: session.callId,
+              to: session.peerId, data: pc.localDescription, type: 'answer',
+            });
+          }
+        } catch (error) { diag('renegotiation failed', error); }
       })();
     };
 
@@ -1368,7 +1532,7 @@ const declineCall = useCallback(() => {
       socket.off('call_renegotiate', onCallRenegotiate);
       socket.off('call_ringing_stopped', onRingingStopped);
     };
-  }, [socket, cleanupCall, flushPendingCandidates, logCall, updateStatus]);
+  }, [socket, cleanupCall, flushPendingCandidates, logCall, teardownPeerConnection, updateStatus]);
 
 // Abort any active call when the chat screen unmounts or the socket
   // disconnects, and write the call-history line the same way manual hangup does.

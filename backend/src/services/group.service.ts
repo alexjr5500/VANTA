@@ -334,12 +334,14 @@ export class GroupService {
     // checked even when the requester is an owner or administrator.
     await this.assertCanInviteToGroup(userId, requesterId);
 
-    const added = await prisma.groupMember.create({
-      data: { groupId, userId },
-      include: { user: { select: { id: true, username: true, avatar: true } } },
+    return prisma.$transaction(async tx => {
+      const added = await tx.groupMember.create({
+        data: { groupId, userId },
+        include: { user: { select: { id: true, username: true, avatar: true } } },
+      });
+      if (group.conversationId) await tx.participant.upsert({ where: { userId_conversationId: { userId, conversationId: group.conversationId } }, create: { userId, conversationId: group.conversationId }, update: {} });
+      return added;
     });
-    if (group.conversationId) await prisma.participant.upsert({ where: { userId_conversationId: { userId, conversationId: group.conversationId } }, create: { userId, conversationId: group.conversationId }, update: {} });
-    return added;
   }
 
   /**
@@ -362,12 +364,14 @@ export class GroupService {
     });
     if (existing) return existing;
 
-    const joined = await prisma.groupMember.create({
-      data: { groupId, userId },
-      include: { user: { select: { id: true, username: true, avatar: true } } },
+    return prisma.$transaction(async tx => {
+      const joined = await tx.groupMember.create({
+        data: { groupId, userId },
+        include: { user: { select: { id: true, username: true, avatar: true } } },
+      });
+      if (group.conversationId) await tx.participant.upsert({ where: { userId_conversationId: { userId, conversationId: group.conversationId } }, create: { userId, conversationId: group.conversationId }, update: {} });
+      return joined;
     });
-    if (group?.conversationId) await prisma.participant.upsert({ where: { userId_conversationId: { userId, conversationId: group.conversationId } }, create: { userId, conversationId: group.conversationId }, update: {} });
-    return joined;
   }
 
   async removeMember(groupId: string, userId: string, requesterId: string) {
@@ -376,8 +380,10 @@ export class GroupService {
     if (userId === group.ownerId) throw new Error("The group owner cannot leave or be removed");
     if (userId === requesterId) {
       // User leaving themselves
-      await prisma.groupMember.deleteMany({ where: { groupId, userId } });
-      if (group?.conversationId) await prisma.participant.deleteMany({ where: { conversationId: group.conversationId, userId } });
+      await prisma.$transaction(async tx => {
+        await tx.groupMember.deleteMany({ where: { groupId, userId } });
+        if (group.conversationId) await tx.participant.deleteMany({ where: { conversationId: group.conversationId, userId } });
+      });
       return { success: true };
     }
 
@@ -388,8 +394,10 @@ export class GroupService {
     const target = await prisma.groupMember.findUnique({ where: { groupId_userId: { groupId, userId } } });
     if (target?.role === "ADMIN" && requesterId !== group.ownerId) throw new Error("Only the group owner can remove administrators");
 
-    await prisma.groupMember.deleteMany({ where: { groupId, userId } });
-    if (group.conversationId) await prisma.participant.deleteMany({ where: { conversationId: group.conversationId, userId } });
+    await prisma.$transaction(async tx => {
+      await tx.groupMember.deleteMany({ where: { groupId, userId } });
+      if (group.conversationId) await tx.participant.deleteMany({ where: { conversationId: group.conversationId, userId } });
+    });
     return { success: true };
   }
 
