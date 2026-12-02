@@ -37,7 +37,10 @@ describe('Direct messaging final polish contracts', () => {
     expect(css).toContain('--chat-target: 44px');
     expect(css).toContain('@media (max-width: 360px)');
     expect(css).toContain('grid-template-columns: repeat(auto-fit,minmax(44px,1fr))');
-    expect(picker).toContain('minmax(44px,1fr)');
+    expect(css).toContain('grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));');
+    expect(picker).toContain('vanta-expression-emoji-grid');
+    expect(picker).toContain('vanta-expression-gif-grid');
+    expect(picker).toContain('vanta-expression-sticker-grid');
   });
   it('keeps separate inset ownership for native legacy, global edge and gallery', () => {
     expect(css).toContain('html.vanta-native-android:not(.vanta-native-global-edge)');
