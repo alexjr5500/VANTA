@@ -45,7 +45,7 @@ import ChatEmojiPanel, { type ExpressionPreferences } from '@/components/message
 import DirectConversationInfo from '@/components/messages/DirectConversationInfo';
 import { buildDirectArchive } from '@/lib/directChatArchive';
 import { insertChatEmoji } from '@/lib/chatEmojiSearch';
-import { chatMediaFile, isCompactChatExpression, type ChatPanelMedia } from '@/lib/chatPanelMedia';
+import { chatMediaFile, isCompactChatExpression, CHAT_STICKER_PACKS, type ChatPanelMedia } from '@/lib/chatPanelMedia';
 import { activeReplyFor, createReply, type ReplyState } from '@/lib/replyState';
 import { hasVisibleReadReceipt, outgoingReceiptState, shouldRefreshReadReceipts } from '@/lib/messageReceipt';
 import { isSecureMediaContext, mapMediaError } from '@/lib/mediaPermissions';
@@ -636,7 +636,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [composerEmojiOpen, setComposerEmojiOpen] = useState(false);
   const expressionSendingRef = useRef(false);
   const [expressionSending, setExpressionSending] = useState(false);
-  const [expressionPreferences, setExpressionPreferences] = useState<ExpressionPreferences>({ recentEmoji: [], recentMedia: [], enabledPacks: ['reactions', 'celebrations'] });
+  const [expressionPreferences, setExpressionPreferences] = useState<ExpressionPreferences>({ recentEmoji: [], recentMedia: [], enabledPacks: CHAT_STICKER_PACKS.map(pack => pack.id) });
   const emojiCaretRef = useRef<{ start: number; end: number } | null>(null);
   useLayoutEffect(() => {
     if (!composerEmojiOpen || !messageInputRef.current) return;
