@@ -74,11 +74,11 @@ async function requireAnalyticsConsent(req: Request, res: Response, next: NextFu
     if (actor?.userId) {
       const { prisma } = await import('../prisma');
       const consent = await prisma.consentRecord.findFirst({
-        where: { userId: actor.userId, type: 'analytics' },
+        where: { userId: actor.userId, type: { in: ['analytics', 'analytics:NOT_SET'] } },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        select: { granted: true },
+        select: { granted: true, type: true },
       });
-      if (consent?.granted === true) return next();
+      if (consent?.type === 'analytics' && consent.granted === true) return next();
       res.status(204).end();
       return;
     }
@@ -104,11 +104,11 @@ async function requireMarketingConsent(req: Request, res: Response, next: NextFu
     if (actor?.userId) {
       const { prisma } = await import('../prisma');
       const consent = await prisma.consentRecord.findFirst({
-        where: { userId: actor.userId, type: 'marketing' },
+        where: { userId: actor.userId, type: { in: ['marketing', 'marketing:NOT_SET'] } },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        select: { granted: true },
+        select: { granted: true, type: true },
       });
-      granted = consent?.granted === true;
+      granted = consent?.type === 'marketing' && consent.granted === true;
     } else {
       granted = req.get('x-vanta-marketing-consent') === 'granted';
     }
