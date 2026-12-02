@@ -32,7 +32,7 @@ export async function sweepPrivacyRetention(now = new Date()) {
   const analytics = events.length ? (await prisma.analyticsEvent.deleteMany({ where: { ...where, id: { in: events.map(e => e.id) } } })).count : 0;
 
   // Missing files on ephemeral replicas do not prove physical erasure.
-  let exports = 0, failed = 0;
+  let expiredExports = 0, failed = 0;
   if (process.env.VANTA_PRIVACY_EXPORT_SHARED_STORAGE === 'true') {
     const root = path.resolve(__dirname, '../../exports');
     const expired = await prisma.dataExportRequest.findMany({
@@ -49,10 +49,10 @@ export async function sweepPrivacyRetention(now = new Date()) {
           where: { id: item.id, filePath: item.filePath, expiresAt: { lte: now } },
           data: { filePath: null, status: 'EXPIRED' },
         });
-        exports += result.count;
+        expiredExports += result.count;
       } catch { failed++; }
     }
   }
   const auth = await purgeExpiredAuthArtifacts(now);
-  return { analytics, exports, failed, ...auth, exportsEnabled: process.env.VANTA_PRIVACY_EXPORT_SHARED_STORAGE === 'true' };
+  return { analytics, exports: expiredExports, failed, ...auth, exportsEnabled: process.env.VANTA_PRIVACY_EXPORT_SHARED_STORAGE === 'true' };
 }
