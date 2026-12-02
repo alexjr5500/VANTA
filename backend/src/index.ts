@@ -853,6 +853,10 @@ async function startServer() {
           const { complianceService } = await import('./services/compliance.service');
           const result = await complianceService.permanentlyDeleteExpiredAccounts();
           console.info('[Privacy] Account deletion sweep', result);
+          if (process.env.VANTA_PRIVACY_MEDIA_ERASURE_ENABLED === 'true') {
+            const { sweepDeletedAccountImages } = await import('./services/privacy-media-erasure.service');
+            console.info('[Privacy] Media erasure sweep', await sweepDeletedAccountImages());
+          }
         }), 15 * 60_000);
       }
     }
