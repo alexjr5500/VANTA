@@ -3141,7 +3141,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   if (loading) {
     return (
       <div role="status" aria-label="Loading chats" aria-busy="true" className="grid h-[var(--chat-viewport-height,100dvh)] w-screen grid-cols-1 overflow-hidden bg-[var(--background)] md:grid-cols-[minmax(300px,360px)_1fr]">
-        <div className="border-r border-white/[0.08] bg-[#0d0d0f] p-4"><div className="h-8 w-24 animate-pulse bg-white/[0.08]" /><div className="mt-5 h-10 animate-pulse bg-white/[0.05]" />{[1,2,3,4,5].map(item => <div key={item} className="mt-4 flex gap-3"><div className="h-11 w-11 animate-pulse rounded-full bg-white/[0.06]"/><div className="flex-1"><div className="h-3 w-2/3 animate-pulse bg-white/[0.06]"/><div className="mt-2 h-3 animate-pulse bg-white/[0.04]"/></div></div>)}</div>
+        <div className="border-r border-white/[0.08] bg-[var(--background)] p-4"><div className="h-8 w-24 animate-pulse bg-white/[0.08]" /><div className="mt-5 h-10 animate-pulse bg-white/[0.05]" />{[1,2,3,4,5].map(item => <div key={item} className="mt-4 flex gap-3"><div className="h-11 w-11 animate-pulse rounded-full bg-white/[0.06]"/><div className="flex-1"><div className="h-3 w-2/3 animate-pulse bg-white/[0.06]"/><div className="mt-2 h-3 animate-pulse bg-white/[0.04]"/></div></div>)}</div>
         <div className="hidden place-items-center md:grid"><Loader2 size={22} className="animate-spin text-white/30" /></div>
       </div>
     );
@@ -3165,14 +3165,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       initial={reduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       className={cn(
-        'chat-screen fixed inset-x-0 top-[var(--chat-viewport-offset,0px)] bottom-0 z-10 flex min-h-0 w-screen max-w-none overflow-hidden overscroll-none bg-[#050505]',
-        activeConv?.type === 'direct' && 'vanta-messaging-theme',
+        'chat-screen fixed inset-x-0 top-[var(--chat-viewport-offset,0px)] h-[var(--chat-viewport-height,100dvh)] bottom-auto z-10 flex min-h-0 w-full max-w-none overflow-hidden overscroll-none bg-[var(--background)]',
+        'vanta-messaging-theme',
         activeConv?.type === 'direct' && !showMobileList && 'vanta-direct-screen h-[var(--chat-viewport-height,100dvh)] bottom-auto'
       )}
     >
       {/* Conversation List */}
       <div className={cn(
-        'flex h-full min-h-0 w-full shrink-0 flex-col border-r border-white/[0.08] bg-[#0d0d0f] md:w-[360px] md:max-w-[38vw]',
+        'vanta-chat-list flex h-full min-h-0 w-full shrink-0 flex-col border-r border-[var(--border)] bg-[var(--background)] md:w-[360px] md:max-w-[38vw]',
         !showMobileList && 'hidden md:flex'
       )}>
         {/* Header */}
@@ -3310,8 +3310,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
       {/* Chat Window */}
       <div className={cn(
-        'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#050505]',
+        'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--background)]',
         activeConv?.type === 'direct' && 'vanta-direct-chat',
+        activeConv?.type === 'group' && 'vanta-group-chat',
         activeConv?.type === 'channel' && 'vanta-channel-screen',
         showMobileList && 'hidden md:flex'
       )}>
@@ -3337,7 +3338,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 </div>
               </header>
             ) : (
-              <header className={cn("relative z-20 flex h-14 min-h-14 shrink-0 items-center gap-2 border-b border-white/[0.08] bg-[#1F2630] px-3")}>
+              <header className={cn("relative z-20 flex h-14 min-h-14 shrink-0 items-center gap-2 border-b border-white/[0.08] bg-[var(--background)] px-3")}>
                 <button type="button" onClick={closeMessageSelection} aria-label="Exit message selection" className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/75 transition hover:bg-white/[0.07] hover:text-white"><X size={20}/></button>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-white">{selectedMessageIds.size} selected</p>
@@ -3346,7 +3347,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 <button type="button" onClick={() => setSelectedMessageIds(current => messages.filter(message => !message.pending).every(message => current.has(message.id)) ? new Set() : new Set(messages.filter(message => !message.pending).map(message => message.id)))} className="rounded-full px-3 py-2 text-[11px] font-semibold text-[#f2c75c] transition hover:bg-[#d6a83f]/10">{messages.filter(message => !message.pending).every(message => selectedMessageIds.has(message.id)) ? "Clear all" : "Select all shown"}</button>
               </header>
             ))}
-            <header className={cn("relative z-20 flex h-14 min-h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#0d0d0f]/95 px-3 backdrop-blur-xl", selectedMessageIds.size > 0 && "hidden", activeConv.type === 'direct' && 'vanta-direct-header', activeConv.type === 'channel' && 'vanta-channel-header')}>
+            <header className={cn("relative z-20 flex h-14 min-h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[var(--background)] px-3 backdrop-blur-xl", selectedMessageIds.size > 0 && "hidden", activeConv.type === 'direct' && 'vanta-direct-header', activeConv.type === 'channel' && 'vanta-channel-header')}>
               <div className="flex min-w-0 items-center gap-3">
                 <button
                   onClick={handleCloseConversation}
@@ -3440,7 +3441,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
             </div>}
             {/* Messages: the jump control is outside the scrolling content. */}
             <div className="relative flex min-h-0 flex-1 flex-col">
-            <div ref={messagesViewportRef} className={cn("relative min-h-0 flex-1 touch-pan-y overscroll-contain overflow-x-hidden overflow-y-auto scrollbar-hide bg-[#050505] px-3 py-4 pb-6 [overflow-anchor:none] [-webkit-overflow-scrolling:touch]", activeConv.type === 'direct' && 'vanta-direct-wallpaper', activeConv.type === 'direct' && selectedMessageIds.size > 0 && 'vanta-direct-selection-mode', activeConv.type === 'channel' && 'vanta-channel-viewport', selectedMessageIds.size > 0 && "pt-4 pb-4")}>
+            <div ref={messagesViewportRef} className={cn("relative min-h-0 flex-1 touch-pan-y overscroll-contain overflow-x-hidden overflow-y-auto scrollbar-hide bg-[var(--background)] px-3 py-4 pb-6 [overflow-anchor:none] [-webkit-overflow-scrolling:touch]", activeConv.type === 'direct' && 'vanta-direct-wallpaper', activeConv.type === 'direct' && selectedMessageIds.size > 0 && 'vanta-direct-selection-mode', activeConv.type === 'channel' && 'vanta-channel-viewport', selectedMessageIds.size > 0 && "pt-4 pb-4")}>
               <div ref={messagesContentRef} className={activeConv.type === 'direct' ? 'min-h-full' : 'contents'}>
               {messageCursor && <div className="flex justify-center"><button onClick={loadOlderMessages} disabled={loadingOlder} className="rounded-full bg-white/[0.05] px-3 py-1 text-[10px] text-white/50 disabled:opacity-50">{loadingOlder ? 'Loading…' : 'Load older messages'}</button></div>}
               {messages.length === 0 && (messageLoad?.id !== activeConv.id || messageLoad.state === 'loading') ? (
@@ -3821,7 +3822,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               {showAttachmentSheet && (
                 <>
                   <button type="button" aria-label="Close attachment picker" onClick={() => setShowAttachmentSheet(false)} className="fixed inset-0 z-[60] bg-black/60" />
-                  <section role="dialog" aria-modal="true" aria-label="Choose an attachment" className="vanta-chat-attachment-sheet fixed inset-x-0 bottom-0 z-[70] flex h-[min(68dvh,640px)] flex-col overflow-hidden rounded-t-[26px] bg-[#17232e] shadow-[0_-16px_60px_rgba(0,0,0,0.55)]">
+                  <section role="dialog" aria-modal="true" aria-label="Choose an attachment" className="vanta-chat-attachment-sheet fixed inset-x-0 bottom-0 z-[70] flex h-[min(68dvh,640px)] max-h-[var(--chat-viewport-height,100dvh)] flex-col overflow-hidden rounded-t-[26px] bg-[var(--surface)] shadow-[0_-16px_60px_rgba(0,0,0,0.55)]">
                     <div className="flex h-10 shrink-0 items-center justify-center">
                       <span className="h-1.5 w-14 rounded-full bg-white/20" aria-hidden="true" />
                     </div>
@@ -4109,7 +4110,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         </>
       )}
 
-      {activeConv && detailsOpen && <motion.aside initial={false} animate={{ x: 0 }} exit={{ x: 0 }} transition={{ duration: 0 }} className={cn("fixed inset-0 z-50 h-[var(--chat-viewport-height,100dvh)] w-full overscroll-contain md:left-0 md:right-0 md:w-full", activeConv.type === 'direct' ? 'vanta-direct-info-shell overflow-hidden' : 'vanta-conversation-info overflow-y-auto border-l border-white/[0.08] bg-[#1F2630]', activeConv.type === 'channel' && 'vanta-channel-info')}>
+      {activeConv && detailsOpen && <motion.aside initial={false} animate={{ x: 0 }} exit={{ x: 0 }} transition={{ duration: 0 }} className={cn("fixed inset-0 z-50 h-[var(--chat-viewport-height,100dvh)] w-full overscroll-contain md:left-0 md:right-0 md:w-full", activeConv.type === 'direct' ? 'vanta-direct-info-shell overflow-hidden' : 'vanta-conversation-info overflow-y-auto border-l border-[var(--border)] bg-[var(--background)]', activeConv.type === 'channel' && 'vanta-channel-info')}>
         {memberBrowserOpen && activeConv.type !== 'direct' ? <section role="dialog" aria-modal="true" aria-label={activeConv.type === 'group' ? 'Group members' : 'Channel administrators'} className="fixed inset-0 z-[60] flex h-[var(--chat-viewport-height,100dvh)] flex-col bg-[#1F2630]"><header className="flex min-h-16 items-center gap-3 border-b border-white/[0.08] px-3 pt-[max(0px,env(safe-area-inset-top))]"><button type="button" onClick={() => setMemberBrowserOpen(false)} className="btn-icon h-10 w-10 shrink-0" aria-label="Back to information"><ArrowLeft size={18}/></button><div className="min-w-0 flex-1"><h2 className="text-sm font-semibold text-white">{activeConv.type === 'group' ? 'Members' : 'Administrators'}</h2><p className="mt-0.5 text-[10px] text-white/35">{activeConv.type === 'group' ? managedEntity?._count?.members ?? activeConv.memberCount ?? activeConv.participants?.length ?? 0 : managedEntity?.members?.filter((member: any) => ['OWNER','ADMIN','MODERATOR'].includes(member.role)).length ?? 0} {activeConv.type === 'group' ? 'people in this group' : 'channel administrators'}</p></div></header><div className="border-b border-white/[0.07] p-3"><div className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#151517] px-3"><Search size={15} className="shrink-0 text-white/35"/><input type="search" aria-label={activeConv.type === 'group' ? 'Find a member' : 'Find an administrator'} value={memberBrowserQuery} onChange={event => { setMemberBrowserQuery(event.target.value); setMemberBrowserLimit(50); }} placeholder={activeConv.type === 'group' ? 'Find a member' : 'Find an administrator'} className="h-11 min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/30"/></div></div><div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(20px,env(safe-area-inset-bottom))]"><div className="divide-y divide-white/[0.06]">{visibleBrowserPeople.slice(0, memberBrowserLimit).map((member: any) => { const person = member.user || member; const role = member.role || member.membershipRole; return <div key={member.userId || person.id} className="flex min-h-12 items-center gap-3 py-2"><Avatar src={person.avatar} alt={person.username || person.fullName || 'Member'} size="sm"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-white/85">{person.fullName || person.username || 'Member'}</p><p className="mt-0.5 truncate text-[11px] text-white/35">{person.username ? `@${person.username}` : ''}</p></div>{role && role !== 'MEMBER' && <span className="rounded-full bg-[#d6a83f]/10 px-2 py-1 text-[9px] font-semibold uppercase tracking-wide text-[#d6a83f]">{role.toLowerCase()}</span>}</div>; })}{visibleBrowserPeople.length > memberBrowserLimit && <button type="button" onClick={() => setMemberBrowserLimit(n => n + 50)} className="min-h-12 w-full text-sm font-medium text-[#f2c75c]">Show more people</button>}{visibleBrowserPeople.length === 0 && <p className="py-10 text-center text-xs text-white/35">{memberBrowserQuery ? 'No matching people found.' : 'Member details are unavailable.'}</p>}</div></div></section> : <>{activeConv.type !== 'direct' && <div className="vanta-community-compact-header sticky top-0 z-10 grid min-h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center border-b border-white/[0.08] bg-[#1F2630]/95 px-3 pt-[max(0px,env(safe-area-inset-top))] backdrop-blur-xl"><button onClick={() => closeChatSubview(() => setDetailsOpen(false))} className="btn-icon h-10 w-10 shrink-0" aria-label={`Close ${activeConv.type === 'group' ? 'group' : 'channel'} information`}><ArrowLeft size={18}/></button><div className="min-w-0 text-center"><h2 className="truncate text-sm font-semibold text-white">{activeConv.type === 'group' ? 'Group info' : 'Channel info'}</h2></div>{canEditEntity ? <button onClick={() => void openEntityEditor()} className="btn-icon h-10 w-10 shrink-0 text-[#f2c75c]" aria-label={`Manage ${activeConv.type === 'group' ? 'group' : 'channel'}`} title={`Manage ${activeConv.type === 'group' ? 'group' : 'channel'}`}><Pencil size={16}/></button> : <span className="h-10 w-10 shrink-0" aria-hidden="true"/>}</div>}
         {activeConv.type === 'direct' ? <><DirectConversationInfo
           key={activeConv.id}
@@ -4225,7 +4226,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         {deleteSelectedConfirmOpen && <DeleteConfirmDialog title="Delete selected messages" description={activeConv?.type === 'channel' ? 'These posts will be removed for everyone in the channel.' : 'By default this removes the selected messages only for you.'} confirmLabel={activeConv?.type === 'channel' ? 'Delete for everyone' : 'Delete'} checkboxLabel={activeConv?.type !== 'channel' && messages.some(message => selectedMessageIds.has(message.id) && message.isOwn) ? (activeConv?.type === "direct" ? "Also delete for @" + (activeConv.username || activeConv.name) : "Also delete for everyone") : undefined} checkboxChecked={deleteForEveryone} onCheckboxChange={setDeleteForEveryone} onCancel={() => { setDeleteSelectedConfirmOpen(false); setDeleteForEveryone(false); }} onConfirm={() => void confirmDeleteSelectedMessages()} />}
         {editEntityOpen && activeConv && activeConv.type !== 'direct' && (<>
           <div onClick={() => closeChatSubview(() => setEditEntityOpen(false))} className="fixed inset-0 z-[70] bg-black/60" aria-label="Close management" />
-          <motion.div initial={false} animate={{ opacity: 1 }} exit={{ opacity: 1 }} className="fixed inset-0 z-[70] pointer-events-none"><motion.div initial={false} animate={{ x: 0 }} exit={{ x: 0 }} transition={{ duration: 0 }} className={cn("vanta-entity-settings pointer-events-auto ml-auto h-[var(--chat-viewport-height,100dvh)] w-full max-w-none overflow-y-auto overscroll-contain border-0 bg-[#1F2630] pb-[max(16px,env(safe-area-inset-bottom))]", activeConv.type === 'channel' && 'vanta-channel-settings')}>
+          <motion.div initial={false} animate={{ opacity: 1 }} exit={{ opacity: 1 }} className="fixed inset-0 z-[70] pointer-events-none"><motion.div initial={false} animate={{ x: 0 }} exit={{ x: 0 }} transition={{ duration: 0 }} className={cn("vanta-entity-settings pointer-events-auto ml-auto h-[var(--chat-viewport-height,100dvh)] w-full max-w-none overflow-y-auto overscroll-contain border-0 bg-[var(--background)] pb-[max(16px,env(safe-area-inset-bottom))]", activeConv.type === 'channel' && 'vanta-channel-settings')}>
           <header className="vanta-community-compact-header sticky top-0 z-10 flex min-h-12 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#1F2630]/95 px-4 pt-[max(0px,env(safe-area-inset-top))] backdrop-blur-xl"><button onClick={() => { if (activeConv.type === 'channel' && entitySettingsTab !== 'hub') { setEntitySettingsTab('hub'); setOwnershipConfirm(null); setOwnershipAcknowledged(false); } else closeChatSubview(() => setEditEntityOpen(false)); }} className="btn-icon h-11 w-11 shrink-0" aria-label={activeConv.type === 'channel' && entitySettingsTab !== 'hub' ? 'Back to manage channel' : 'Close management'}><ArrowLeft size={18}/></button><div className="min-w-0 text-center"><h2 className="text-sm font-semibold text-[#f5f5f5]">{activeConv.type === 'group' ? 'Group settings' : ({hub:'Manage Channel',info:'Edit Channel',people:'Subscribers',permissions:'Permissions',engagement:'Reactions & welcome',ownership:'Transfer Ownership',insights:'Channel Statistics'} as const)[entitySettingsTab]}</h2><p className="text-[9px] uppercase tracking-[.16em] text-[#d6a83f]">{isManagedOwner ? 'Owner controls' : 'Administrator controls'}</p></div>{entitySettingsTab === 'info' && canEditEntityInfo ? <button onClick={saveEntityChanges} disabled={isSavingEntity || isUploadingAvatar || !editName.trim()} className="btn-gold-ghost h-9 px-4 text-xs disabled:opacity-40 font-semibold">{isSavingEntity ? <Loader2 size={15} className="animate-spin"/> : 'Save'}</button> : <span className="w-12 shrink-0" aria-hidden="true"/>}</header>
           <div className="mx-auto w-full max-w-2xl px-3.5">
             {activeConv.type === 'channel' ? entitySettingsTab === 'hub' && <ChannelManagementHub name={managedEntity?.name || activeConv.name} avatar={managedEntity?.avatar || activeConv.avatar} description={managedEntity?.description || activeConv.description} count={managedEntity?._count?.members ?? activeConv.memberCount} allowed={([

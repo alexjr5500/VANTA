@@ -11,7 +11,7 @@ const gallery = read('src/components/messages/ChannelMediaGallery.tsx');
 const picker = read('src/components/messages/ChatEmojiPanel.tsx');
 describe('Direct messaging final polish contracts', () => {
   it('shares messaging tokens without changing global theme preferences', () => {
-    expect(css).toContain('--chat-wall: #122332');
+    expect(css).toContain('--chat-wall: var(--background)');
     expect(css).toContain('--chat-accent: var(--active)');
     expect(css).toContain('--info-accent: var(--chat-accent-ink)');
     expect(css).toContain('.vanta-direct-chat { background: var(--background); }');
@@ -81,5 +81,21 @@ describe('Direct messaging final polish contracts', () => {
     expect(chat).toContain('vanta-direct-attachment-actions');
     expect(chat).not.toContain('initial={reduceMotion ? false : { scale: 0 }}');
     expect(css).toContain('grid-template-columns: repeat(4, minmax(0,1fr));');
+  });
+});
+
+
+describe('Messaging interface consistency contracts', () => {
+  it('uses the visible viewport for the entire chat workspace', () => {
+    expect(chat).toContain('chat-screen fixed inset-x-0 top-[var(--chat-viewport-offset,0px)] h-[var(--chat-viewport-height,100dvh)] bottom-auto');
+    expect(css).toContain('.vanta-group-chat .vanta-chat-composer');
+    expect(css).toContain('html.vanta-keyboard-overlap.vanta-native-global-edge:not(.vanta-native-chat-edge) .chat-screen { padding-bottom: 0; }');
+  });
+  it('uses existing theme tokens for call banners and shared messaging surfaces', () => {
+    for (const color of ['#8b5cf6', '#a78bfa', '#c4a7ff']) expect(banner).not.toContain(color);
+    expect(banner).toContain('bg-[var(--chat-chrome)]');
+    expect(css).not.toContain('--chat-wall: #122332');
+    expect(css).not.toContain('--chat-wall: #e6edf3');
+    expect(css).toContain('.vanta-chat-list input { background: var(--surface-secondary)');
   });
 });

@@ -3725,17 +3725,17 @@ html.vanta-native-android .vanta-creator-bottom-nav { padding-bottom: 0; }
 .vanta-call-screen,
 .vanta-call-banner,
 .vanta-direct-media-viewer {
-  --chat-wall: #122332;
-  --chat-chrome: #102230;
+  --chat-wall: var(--background);
+  --chat-chrome: var(--background);
   --chat-input: var(--surface-secondary);
   --chat-border: var(--border-strong);
-  --chat-ink: #f5f7fa;
-  --chat-muted: #aebdcb;
-  --chat-peer: #263849;
+  --chat-ink: var(--text-primary);
+  --chat-muted: var(--text-secondary);
+  --chat-peer: var(--surface-secondary);
   --chat-accent: var(--active);
   --chat-accent-ink: var(--active-bright);
   --chat-accent-soft: var(--active-soft);
-  --chat-danger: #ffabb4;
+  --chat-danger: var(--error);
   --chat-focus: var(--active);
   --chat-target: 44px;
   --chat-radius: 16px;
@@ -3754,13 +3754,13 @@ html.vanta-native-android:not(.vanta-native-global-edge) :is(.vanta-messaging-th
 }
 html.light :is(.vanta-messaging-theme,.vanta-direct-info-shell,.vanta-call-screen,.vanta-call-banner,.vanta-direct-media-viewer,.vanta-direct-chat) {
   color-scheme: light;
-  --chat-wall: #e6edf3;
+  --chat-wall: var(--background);
   --chat-chrome: var(--surface);
   --chat-input: var(--surface-secondary);
   --chat-border: var(--border-strong);
-  --chat-ink: #172b40;
-  --chat-muted: #506478;
-  --chat-peer: #fff;
+  --chat-ink: var(--text-primary);
+  --chat-muted: var(--text-secondary);
+  --chat-peer: var(--surface-secondary);
 }
 .vanta-direct-chat .vanta-direct-wallpaper {
   background-color: var(--background) !important;
@@ -4555,4 +4555,32 @@ html.light .vanta-channel-settings :is([class~="text-[#f2c75c]"],[class~="text-[
 .vanta-direct-info-shortcut { min-height: 60px; }
 @media (max-height: 450px) and (orientation: landscape) {
   .vanta-direct-chat .vanta-direct-attachment-actions { grid-template-columns: repeat(7,minmax(0,1fr)); }
+}
+
+
+/* Messaging viewport and theme consistency: preserve the approved direct
+   selection geometry; only normalize community/list chrome and inset ownership. */
+.vanta-group-chat .vanta-chat-composer {
+  position: relative;
+  bottom: auto;
+  background: var(--background);
+  border-top: 1px solid var(--border);
+}
+.vanta-channel-screen .vanta-chat-composer { position: relative; bottom: auto; }
+.chat-screen :is(.vanta-chat-list,.vanta-group-chat) { color: var(--text-primary); }
+.chat-screen :is(.vanta-chat-list,.vanta-group-chat) :is(input,textarea) {
+  color: var(--text-primary);
+  caret-color: var(--text-primary);
+}
+html.light .chat-screen :is(.vanta-chat-list,.vanta-group-chat) :is(header,.vanta-chat-composer,.vanta-message-search) :is([class~="text-white"],[class~="text-white/85"],[class~="text-[#f5f5f5]"],[class~="text-[#c8c8cc]"]) { color: var(--text-primary); }
+html.light .vanta-chat-list :is([class~="text-white"],[class~="text-white/85"],[class~="text-white/80"]) { color: var(--text-primary); }
+html.light .vanta-chat-list :is([class~="text-white/35"],[class~="text-white/40"],[class~="text-white/45"],[class~="text-white/50"],[class~="text-white/55"],[class~="text-white/60"],[class~="text-white/65"]) { color: var(--text-secondary); }
+.vanta-chat-list input { background: var(--surface-secondary); border-color: var(--border); }
+.vanta-chat-list input::placeholder { color: var(--text-secondary); }
+.vanta-group-chat .vanta-message-search { background: var(--surface); color: var(--text-primary); }
+html.vanta-keyboard-overlap.vanta-native-global-edge:not(.vanta-native-chat-edge) .chat-screen { padding-bottom: 0; }
+.vanta-call-banner { top: var(--vanta-vh-offset,0px); }
+@media (max-width: 360px) {
+  .vanta-call-banner .vanta-call-banner-row { gap: 6px; padding-inline: 8px; }
+  .vanta-call-banner .vanta-call-banner-actions { gap: 4px; }
 }
