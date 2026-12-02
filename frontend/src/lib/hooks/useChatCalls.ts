@@ -587,9 +587,13 @@ const answerCallFromPush = useCallback(async (intent: CallAnswerIntent) => {
     const userNow = userRef.current;
     const currentToken = tokenRef.current;
     if (!socketNow || !userNow || !currentToken) return { ok: false, reason: 'no-session' };
-    if (statusRef.current !== 'idle') return { ok: false, reason: 'busy' };
+    if (statusRef.current !== 'idle' || mediaSetupRef.current) return { ok: false, reason: 'busy' };
     if (!intent.callId || !intent.conversationId || !intent.callerId) return { ok: false, reason: 'invalid' };
 
+    const setup = Symbol('push-answer');
+    mediaSetupRef.current = setup;
+    const current = () => mediaSetupRef.current === setup && statusRef.current === 'idle' && userRef.current?.id === userNow.id && socketRef.current === socketNow;
+    try {
     // Never trust the push payload: validate the call with the SERVER and fetch
     // the stored offer + buffered ICE candidates for the cold-start join.
     let sessionData: any = null;
@@ -615,6 +619,7 @@ const answerCallFromPush = useCallback(async (intent: CallAnswerIntent) => {
         sessionData.conversationId !== intent.conversationId || sessionData.callerId !== intent.callerId ||
         sessionData.calleeId !== userNow.id) return { ok: false, reason: 'unavailable' };
 
+    if (!current()) return { ok: false, reason: 'busy' };
     let stream: MediaStream;
     try {
       const devices = intent.callType === 'video' ? await navigator.mediaDevices.enumerateDevices().catch(() => []) : [];
@@ -629,6 +634,10 @@ const answerCallFromPush = useCallback(async (intent: CallAnswerIntent) => {
       return { ok: false, reason: 'permission', message: readPermissionError(mediaError) };
     }
 
+    if (!current()) {
+      stream.getTracks().forEach(track => track.stop());
+      return { ok: false, reason: 'busy' };
+    }
     setError(null);
     setPermissionError(null);
     setEndedReason(null);
@@ -650,12 +659,13 @@ const answerCallFromPush = useCallback(async (intent: CallAnswerIntent) => {
     setPeerAvatarUrl(null);
     updateStatus('connecting');
 
-    const pc = await attachPeerConnection(stream);
+    let pc: RTCPeerConnection;
     try {
+      pc = await attachPeerConnection(stream);
       const offer = typeof sessionData.offerSdp === 'string' ? JSON.parse(sessionData.offerSdp) : sessionData.offerSdp;
       await pc.setRemoteDescription(offer);
     } catch (remoteError) {
-      cleanupCall();
+      if (sessionRef.current?.callId === intent.callId && (statusRef.current as CallStatus) !== 'ended') cleanupCall();
       return { ok: false, reason: 'rtc' };
     }
     for (const candidate of sessionData.iceCandidates || []) {
@@ -665,6 +675,7 @@ const answerCallFromPush = useCallback(async (intent: CallAnswerIntent) => {
     try {
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
+      if (sessionRef.current?.callId !== intent.callId || pcRef.current !== pc || (statusRef.current as CallStatus) === 'ended') return { ok: false, reason: 'unavailable' };
       socketRef.current?.emit('call:accept', {
         conversationId: intent.conversationId,
         callId: intent.callId,
@@ -672,10 +683,13 @@ const answerCallFromPush = useCallback(async (intent: CallAnswerIntent) => {
         to: intent.callerId,
       });
     } catch (answerError) {
-      cleanupCall();
+      if (sessionRef.current?.callId === intent.callId && (statusRef.current as CallStatus) !== 'ended') cleanupCall();
       return { ok: false, reason: 'rtc' };
     }
     return { ok: true };
+    } finally {
+      if (mediaSetupRef.current === setup) mediaSetupRef.current = null;
+    }
   }, [attachPeerConnection, cleanupCall, updateStatus]);
 
 const startCall = useCallback(async (type: CallType) => {
@@ -766,7 +780,7 @@ const startCall = useCallback(async (type: CallType) => {
       offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
     } catch {
-      if (sessionRef.current?.callId !== callId || statusRef.current === 'ended') return;
+      if (sessionRef.current?.callId !== callId || (statusRef.current as CallStatus) === 'ended') return;
       teardownPeerConnection();
       setLocalStream(null);
       setError('Could not start the call. Please try again.');
@@ -775,7 +789,7 @@ const startCall = useCallback(async (type: CallType) => {
       return;
     }
 
-    if (sessionRef.current?.callId !== callId || pcRef.current !== pc || statusRef.current === 'ended') return;
+    if (sessionRef.current?.callId !== callId || pcRef.current !== pc || (statusRef.current as CallStatus) === 'ended') return;
     // Persist/announce the initial offer before releasing queued ICE. Socket.IO
     // preserves event order, so the backend creates CallSession first and can
     // then safely buffer each candidate for a callee answering from a cold start.
@@ -879,7 +893,7 @@ const startCall = useCallback(async (type: CallType) => {
       await flushPendingCandidates();
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
-      if (sessionRef.current !== session || pcRef.current !== pc || statusRef.current === 'ended') return;
+      if (sessionRef.current !== session || pcRef.current !== pc || (statusRef.current as CallStatus) === 'ended') return;
       socketNow.emit('call:accept', {
         conversationId: session.conversationId,
         callId: session.callId,
@@ -887,7 +901,7 @@ const startCall = useCallback(async (type: CallType) => {
         to: session.peerId,
       });
     } catch {
-      if (sessionRef.current !== session || statusRef.current === 'ended') return;
+      if (sessionRef.current !== session || (statusRef.current as CallStatus) === 'ended') return;
       socketNow.emit('call:end', { conversationId: session.conversationId, callId: session.callId, to: session.peerId });
       teardownPeerConnection();
       setLocalStream(null); setRemoteStream(null);
