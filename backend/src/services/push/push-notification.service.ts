@@ -276,6 +276,12 @@ async sendToToken(
       if (!PUSHABLE_TYPES.has(type)) return []; // e.g. live_interaction noise
       if (!(await this.pushEnabledForUser(notification.userId))) return [];
       const data = parseMetadata(notification.data || null);
+      const conversationId = typeof data.conversationId === "string" ? data.conversationId : "";
+      const isChat = ["message", "group", "channel"].includes(type) && /^[A-Za-z0-9_-]{1,200}$/.test(conversationId);
+      // Stable per-conversation display identity; delivery identity remains per message.
+      const tag = isChat
+        ? "vanta-chat-" + createHash("sha256").update(JSON.stringify([notification.userId, conversationId])).digest("hex")
+        : "vanta-event-" + createHash("sha256").update(notification.id).digest("hex");
 
       return await this.sendToUser(notification.userId, {
         eventId: `notification:${notification.id}`,
@@ -284,7 +290,8 @@ async sendToToken(
         body: notification.message || "",
         data: { ...data, notificationId: notification.id, type },
         priority: type === "wallet" || type === "system" || type === "milestone" ? "high" : "normal",
-        renotify: true,
+        tag,
+        renotify: isChat,
       }, { onlyIfOffline: true });
     } catch (error) {
       console.error("[push] dispatch for created notification failed:", (error as Error)?.message || error);
@@ -297,14 +304,14 @@ async sendToToken(
   // --------------------------------------------------------------------------
 
   async notifyIncomingCall(calleeId: string, session: { callId: string; conversationId: string; callerId: string; type: string; callerName?: string }): Promise<PushSendResult[]> {
-    if (!(await this.pushEnabledForUser(calleeId))) return [];
+    if (!(await this.pushEnabledForUser(calleeId, true))) return [];
     const ttlSeconds = Math.max(45, Math.floor(CALL_RING_TIMEOUT_MS / 1000));
     const tag = `vanta-call-${session.callId}`;
     const callerName = session.callerName?.slice(0, 80) || "Someone";
     return this.sendToUser(calleeId, {
       eventId: `call:${session.callId}`,
       type: "incoming_call",
-      title: "📞 Incoming VANTA Call",
+      title: session.type.toLowerCase() === "video" ? "Incoming VANTA video call" : "Incoming VANTA voice call",
       body: `${callerName} is calling you`,
       priority: "high",
       ttlSeconds,
@@ -376,6 +383,26 @@ async sendToToken(
         return { deviceId: device.id, platform: device.platform, provider: device.provider, status: "SKIPPED" };
       }
 
+      // A retry must not resurrect an answered, cancelled, or expired call.
+      // Use the persisted ring deadline, not a fresh transport TTL on each attempt.
+      if (payload.type === "incoming_call") {
+        const callId = payload.data?.callId;
+        if (typeof callId !== "string" || !(await this.pushEnabledForUser(device.userId, true))) {
+          return { deviceId: device.id, platform: device.platform, provider: device.provider, status: "SKIPPED" };
+        }
+        const session = await prisma.callSession.findUnique({
+          where: { callId },
+          select: { calleeId: true, callerId: true, conversationId: true, status: true, expiresAt: true },
+        });
+        const remaining = session ? session.expiresAt.getTime() - Date.now() : 0;
+        if (!session || session.calleeId !== device.userId || session.callerId !== payload.data?.callerId ||
+            session.conversationId !== payload.data?.conversationId || session.status !== "RINGING" || remaining <= 0) {
+          return { deviceId: device.id, platform: device.platform, provider: device.provider, status: "SKIPPED" };
+        }
+        payload = { ...payload, ttlSeconds: Math.min(payload.ttlSeconds ?? 90, Math.ceil(remaining / 1000)),
+          data: { ...payload.data, expiresAt: session.expiresAt.getTime() } };
+      }
+
       const provider = PROVIDERS[device.provider] || webPushProvider;
       if (!provider.isConfigured()) {
         await this.recordDelivery(device, payload, "SKIPPED", `${provider.name} not configured`);
@@ -432,6 +459,10 @@ async sendToToken(
   ): Promise<PushSendResult | null> {
     const device = await prisma.pushDevice.findUnique({ where: { id: deviceId } });
     if (!device || !device.isActive) return null;
+    // Dismissal events are allowed to clear stale ringing notifications even
+    // if the user has disabled pushes. Other queued alerts respect the pause.
+    if (!["call_cancelled", "call_answered", "call_declined", "call_ended"].includes(payload.type)
+        && !(await this.pushEnabledForUser(device.userId, true))) return null;
     const prior = await prisma.pushDelivery.findUnique({
       where: { eventId_deviceId: { eventId: payload.eventId, deviceId } },
     });
@@ -489,12 +520,12 @@ async sendToToken(
     }
   }
 
-  private async pushEnabledForUser(userId: string): Promise<boolean> {
+  private async pushEnabledForUser(userId: string, failClosed = false): Promise<boolean> {
     try {
       const prefs = await prisma.notificationPreferences.findUnique({ where: { userId }, select: { pushAlerts: true } });
       return prefs ? prefs.pushAlerts !== false : true;
     } catch {
-      return true;
+      return !failClosed;
     }
   }
 

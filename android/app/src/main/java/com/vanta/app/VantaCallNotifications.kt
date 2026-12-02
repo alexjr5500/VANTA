@@ -78,8 +78,10 @@ internal object VantaCallNotifications {
         if (history(context).getLong(callId, 0L) > now) return true
         // FCM sentTime is retained across delayed delivery. Never restart a full
         // ring interval after the call has already expired on the server.
-        val sent = message.sentTime.takeIf { it > 0 } ?: return true
-        val remaining = (sent + RING_WINDOW - now).coerceAtMost(RING_WINDOW)
+        val deadline = data["expiresAt"]?.toLongOrNull()?.takeIf { it > 0 }
+            ?: message.sentTime.takeIf { it > 0 }?.plus(RING_WINDOW)
+            ?: return true
+        val remaining = (deadline - now).coerceAtMost(RING_WINDOW)
         if (remaining <= 0) return true
 
         createChannel(context)

@@ -128,6 +128,8 @@ export const fcmProvider: PushProvider = {
       if (!androidData.route && androidData.conversationId && /^[A-Za-z0-9_-]{1,200}$/.test(androidData.conversationId)) {
         androidData.route = `/chat?conversation=${encodeURIComponent(androidData.conversationId)}`;
       }
+      // Match the native foreground notification identity to Android's background FCM tag.
+      if (payload.tag) androidData.notificationTag = payload.tag;
       const nativeCallEvents = new Set(["incoming_call", "call_cancelled", "call_answered", "call_declined", "call_ended", "missed_call"]);
       // Only APKs that explicitly registered support may receive data-only calls.
       // Legacy clients still depend on Android's automatic notification display.
@@ -146,6 +148,7 @@ export const fcmProvider: PushProvider = {
           title: payload.title,
           body: payload.body,
           channelId: "vanta_notifications",
+          ...(payload.tag ? { tag: payload.tag } : {}),
           // Android icons are drawable resource names, not web asset URLs.
           ...(payload.icon && /^[a-z][a-z0-9_]*$/.test(payload.icon) ? { icon: payload.icon } : {}),
           // Web sound URLs are not Android raw resource names.

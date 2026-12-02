@@ -326,6 +326,8 @@ export const handleChatSocket = (io: Server, cluster?: { ready: () => boolean })
         });
       } catch (error) {
         console.error('[chat] failed to persist call session:', error?.message || error);
+        // A rejected or unpersisted call must never ring or bypass call privacy.
+        return;
       }
 
       // Realtime ring for online callees (existing in-app UX) — never blocks an
@@ -343,14 +345,20 @@ export const handleChatSocket = (io: Server, cluster?: { ready: () => boolean })
       // OS-level push: rings the callee's devices EVEN when the app is closed,
       // backgrounded, locked, or recently terminated.
       try {
-        await pushNotificationService.notifyIncomingCall(calleeId, {
+        const deliveries = await pushNotificationService.notifyIncomingCall(calleeId, {
           callId,
           conversationId,
           callerId: userId,
           type: callType,
           callerName: caller?.fullName || caller?.username,
         });
-        console.log(JSON.stringify({ event: 'incoming_call_push_sent', callId, callerId: userId, calleeId }));
+        console.log(JSON.stringify({ event: 'incoming_call_push_result', callId, callerId: userId, calleeId,
+          sent: deliveries.filter(delivery => delivery.status === 'SENT').length,
+          failed: deliveries.filter(delivery => delivery.status === 'FAILED').length,
+          skipped: deliveries.filter(delivery => delivery.status === 'SKIPPED').length,
+          invalid: deliveries.filter(delivery => delivery.status === 'INVALID_TOKEN').length,
+          targets: deliveries.length,
+        }));
       } catch (error) {
         console.log(JSON.stringify({ event: 'incoming_call_push_failed', callId, callerId: userId, calleeId, error: (error as Error)?.message }));
       }

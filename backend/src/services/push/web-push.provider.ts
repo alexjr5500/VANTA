@@ -1,4 +1,5 @@
 import webpush from "web-push";
+import { createHash } from "crypto";
 import type { PushDeviceRecord, PushNotificationPayload, WebPushSubscription } from "./push-types";
 import type { PushProvider } from "./push-provider.interface";
 
@@ -71,11 +72,9 @@ function init(): boolean {
 
 /** Derive a push-service `topic` header (max 32 URL/filename-safe base64 chars). */
 function deriveTopic(payload: PushNotificationPayload): string | undefined {
-  if (!payload.tag || payload.tag.length > 32) {
-    const stable = payload.tag || payload.eventId;
-    return stable.length > 26 ? `v1-${stable.slice(-23)}` : `v1-${stable}`;
-  }
-  return payload.tag;
+  // Event IDs can contain colons, which are invalid in a Web Push Topic.
+  // Hash the entire identity rather than truncating potentially colliding IDs.
+  return createHash("sha256").update(payload.tag || payload.eventId).digest("base64url").slice(0, 32);
 }
 
 export const webPushProvider: PushProvider = {

@@ -15,6 +15,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
 import { apiDelete, apiGet, apiPost, apiPut, apiUpload, invalidateCache } from '@/lib/apiClient';
+import { ChatRefreshGate } from '@/lib/chatRefreshGate';
 import { cn } from '@/lib/utils';
 import {
   Bell, MessageCircle, Search, Compass, Radio, House, Clapperboard, User, Megaphone,
@@ -606,7 +607,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const recordingDurationRef = useRef(0);
   const recordingTickRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordingStreamRef = useRef<MediaStream | null>(null);
-  const recordingCancelledRef = useRef(false);
+  const recordingGenerationRef = useRef(0);
+  const recordingOwnerRef = useRef<string | null>(null);
+  const recordingStartingRef = useRef(false);
+  const recordingSendingRef = useRef(false);
   const swipeStartRef = useRef<{ id: string; x: number; y: number; offset: number } | null>(null);
   const swipeOffsetRef = useRef(0);
   const [newChatSearch, setNewChatSearch] = useState('');
@@ -945,83 +949,95 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [deepLinkIssue, setDeepLinkIssue] = useState<string | null>(null);
   const conversationListRequestRef = useRef(0);
   const loadedConversationSession = useRef<string | null>(null);
+  const conversationRefreshGate = useRef(new ChatRefreshGate());
+  const conversationSessionRef = useRef(token);
+  conversationSessionRef.current = token;
   const fetchConversations = useCallback(async (refresh?: unknown) => {
     // Pull-to-refresh passes an explicit `true`; legacy callers (e.g. the
     // error screen's onClick handler) pass other values and keep the default
     // full-page flow.
     const background = refresh === true;
-    if (!token) return;
-    if (!background) setError(null);
-    const request = ++conversationListRequestRef.current;
+    if (!token || conversationSessionRef.current !== token) return;
     const requested = requestedConversationRef.current;
     try {
-      const data = await apiGet<any>('/api/messages', token, background || requested ? { skipCache: true } : { cacheTTL: 1000 });
-      const convList = [...(Array.isArray(data) ? data : data?.conversations ?? data?.data ?? [])];
-      const cursor = data?.nextCursor ?? null;
-      // Resolve deep links by exact ID, without making chat-list success depend on lookup success.
-      if (requested && !convList.some((conv: any) => conv.id === requested)) {
-        try {
-          const target = await apiGet<any>(`/api/messages?conversationId=${encodeURIComponent(requested)}`, token, { skipCache: true });
-          const match = target?.conversations?.find((conv: any) => conv.id === requested);
-          if (match) convList.push(match);
-        } catch { /* Keep the normal chat list available; the target can be retried. */ }
+      await conversationRefreshGate.current.run(token, requested ?? '', async () => {
+      if (conversationSessionRef.current !== token) return;
+      const request = ++conversationListRequestRef.current;
+      const current = () => conversationSessionRef.current === token && conversationListRequestRef.current === request;
+      try {
+        const data = await apiGet<any>('/api/messages', token, { cacheTTL: 0 });
+        if (!current()) return;
+        const convList = [...(Array.isArray(data) ? data : data?.conversations ?? data?.data ?? [])];
+        const cursor = data?.nextCursor ?? null;
+        // Resolve deep links by exact ID, without making chat-list success depend on lookup success.
+        if (requested && !convList.some((conv: any) => conv.id === requested) && conversationRefreshGate.current.retryDelay(token) === 0) {
+          try {
+            const target = await apiGet<any>(`/api/messages?conversationId=${encodeURIComponent(requested)}`, token, { skipCache: true });
+            const match = target?.conversations?.find((conv: any) => conv.id === requested);
+            if (match) convList.push(match);
+          } catch (err: any) {
+            // The list itself succeeded; preserve it even if the deep link was rate limited.
+            conversationRefreshGate.current.observeFailure(token, err);
+          }
+        }
+        if (!current()) return;
+        setDeepLinkIssue(requested && !convList.some((conv: any) => conv.id === requested) ? requested : null);
+        const normalizedConversations = convList.map((conv: any) => ({
+          id: conv.id,
+        type: (conv.type || (conv.isGroup ? 'GROUP' : 'DIRECT')).toLowerCase(),
+          name: conv.name || conv.partner?.fullName || conv.partner?.username || 'Conversation',
+          avatar: conv.partner?.avatar || conv.avatar,
+          updatedAt: conv.updatedAt,
+          lastMessage: conv.lastMessage ? {
+            text: conversationPreviewText(conv.lastMessage.content ?? conv.lastMessage.text ?? '', conv.lastMessage.type),
+            sender: conv.lastMessage.sender?.username ?? 'Unknown',
+            senderId: conv.lastMessage.senderId ?? conv.lastMessage.sender?.id,
+            isOwn: (conv.lastMessage.senderId ?? conv.lastMessage.sender?.id) === user?.id,
+            timestamp: conv.lastMessage.createdAt ?? conv.lastMessage.timestamp,
+            read: conv.lastMessage.read ?? false,
+            type: conv.lastMessage.type ?? 'TEXT',
+            hasAttachments: Array.isArray(conv.lastMessage.attachments) && conv.lastMessage.attachments.length > 0,
+          } : undefined,
+          unread: conv.unreadCount ?? conv.unread ?? 0,
+          online: (conv.type || (conv.isGroup ? 'GROUP' : 'DIRECT')).toUpperCase() === 'DIRECT'
+            ? Boolean(conv.partner?.userPresence?.isOnline ?? conv.partner?.isOnline ?? conv.online)
+            : false,
+          onlineMemberCount: typeof conv.onlineMemberCount === 'number' ? conv.onlineMemberCount : undefined,
+          username: conv.partner?.username,
+          verified: Boolean(conv.partner?.verified),
+          verificationType: conv.partner?.verificationType || undefined,
+          lastSeen: conv.partner?.userPresence?.lastActive,
+          partnerId: conv.partner?.id,
+          memberCount: conv.memberCount,
+          currentRole: conv.currentRole,
+          channelCanModerateDelete: conv.channelCanModerateDelete,
+          channelCanPublish: conv.channelCanPublish,
+          channelCommentsEnabled: conv.channelCommentsEnabled,
+          entityId: conv.entityId ?? conv.group?.id ?? conv.channel?.id,
+          muted: Boolean(conv.mutedAt),
+          description: conv.description,
+          handle: conv.handle,
+          participants: conv.participants ?? conv.members?.map((member: any) => ({ ...member, user: member.user || member })) ?? [],
+        }));
+        normalizedConversations.sort((a: any, b: any) => {
+          const aTime = new Date(a.lastMessage?.timestamp || a.updatedAt || 0).getTime();
+          const bTime = new Date(b.lastMessage?.timestamp || b.updatedAt || 0).getTime();
+          return bTime - aTime;
+        });
+        loadedConversationSession.current = token;
+        setConversations(normalizedConversations);
+        setError(null);
+        setConversationCursor(cursor);
+      } catch (err: any) {
+        if (current()) setError(err?.message || 'Failed to load conversations');
+        throw err;
+      } finally {
+        if (current()) setLoading(false);
       }
-      if (conversationListRequestRef.current !== request) return;
-      setDeepLinkIssue(requested && !convList.some((conv: any) => conv.id === requested) ? requested : null);
-      const normalizedConversations = convList.map((conv: any) => ({
-        id: conv.id,
-      type: (conv.type || (conv.isGroup ? 'GROUP' : 'DIRECT')).toLowerCase(),
-        name: conv.name || conv.partner?.fullName || conv.partner?.username || 'Conversation',
-        avatar: conv.partner?.avatar || conv.avatar,
-        updatedAt: conv.updatedAt,
-        lastMessage: conv.lastMessage ? {
-          text: conversationPreviewText(conv.lastMessage.content ?? conv.lastMessage.text ?? '', conv.lastMessage.type),
-          sender: conv.lastMessage.sender?.username ?? 'Unknown',
-          senderId: conv.lastMessage.senderId ?? conv.lastMessage.sender?.id,
-          isOwn: (conv.lastMessage.senderId ?? conv.lastMessage.sender?.id) === user?.id,
-          timestamp: conv.lastMessage.createdAt ?? conv.lastMessage.timestamp,
-          read: conv.lastMessage.read ?? false,
-          type: conv.lastMessage.type ?? 'TEXT',
-          hasAttachments: Array.isArray(conv.lastMessage.attachments) && conv.lastMessage.attachments.length > 0,
-        } : undefined,
-        unread: conv.unreadCount ?? conv.unread ?? 0,
-        online: (conv.type || (conv.isGroup ? 'GROUP' : 'DIRECT')).toUpperCase() === 'DIRECT'
-          ? Boolean(conv.partner?.userPresence?.isOnline ?? conv.partner?.isOnline ?? conv.online)
-          : false,
-        onlineMemberCount: typeof conv.onlineMemberCount === 'number' ? conv.onlineMemberCount : undefined,
-        username: conv.partner?.username,
-        verified: Boolean(conv.partner?.verified),
-        verificationType: conv.partner?.verificationType || undefined,
-        lastSeen: conv.partner?.userPresence?.lastActive,
-        partnerId: conv.partner?.id,
-        memberCount: conv.memberCount,
-        currentRole: conv.currentRole,
-        channelCanModerateDelete: conv.channelCanModerateDelete,
-        channelCanPublish: conv.channelCanPublish,
-        channelCommentsEnabled: conv.channelCommentsEnabled,
-        entityId: conv.entityId ?? conv.group?.id ?? conv.channel?.id,
-        muted: Boolean(conv.mutedAt),
-        description: conv.description,
-        handle: conv.handle,
-        participants: conv.participants ?? conv.members?.map((member: any) => ({ ...member, user: member.user || member })) ?? [],
-      }));
-      normalizedConversations.sort((a: any, b: any) => {
-        const aTime = new Date(a.lastMessage?.timestamp || a.updatedAt || 0).getTime();
-        const bTime = new Date(b.lastMessage?.timestamp || b.updatedAt || 0).getTime();
-        return bTime - aTime;
       });
-      loadedConversationSession.current = token;
-      setConversations(normalizedConversations);
-      setError(null);
-      setConversationCursor(cursor);
-    } catch (err: any) {
-      if (conversationListRequestRef.current !== request) return;
-      // A pull-to-refresh failure must not replace the whole chat screen:
-      // rethrow so the gesture can show its retry hint instead.
-      if (background && loadedConversationSession.current === token) throw err;
-      setError(err.message || 'Failed to load conversations');
-    } finally {
-      if (conversationListRequestRef.current === request) setLoading(false);
+    } catch (err) {
+      // Gesture callers need the failure; automatic callers retain the existing list.
+      if (background) throw err;
     }
   }, [token, user?.id]);
 
@@ -1142,7 +1158,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const startVoiceRecording = async () => {
-    if (recordingState !== 'idle' || !activeConversation) return;
+    if (recordingState !== 'idle' || !activeConversation || recordingStartingRef.current || recordingOwnerRef.current) return;
     setRecordingError(null);
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       setRecordingError('Voice messages are not supported in this browser.');
@@ -1157,10 +1173,18 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       showToast?.({ type: 'error', title: 'Secure connection required', message: 'Open VANTA over HTTPS to record voice notes.' });
       return;
     }
+    const owner = activeConversation;
+    const generation = ++recordingGenerationRef.current;
+    recordingOwnerRef.current = owner;
+    recordingStartingRef.current = true;
+    const current = () => recordingGenerationRef.current === generation && activeConversationRef.current === owner;
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (error) {
+      if (!current()) return;
+      recordingStartingRef.current = false;
+      recordingOwnerRef.current = null;
       // Map the raw browser error into a consistent VANTA message. This keeps
       // raw errors (e.g. NotAllowedError) out of the UI while giving the user a
       // precise, actionable explanation for camera/mic denial, missing hardware,
@@ -1175,49 +1199,67 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       });
       return;
     }
+    if (!current()) { stream.getTracks().forEach(track => track.stop()); return; }
+    recordingStartingRef.current = false;
     recordingStreamRef.current = stream;
-    const supportedTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/mpeg'];
-    const mimeType = supportedTypes.find(type => MediaRecorder.isTypeSupported(type)) || '';
-    const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-    mediaRecorderRef.current = recorder;
-    recordingChunksRef.current = [];
-    recordingDurationRef.current = 0;
-    recordingCancelledRef.current = false;
-    recorder.addEventListener('dataavailable', (event: BlobEvent) => { if (event.data && event.data.size > 0) recordingChunksRef.current.push(event.data); });
-    recorder.addEventListener('stop', () => {
-      stream.getTracks().forEach(track => track.stop());
-      recordingStreamRef.current = null;
-      if (recordingCancelledRef.current) {
-        recordingCancelledRef.current = false;
-        return;
-      }
-      const blob = new Blob(recordingChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-      if (blob.size === 0) { clearVoiceState(); return; }
-      recordingBlobRef.current = blob;
-      recordingPreviewUrlRef.current = URL.createObjectURL(blob);
-      setRecordingDuration(recordingDurationRef.current);
-      setRecordingState('ready');
-    });
-    recorder.start();
-    setRecordingState('recording');
-    recordingStartedAtRef.current = Date.now();
-    if (recordingTickRef.current) clearInterval(recordingTickRef.current);
-    recordingTickRef.current = setInterval(() => {
-      const elapsed = Math.floor((Date.now() - recordingStartedAtRef.current) / 1000);
-      recordingDurationRef.current = elapsed;
-      setRecordingDuration(elapsed);
-      if (elapsed >= 120) stopRecordingPhase();
-    }, 500);
+    const failRecording = () => {
+      if (!current()) return;
+      cancelRecording();
+      setRecordingError('Could not record voice note. Please try again.');
+      showToast?.({ type: 'error', title: 'Recording unavailable', message: 'Could not record voice note. Please try again.' });
+    };
+    try {
+      const supportedTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/mpeg'];
+      const mimeType = supportedTypes.find(type => MediaRecorder.isTypeSupported(type)) || '';
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      recordingChunksRef.current = [];
+      recordingDurationRef.current = 0;
+      recorder.addEventListener('dataavailable', (event: BlobEvent) => {
+        if (current() && event.data && event.data.size > 0) recordingChunksRef.current.push(event.data);
+      });
+      recorder.addEventListener('error', failRecording);
+      recorder.addEventListener('stop', () => {
+        stream.getTracks().forEach(track => track.stop());
+        if (!current()) return;
+        mediaRecorderRef.current = null;
+        recordingStreamRef.current = null;
+        if (recordingTickRef.current) { clearInterval(recordingTickRef.current); recordingTickRef.current = null; }
+        const blob = new Blob(recordingChunksRef.current, { type: recorder.mimeType || recordingChunksRef.current[0]?.type || 'audio/webm' });
+        if (blob.size === 0) { failRecording(); return; }
+        recordingBlobRef.current = blob;
+        recordingChunksRef.current = [];
+        recordingPreviewUrlRef.current = URL.createObjectURL(blob);
+        setRecordingDuration(recordingDurationRef.current);
+        setRecordingState('ready');
+      });
+      recordingStartedAtRef.current = Date.now();
+      recorder.start();
+      setRecordingState('recording');
+      recordingTickRef.current = setInterval(() => {
+        if (!current()) return;
+        const elapsed = Math.floor((Date.now() - recordingStartedAtRef.current) / 1000);
+        recordingDurationRef.current = elapsed;
+        setRecordingDuration(elapsed);
+        if (elapsed >= 120) stopRecordingPhase();
+      }, 500);
+    } catch { failRecording(); }
   };
 
   const stopRecordingPhase = () => {
     const recorder = mediaRecorderRef.current;
     if (!recorder || recorder.state === 'inactive') return;
     if (recordingTickRef.current) clearInterval(recordingTickRef.current);
-    recorder.stop();
+    recordingDurationRef.current = Math.min(120, Math.max(0, (Date.now() - recordingStartedAtRef.current) / 1000));
+    try { recorder.stop(); } catch { cancelRecording(); setRecordingError('Could not finish recording. Please try again.'); }
   };
 
   const clearVoiceState = () => {
+    recordingGenerationRef.current += 1;
+    recordingOwnerRef.current = null;
+    recordingStartingRef.current = false;
+    recordingSendingRef.current = false;
+    recordingChunksRef.current = [];
     if (recordingTickRef.current) clearInterval(recordingTickRef.current);
     recordingBlobRef.current = null;
     if (recordingPreviewUrlRef.current) { URL.revokeObjectURL(recordingPreviewUrlRef.current); recordingPreviewUrlRef.current = null; }
@@ -1230,20 +1272,26 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const cancelRecording = () => {
     const recorder = mediaRecorderRef.current;
     if (recordingTickRef.current) clearInterval(recordingTickRef.current);
-    recordingCancelledRef.current = true;
-    if (recorder && recorder.state !== 'inactive') recorder.stop();
+    recordingGenerationRef.current += 1;
+    mediaRecorderRef.current = null;
+    if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch { /* release tracks below */ } }
     if (recordingStreamRef.current) { recordingStreamRef.current.getTracks().forEach(track => track.stop()); recordingStreamRef.current = null; }
     clearVoiceState();
   };
 
   const sendVoiceNote = async () => {
-    if (!token || !user || !activeConversation || recordingState !== 'ready') return;
+    if (!token || !user || !activeConversation || recordingState !== 'ready' ||
+        recordingSendingRef.current || recordingOwnerRef.current !== activeConversation) return;
+    const generation = recordingGenerationRef.current;
+    const current = () => recordingGenerationRef.current === generation && activeConversationRef.current === activeConversation;
     const blob = recordingBlobRef.current;
     if (!blob) return;
     const mimeType = blob.type || 'audio/webm';
     const ext = mimeType.includes('mpeg') ? 'mp3' : mimeType.includes('mp4') ? 'm4a' : mimeType.includes('ogg') ? 'ogg' : mimeType.includes('wav') ? 'wav' : 'webm';
     const file = new File([blob], `voice-note-${Date.now()}.${ext}`, { type: mimeType });
+    recordingSendingRef.current = true;
     setRecordingState('uploading');
+    let messageAttempted = false;
     try {
       const form = new FormData();
       form.append('file', file);
@@ -1252,15 +1300,24 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       const url = uploaded.url ?? uploaded.data?.url;
       const fileId = uploaded.fileId ?? uploaded.id ?? uploaded.data?.fileId;
       if (!url || !fileId) throw new Error('Upload did not return a usable attachment');
+      if (!current()) return;
+      messageAttempted = true;
       await sendCurrentMessage('', [{ fileId, url, fileType: 'AUDIO', fileName: file.name, fileSize: file.size }]);
     } catch (err: any) {
-      if (err?.statusCode === 499) { clearVoiceState(); return; }
+      if (!current()) return;
+      // The existing failed-message bubble owns retries after a send attempt.
+      if (messageAttempted || err?.statusCode === 499) { clearVoiceState(); return; }
+      recordingSendingRef.current = false;
       setRecordingState('ready');
       showToast?.({ type: 'error', title: 'Voice note not sent', message: errorMessage(err, { action: 'send the voice note', fallback: 'The recording could not be uploaded. Try again.' }) });
       return;
     }
-    clearVoiceState();
+    if (current()) clearVoiceState();
   };
+
+  useLayoutEffect(() => {
+    if (recordingOwnerRef.current && (!token || recordingOwnerRef.current !== activeConversation)) cancelRecording();
+  }, [activeConversation, token]);
 
   const trackMessageSwipe = (event: React.PointerEvent, message: Message) => {
     const start = swipeStartRef.current;
@@ -1304,6 +1361,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       if (disposed) return;
       refreshPending = true;
       if (refreshTimer !== null || refreshing) return;
+      const delay = Math.max(1500, conversationRefreshGate.current.retryDelay(token));
       refreshTimer = setTimeout(async () => {
         refreshTimer = null;
         if (disposed) return;
@@ -1312,9 +1370,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         try { await fetchConversations(); }
         finally {
           refreshing = false;
-          if (refreshPending && !disposed) scheduleConversationRefresh();
+          if (!disposed && (refreshPending || conversationRefreshGate.current.retryDelay(token) > 0)) scheduleConversationRefresh();
         }
-      }, 1500);
+      }, delay);
     };
     let readTimer: ReturnType<typeof setTimeout> | null = null;
     const scheduleRead = (conversationId: string) => {
@@ -1441,8 +1499,13 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   // Global cleanups when the chat screen unmounts.
   useEffect(() => () => {
     Object.values(typingExpiryRef.current).forEach(timer => clearTimeout(timer));
+    recordingGenerationRef.current += 1;
+    recordingOwnerRef.current = null;
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch { /* cleanup */ } }
     if (recordingStreamRef.current) recordingStreamRef.current.getTracks().forEach(track => track.stop());
     if (recordingTickRef.current) clearInterval(recordingTickRef.current);
+    if (recordingPreviewUrlRef.current) URL.revokeObjectURL(recordingPreviewUrlRef.current);
   }, []);
 
   const clearConversationLongPress = () => {
@@ -1685,9 +1748,11 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     try {
       const result = await apiPost<any>('/api/messages/send', { conversationId: activeConversation, content, type: attachments[0]?.fileType || 'TEXT', attachments, replyToId: activeReply?.id }, token);
       const saved = normalizeMessage(result.data ?? result.message ?? result);
-      setMessages(previous => [...previous.filter(item => item.id !== pendingId && item.id !== saved.id), saved]);
+      if (activeConversationRef.current === activeConversation) {
+        setMessages(previous => [...previous.filter(item => item.id !== pendingId && item.id !== saved.id), saved]);
+        setReplyingTo(null);
+      }
       fetchConversations();
-      setReplyingTo(null);
     } catch (err: any) {
       setMessages(previous => previous.map(item => item.id === pendingId ? { ...item, pending: false, failed: true } : item));
       showToast?.({ type: 'error', title: 'Message not sent', message: errorMessage(err, { action: 'send the message', context: 'message', fallback: 'Tap retry to send again.' }) });
@@ -2248,7 +2313,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       setMessages(previous => previous.filter(item => item.id !== message.id));
       await uploadAndSendMedia(drafts, message.text || '', undefined);
     } else {
-      await sendCurrentMessage(message.text, message.attachments || []);
+      // Remove the old failed bubble when its replacement retry is initiated.
+      setMessages(previous => previous.filter(item => item.id !== message.id));
+      try { await sendCurrentMessage(message.text, message.attachments || []); }
+      catch { /* sendCurrentMessage preserves the replacement failed bubble */ }
     }
   };
 
@@ -3150,8 +3218,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   if (error && loadedConversationSession.current !== token) {
     return (
       <div role="alert" className="flex h-[var(--chat-viewport-height,100dvh)] w-screen flex-col items-center justify-center overflow-hidden bg-[var(--background)] px-5 text-center">
-        <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center mb-4">
-          <Loader2 size={24} className="text-red-400" />
+        <div className="w-16 h-16 rounded-2xl bg-[var(--error-bg)] border border-[var(--error-border)] flex items-center justify-center mb-4">
+          <Loader2 size={24} className="text-[var(--error)]" />
         </div>
         <h3 className="text-[var(--text-primary)] font-medium text-lg mb-1">Couldn&apos;t load your chats.</h3>
         <p className="text-[var(--text-secondary)] text-sm mb-4">{error}</p>
@@ -3196,7 +3264,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               placeholder="Search chats"
-              className="w-full rounded-lg border border-white/[0.08] bg-[#161616] py-2.5 pl-9 pr-4 text-sm text-white placeholder-gray-500 outline-none transition-all"
+              className="w-full rounded-lg border border-white/[0.08] bg-[var(--surface-secondary)] py-2.5 pl-9 pr-4 text-sm text-white placeholder-gray-500 outline-none transition-all"
             />
           </div>
           <div className="mt-2 grid grid-cols-5 gap-1 rounded-lg bg-white/[0.035] p-0.5" role="tablist" aria-label="Conversation types">
@@ -3255,7 +3323,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   {conv.type === 'direct' && conv.online && (
                     <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#0a0a0f]" />
                   )}
-                  {conv.type !== 'direct' && <span className="absolute -top-1 -right-1 rounded-full border border-white/10 bg-[#161616] p-1 text-white/50">{conv.type === 'channel' ? <Megaphone size={9} /> : <Users size={9} />}</span>}
+                  {conv.type !== 'direct' && <span className="absolute -top-1 -right-1 rounded-full border border-white/10 bg-[var(--surface-secondary)] p-1 text-white/50">{conv.type === 'channel' ? <Megaphone size={9} /> : <Users size={9} />}</span>}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between">
@@ -3483,7 +3551,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   const reactionButtons = (msg.reactions && msg.reactions.length > 0 && <div className={cn('mt-1 flex flex-wrap gap-1', activeConv.type !== 'channel' && msg.isOwn && 'justify-end')}>{Array.from(new Set(msg.reactions.map(item => item.reaction))).map(reaction => {
                     const mine = Boolean(msg.reactions?.some(item => item.reaction === reaction && item.userId === user?.id));
                     const count = msg.reactions?.filter(item => item.reaction === reaction).length ?? 0;
-                    return <button key={reaction} type="button" onClick={() => void reactToMessage(msg, reaction)} aria-pressed={mine} aria-label={`${mine ? 'Remove' : 'Add'} reaction ${reaction}, ${count} total`} disabled={selectedMessageIds.size > 0 || !!msg.pending || !!msg.deletedAt || (!visibleReactions.includes(reaction as typeof COMMUNITY_REACTIONS[number]) && !mine)} className={cn('rounded-full border border-white/10 px-2 text-xs disabled:opacity-60',activeConv.type === 'channel' ? 'bg-black/20 py-1' : 'bg-[#161616] py-0.5', activeConv.type === 'direct' && 'vanta-chat-reaction-chip', activeConv.type === 'direct' && mine && 'vanta-chat-reaction-mine')}>{reaction} {count}</button>;
+                    return <button key={reaction} type="button" onClick={() => void reactToMessage(msg, reaction)} aria-pressed={mine} aria-label={`${mine ? 'Remove' : 'Add'} reaction ${reaction}, ${count} total`} disabled={selectedMessageIds.size > 0 || !!msg.pending || !!msg.deletedAt || (!visibleReactions.includes(reaction as typeof COMMUNITY_REACTIONS[number]) && !mine)} className={cn('rounded-full border border-white/10 px-2 text-xs disabled:opacity-60',activeConv.type === 'channel' ? 'bg-black/20 py-1' : 'bg-[var(--surface-secondary)] py-0.5', activeConv.type === 'direct' && 'vanta-chat-reaction-chip', activeConv.type === 'direct' && mine && 'vanta-chat-reaction-mine')}>{reaction} {count}</button>;
                   })}</div>);
                   const channelTimestamp = <span className="inline-flex items-center gap-1 whitespace-nowrap">{msg.pinnedAt && <Pin size={11} aria-label="Pinned"/>}{currentDate.toLocaleTimeString('en-US', {hour:'numeric',minute:'2-digit',hour12:true})}{msg.isOwn && (msg.failed ? <button type="button" onClick={() => retryFailedMessage(msg)} className="text-red-200">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : null)}</span>;
                   // Direct chats stay private and compact: no role badges, and
@@ -3645,7 +3713,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                                         <button
                                           type="button"
                                           onClick={() => openMediaViewer({ ...att, url: att.url!, ...(messageAlbum.length > 0 && (activeConv.type === 'direct' || messageAlbum.length > 1 || att.fileType === 'IMAGE') ? {album: messageAlbum, initialIndex: Math.max(0,mediaAtts.slice(0,index).filter(a=>Boolean(a.url)).length), caption: presentation.text} : {}) })}
-                                          className={cn('group block h-full w-full text-left', compactExpression ? 'bg-transparent' : 'bg-[#0d0d0f]')}
+                                          className={cn('group block h-full w-full text-left', compactExpression ? 'bg-transparent' : 'bg-[var(--surface)]')}
                                           aria-label={`Open ${att.fileName || (att.fileType === 'VIDEO' ? 'video' : 'image')} in media viewer`}
                                         >
                                           {activeConv.type === 'channel' ? <ChannelMediaPreview url={att.url} type={att.fileType} name={att.fileName}/> : activeConv.type === 'direct' ? <ChatMediaTile key={att.url} url={att.url} fileType={att.fileType} fileName={att.fileName} contain={total === 1} transparent={compactExpression}/> : att.fileType === 'VIDEO' ? (
@@ -3709,7 +3777,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       wasNearBottomRef.current = true;
                       setPendingNewMessage(false);
                     }}
-                    className="pointer-events-auto rounded-full border border-[#d6a83f]/40 bg-[#161616]/95 px-4 py-2 text-[11px] font-semibold text-[#f2c75c] shadow-lg backdrop-blur-xl transition hover:bg-[#1c1c1c]"
+                    className="pointer-events-auto rounded-full border border-[#d6a83f]/40 bg-[var(--surface-secondary)] px-4 py-2 text-[11px] font-semibold text-[#f2c75c] shadow-lg backdrop-blur-xl transition hover:bg-[#1c1c1c]"
                   >
                     New messages ↓
                   </button>
@@ -3755,7 +3823,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   </span>
                   <div className="min-w-0 flex-1">
                     {recordingState === 'ready' && recordingPreviewUrlRef.current ? (
-                      <VoiceNotePlayer src={recordingPreviewUrlRef.current} name="voice-note" />
+                      <VoiceNotePlayer src={recordingPreviewUrlRef.current} name="voice-note" localBlob={recordingBlobRef.current ?? undefined} recordedDuration={recordingDuration} />
                     ) : (
                       <>
                         <p className="text-xs font-medium text-white/80">{recordingState === 'recording' ? 'Recording voice note…' : recordingState === 'uploading' ? 'Uploading voice note…' : 'Voice note ready'}</p>
@@ -3869,7 +3937,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       <button type="button" disabled={pollSubmitting} onClick={() => setPollDraft(null)} className="text-xs font-medium text-white/55">Cancel</button>
                     </header>
                     <fieldset disabled={pollSubmitting || specialSending} className="min-w-0">
-                    <input value={pollDraft.question} onChange={event => setPollDraft(draft => draft ? { ...draft, question: event.target.value } : draft)} maxLength={200} placeholder="Ask a question" className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#161616] px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#d6a83f]/40" />
+                    <input value={pollDraft.question} onChange={event => setPollDraft(draft => draft ? { ...draft, question: event.target.value } : draft)} maxLength={200} placeholder="Ask a question" className="h-11 w-full rounded-xl border border-white/[0.08] bg-[var(--surface-secondary)] px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#d6a83f]/40" />
                     <div className="mt-3 flex items-center gap-3">
                       <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg bg-white/[0.06] px-3 text-xs font-medium text-white/80 hover:bg-white/[0.1]">
                         <ImageIcon size={15} /> Add image
@@ -3886,7 +3954,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     <div className="mt-2 flex flex-col gap-2">
                       {pollDraft.options.map((option, optionIndex) => (
                         <div key={optionIndex} className="flex items-center gap-2">
-                          <input value={option} onChange={event => setPollDraft(draft => draft ? { ...draft, options: draft.options.map((value, index) => index === optionIndex ? event.target.value : value) } : draft)} maxLength={100} placeholder={`Option ${optionIndex + 1}`} className="h-10 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#161616] px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#d6a83f]/40" />
+                          <input value={option} onChange={event => setPollDraft(draft => draft ? { ...draft, options: draft.options.map((value, index) => index === optionIndex ? event.target.value : value) } : draft)} maxLength={100} placeholder={`Option ${optionIndex + 1}`} className="h-10 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[var(--surface-secondary)] px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#d6a83f]/40" />
                           {pollDraft.options.length > 2 && <button type="button" onClick={() => setPollDraft(draft => draft ? { ...draft, options: draft.options.filter((_, index) => index !== optionIndex) } : draft)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.06] text-white/50" aria-label="Remove option"><X size={14}/></button>}
                         </div>
                       ))}
