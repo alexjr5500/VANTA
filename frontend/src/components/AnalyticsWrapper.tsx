@@ -46,7 +46,7 @@ export default function AnalyticsWrapper() {
   const pathname = usePathname();
   // Auth URLs can carry a private invitation continuation. Never intentionally
   // send these routes to optional analytics or marketing providers.
-  const sensitiveRoute = ['/login', '/register', '/forgot-password', '/reset-password', '/account-deletion', '/privacy-center'].includes(pathname) || pathname.startsWith('/account/') || pathname.startsWith('/settings/') || pathname.startsWith('/communities/');
+  const sensitiveRoute = ['/login', '/register', '/forgot-password', '/reset-password', '/account-deletion', '/privacy-center', '/unsubscribe'].includes(pathname) || pathname.startsWith('/account/') || pathname.startsWith('/settings/') || pathname.startsWith('/communities/');
   const [promptChoice, setPromptChoice] = useState<Choice | null>(null);
   const [promptReady, setPromptReady] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
@@ -214,11 +214,12 @@ export default function AnalyticsWrapper() {
     setAnalyticsConsent(analytics ? "granted" : "denied");
     setMarketingConsent(marketing ? "granted" : "denied");
     setConsentFor(token || "anonymous");
+    window.dispatchEvent(new Event("vanta-consent-updated"));
   };
 
   return (
     <>
-      {pathname === "/download" && !token && consentIsCurrent && !consentLoading && marketingConsent === "granted" && (
+      {pathname === "/download" && !token && consentIsCurrent && !consentLoading && marketingConsent === "granted" && analyticsConsent === "granted" && (
         <iframe title="GoMine visit measurement" sandbox="allow-scripts" hidden src="/gomine-visit.html" referrerPolicy="origin" />
       )}
       <AndroidLaunchTelemetry consent={!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted"} token={token} />
