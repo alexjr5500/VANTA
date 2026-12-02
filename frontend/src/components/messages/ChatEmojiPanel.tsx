@@ -1,12 +1,15 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Search, X, Smile, Sticker, Keyboard, Clock, Heart, Hand, Gamepad2, Leaf, Utensils, Star, Settings2, ChevronLeft } from 'lucide-react';
 import { CHAT_EMOJI_CATEGORIES, CHAT_EMOJIS, searchChatEmojis, matchesChatPanelQuery } from '@/lib/chatEmojiSearch';
 import { CHAT_PANEL_MEDIA, chatMediaDataUrl, type ChatPanelMedia } from '@/lib/chatPanelMedia';
 
 type Tab = 'emoji' | 'gif' | 'sticker';
+export type ExpressionPreferences = { recentEmoji: string[]; recentMedia: string[]; enabledPacks: string[] };
 type Props = {
+  preferences: ExpressionPreferences;
+  onPreferencesChange: Dispatch<SetStateAction<ExpressionPreferences>>;
   onEmoji: (emoji: string) => void;
   onMedia: (media: ChatPanelMedia) => void | Promise<void>;
   onClose: () => void;
@@ -22,16 +25,14 @@ const stickerPacks = [
 const stickerById = (id: string) => CHAT_PANEL_MEDIA.find(item => item.id === id);
 const recent = (items: string[], id: string) => [id, ...items.filter(item => item !== id)].slice(0, 32);
 
-export default function ChatEmojiPanel({ onEmoji, onMedia, onClose, onKeyboard, mediaDisabled }: Props) {
+export default function ChatEmojiPanel({ onEmoji, onMedia, onClose, onKeyboard, mediaDisabled, preferences, onPreferencesChange }: Props) {
   const [tab, setTab] = useState<Tab>('emoji');
   const [category, setCategory] = useState('Faces');
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [mood, setMood] = useState('All');
   const [pack, setPack] = useState('all');
-  const [recentEmoji, setRecentEmoji] = useState<string[]>([]);
-  const [recentMedia, setRecentMedia] = useState<string[]>([]);
-  const [enabledPacks, setEnabledPacks] = useState<string[]>(stickerPacks.map(item => item.id));
+  const { recentEmoji, recentMedia, enabledPacks } = preferences;
   const [manage, setManage] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -66,14 +67,14 @@ export default function ChatEmojiPanel({ onEmoji, onMedia, onClose, onKeyboard, 
       {tab === 'gif' && !query.trim() && <div className="vanta-expression-moods flex shrink-0 gap-1 overflow-x-auto px-2 scrollbar-hide" role="group" aria-label="GIF categories">{moods.map(item => <button key={item.name} type="button" aria-pressed={mood === item.name} onClick={() => { setMood(item.name); resetScroll(); }} className="vanta-chat-expression-tab shrink-0 rounded-full px-3 text-xs">{item.symbol} {item.name}</button>)}</div>}
       <div ref={scrollRef} className="vanta-expression-results min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {tab === 'emoji' ? (
-          emojis.length ? <div className="vanta-expression-emoji-grid">{emojis.map(entry => <button key={entry.symbol} type="button" title={entry.name} aria-label={entry.name} className="vanta-chat-expression-option grid min-h-11 place-items-center rounded-xl text-[26px]" onPointerDown={event => event.preventDefault()} onClick={() => { onEmoji(entry.symbol); setRecentEmoji(previous => recent(previous, entry.symbol)); }}>{entry.symbol}</button>)}</div> : <p className="py-5 text-center text-sm opacity-70" role="status">{category === 'Recent' && !query.trim() ? 'Recently used emojis appear here' : 'No matching emojis'}</p>
+          emojis.length ? <div className="vanta-expression-emoji-grid">{emojis.map(entry => <button key={entry.symbol} type="button" title={entry.name} aria-label={entry.name} className="vanta-chat-expression-option grid min-h-11 place-items-center rounded-xl text-[26px]" onPointerDown={event => event.preventDefault()} onClick={() => { onEmoji(entry.symbol); onPreferencesChange(previous => ({...previous, recentEmoji: recent(previous.recentEmoji, entry.symbol)})); }}>{entry.symbol}</button>)}</div> : <p className="py-5 text-center text-sm opacity-70" role="status">{category === 'Recent' && !query.trim() ? 'Recently used emojis appear here' : 'No matching emojis'}</p>
         ) : manage && tab === 'sticker' ? (
           <div className="px-3 py-2">
             <button type="button" className="flex min-h-11 items-center gap-1 text-sm font-semibold" onClick={() => setManage(false)}><ChevronLeft size={19}/>Sticker packs</button>
-            {stickerPacks.map(group => <label key={group.id} className="flex min-h-12 items-center justify-between gap-2 border-b border-[var(--border)] py-1"><span>{group.name}</span><input type="checkbox" checked={enabledPacks.includes(group.id)} onChange={event => { setEnabledPacks(previous => event.target.checked ? [...previous, group.id] : previous.filter(id => id !== group.id)); setPack('all'); }} className="h-5 w-5 accent-[var(--active)]"/></label>)}
+            {stickerPacks.map(group => <label key={group.id} className="flex min-h-12 items-center justify-between gap-2 border-b border-[var(--border)] py-1"><span>{group.name}</span><input type="checkbox" checked={enabledPacks.includes(group.id)} onChange={event => { const checked = event.target.checked; onPreferencesChange(previous => ({...previous, enabledPacks: checked ? [...new Set([...previous.enabledPacks, group.id])] : previous.enabledPacks.filter(id => id !== group.id)})); setPack('all'); }} className="h-5 w-5 accent-[var(--active)]"/></label>)}
           </div>
         ) : media.length ? (
-          <div className={tab === 'gif' ? 'vanta-expression-gif-grid' : 'vanta-expression-sticker-grid'}>{media.map(item => <button type="button" key={item.id} disabled={mediaDisabled} aria-label={`Send ${item.name}`} title={item.name} onClick={() => { if (mediaDisabled) return; setRecentMedia(previous => recent(previous, item.id)); void onMedia(item); }} className="vanta-chat-expression-option vanta-expression-media disabled:opacity-50">
+          <div className={tab === 'gif' ? 'vanta-expression-gif-grid' : 'vanta-expression-sticker-grid'}>{media.map(item => <button type="button" key={item.id} disabled={mediaDisabled} aria-label={`Send ${item.name}`} title={item.name} onClick={() => { if (mediaDisabled) return; onPreferencesChange(previous => ({...previous, recentMedia: recent(previous.recentMedia, item.id)})); void onMedia(item); }} className="vanta-chat-expression-option vanta-expression-media disabled:opacity-50">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={chatMediaDataUrl(item)} alt="" loading="lazy" width={48} height={48}/>
           </button>)}</div>
