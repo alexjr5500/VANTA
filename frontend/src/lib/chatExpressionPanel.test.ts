@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CHAT_EMOJIS, searchChatEmojis, matchesChatPanelQuery, insertChatEmoji } from './chatEmojiSearch';
-import { CHAT_PANEL_MEDIA, chatMediaFile, chatMediaDataUrl, isCompactChatExpression } from './chatPanelMedia';
+import { CHAT_EMOJIS, CHAT_EMOJI_CATEGORIES, searchChatEmojis, matchesChatPanelQuery, insertChatEmoji } from './chatEmojiSearch';
+import { CHAT_PANEL_MEDIA, CHAT_STICKER_PACKS, chatMediaFile, chatMediaDataUrl, isCompactChatExpression } from './chatPanelMedia';
 
 describe('Chat expression panel', () => {
   it('searches names and synonyms across categories', () => {
@@ -29,9 +29,23 @@ describe('Chat expression panel', () => {
     expect(isCompactChatExpression({fileType:'VIDEO', fileName:'vanta-heart-sticker.png', fileSize:300})).toBe(false);
     expect(isCompactChatExpression({fileType:'IMAGE', fileName:'vanta-heart-sticker.png'})).toBe(false);
   });
+  it('covers expanded searchable categories and skin-tone sequences', () => {
+    expect(CHAT_EMOJIS.length).toBeGreaterThan(600);
+    expect(CHAT_EMOJI_CATEGORIES).toEqual(expect.arrayContaining(['People','Travel','Symbols','Flags']));
+    expect(searchChatEmojis('Nigeria flag', 'Faces').map(item => item.symbol)).toContain('🇳🇬');
+    expect(searchChatEmojis('thumbs up dark skin tone', 'Faces').map(item => item.symbol)).toContain('👍🏿');
+    expect(searchChatEmojis('victory dark skin tone', 'Faces').map(item => item.symbol)).toContain('✌🏿');
+  });
+  it('assigns every sticker to exactly one locally managed pack', () => {
+    const ids = CHAT_STICKER_PACKS.flatMap(pack => [...pack.ids]);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.sort()).toEqual(CHAT_PANEL_MEDIA.filter(item => item.mime === 'image/png').map(item => item.id).sort());
+    for (const pack of CHAT_STICKER_PACKS) expect(ids).toContain(pack.icon);
+    expect(new Set(CHAT_PANEL_MEDIA.map(item => item.id)).size).toBe(CHAT_PANEL_MEDIA.length);
+  });
   it('ships actual local GIF and PNG files rather than remote media URLs', async () => {
-    expect(CHAT_PANEL_MEDIA.filter(item => item.mime === 'image/gif')).toHaveLength(3);
-    expect(CHAT_PANEL_MEDIA.filter(item => item.mime === 'image/png')).toHaveLength(3);
+    expect(CHAT_PANEL_MEDIA.filter(item => item.mime === 'image/gif')).toHaveLength(24);
+    expect(CHAT_PANEL_MEDIA.filter(item => item.mime === 'image/png')).toHaveLength(24);
     for (const media of CHAT_PANEL_MEDIA) {
       const file = chatMediaFile(media);
       expect(file.type).toBe(media.mime);
@@ -42,7 +56,29 @@ describe('Chat expression panel', () => {
       if (media.mime === 'image/gif') {
         expect(String.fromCharCode(...bytes.slice(0, 6))).toBe('GIF89a');
         expect(bytes[bytes.length - 1]).toBe(0x3b);
-      } else expect(Array.from(bytes.slice(0, 8))).toEqual([137,80,78,71,13,10,26,10]);
+        // Parse the GIF structure, skipping compressed sub-blocks. A valid
+        // animation has multiple image descriptors, not merely a GIF header.
+        let offset = 13 + ((bytes[10] & 0x80) ? 3 * (2 ** ((bytes[10] & 7) + 1)) : 0);
+        let frames = 0;
+        const skipBlocks = () => { while (offset < bytes.length && bytes[offset]) offset += 1 + bytes[offset]; offset++; };
+        while (offset < bytes.length) {
+          const tag = bytes[offset++];
+          if (tag === 0x3b) break;
+          if (tag === 0x21) { offset++; skipBlocks(); }
+          else if (tag === 0x2c) {
+            frames++;
+            const packed = bytes[offset + 8];
+            offset += 9;
+            if (packed & 0x80) offset += 3 * (2 ** ((packed & 7) + 1));
+            offset++; skipBlocks();
+          } else throw new Error('Invalid GIF block');
+        }
+        expect(frames).toBeGreaterThan(1);
+      } else {
+        expect(Array.from(bytes.slice(0, 8))).toEqual([137,80,78,71,13,10,26,10]);
+        // Original RGBA stickers or indexed PNGs with an explicit alpha table.
+        expect(bytes[25] === 6 || String.fromCharCode(...bytes).includes('tRNS')).toBe(true);
+      }
     }
   });
 });
