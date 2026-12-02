@@ -11,7 +11,11 @@ const gallery = read('src/components/messages/ChannelMediaGallery.tsx');
 const picker = read('src/components/messages/ChatEmojiPanel.tsx');
 describe('Direct messaging final polish contracts', () => {
   it('shares messaging tokens without changing global theme preferences', () => {
-    expect(css).toContain('--chat-wall: #122332');
+    expect(css).toContain('--chat-wall: var(--background)');
+    expect(css).toContain('--chat-chrome: var(--surface)');
+    expect(css).toContain('--chat-peer: var(--surface-secondary)');
+    expect(css).not.toContain('--chat-wall: #122332');
+    expect(css).not.toContain('--chat-wall: #e6edf3');
     expect(css).toContain('--chat-accent: var(--active)');
     expect(css).toContain('--info-accent: var(--chat-accent-ink)');
     expect(css).toContain("background-image: url('/media/chat-doodles.svg') !important;");
