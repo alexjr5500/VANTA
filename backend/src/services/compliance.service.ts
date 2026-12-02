@@ -705,34 +705,8 @@ For questions about your data, contact privacy@vanta.app
         return true;
       }, { timeout: 60_000 });
       if (deleted) {
-        // UploadedFile is intentionally not FK-cascaded from User. Remove the
-        // actual private/public media after the database transaction commits;
-        // cleanup failures are logged and do not undo the completed deletion.
-        try {
-          // Only delete categories that are known disposable profile/content
-          // media. Unknown, generic, property, message and verification uploads
-          // may contain evidence or records subject to a separate retention
-          // policy, so preserve them until their retention rules are explicit.
-          const disposableMediaCategories = [
-            'avatar', 'banner', 'profile-media', 'thumbnail',
-            'group-avatar', 'channel-avatar', 'community-avatar',
-            'community-banner', 'reel', 'post-media', 'story',
-          ];
-          const files = await prisma.uploadedFile.findMany({
-            where: { userId, deletedAt: null, category: { in: disposableMediaCategories } },
-            select: { id: true, filename: true },
-          });
-          const { uploadService } = require('./upload.service');
-          for (const file of files) {
-            try {
-              await uploadService.deleteFile(file.filename, file.id);
-            } catch (cleanupError) {
-              console.error('[Compliance] Uploaded media cleanup failed:', file.id, cleanupError);
-            }
-          }
-        } catch (cleanupError) {
-          console.error('[Compliance] Could not enumerate uploaded media for cleanup:', cleanupError);
-        }
+        // Physical erasure is performed by the independently retryable privacy
+        // media worker. Never tombstone or destroy media here without reference/hold checks.
         await this.logComplianceAction(userId, 'ACCOUNT_PERMANENTLY_DELETED', 'USER', userId, {});
       }
       return deleted;
