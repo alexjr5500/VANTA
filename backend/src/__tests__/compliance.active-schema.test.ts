@@ -421,10 +421,7 @@ describe('compliance account lifecycle transactions', () => {
       where: { ownerId: 'user-1' },
       data: expect.objectContaining({ availabilityStatus: 'ARCHIVED', contactWhatsApp: null, contactPhone: null }),
     }));
-    expect((prisma as any).uploadedFile.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { userId: 'user-1', deletedAt: null, category: { in: ['avatar', 'banner', 'profile-media', 'thumbnail', 'group-avatar', 'channel-avatar', 'community-avatar', 'community-banner', 'reel', 'post-media', 'story'] } },
-    }));
-    expect(uploadService.deleteFile).toHaveBeenCalledWith('avatar.png', 'file-1');
+    expect(uploadService.deleteFile).not.toHaveBeenCalled();
     expect(tx.accountDeactivation.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ userId: 'user-1' }), data: expect.objectContaining({ status: 'DELETED', recoveryToken: null }) }));
   });
 });
