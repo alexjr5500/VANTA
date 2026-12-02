@@ -203,7 +203,7 @@ export default function AccountSettingsPage() {
         </div>
       )}
     </div>
-      {deleteConfirmOpen && <DeleteConfirmDialog title="Delete your VANTA account?" description="Your profile and account data will be permanently removed. This action cannot be undone." confirmLabel="Delete account" busy={deleteBusy} onCancel={() => { if (!deleteBusy) setDeleteConfirmOpen(false); }} onConfirm={() => void confirmDelete()} />}
+      {deleteConfirmOpen && <DeleteConfirmDialog title="Delete your VANTA account?" description="Your account will be restricted and deletion scheduled. You may cancel during the recovery period. Some records may be retained where legally required." confirmLabel="Delete account" busy={deleteBusy} onCancel={() => { if (!deleteBusy) setDeleteConfirmOpen(false); }} onConfirm={() => void confirmDelete()} />}
     </>
   );
 }
