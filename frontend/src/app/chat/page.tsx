@@ -15,6 +15,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
 import { apiDelete, apiGet, apiPost, apiPut, apiUpload, invalidateCache } from '@/lib/apiClient';
+import { ChatRefreshGate } from '@/lib/chatRefreshGate';
 import { cn } from '@/lib/utils';
 import {
   Bell, MessageCircle, Search, Compass, Radio, House, Clapperboard, User, Megaphone,
@@ -945,17 +946,24 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [deepLinkIssue, setDeepLinkIssue] = useState<string | null>(null);
   const conversationListRequestRef = useRef(0);
   const loadedConversationSession = useRef<string | null>(null);
+  const conversationRefreshGate = useRef(new ChatRefreshGate());
+  const conversationSessionRef = useRef(token);
+  conversationSessionRef.current = token;
   const fetchConversations = useCallback(async (refresh?: unknown) => {
     // Pull-to-refresh passes an explicit `true`; legacy callers (e.g. the
     // error screen's onClick handler) pass other values and keep the default
     // full-page flow.
     const background = refresh === true;
-    if (!token) return;
-    if (!background) setError(null);
-    const request = ++conversationListRequestRef.current;
+    if (!token || conversationSessionRef.current !== token) return;
     const requested = requestedConversationRef.current;
     try {
-      const data = await apiGet<any>('/api/messages', token, background || requested ? { skipCache: true } : { cacheTTL: 1000 });
+      await conversationRefreshGate.current.run(token, requested ?? '', async () => {
+      if (conversationSessionRef.current !== token) return;
+      const request = ++conversationListRequestRef.current;
+      const current = () => conversationSessionRef.current === token && conversationListRequestRef.current === request;
+      try {
+      const data = await apiGet<any>('/api/messages', token, { cacheTTL: 0 });
+      if (!current()) return;
       const convList = [...(Array.isArray(data) ? data : data?.conversations ?? data?.data ?? [])];
       const cursor = data?.nextCursor ?? null;
       // Resolve deep links by exact ID, without making chat-list success depend on lookup success.
@@ -964,9 +972,12 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           const target = await apiGet<any>(`/api/messages?conversationId=${encodeURIComponent(requested)}`, token, { skipCache: true });
           const match = target?.conversations?.find((conv: any) => conv.id === requested);
           if (match) convList.push(match);
-        } catch { /* Keep the normal chat list available; the target can be retried. */ }
+        } catch (err: any) {
+          // Preserve the normal list; let the page-wide refresh guard learn the server cooldown.
+          if (err?.statusCode === 429) throw err;
+        }
       }
-      if (conversationListRequestRef.current !== request) return;
+      if (!current()) return;
       setDeepLinkIssue(requested && !convList.some((conv: any) => conv.id === requested) ? requested : null);
       const normalizedConversations = convList.map((conv: any) => ({
         id: conv.id,
@@ -1014,14 +1025,16 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       setConversations(normalizedConversations);
       setError(null);
       setConversationCursor(cursor);
-    } catch (err: any) {
-      if (conversationListRequestRef.current !== request) return;
-      // A pull-to-refresh failure must not replace the whole chat screen:
-      // rethrow so the gesture can show its retry hint instead.
-      if (background && loadedConversationSession.current === token) throw err;
-      setError(err.message || 'Failed to load conversations');
-    } finally {
-      if (conversationListRequestRef.current === request) setLoading(false);
+      } catch (err: any) {
+        if (current()) setError(err?.message || 'Failed to load conversations');
+        throw err;
+      } finally {
+        if (current()) setLoading(false);
+      }
+      });
+    } catch (err) {
+      // Gesture callers need the failure; automatic callers retain the existing list.
+      if (background) throw err;
     }
   }, [token, user?.id]);
 
@@ -1303,6 +1316,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       if (disposed) return;
       refreshPending = true;
       if (refreshTimer !== null || refreshing) return;
+      const delay = Math.max(1500, conversationRefreshGate.current.retryDelay(token));
       refreshTimer = setTimeout(async () => {
         refreshTimer = null;
         if (disposed) return;
@@ -1313,7 +1327,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           refreshing = false;
           if (refreshPending && !disposed) scheduleConversationRefresh();
         }
-      }, 1500);
+      }, delay);
     };
     const onMessage = (raw: any) => {
       const message = normalizeMessage(raw);
@@ -3112,7 +3126,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   if (loading) {
     return (
       <div role="status" aria-label="Loading chats" aria-busy="true" className="grid h-[var(--chat-viewport-height,100dvh)] w-screen grid-cols-1 overflow-hidden bg-[var(--background)] md:grid-cols-[minmax(300px,360px)_1fr]">
-        <div className="border-r border-white/[0.08] bg-[#0d0d0f] p-4"><div className="h-8 w-24 animate-pulse bg-white/[0.08]" /><div className="mt-5 h-10 animate-pulse bg-white/[0.05]" />{[1,2,3,4,5].map(item => <div key={item} className="mt-4 flex gap-3"><div className="h-11 w-11 animate-pulse rounded-full bg-white/[0.06]"/><div className="flex-1"><div className="h-3 w-2/3 animate-pulse bg-white/[0.06]"/><div className="mt-2 h-3 animate-pulse bg-white/[0.04]"/></div></div>)}</div>
+        <div className="border-r border-white/[0.08] bg-[var(--surface)] p-4"><div className="h-8 w-24 animate-pulse bg-white/[0.08]" /><div className="mt-5 h-10 animate-pulse bg-white/[0.05]" />{[1,2,3,4,5].map(item => <div key={item} className="mt-4 flex gap-3"><div className="h-11 w-11 animate-pulse rounded-full bg-white/[0.06]"/><div className="flex-1"><div className="h-3 w-2/3 animate-pulse bg-white/[0.06]"/><div className="mt-2 h-3 animate-pulse bg-white/[0.04]"/></div></div>)}</div>
         <div className="hidden place-items-center md:grid"><Loader2 size={22} className="animate-spin text-white/30" /></div>
       </div>
     );
@@ -3121,8 +3135,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   if (error && loadedConversationSession.current !== token) {
     return (
       <div role="alert" className="flex h-[var(--chat-viewport-height,100dvh)] w-screen flex-col items-center justify-center overflow-hidden bg-[var(--background)] px-5 text-center">
-        <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center mb-4">
-          <Loader2 size={24} className="text-red-400" />
+        <div className="w-16 h-16 rounded-2xl bg-[var(--error-bg)] border border-[var(--error-border)] flex items-center justify-center mb-4">
+          <Loader2 size={24} className="text-[var(--error)]" />
         </div>
         <h3 className="text-[var(--text-primary)] font-medium text-lg mb-1">Couldn&apos;t load your chats.</h3>
         <p className="text-[var(--text-secondary)] text-sm mb-4">{error}</p>
@@ -3136,14 +3150,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       initial={reduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       className={cn(
-        'chat-screen fixed inset-x-0 top-[var(--chat-viewport-offset,0px)] bottom-0 z-10 flex min-h-0 w-screen max-w-none overflow-hidden overscroll-none bg-[#050505]',
+        'chat-screen fixed inset-x-0 top-[var(--chat-viewport-offset,0px)] bottom-0 z-10 flex min-h-0 w-screen max-w-none overflow-hidden overscroll-none bg-[var(--background)]',
         activeConv?.type === 'direct' && 'vanta-messaging-theme',
         activeConv?.type === 'direct' && !showMobileList && 'vanta-direct-screen h-[var(--chat-viewport-height,100dvh)] bottom-auto'
       )}
     >
       {/* Conversation List */}
       <div className={cn(
-        'flex h-full min-h-0 w-full shrink-0 flex-col border-r border-white/[0.08] bg-[#0d0d0f] md:w-[360px] md:max-w-[38vw]',
+        'flex h-full min-h-0 w-full shrink-0 flex-col border-r border-white/[0.08] bg-[var(--surface)] md:w-[360px] md:max-w-[38vw]',
         !showMobileList && 'hidden md:flex'
       )}>
         {/* Header */}
@@ -3167,7 +3181,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               placeholder="Search chats"
-              className="w-full rounded-lg border border-white/[0.08] bg-[#161616] py-2.5 pl-9 pr-4 text-sm text-white placeholder-gray-500 outline-none transition-all"
+              className="w-full rounded-lg border border-white/[0.08] bg-[var(--surface-secondary)] py-2.5 pl-9 pr-4 text-sm text-white placeholder-gray-500 outline-none transition-all"
             />
           </div>
           <div className="mt-2 grid grid-cols-5 gap-1 rounded-lg bg-white/[0.035] p-0.5" role="tablist" aria-label="Conversation types">
@@ -3226,7 +3240,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   {conv.type === 'direct' && conv.online && (
                     <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#0a0a0f]" />
                   )}
-                  {conv.type !== 'direct' && <span className="absolute -top-1 -right-1 rounded-full border border-white/10 bg-[#161616] p-1 text-white/50">{conv.type === 'channel' ? <Megaphone size={9} /> : <Users size={9} />}</span>}
+                  {conv.type !== 'direct' && <span className="absolute -top-1 -right-1 rounded-full border border-white/10 bg-[var(--surface-secondary)] p-1 text-white/50">{conv.type === 'channel' ? <Megaphone size={9} /> : <Users size={9} />}</span>}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between">
@@ -3281,7 +3295,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
       {/* Chat Window */}
       <div className={cn(
-        'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#050505]',
+        'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--background)]',
         activeConv?.type === 'direct' && 'vanta-direct-chat',
         activeConv?.type === 'channel' && 'vanta-channel-screen',
         showMobileList && 'hidden md:flex'
@@ -3299,7 +3313,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 <button type="button" onClick={() => setSelectedMessageIds(current => messages.filter(message => !message.pending).every(message => current.has(message.id)) ? new Set() : new Set(messages.filter(message => !message.pending).map(message => message.id)))} className="rounded-full px-3 py-2 text-[11px] font-semibold text-[#f2c75c] transition hover:bg-[#d6a83f]/10">{messages.filter(message => !message.pending).every(message => selectedMessageIds.has(message.id)) ? "Clear all" : "Select all shown"}</button>
               </header>
             )}
-            <header className={cn("relative z-20 flex h-14 min-h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#0d0d0f]/95 px-3 backdrop-blur-xl", selectedMessageIds.size > 0 && "hidden", activeConv.type === 'direct' && 'vanta-direct-header', activeConv.type === 'channel' && 'vanta-channel-header')}>
+            <header className={cn("relative z-20 flex h-14 min-h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[var(--header-surface)] px-3 backdrop-blur-xl", selectedMessageIds.size > 0 && "hidden", activeConv.type === 'direct' && 'vanta-direct-header', activeConv.type === 'channel' && 'vanta-channel-header')}>
               <div className="flex min-w-0 items-center gap-3">
                 <button
                   onClick={handleCloseConversation}
@@ -3393,7 +3407,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
             </div>}
             {/* Messages: the jump control is outside the scrolling content. */}
             <div className="relative flex min-h-0 flex-1 flex-col">
-            <div ref={messagesViewportRef} className={cn("relative min-h-0 flex-1 touch-pan-y overscroll-contain overflow-x-hidden overflow-y-auto scrollbar-hide bg-[#050505] px-3 py-4 pb-6 [overflow-anchor:none] [-webkit-overflow-scrolling:touch]", activeConv.type === 'direct' && 'vanta-direct-wallpaper', activeConv.type === 'channel' && 'vanta-channel-viewport', selectedMessageIds.size > 0 && "pt-4 pb-4")}>
+            <div ref={messagesViewportRef} className={cn("relative min-h-0 flex-1 touch-pan-y overscroll-contain overflow-x-hidden overflow-y-auto scrollbar-hide bg-[var(--background)] px-3 py-4 pb-6 [overflow-anchor:none] [-webkit-overflow-scrolling:touch]", activeConv.type === 'direct' && 'vanta-direct-wallpaper', activeConv.type === 'channel' && 'vanta-channel-viewport', selectedMessageIds.size > 0 && "pt-4 pb-4")}>
               <div ref={messagesContentRef} className={activeConv.type === 'direct' ? 'min-h-full' : 'contents'}>
               {messageCursor && <div className="flex justify-center"><button onClick={loadOlderMessages} disabled={loadingOlder} className="rounded-full bg-white/[0.05] px-3 py-1 text-[10px] text-white/50 disabled:opacity-50">{loadingOlder ? 'Loading…' : 'Load older messages'}</button></div>}
               {messages.length === 0 && (messageLoad?.id !== activeConv.id || messageLoad.state === 'loading') ? (
@@ -3435,7 +3449,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   const reactionButtons = (msg.reactions && msg.reactions.length > 0 && <div className={cn('mt-1 flex flex-wrap gap-1', activeConv.type !== 'channel' && msg.isOwn && 'justify-end')}>{Array.from(new Set(msg.reactions.map(item => item.reaction))).map(reaction => {
                     const mine = Boolean(msg.reactions?.some(item => item.reaction === reaction && item.userId === user?.id));
                     const count = msg.reactions?.filter(item => item.reaction === reaction).length ?? 0;
-                    return <button key={reaction} type="button" onClick={() => void reactToMessage(msg, reaction)} aria-pressed={mine} aria-label={`${mine ? 'Remove' : 'Add'} reaction ${reaction}, ${count} total`} disabled={selectedMessageIds.size > 0 || !!msg.pending || !!msg.deletedAt || (!visibleReactions.includes(reaction as typeof COMMUNITY_REACTIONS[number]) && !mine)} className={cn('rounded-full border border-white/10 px-2 text-xs disabled:opacity-60',activeConv.type === 'channel' ? 'bg-black/20 py-1' : 'bg-[#161616] py-0.5', activeConv.type === 'direct' && 'vanta-chat-reaction-chip', activeConv.type === 'direct' && mine && 'vanta-chat-reaction-mine')}>{reaction} {count}</button>;
+                    return <button key={reaction} type="button" onClick={() => void reactToMessage(msg, reaction)} aria-pressed={mine} aria-label={`${mine ? 'Remove' : 'Add'} reaction ${reaction}, ${count} total`} disabled={selectedMessageIds.size > 0 || !!msg.pending || !!msg.deletedAt || (!visibleReactions.includes(reaction as typeof COMMUNITY_REACTIONS[number]) && !mine)} className={cn('rounded-full border border-white/10 px-2 text-xs disabled:opacity-60',activeConv.type === 'channel' ? 'bg-black/20 py-1' : 'bg-[var(--surface-secondary)] py-0.5', activeConv.type === 'direct' && 'vanta-chat-reaction-chip', activeConv.type === 'direct' && mine && 'vanta-chat-reaction-mine')}>{reaction} {count}</button>;
                   })}</div>);
                   const channelTimestamp = <span className="inline-flex items-center gap-1 whitespace-nowrap">{msg.pinnedAt && <Pin size={11} aria-label="Pinned"/>}{currentDate.toLocaleTimeString('en-US', {hour:'numeric',minute:'2-digit',hour12:true})}{msg.isOwn && (msg.failed ? <button type="button" onClick={() => retryFailedMessage(msg)} className="text-red-200">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : null)}</span>;
                   // Direct chats stay private and compact: no role badges, and
@@ -3597,7 +3611,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                                         <button
                                           type="button"
                                           onClick={() => openMediaViewer({ ...att, url: att.url!, ...(messageAlbum.length > 0 && (activeConv.type === 'direct' || messageAlbum.length > 1 || att.fileType === 'IMAGE') ? {album: messageAlbum, initialIndex: Math.max(0,mediaAtts.slice(0,index).filter(a=>Boolean(a.url)).length), caption: presentation.text} : {}) })}
-                                          className={cn('group block h-full w-full text-left', compactExpression ? 'bg-transparent' : 'bg-[#0d0d0f]')}
+                                          className={cn('group block h-full w-full text-left', compactExpression ? 'bg-transparent' : 'bg-[var(--surface)]')}
                                           aria-label={`Open ${att.fileName || (att.fileType === 'VIDEO' ? 'video' : 'image')} in media viewer`}
                                         >
                                           {activeConv.type === 'channel' ? <ChannelMediaPreview url={att.url} type={att.fileType} name={att.fileName}/> : activeConv.type === 'direct' ? <ChatMediaTile key={att.url} url={att.url} fileType={att.fileType} fileName={att.fileName} contain={total === 1} transparent={compactExpression}/> : att.fileType === 'VIDEO' ? (
@@ -3661,7 +3675,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       wasNearBottomRef.current = true;
                       setPendingNewMessage(false);
                     }}
-                    className="pointer-events-auto rounded-full border border-[#d6a83f]/40 bg-[#161616]/95 px-4 py-2 text-[11px] font-semibold text-[#f2c75c] shadow-lg backdrop-blur-xl transition hover:bg-[#1c1c1c]"
+                    className="pointer-events-auto rounded-full border border-[#d6a83f]/40 bg-[var(--surface-secondary)] px-4 py-2 text-[11px] font-semibold text-[#f2c75c] shadow-lg backdrop-blur-xl transition hover:bg-[#1c1c1c]"
                   >
                     New messages ↓
                   </button>
@@ -3821,7 +3835,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       <button type="button" disabled={pollSubmitting} onClick={() => setPollDraft(null)} className="text-xs font-medium text-white/55">Cancel</button>
                     </header>
                     <fieldset disabled={pollSubmitting || specialSending} className="min-w-0">
-                    <input value={pollDraft.question} onChange={event => setPollDraft(draft => draft ? { ...draft, question: event.target.value } : draft)} maxLength={200} placeholder="Ask a question" className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#161616] px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#d6a83f]/40" />
+                    <input value={pollDraft.question} onChange={event => setPollDraft(draft => draft ? { ...draft, question: event.target.value } : draft)} maxLength={200} placeholder="Ask a question" className="h-11 w-full rounded-xl border border-white/[0.08] bg-[var(--surface-secondary)] px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#d6a83f]/40" />
                     <div className="mt-3 flex items-center gap-3">
                       <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg bg-white/[0.06] px-3 text-xs font-medium text-white/80 hover:bg-white/[0.1]">
                         <ImageIcon size={15} /> Add image
@@ -3838,7 +3852,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     <div className="mt-2 flex flex-col gap-2">
                       {pollDraft.options.map((option, optionIndex) => (
                         <div key={optionIndex} className="flex items-center gap-2">
-                          <input value={option} onChange={event => setPollDraft(draft => draft ? { ...draft, options: draft.options.map((value, index) => index === optionIndex ? event.target.value : value) } : draft)} maxLength={100} placeholder={`Option ${optionIndex + 1}`} className="h-10 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#161616] px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#d6a83f]/40" />
+                          <input value={option} onChange={event => setPollDraft(draft => draft ? { ...draft, options: draft.options.map((value, index) => index === optionIndex ? event.target.value : value) } : draft)} maxLength={100} placeholder={`Option ${optionIndex + 1}`} className="h-10 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[var(--surface-secondary)] px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#d6a83f]/40" />
                           {pollDraft.options.length > 2 && <button type="button" onClick={() => setPollDraft(draft => draft ? { ...draft, options: draft.options.filter((_, index) => index !== optionIndex) } : draft)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.06] text-white/50" aria-label="Remove option"><X size={14}/></button>}
                         </div>
                       ))}
