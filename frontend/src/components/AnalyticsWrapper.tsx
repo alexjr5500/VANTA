@@ -40,13 +40,18 @@ function readPromptChoice(): Choice | null {
   } catch { return null; }
 }
 
+function isSensitiveAnalyticsRoute(pathname: string): boolean {
+  return ["/login", "/register", "/forgot-password", "/reset-password", "/unsubscribe", "/privacy-center", "/account-deletion"].includes(pathname)
+    || ["/account", "/settings", "/communities", "/admin"].some(root => pathname === root || pathname.startsWith(root + "/"));
+}
+
 export default function AnalyticsWrapper() {
   const { token, user, isLoading: authLoading } = useAuth();
   const accountId = user?.id;
   const pathname = usePathname();
   // Auth URLs can carry a private invitation continuation. Never intentionally
   // send these routes to optional analytics or marketing providers.
-  const sensitiveRoute = ['/login', '/register', '/forgot-password', '/reset-password', '/account-deletion', '/privacy-center', '/unsubscribe'].includes(pathname) || pathname.startsWith('/account/') || pathname.startsWith('/settings/') || pathname.startsWith('/communities/');
+  const sensitiveRoute = isSensitiveAnalyticsRoute(pathname);
   const [promptChoice, setPromptChoice] = useState<Choice | null>(null);
   const [promptReady, setPromptReady] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
@@ -77,7 +82,7 @@ export default function AnalyticsWrapper() {
     try {
       if (!dispatchAllowed.current || localStorage.getItem(ANALYTICS_KEY) !== "granted") return null;
       const url = new URL(event.url, window.location.origin);
-      if (url.origin !== window.location.origin || ["/login", "/register", "/forgot-password", "/reset-password", "/unsubscribe", "/privacy-center", "/account-deletion"].includes(url.pathname) || /^\\/(account|settings|communities|admin)(\\/|$)/.test(url.pathname)) return null;
+      if (url.origin !== window.location.origin || isSensitiveAnalyticsRoute(url.pathname)) return null;
       url.search = ""; url.hash = "";
       return { ...event, url: url.href };
     } catch { return null; }
