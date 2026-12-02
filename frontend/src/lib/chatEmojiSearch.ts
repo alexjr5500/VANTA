@@ -20,12 +20,13 @@ const expandedGroups: Record<string, string[]> = {
 };
 for (const [category, items] of Object.entries(expandedGroups)) groups[category] = [...(groups[category] ?? []), ...items];
 // All five standard skin tones for common gestures, preserving existing IDs.
+groups.Gestures.push('🤞|crossed fingers|hope luck');
 const skinTones = ['🏻', '🏼', '🏽', '🏾', '🏿'];
 const toneNames = ['light', 'medium light', 'medium', 'medium dark', 'dark'];
 for (const symbol of ['👍','👎','👊','✊','👋','👏','🙌','🙏','💪','👌','🤞','🤟','🤘','🤙','🫶','✋','🖐️','✌️']) {
   const original = groups.Gestures.find(item => item.split('|')[0] === symbol);
   const name = original?.split('|')[1] ?? 'hand gesture';
-  for (let i = 0; i < skinTones.length; i++) groups.Gestures.push(`${symbol.replace(/\\uFE0F/g, '')}${skinTones[i]}|${name} ${toneNames[i]} skin tone|gesture`);
+  for (let i = 0; i < skinTones.length; i++) groups.Gestures.push(`${symbol.replace(/\uFE0F/g, '')}${skinTones[i]}|${name} ${toneNames[i]} skin tone|gesture`);
 }
 // Curated region codes cover common global conversations without network access.
 const flagRegions = 'NG GH KE ZA EG MA ET TZ UG RW SN CM CI DZ TN AO ZM ZW US GB CA AU NZ IN PK BD LK NP CN JP KR ID PH MY SG TH VN TW HK AE SA QA KW OM IL TR DE FR IT ES PT NL BE CH AT SE NO DK FI IE PL CZ UA GR RO HU RU BR AR MX CO CL PE VE EC JM TT DO CU CR PA IS MT CY'.split(' ');
