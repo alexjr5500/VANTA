@@ -54,7 +54,7 @@ export default function TermsPage() {
       <main className="w-full px-4 pb-16 pt-5 sm:px-6 lg:px-8">
         <div className="w-full border-b border-white/[0.08] pb-6">
           <p className="text-sm leading-relaxed text-white/80">The rules that keep VANTA safe</p>
-          <p className="mt-3 text-xs text-white/60">Last updated: November 29, 2026</p>
+          <p className="mt-3 text-xs text-white/60">Policy version: December 2, 2026</p>
         </div>
 
         <article className="w-full divide-y divide-white/[0.07]">
