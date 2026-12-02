@@ -17,6 +17,8 @@ describe('Direct messaging final polish contracts', () => {
     expect(css).toContain('.vanta-direct-chat { background: var(--background); }');
     expect(css).toMatch(/\.vanta-direct-chat \.vanta-direct-wallpaper\s*\{[^}]*background-color:\s*var\(--background\) !important;[^}]*background-image:\s*none !important;/);
     expect(css).not.toContain('/media/chat-doodles.svg');
+    expect(css).toMatch(/\.vanta-direct-chat \.vanta-direct-header,\s*\.vanta-direct-chat \.vanta-direct-selection-header\s*\{[^}]*background:\s*var\(--background\) !important;/);
+    expect(css).toMatch(/\.vanta-direct-chat \.vanta-direct-composer,\s*\.vanta-direct-chat \.vanta-direct-selection-footer\s*\{[^}]*background:\s*var\(--background\) !important;/);
     expect(css).not.toContain('--chat-accent: #7236c9');
     expect(chat).toContain("'vanta-messaging-theme'");
     expect(calls).toContain('bg-[var(--chat-wall)]');
