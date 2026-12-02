@@ -591,6 +591,8 @@ For questions about your data, contact privacy@vanta.app
           await tx.userEmbedding.deleteMany({ where: { userId } });
           await tx.userInterest.deleteMany({ where: { userId } });
           await tx.interactionEvent.deleteMany({ where: { userId } });
+          // Raw account-linked analytics are not the canonical financial ledger.
+          await tx.analyticsEvent.deleteMany({ where: { userId } });
           await tx.aIContent.deleteMany({ where: { userId } });
           await tx.aIAnalytics.deleteMany({ where: { userId } });
           await tx.aISession.deleteMany({ where: { userId } });
