@@ -334,6 +334,7 @@ describe('compliance account lifecycle transactions', () => {
       userEmbedding: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       userInterest: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       interactionEvent: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      analyticsEvent: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       aIContent: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       aIAnalytics: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       aISession: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
@@ -389,6 +390,7 @@ describe('compliance account lifecycle transactions', () => {
     transaction.mockImplementation(async (callback: any) => callback(tx));
     (prisma as any).uploadedFile.findMany.mockResolvedValue([{ id: 'file-1', filename: 'avatar.png' }]);
     await expect(complianceService.permanentlyDeleteExpiredAccounts()).resolves.toMatchObject({ deleted: 1, unrecovered: 0, failed: 0 });
+    expect(tx.analyticsEvent.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
     expect(tx.user.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'user-1' },
       data: expect.objectContaining({
