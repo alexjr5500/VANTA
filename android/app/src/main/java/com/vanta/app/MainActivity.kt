@@ -216,10 +216,22 @@ class MainActivity : Activity() {
             }
         }
         VantaCallNotifications.createChannel(this)
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4111)
+        refreshAuthorizedNativePush()
+    }
+
+    private fun refreshAuthorizedNativePush() {
+        val allowed = androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() &&
+            (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+        val messaging = FirebaseMessaging.getInstance()
+        messaging.isAutoInitEnabled = allowed
+        if (!allowed) {
+            // Publish the existing token only for server-side unregister; do not request a new one.
+            publishNativeFcmToken()
+            return
         }
-        FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+        messaging.token.addOnSuccessListener { token ->
+            if (!androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() ||
+                (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)) return@addOnSuccessListener
             getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE).edit()
                 .putString(VantaFirebaseMessagingService.KEY_FCM_TOKEN, token).apply()
             publishNativeFcmToken(token)
@@ -230,7 +242,7 @@ class MainActivity : Activity() {
         super.onResume()
         // Refresh both the permission and the latest persisted FCM token when
         // returning from Android notification settings or a token rotation.
-        if (::webView.isInitialized) publishNativeFcmToken()
+        if (::webView.isInitialized) refreshAuthorizedNativePush()
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -566,7 +578,7 @@ class MainActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         when (requestCode) {
-            4111 -> publishNativeFcmToken()
+            4111 -> refreshAuthorizedNativePush()
             LOCATION_PERMISSION_REQUEST -> {
                 val granted = grantResults.indices.any { index ->
                     grantResults[index] == PackageManager.PERMISSION_GRANTED &&
@@ -1164,6 +1176,12 @@ class MainActivity : Activity() {
             if (nonce != nativeSettingsNonce || !galleryPageTrusted) return
             runOnUiThread {
                 if (destroying || isFinishing || !galleryPageTrusted || !::webView.isInitialized || !isTrustedPage(webView.url)) return@runOnUiThread
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+                    (!nativeSettings.getBoolean("notification_permission_requested", false) || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) {
+                    nativeSettings.edit().putBoolean("notification_permission_requested", true).apply()
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4111)
+                    return@runOnUiThread
+                }
                 val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                         .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
