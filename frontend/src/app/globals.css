@@ -3777,7 +3777,7 @@ html.light :is(.vanta-messaging-theme,.vanta-direct-info-shell,.vanta-call-scree
   min-height: 64px;
   padding: 6px 10px;
   gap: 6px;
-  background: var(--chat-chrome) !important;
+  background: var(--background) !important;
   border-bottom: 1px solid var(--chat-border);
   color: var(--chat-ink);
   backdrop-filter: none;
@@ -3799,7 +3799,7 @@ html.light :is(.vanta-messaging-theme,.vanta-direct-info-shell,.vanta-call-scree
 .vanta-direct-chat .vanta-direct-selection-footer {
   flex-shrink: 0;
   margin: 0;
-  background: var(--chat-chrome) !important;
+  background: var(--background) !important;
   border-top: 1px solid var(--chat-border);
 }
 .vanta-direct-input-row {
