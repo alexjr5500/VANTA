@@ -189,6 +189,7 @@ describe('compliance consent storage on the active Prisma schema', () => {
       analytics: 'denied',
       personalization: 'not_set',
       marketing: 'not_set',
+      marketingEmail: 'not_set',
       aiFeatures: 'not_set',
       notifications: 'not_set',
       cookies: 'not_set',
@@ -213,6 +214,7 @@ describe('compliance consent storage on the active Prisma schema', () => {
       analytics: 'granted',
       personalization: 'not_set',
       marketing: 'denied',
+      marketingEmail: 'not_set',
       aiFeatures: 'not_set',
       notifications: 'not_set',
       cookies: 'not_set',
@@ -423,7 +425,7 @@ describe('compliance account lifecycle transactions', () => {
       where: { userId: 'user-1', deletedAt: null, category: { in: ['avatar', 'banner', 'profile-media', 'thumbnail', 'group-avatar', 'channel-avatar', 'community-avatar', 'community-banner', 'reel', 'post-media', 'story'] } },
     }));
     expect(uploadService.deleteFile).toHaveBeenCalledWith('avatar.png', 'file-1');
-    expect(tx.accountDeactivation.update).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'user-1' }, data: expect.objectContaining({ status: 'DELETED', recoveryToken: null }) }));
+    expect(tx.accountDeactivation.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ userId: 'user-1' }), data: expect.objectContaining({ status: 'DELETED', recoveryToken: null }) }));
   });
 });
 
