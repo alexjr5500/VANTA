@@ -114,53 +114,61 @@ const RTC_CONFIG_DEFAULTS: RTCConfiguration = {
   ],
 };
 
-// ICE server configuration is fetched from the backend once per page load. The
-// backend serves the deployment's env-driven STUN/TURN list (see `RTC_ICE_SERVERS`
-// in the backend .env). When the server is unreachable or unconfigured we keep
-// the safe public-STUN default so calls still work on networks without TURN.
+// Short-lived, session-scoped configuration; never retain another account's
+// relay credentials or permanently cache a temporary STUN fallback.
+let rtcConfigSession: string | undefined;
 let rtcConfigCache: RTCConfiguration | null = null;
 let rtcConfigExpires = 0;
 let rtcConfigRequest: Promise<RTCConfiguration> | null = null;
 
-async function loadRtcConfig(): Promise<RTCConfiguration> {
+async function loadRtcConfig(token?: string | null): Promise<RTCConfiguration> {
+  if (!token) return RTC_CONFIG_DEFAULTS;
+  if (rtcConfigSession !== token) {
+    rtcConfigSession = token;
+    rtcConfigCache = null;
+    rtcConfigExpires = 0;
+    rtcConfigRequest = null;
+  }
   if (rtcConfigCache && Date.now() < rtcConfigExpires) return rtcConfigCache;
   if (rtcConfigRequest) return rtcConfigRequest;
   const request = async (): Promise<RTCConfiguration> => {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 2500);
     try {
-    const response = await fetch(`${API_BASE_URL}/api/rtc/ice-config`, {
-      signal: controller.signal,
-      headers: { Accept: 'application/json' },
-      cache: 'no-store',
-    });
-    if (response.ok) {
-      const data = (await response.json()) as { iceServers?: RTCIceServer[] };
-      const servers = Array.isArray(data?.iceServers) ? data.iceServers : [];
-      const valid = servers.filter((server) => {
-        if (!server || typeof server !== 'object') return false;
-        const urls = (server as RTCIceServer).urls;
-        return (typeof urls === 'string' && urls.trim().length > 0) ||
-          (Array.isArray(urls) && urls.some(url => typeof url === 'string' && url.trim().length > 0));
+      const response = await fetch(`${API_BASE_URL}/api/rtc/ice-config`, {
+        signal: controller.signal,
+        headers: { Accept: 'application/json', ...authHeaders(token) },
+        cache: 'no-store',
       });
-      if (valid.length > 0) {
-        rtcConfigCache = { iceServers: valid };
-        rtcConfigExpires = Date.now() + 60_000;
-        diag('ICE servers loaded from backend', valid.length);
-        return rtcConfigCache;
+      if (response.ok) {
+        const data = (await response.json()) as { iceServers?: RTCIceServer[] };
+        const valid = (Array.isArray(data?.iceServers) ? data.iceServers : []).filter(server => {
+          if (!server || typeof server !== 'object') return false;
+          const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
+          return urls.length > 0 && urls.every(url => typeof url === 'string' && /^(stun|stuns|turn|turns):[^\s]+$/i.test(url));
+        });
+        if (valid.length > 0) {
+          if (rtcConfigSession !== token) return RTC_CONFIG_DEFAULTS;
+          const config: RTCConfiguration = { iceServers: valid };
+          rtcConfigCache = config;
+          rtcConfigExpires = Date.now() + 60_000;
+          diag('ICE servers loaded from backend', valid.length);
+          return config;
+        }
       }
-    }
     } catch {
-      // Backend unreachable / timeout — fall back to the public STUN default.
+      // Backend unreachable / timeout — fallback only briefly.
     } finally { window.clearTimeout(timeout); }
-    // A temporary outage must not lock the entire browser session to STUN.
-    rtcConfigCache = { ...RTC_CONFIG_DEFAULTS };
-    rtcConfigExpires = Date.now() + 10_000;
-    return rtcConfigCache;
+    if (rtcConfigSession === token) {
+      rtcConfigCache = RTC_CONFIG_DEFAULTS;
+      rtcConfigExpires = Date.now() + 10_000;
+    }
+    return RTC_CONFIG_DEFAULTS;
   };
-  rtcConfigRequest = request();
-  try { return await rtcConfigRequest; }
-  finally { rtcConfigRequest = null; }
+  const pending = request();
+  rtcConfigRequest = pending;
+  try { return await pending; }
+  finally { if (rtcConfigRequest === pending) rtcConfigRequest = null; }
 }
 
 const isDebug = (): boolean =>
@@ -475,7 +483,7 @@ const logCall = useCallback(
 
   const attachPeerConnection = useCallback(async (stream: MediaStream): Promise<RTCPeerConnection> => {
     const session = sessionRef.current;
-    const config = await loadRtcConfig();
+    const config = await loadRtcConfig(tokenRef.current);
     if (!session || sessionRef.current !== session || localStreamRef.current !== stream || statusRef.current === 'ended') {
       throw Error('Call setup cancelled');
     }
