@@ -3743,7 +3743,7 @@ html.vanta-native-android .vanta-creator-bottom-nav { padding-bottom: 0; }
   --chat-safe-bottom: env(safe-area-inset-bottom, 0px);
   color-scheme: dark;
 }
-.vanta-direct-chat { background: var(--chat-wall); }
+.vanta-direct-chat { background: var(--background); }
 html.vanta-native-global-edge :is(.vanta-messaging-theme,.vanta-direct-info-shell,.vanta-call-screen,.vanta-call-banner,.vanta-direct-media-viewer) {
   --chat-safe-top: var(--vanta-edge-safe-top, 0px);
   --chat-safe-bottom: var(--vanta-edge-safe-bottom, 0px);
@@ -3763,9 +3763,8 @@ html.light :is(.vanta-messaging-theme,.vanta-direct-info-shell,.vanta-call-scree
   --chat-peer: var(--surface-secondary);
 }
 .vanta-direct-chat .vanta-direct-wallpaper {
-  background-color: var(--chat-wall) !important;
-  background-image: url('/media/chat-doodles.svg') !important;
-  background-size: 208px 208px !important;
+  background-color: var(--background) !important;
+  background-image: none !important;
   margin: 0;
   padding: 16px 12px 20px;
   scroll-padding: 12px 0;
@@ -3778,7 +3777,7 @@ html.light :is(.vanta-messaging-theme,.vanta-direct-info-shell,.vanta-call-scree
   min-height: 64px;
   padding: 6px 10px;
   gap: 6px;
-  background: var(--chat-chrome) !important;
+  background: var(--background) !important;
   border-bottom: 1px solid var(--chat-border);
   color: var(--chat-ink);
   backdrop-filter: none;
@@ -3800,7 +3799,7 @@ html.light :is(.vanta-messaging-theme,.vanta-direct-info-shell,.vanta-call-scree
 .vanta-direct-chat .vanta-direct-selection-footer {
   flex-shrink: 0;
   margin: 0;
-  background: var(--chat-chrome) !important;
+  background: var(--background) !important;
   border-top: 1px solid var(--chat-border);
 }
 .vanta-direct-input-row {
