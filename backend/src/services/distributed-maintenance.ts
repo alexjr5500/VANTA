@@ -8,6 +8,8 @@ export const maintenanceTasks = {
   rewardExpiry: 3,
   userMilestones: 4,
   verificationExpiry: 5,
+  privacyDeletion: 6,
+  privacyRetention: 7,
 } as const;
 export type MaintenanceTask = keyof typeof maintenanceTasks;
 export type MaintenanceOutcome = 'completed' | 'busy';
