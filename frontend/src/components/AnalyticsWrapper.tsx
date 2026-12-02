@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { Analytics } from "@vercel/analytics/react";
@@ -69,6 +69,19 @@ export default function AnalyticsWrapper() {
   const [consentFor, setConsentFor] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const consentIsCurrent = !authLoading && consentFor === (token || "anonymous");
+  // Scripts may outlive their React component. Check current permission at the
+  // SDK dispatch boundary as well as conditionally mounting the component.
+  const dispatchAllowed = useRef(false);
+  dispatchAllowed.current = !sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted";
+  function beforeSend<T extends { url: string }>(event: T): T | null {
+    try {
+      if (!dispatchAllowed.current || localStorage.getItem(ANALYTICS_KEY) !== "granted") return null;
+      const url = new URL(event.url, window.location.origin);
+      if (url.origin !== window.location.origin || ["/login", "/register", "/forgot-password", "/reset-password", "/unsubscribe", "/privacy-center", "/account-deletion"].includes(url.pathname) || /^\\/(account|settings|communities|admin)(\\/|$)/.test(url.pathname)) return null;
+      url.search = ""; url.hash = "";
+      return { ...event, url: url.href };
+    } catch { return null; }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -223,8 +236,8 @@ export default function AnalyticsWrapper() {
         <iframe title="GoMine visit measurement" sandbox="allow-scripts" hidden src="/gomine-visit.html" referrerPolicy="origin" />
       )}
       <AndroidLaunchTelemetry consent={!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted"} token={token} />
-      {!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <Analytics />}
-      {!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <SpeedInsights />}
+      {!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <Analytics beforeSend={beforeSend} />}
+      {!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <SpeedInsights beforeSend={beforeSend} />}
       {publicConsentRoute && !token && promptReady && !authLoading && (preferencesOpen || !promptChoice) && (
         <aside
           role="dialog"
