@@ -277,12 +277,34 @@ describe('compliance account lifecycle transactions', () => {
   beforeEach(() => { jest.clearAllMocks(); });
   test('deactivation persists its recovery window and user status atomically', async () => {
     account.findUnique.mockResolvedValue(null);
-    const tx = { accountDeactivation: { upsert: jest.fn().mockResolvedValue({ id: 'deactivation-1', userId: 'user-1', status: 'DEACTIVATED' }) }, user: { update: jest.fn().mockResolvedValue({}) } };
+    const tx = { accountDeactivation: { create: jest.fn().mockResolvedValue({ id: 'deactivation-1', userId: 'user-1', status: 'DEACTIVATED' }) }, user: { update: jest.fn().mockResolvedValue({}) } };
     transaction.mockImplementation(async (callback: any) => callback(tx));
     await expect(complianceService.deactivateAccount('user-1', 'privacy', 'details')).resolves.toMatchObject({ id: 'deactivation-1', status: 'DEACTIVATED' });
-    expect(tx.accountDeactivation.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'user-1' }, create: expect.objectContaining({ userId: 'user-1', status: 'DEACTIVATED', deactivationType: 'TEMPORARY', recoveryToken: expect.any(String) }) }));
-    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'user-1' }, data: { status: 'DEACTIVATED' } });
+    expect(tx.accountDeactivation.create).toHaveBeenCalledWith({ data: expect.objectContaining({ userId: 'user-1', status: 'DEACTIVATED', deactivationType: 'TEMPORARY', recoveryToken: expect.any(String) }) });
+    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'user-1', status: { not: 'DELETED' } }, data: { status: 'DEACTIVATED' } });
     expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user-1', action: 'ACCOUNT_DEACTIVATED' }));
+  });
+  test('a permanently erased account cannot be deactivated or rescheduled', async () => {
+    account.findUnique.mockResolvedValue({ userId: 'user-1', status: 'DELETED' });
+    await expect(complianceService.deactivateAccount('user-1')).rejects.toThrow('Account has already been deleted.');
+    await expect(complianceService.scheduleAccountDeletion('user-1')).rejects.toThrow('Account has already been deleted.');
+    expect(transaction).not.toHaveBeenCalled();
+  });
+  test('a concurrent permanent erasure prevents stale rescheduling', async () => {
+    const updatedAt = new Date();
+    account.findUnique.mockResolvedValue({ userId: 'user-1', status: 'DEACTIVATED', updatedAt, recoveryToken: 'token', recoveryPeriodEnd: new Date(Date.now()+60000) });
+    const tx = { accountDeactivation: { update: jest.fn<any>().mockRejectedValue(new Error('Record changed')) }, user: { update: jest.fn() } };
+    transaction.mockImplementation(async (callback: any) => callback(tx));
+    await expect(complianceService.scheduleAccountDeletion('user-1')).rejects.toThrow('Record changed');
+    expect(tx.accountDeactivation.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ userId: 'user-1', status: 'DEACTIVATED', updatedAt, recoveryToken: 'token' }),
+    }));
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
+  test('expired temporary deactivation cannot be extended by rescheduling', async () => {
+    account.findUnique.mockResolvedValue({ userId: 'user-1', status: 'DEACTIVATED', recoveryPeriodEnd: new Date(Date.now()-60000) });
+    await expect(complianceService.scheduleAccountDeletion('user-1')).rejects.toThrow('The account recovery period has expired.');
+    expect(transaction).not.toHaveBeenCalled();
   });
   test('reactivates a temporarily deactivated account through the cancel endpoint', async () => {
     account.findUnique.mockResolvedValue({ userId: 'user-1', status: 'DEACTIVATED', recoveryToken: 'recovery-token' });
