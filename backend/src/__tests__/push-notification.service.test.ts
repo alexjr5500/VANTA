@@ -343,3 +343,29 @@ describe("PushNotificationService — notification dispatch gate", () => {
     expect(supported).toEqual([]); // no devices — still a clean no-op
   });
 });
+
+describe("PushNotificationService — conversation notification identity", () => {
+  test("coalesces display by conversation without collapsing delivery IDs or exposing content", async () => {
+    const service = new PushNotificationService();
+    const send = jest.spyOn(service, "sendToUser").mockResolvedValue([]);
+    (prisma.notificationPreferences.findUnique as jest.Mock).mockResolvedValue({ pushAlerts: true });
+    const notify = (id: string, conversationId: string) => service.dispatchForCreatedNotification({
+      id, userId: "user1", type: "message", title: "Sender", message: "New message",
+      data: JSON.stringify({ conversationId, messageId: id }),
+    });
+    await notify("a", "chat-a");
+    await notify("b", "chat-a");
+    await notify("c", "chat-b");
+    const [a, b, c] = send.mock.calls.map(call => call[1]);
+    expect(a.tag).toMatch(/^vanta-chat-[a-f0-9]{64}$/);
+    expect(a.tag).toBe(b.tag);
+    expect(a.tag).not.toBe(c.tag);
+    expect(a.eventId).not.toBe(b.eventId);
+    expect(a.body).toBe("New message");
+    (prisma.notificationPreferences.findUnique as jest.Mock).mockResolvedValue({ pushAlerts: false });
+    await notify("d", "chat-a");
+    expect(send).toHaveBeenCalledTimes(3);
+    send.mockRestore();
+    (prisma.notificationPreferences.findUnique as jest.Mock).mockResolvedValue(undefined);
+  });
+});

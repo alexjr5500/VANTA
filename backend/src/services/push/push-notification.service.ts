@@ -276,6 +276,12 @@ async sendToToken(
       if (!PUSHABLE_TYPES.has(type)) return []; // e.g. live_interaction noise
       if (!(await this.pushEnabledForUser(notification.userId))) return [];
       const data = parseMetadata(notification.data || null);
+      const conversationId = typeof data.conversationId === "string" ? data.conversationId : "";
+      const isChat = ["message", "group", "channel"].includes(type) && /^[A-Za-z0-9_-]{1,200}$/.test(conversationId);
+      // Stable per-conversation display identity; delivery identity remains per message.
+      const tag = isChat
+        ? "vanta-chat-" + createHash("sha256").update(JSON.stringify([notification.userId, conversationId])).digest("hex")
+        : "vanta-event-" + createHash("sha256").update(notification.id).digest("hex");
 
       return await this.sendToUser(notification.userId, {
         eventId: `notification:${notification.id}`,
@@ -284,7 +290,8 @@ async sendToToken(
         body: notification.message || "",
         data: { ...data, notificationId: notification.id, type },
         priority: type === "wallet" || type === "system" || type === "milestone" ? "high" : "normal",
-        renotify: true,
+        tag,
+        renotify: isChat,
       }, { onlyIfOffline: true });
     } catch (error) {
       console.error("[push] dispatch for created notification failed:", (error as Error)?.message || error);
@@ -304,7 +311,7 @@ async sendToToken(
     return this.sendToUser(calleeId, {
       eventId: `call:${session.callId}`,
       type: "incoming_call",
-      title: "📞 Incoming VANTA Call",
+      title: session.type.toLowerCase() === "video" ? "Incoming VANTA video call" : "Incoming VANTA voice call",
       body: `${callerName} is calling you`,
       priority: "high",
       ttlSeconds,

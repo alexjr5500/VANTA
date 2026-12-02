@@ -305,6 +305,8 @@ export const handleChatSocket = (io: Server, cluster?: { ready: () => boolean })
         });
       } catch (error) {
         console.error('[chat] failed to persist call session:', error?.message || error);
+        // A rejected or unpersisted call must never ring or bypass call privacy.
+        return;
       }
 
       // Realtime ring for online callees (existing in-app UX) — never blocks an

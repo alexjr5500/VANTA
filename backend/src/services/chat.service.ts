@@ -821,8 +821,8 @@ export class ChatService {
             .createNotification(
               participant.userId,
               notificationType,
-              conversationType === "GROUP" || conversationType === "CHANNEL" ? "Group Activity" : "New Message",
-              `${senderName} sent a message`,
+              senderName,
+              conversationType === "GROUP" ? "New group message" : conversationType === "CHANNEL" ? "New channel message" : "New message",
               { actorId: senderId, conversationId, senderUsername, entityType: "conversation", entityId: conversationId, messageId, referenceKey: messageId ? `message:${messageId}` : undefined }
             )
             .catch((error: any) => console.error(`[chat] notification failed for ${participant.userId}:`, error?.message || error))
