@@ -468,12 +468,18 @@ For questions about your data, contact privacy@vanta.app
 
   async deactivateAccount(userId: string, reason?: string, reasonDetail?: string) {
     const existing = await prisma.accountDeactivation.findUnique({ where: { userId } });
+    if (existing?.status === 'DELETED') throw new Error('Account has already been deleted.');
     if (existing?.status === 'DEACTIVATED') throw new Error('Account is already deactivated.');
     if (existing?.status === 'SCHEDULED_FOR_DELETION') throw new Error('Account is already scheduled for deletion.');
     const now = new Date(); const recoveryPeriodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000); const recoveryToken = uuidv4();
     const deactivation = await prisma.$transaction(async (tx) => {
-      const record = await tx.accountDeactivation.upsert({ where: { userId }, update: { deactivationType: 'TEMPORARY', reason, reasonDetail, status: 'DEACTIVATED', deactivatedAt: now, scheduledFor: null, recoveryPeriodEnd, recoveryToken, recoveredAt: null }, create: { userId, deactivationType: 'TEMPORARY', reason, reasonDetail, status: 'DEACTIVATED', deactivatedAt: now, recoveryPeriodEnd, recoveryToken } });
-      await tx.user.update({ where: { id: userId }, data: { status: 'DEACTIVATED' } }); return record;
+      // Never overwrite a concurrent recovery or permanent deletion. An
+      // absent record is created with a unique userId; a racing insert fails.
+      const data = { deactivationType: 'TEMPORARY', reason, reasonDetail, status: 'DEACTIVATED', deactivatedAt: now, scheduledFor: null, recoveryPeriodEnd, recoveryToken, recoveredAt: null };
+      const record = existing
+        ? await tx.accountDeactivation.update({ where: { userId, status: existing.status, updatedAt: existing.updatedAt, recoveryToken: existing.recoveryToken }, data })
+        : await tx.accountDeactivation.create({ data: { userId, ...data } });
+      await tx.user.update({ where: { id: userId, status: { not: 'DELETED' } }, data: { status: 'DEACTIVATED' } }); return record;
     });
     await this.logComplianceAction(userId, 'ACCOUNT_DEACTIVATED', 'USER', userId, { deactivationId: deactivation.id, reason }); return deactivation;
   }
@@ -484,10 +490,18 @@ For questions about your data, contact privacy@vanta.app
     const existing = await prisma.accountDeactivation.findUnique({ where: { userId } });
     if (existing?.status === 'DELETED') throw new Error('Account has already been deleted.');
     if (existing?.status === 'SCHEDULED_FOR_DELETION') throw new Error('Account is already scheduled for deletion.');
-    const now = new Date(); const recoveryToken = existing?.recoveryToken || uuidv4();
+    const now = new Date();
+    if (existing?.status === 'DEACTIVATED' && existing.recoveryPeriodEnd && existing.recoveryPeriodEnd <= now) throw new Error('The account recovery period has expired.');
+    const recoveryToken = existing?.recoveryToken || uuidv4();
     const deactivation = await prisma.$transaction(async (tx) => {
-      const record = await tx.accountDeactivation.upsert({ where: { userId }, update: { deactivationType: 'SCHEDULED', reason, status: 'SCHEDULED_FOR_DELETION', deactivatedAt: existing?.deactivatedAt || now, scheduledFor: deleteDate, recoveryPeriodEnd: deleteDate, recoveryToken, recoveredAt: null }, create: { userId, deactivationType: 'SCHEDULED', reason, status: 'SCHEDULED_FOR_DELETION', deactivatedAt: now, scheduledFor: deleteDate, recoveryPeriodEnd: deleteDate, recoveryToken } });
-      await tx.user.update({ where: { id: userId }, data: { status: 'SCHEDULED_FOR_DELETION' } }); return record;
+      const data = { deactivationType: 'SCHEDULED', reason, status: 'SCHEDULED_FOR_DELETION', deactivatedAt: existing?.deactivatedAt || now, scheduledFor: deleteDate, recoveryPeriodEnd: deleteDate, recoveryToken, recoveredAt: null };
+      const record = existing
+        ? await tx.accountDeactivation.update({ where: {
+            userId, status: existing.status, updatedAt: existing.updatedAt, recoveryToken: existing.recoveryToken,
+            ...(existing.status === 'DEACTIVATED' ? { OR: [{ recoveryPeriodEnd: null }, { recoveryPeriodEnd: { gt: new Date() } }] } : {}),
+          }, data })
+        : await tx.accountDeactivation.create({ data: { userId, ...data } });
+      await tx.user.update({ where: { id: userId, status: { not: 'DELETED' } }, data: { status: 'SCHEDULED_FOR_DELETION' } }); return record;
     });
     await this.logComplianceAction(userId, 'ACCOUNT_DELETION_SCHEDULED', 'USER', userId, { deactivationId: deactivation.id, scheduledFor: deleteDate, reason }); return deactivation;
   }
