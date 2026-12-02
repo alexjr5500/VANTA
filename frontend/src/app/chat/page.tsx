@@ -1350,29 +1350,36 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       }
       scheduleConversationRefresh();
     };
+    let receiptTimer: ReturnType<typeof setTimeout> | null = null;
+    let receiptInFlight = false;
+    let receiptPending: string | null = null;
+    const scheduleReceiptRefresh = (conversationId: string) => {
+      receiptPending = conversationId;
+      if (disposed || receiptTimer !== null || receiptInFlight) return;
+      receiptTimer = setTimeout(async () => {
+        receiptTimer = null;
+        const target = receiptPending;
+        receiptPending = null;
+        if (!target || disposed || activeConversationRef.current !== target) return;
+        receiptInFlight = true;
+        try {
+          const response = await apiGet<any>(`/api/messages/${encodeURIComponent(target)}?limit=100`, token, { skipCache: true });
+          if (disposed || activeConversationRef.current !== target) return;
+          const confirmed = new Map<string, boolean>((response?.messages ?? []).map((raw: any) => [
+            String(raw.id), hasVisibleReadReceipt(raw, user.id),
+          ]));
+          setMessages(previous => previous.map(message => message.isOwn && confirmed.has(message.id)
+            ? { ...message, read: confirmed.get(message.id) === true } : message));
+        } catch { /* preserve current privacy-filtered receipts */ }
+        finally {
+          receiptInFlight = false;
+          if (receiptPending && !disposed) scheduleReceiptRefresh(receiptPending);
+        }
+      }, 750);
+    };
     const onRead = (data: any) => {
       if (!shouldRefreshReadReceipts(data, activeConversationRef.current, user.id)) return;
-      // A socket event only tells us a participant opened the thread; it does
-      // not prove every message was read, nor that the reader permits receipts.
-      // Ask the authenticated API for privacy-filtered receipt rows before
-      // changing any visible tick. Never mark a whole conversation as read.
-      const conversationId = data.conversationId as string;
-      void apiGet<any>(`/api/messages/${encodeURIComponent(conversationId)}?limit=100`, token)
-        .then(response => {
-          if (activeConversationRef.current !== conversationId) return;
-          const confirmed = new Map<string, boolean>(
-            (response?.messages ?? []).map((raw: any) => [
-              String(raw.id),
-              hasVisibleReadReceipt(raw, user.id),
-            ])
-          );
-          setMessages(previous => previous.map(message =>
-            message.isOwn && confirmed.has(message.id)
-              ? { ...message, read: confirmed.get(message.id) === true }
-              : message
-          ));
-        })
-        .catch(() => undefined);
+      scheduleReceiptRefresh(data.conversationId as string);
       scheduleConversationRefresh();
     };
     const onPresence = (data: any) => setConversations(previous => previous.map(conversation => {
@@ -1428,7 +1435,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     };
     socket.on('connect', onConnect);
     socket.connect();
-    return () => { disposed = true; socket.off('connect', onConnect); if (readTimer !== null) clearTimeout(readTimer); if (refreshTimer !== null) clearTimeout(refreshTimer); socket.off('message:new', onMessage); socket.off('message:updated', onUpdated); socket.off('message:deleted', onUpdated); socket.off('messages:read', onRead); socket.off('presence:changed', onPresence); socket.off('typing:changed', onTyping); socket.off('conversations:refresh', scheduleConversationRefresh); socket.disconnect(); stopOutgoingTyping(); };
+    return () => { disposed = true; socket.off('connect', onConnect); if (readTimer !== null) clearTimeout(readTimer); if (receiptTimer !== null) clearTimeout(receiptTimer); if (refreshTimer !== null) clearTimeout(refreshTimer); socket.off('message:new', onMessage); socket.off('message:updated', onUpdated); socket.off('message:deleted', onUpdated); socket.off('messages:read', onRead); socket.off('presence:changed', onPresence); socket.off('typing:changed', onTyping); socket.off('conversations:refresh', scheduleConversationRefresh); socket.disconnect(); stopOutgoingTyping(); };
   }, [token, user?.id, fetchConversations, fetchMessages, normalizeMessage]);
 
   // Global cleanups when the chat screen unmounts.

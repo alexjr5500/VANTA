@@ -21,6 +21,8 @@ const router = Router();
  * deployments keep full control over rotation without touching client code.
  */
 router.get('/ice-config', (_req, res) => {
+  // Deployment-specific ICE settings must not be retained by intermediaries.
+  res.setHeader('Cache-Control', 'no-store');
   const raw = process.env.RTC_ICE_SERVERS;
   if (raw) {
     try {
@@ -31,7 +33,7 @@ router.get('/ice-config', (_req, res) => {
         return;
       }
     } catch (error) {
-      console.error('[rtc] Invalid RTC_ICE_SERVERS configuration:', error);
+      console.error('[rtc] Invalid RTC_ICE_SERVERS configuration');
     }
   }
   res.json({ iceServers: [] });

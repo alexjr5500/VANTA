@@ -233,12 +233,13 @@ export const markMessagesRead = async (req: AuthRequest, res: Response): Promise
     const result = await chatService.markMessagesAsRead(conversationId, userId);
     // Do not broadcast a read-receipt event when the reader disabled read
     // receipts — their read state stays private.
-    if (!result.receiptsHidden) {
+    if (!result.receiptsHidden && result.count > 0) {
       await broadcastMessageEvent(conversationId, 'messages:read', { conversationId, readerId: userId, count: result.count });
+    } else {
+      await emitChatUnreadCounts(conversationId, [userId]);
     }
     // Keep the Notifications badge in sync: reading a chat clears its message notifications.
     await notificationService.markConversationNotificationsRead(userId, conversationId);
-    await emitChatUnreadCounts(conversationId);
     res.status(200).json({ success: true, count: result.count });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Internal server error';

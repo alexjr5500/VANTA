@@ -13,6 +13,17 @@ const notifyExpired = (token?: string) => {
 const BATCH_INTERVAL = 100; // ms to batch events
 const eventBuffer = new Map<string, Array<{ event: string; data: any }>>();
 const batchTimers = new Map<string, NodeJS.Timeout>();
+const BATCH_MAX_EVENTS = 50;
+const clearConnectionBatches = (connectionId?: string) => {
+  if (!connectionId) return;
+  for (const key of eventBuffer.keys()) {
+    if (!key.startsWith(connectionId + '-')) continue;
+    const timer = batchTimers.get(key);
+    if (timer) clearTimeout(timer);
+    batchTimers.delete(key);
+    eventBuffer.delete(key);
+  }
+};
 
 // Reconnection configuration with exponential backoff
 const RECONNECTION_CONFIG: Partial<ManagerOptions & SocketOptions> = {
@@ -41,26 +52,19 @@ export const emitBatched = (socket: Socket, event: string, data: any) => {
   
   eventBuffer.get(key)!.push({ event, data });
   
-  // Clear existing timer
-  if (batchTimers.has(key)) {
-    clearTimeout(batchTimers.get(key)!);
-  }
-  
-  // Set new timer to flush batch
-  batchTimers.set(key, setTimeout(() => {
-    const batch = eventBuffer.get(key);
-    if (socket.connected && socket.id === connectionId && batch && batch.length > 0) {
-      // If single event, emit normally
-      if (batch.length === 1) {
-        socket.emit(event, batch[0].data);
-      } else {
-        // Batch multiple events
-        socket.emit(`batch:${event}`, batch.map(b => b.data));
-      }
-      eventBuffer.delete(key);
-    }
+  const flush = () => {
+    const timer = batchTimers.get(key);
+    if (timer) clearTimeout(timer);
     batchTimers.delete(key);
-  }, BATCH_INTERVAL));
+    const batch = eventBuffer.get(key);
+    eventBuffer.delete(key); // always release payloads, including on disconnect
+    if (!socket.connected || socket.id !== connectionId || !batch?.length) return;
+    if (batch.length === 1) socket.emit(event, batch[0].data);
+    else socket.emit(`batch:${event}`, batch.map(b => b.data));
+  };
+  // Fixed maximum wait, not a trailing debounce that can grow indefinitely.
+  if (eventBuffer.get(key)!.length >= BATCH_MAX_EVENTS) flush();
+  else if (!batchTimers.has(key)) batchTimers.set(key, setTimeout(flush, BATCH_INTERVAL));
 };
 
 // Create optimized socket connection with reconnection management.
@@ -102,7 +106,8 @@ export const createSocket = (token?: string, namespace?: string, poolKey?: strin
     }, delay + Math.floor(Math.random() * 500));
     delay = Math.min(30000, delay * 2);
   };
-  socket.on('connect', () => { cancelRetry(); delay = 1000; });
+  let lastConnectionId: string | undefined;
+  socket.on('connect', () => { clearConnectionBatches(lastConnectionId); lastConnectionId = socket.id; cancelRetry(); delay = 1000; });
   socket.on('session:invalid', (event: { reason?: string }) => {
     invalid = true; cancelRetry();
     if (event?.reason === 'expired' || event?.reason === 'revoked') notifyExpired(token);
@@ -115,6 +120,8 @@ export const createSocket = (token?: string, namespace?: string, poolKey?: strin
     }
   });
   socket.on('disconnect', (reason) => {
+    clearConnectionBatches(lastConnectionId);
+    lastConnectionId = undefined;
     if (reason === 'io client disconnect' || invalid) {
       cancelRetry();
       if (socketPool.get(key) === socket) { socketPool.delete(key); poolTokens.delete(key); }
@@ -124,6 +131,7 @@ export const createSocket = (token?: string, namespace?: string, poolKey?: strin
   // when the socket is currently disconnected and emits no disconnect event.
   const disconnect = socket.disconnect.bind(socket);
   socket.disconnect = () => {
+    clearConnectionBatches(lastConnectionId);
     invalid = true;
     cancelRetry();
     if (socketPool.get(key) === socket) { socketPool.delete(key); poolTokens.delete(key); }

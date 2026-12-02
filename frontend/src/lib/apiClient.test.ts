@@ -155,3 +155,15 @@ describe('session-safe request efficiency', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
+
+
+describe('messaging mutation retry safety', () => {
+  it('does not replay a message after an ambiguous gateway error', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(503, { error: 'Gateway unavailable' }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await expect(apiPost('/api/messages/send', { conversationId: 'chat', content: 'Hi' }, 'token')).rejects.toMatchObject({ statusCode: 503 });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally { vi.unstubAllGlobals(); }
+  });
+});

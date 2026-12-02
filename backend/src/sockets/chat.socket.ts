@@ -106,15 +106,21 @@ export async function broadcastMessageEvent(conversationId: string, event: strin
     }
     chatIO.to(`user_${participantId}`).emit('conversations:refresh', { conversationId });
   }
-  // Keep every participant's Chat unread badge authoritative and realtime.
-  await emitChatUnreadCounts(conversationId);
+  // Edits, reactions and pins cannot change unread counts. Reads only change
+  // the reader's count, not every participant's count.
+  if (event === 'message:new' || event === 'message:deleted') {
+    await emitChatUnreadCounts(conversationId, participants);
+  } else if (event === 'messages:read' && payload && typeof payload === 'object' && 'readerId' in payload) {
+    const readerId = payload.readerId;
+    if (typeof readerId === 'string' && participants.includes(readerId)) await emitChatUnreadCounts(conversationId, [readerId]);
+  }
 }
 
 export async function emitLocalMessageHidden(conversationId: string, messageId: string, userId: string) {
   if (!chatIO) return;
   chatIO.to(`user_${userId}`).emit('message:deleted', { id: messageId, conversationId, deletedAt: new Date().toISOString() });
   chatIO.to(`user_${userId}`).emit('conversations:refresh', { conversationId });
-  await emitChatUnreadCounts(conversationId);
+  await emitChatUnreadCounts(conversationId, [userId]);
 }
 
 /**
@@ -122,14 +128,18 @@ export async function emitLocalMessageHidden(conversationId: string, messageId: 
  * participants. Single realtime source of truth for the Chat badge; clients
  * apply the value directly so duplicate events can never double-count.
  */
-export async function emitChatUnreadCounts(conversationId: string) {
+export async function emitChatUnreadCounts(conversationId: string, knownParticipants?: readonly string[]) {
   if (!chatIO) return;
   try {
-    const participantIds = await chatService.getParticipantIds(conversationId);
-    await Promise.all(participantIds.map(async participantId => {
-      const count = await chatService.getUnreadCount(participantId);
-      chatIO.to(`user_${participantId}`).emit('chat_unread_count', { count });
-    }));
+    const participantIds = knownParticipants ?? await chatService.getParticipantIds(conversationId);
+    // Bound database concurrency rather than launching two queries for every
+    // member of a large channel simultaneously.
+    for (let offset = 0; offset < participantIds.length; offset += 16) {
+      await Promise.all(participantIds.slice(offset, offset + 16).map(async participantId => {
+        const count = await chatService.getUnreadCount(participantId);
+        chatIO.to(`user_${participantId}`).emit('chat_unread_count', { count });
+      }));
+    }
   } catch (error) {
     console.error('[chat] emitChatUnreadCounts failed:', error);
   }
@@ -258,7 +268,7 @@ export const handleChatSocket = (io: Server, cluster?: { ready: () => boolean })
         if (!result.receiptsHidden && result.count > 0) {
           await broadcastMessageEvent(conversationId, 'messages:read', { conversationId, readerId: userId, count: result.count }, 'messages_read');
         } else {
-          await emitChatUnreadCounts(conversationId);
+          await emitChatUnreadCounts(conversationId, [userId]);
         }
         // Sync the recipient-side Notification badge with chat read state.
         await notificationService.markConversationNotificationsRead(userId, conversationId);

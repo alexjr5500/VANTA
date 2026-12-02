@@ -119,17 +119,21 @@ const RTC_CONFIG_DEFAULTS: RTCConfiguration = {
 // in the backend .env). When the server is unreachable or unconfigured we keep
 // the safe public-STUN default so calls still work on networks without TURN.
 let rtcConfigCache: RTCConfiguration | null = null;
+let rtcConfigExpires = 0;
+let rtcConfigRequest: Promise<RTCConfiguration> | null = null;
 
 async function loadRtcConfig(): Promise<RTCConfiguration> {
-  if (rtcConfigCache) return rtcConfigCache;
-  try {
+  if (rtcConfigCache && Date.now() < rtcConfigExpires) return rtcConfigCache;
+  if (rtcConfigRequest) return rtcConfigRequest;
+  const request = async (): Promise<RTCConfiguration> => {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 2500);
+    try {
     const response = await fetch(`${API_BASE_URL}/api/rtc/ice-config`, {
       signal: controller.signal,
       headers: { Accept: 'application/json' },
+      cache: 'no-store',
     });
-    window.clearTimeout(timeout);
     if (response.ok) {
       const data = (await response.json()) as { iceServers?: RTCIceServer[] };
       const servers = Array.isArray(data?.iceServers) ? data.iceServers : [];
@@ -141,15 +145,22 @@ async function loadRtcConfig(): Promise<RTCConfiguration> {
       });
       if (valid.length > 0) {
         rtcConfigCache = { iceServers: valid };
+        rtcConfigExpires = Date.now() + 60_000;
         diag('ICE servers loaded from backend', valid.length);
         return rtcConfigCache;
       }
     }
-  } catch {
-    // Backend unreachable / timeout — fall back to the public STUN default.
-  }
-  rtcConfigCache = { ...RTC_CONFIG_DEFAULTS };
-  return rtcConfigCache;
+    } catch {
+      // Backend unreachable / timeout — fall back to the public STUN default.
+    } finally { window.clearTimeout(timeout); }
+    // A temporary outage must not lock the entire browser session to STUN.
+    rtcConfigCache = { ...RTC_CONFIG_DEFAULTS };
+    rtcConfigExpires = Date.now() + 10_000;
+    return rtcConfigCache;
+  };
+  rtcConfigRequest = request();
+  try { return await rtcConfigRequest; }
+  finally { rtcConfigRequest = null; }
 }
 
 const isDebug = (): boolean =>
