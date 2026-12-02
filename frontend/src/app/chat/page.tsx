@@ -962,69 +962,69 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       const request = ++conversationListRequestRef.current;
       const current = () => conversationSessionRef.current === token && conversationListRequestRef.current === request;
       try {
-      const data = await apiGet<any>('/api/messages', token, { cacheTTL: 0 });
-      if (!current()) return;
-      const convList = [...(Array.isArray(data) ? data : data?.conversations ?? data?.data ?? [])];
-      const cursor = data?.nextCursor ?? null;
-      // Resolve deep links by exact ID, without making chat-list success depend on lookup success.
-      if (requested && !convList.some((conv: any) => conv.id === requested)) {
-        try {
-          const target = await apiGet<any>(`/api/messages?conversationId=${encodeURIComponent(requested)}`, token, { skipCache: true });
-          const match = target?.conversations?.find((conv: any) => conv.id === requested);
-          if (match) convList.push(match);
-        } catch (err: any) {
-          // Preserve the normal list; let the page-wide refresh guard learn the server cooldown.
-          if (err?.statusCode === 429) throw err;
+        const data = await apiGet<any>('/api/messages', token, { cacheTTL: 0 });
+        if (!current()) return;
+        const convList = [...(Array.isArray(data) ? data : data?.conversations ?? data?.data ?? [])];
+        const cursor = data?.nextCursor ?? null;
+        // Resolve deep links by exact ID, without making chat-list success depend on lookup success.
+        if (requested && !convList.some((conv: any) => conv.id === requested) && conversationRefreshGate.current.retryDelay(token) === 0) {
+          try {
+            const target = await apiGet<any>(`/api/messages?conversationId=${encodeURIComponent(requested)}`, token, { skipCache: true });
+            const match = target?.conversations?.find((conv: any) => conv.id === requested);
+            if (match) convList.push(match);
+          } catch (err: any) {
+            // The list itself succeeded; preserve it even if the deep link was rate limited.
+            conversationRefreshGate.current.observeFailure(token, err);
+          }
         }
-      }
-      if (!current()) return;
-      setDeepLinkIssue(requested && !convList.some((conv: any) => conv.id === requested) ? requested : null);
-      const normalizedConversations = convList.map((conv: any) => ({
-        id: conv.id,
-      type: (conv.type || (conv.isGroup ? 'GROUP' : 'DIRECT')).toLowerCase(),
-        name: conv.name || conv.partner?.fullName || conv.partner?.username || 'Conversation',
-        avatar: conv.partner?.avatar || conv.avatar,
-        updatedAt: conv.updatedAt,
-        lastMessage: conv.lastMessage ? {
-          text: conversationPreviewText(conv.lastMessage.content ?? conv.lastMessage.text ?? '', conv.lastMessage.type),
-          sender: conv.lastMessage.sender?.username ?? 'Unknown',
-          senderId: conv.lastMessage.senderId ?? conv.lastMessage.sender?.id,
-          isOwn: (conv.lastMessage.senderId ?? conv.lastMessage.sender?.id) === user?.id,
-          timestamp: conv.lastMessage.createdAt ?? conv.lastMessage.timestamp,
-          read: conv.lastMessage.read ?? false,
-          type: conv.lastMessage.type ?? 'TEXT',
-          hasAttachments: Array.isArray(conv.lastMessage.attachments) && conv.lastMessage.attachments.length > 0,
-        } : undefined,
-        unread: conv.unreadCount ?? conv.unread ?? 0,
-        online: (conv.type || (conv.isGroup ? 'GROUP' : 'DIRECT')).toUpperCase() === 'DIRECT'
-          ? Boolean(conv.partner?.userPresence?.isOnline ?? conv.partner?.isOnline ?? conv.online)
-          : false,
-        onlineMemberCount: typeof conv.onlineMemberCount === 'number' ? conv.onlineMemberCount : undefined,
-        username: conv.partner?.username,
-        verified: Boolean(conv.partner?.verified),
-        verificationType: conv.partner?.verificationType || undefined,
-        lastSeen: conv.partner?.userPresence?.lastActive,
-        partnerId: conv.partner?.id,
-        memberCount: conv.memberCount,
-        currentRole: conv.currentRole,
-        channelCanModerateDelete: conv.channelCanModerateDelete,
-        channelCanPublish: conv.channelCanPublish,
-        channelCommentsEnabled: conv.channelCommentsEnabled,
-        entityId: conv.entityId ?? conv.group?.id ?? conv.channel?.id,
-        muted: Boolean(conv.mutedAt),
-        description: conv.description,
-        handle: conv.handle,
-        participants: conv.participants ?? conv.members?.map((member: any) => ({ ...member, user: member.user || member })) ?? [],
-      }));
-      normalizedConversations.sort((a: any, b: any) => {
-        const aTime = new Date(a.lastMessage?.timestamp || a.updatedAt || 0).getTime();
-        const bTime = new Date(b.lastMessage?.timestamp || b.updatedAt || 0).getTime();
-        return bTime - aTime;
-      });
-      loadedConversationSession.current = token;
-      setConversations(normalizedConversations);
-      setError(null);
-      setConversationCursor(cursor);
+        if (!current()) return;
+        setDeepLinkIssue(requested && !convList.some((conv: any) => conv.id === requested) ? requested : null);
+        const normalizedConversations = convList.map((conv: any) => ({
+          id: conv.id,
+        type: (conv.type || (conv.isGroup ? 'GROUP' : 'DIRECT')).toLowerCase(),
+          name: conv.name || conv.partner?.fullName || conv.partner?.username || 'Conversation',
+          avatar: conv.partner?.avatar || conv.avatar,
+          updatedAt: conv.updatedAt,
+          lastMessage: conv.lastMessage ? {
+            text: conversationPreviewText(conv.lastMessage.content ?? conv.lastMessage.text ?? '', conv.lastMessage.type),
+            sender: conv.lastMessage.sender?.username ?? 'Unknown',
+            senderId: conv.lastMessage.senderId ?? conv.lastMessage.sender?.id,
+            isOwn: (conv.lastMessage.senderId ?? conv.lastMessage.sender?.id) === user?.id,
+            timestamp: conv.lastMessage.createdAt ?? conv.lastMessage.timestamp,
+            read: conv.lastMessage.read ?? false,
+            type: conv.lastMessage.type ?? 'TEXT',
+            hasAttachments: Array.isArray(conv.lastMessage.attachments) && conv.lastMessage.attachments.length > 0,
+          } : undefined,
+          unread: conv.unreadCount ?? conv.unread ?? 0,
+          online: (conv.type || (conv.isGroup ? 'GROUP' : 'DIRECT')).toUpperCase() === 'DIRECT'
+            ? Boolean(conv.partner?.userPresence?.isOnline ?? conv.partner?.isOnline ?? conv.online)
+            : false,
+          onlineMemberCount: typeof conv.onlineMemberCount === 'number' ? conv.onlineMemberCount : undefined,
+          username: conv.partner?.username,
+          verified: Boolean(conv.partner?.verified),
+          verificationType: conv.partner?.verificationType || undefined,
+          lastSeen: conv.partner?.userPresence?.lastActive,
+          partnerId: conv.partner?.id,
+          memberCount: conv.memberCount,
+          currentRole: conv.currentRole,
+          channelCanModerateDelete: conv.channelCanModerateDelete,
+          channelCanPublish: conv.channelCanPublish,
+          channelCommentsEnabled: conv.channelCommentsEnabled,
+          entityId: conv.entityId ?? conv.group?.id ?? conv.channel?.id,
+          muted: Boolean(conv.mutedAt),
+          description: conv.description,
+          handle: conv.handle,
+          participants: conv.participants ?? conv.members?.map((member: any) => ({ ...member, user: member.user || member })) ?? [],
+        }));
+        normalizedConversations.sort((a: any, b: any) => {
+          const aTime = new Date(a.lastMessage?.timestamp || a.updatedAt || 0).getTime();
+          const bTime = new Date(b.lastMessage?.timestamp || b.updatedAt || 0).getTime();
+          return bTime - aTime;
+        });
+        loadedConversationSession.current = token;
+        setConversations(normalizedConversations);
+        setError(null);
+        setConversationCursor(cursor);
       } catch (err: any) {
         if (current()) setError(err?.message || 'Failed to load conversations');
         throw err;
@@ -1325,7 +1325,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         try { await fetchConversations(); }
         finally {
           refreshing = false;
-          if (refreshPending && !disposed) scheduleConversationRefresh();
+          if (!disposed && (refreshPending || conversationRefreshGate.current.retryDelay(token) > 0)) scheduleConversationRefresh();
         }
       }, delay);
     };
