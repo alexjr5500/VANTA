@@ -377,6 +377,20 @@ export class EmailService {
     return this.dispatch(message);
   }
 
+  // Internal-only promotional delivery boundary. No campaign route or
+  // scheduler is added. Always evaluate permission immediately before send.
+  async sendPromotionalEmail(userId: string, subject: string, text: string): Promise<SendResult> {
+    const { prepareMarketingRecipient } = await import('./marketing-consent.service');
+    const recipient = await prepareMarketingRecipient(userId);
+    if (!recipient) return { delivered: false, transport: 'none', reason: 'marketing-suppressed' };
+    const footer = 'Unsubscribe from promotional email: ' + recipient.unsubscribeUrl;
+    return this.dispatch({
+      to: recipient.email, subject,
+      text: text + '\n\n' + footer,
+      html: '<p style="white-space:pre-wrap">' + escapeHtml(text) + '</p><p><a href="' + escapeHtml(recipient.unsubscribeUrl) + '">Unsubscribe from promotional email</a></p>',
+    });
+  }
+
   private async dispatch(message: EmailMessage): Promise<SendResult> {
     if (sendgridConfigured()) {
       return sendViaSendgrid(message);
