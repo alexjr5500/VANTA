@@ -2,7 +2,7 @@
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Globe2, Camera, Image as ImageIcon, Video, Smile, AlertCircle, Loader2, Type, Paperclip } from 'lucide-react';
+import { X, Globe2, ChevronDown, Camera, Image as ImageIcon, Video, Smile, AlertCircle, Loader2, Type, Paperclip } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { useContentCreation } from './ContentCreationContext';
@@ -12,7 +12,6 @@ import CharacterCounter from './CharacterCounter';
 import DraftManager, { savePostDraft } from './DraftManager';
 import { apiPost, invalidateCache } from '@/lib/apiClient';
 import Avatar from '@/components/ui/Avatar';
-import VerificationBadge from '@/components/ui/VerificationBadge';
 import QuoteEmbed from '@/components/social/QuoteEmbed';
 import ReplyAudienceSheet from './ReplyAudienceSheet';
 import { REPLY_AUDIENCE_LABELS, isReplyAudience, type ReplyAudience } from '@/lib/replyAudience';
@@ -233,6 +232,13 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     }
   }, [content, media, canSubmit, isSubmitting, onClose, closeAll, token, intent, isTextStory, quoteUrl, replyAudience]);
 
+  useEffect(() => {
+    if (!open || isStory || !textareaRef.current) return;
+    const input = textareaRef.current;
+    input.style.height = 'auto';
+    input.style.height = `${input.scrollHeight}px`;
+  }, [content, open, isStory]);
+
   const handleTextareaInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setContent(e.target.value);
     mentions.syncCaret(e.target);
@@ -266,9 +272,9 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
             aria-modal="true"
             aria-label={isStory ? 'Create a story' : 'Create a post'}
           >
-            <header className="relative flex h-[74px] shrink-0 items-center justify-between px-4">
+            <header className="relative flex min-h-[60px] shrink-0 items-center justify-between px-3 pt-[env(safe-area-inset-top)]">
               <button type="button" onClick={handleClose} disabled={isSubmitting}
-                className="grid h-12 w-12 place-items-center rounded-full text-white/90 transition hover:bg-white/[0.06] disabled:opacity-40"
+                className="grid h-12 w-12 place-items-center rounded-full text-[var(--text-primary)] transition hover:bg-[var(--surface)] disabled:opacity-40"
                 aria-label="Close composer">
                 <X size={28} />
               </button>
@@ -284,21 +290,21 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                 <motion.button type="button" onClick={handleSubmit} disabled={!canSubmit || isSubmitting}
                   whileTap={{ scale: 0.96 }}
                   className={cn('flex min-h-[42px] items-center justify-center gap-1.5 rounded-full px-5 text-sm font-bold transition-colors',
-                    canSubmit && !isSubmitting ? 'bg-[#c9a227] text-[#090b0e] hover:bg-[#dfbd55]' : 'cursor-not-allowed bg-[#1f2932] text-white/40')}
+                    canSubmit && !isSubmitting ? 'bg-[#c9a227] text-[#090b0e] hover:bg-[#dfbd55]' : 'cursor-not-allowed bg-[var(--surface)] text-[var(--text-primary)] opacity-40')}
                   aria-label={intentMeta.submitLabel}>
                   {isSubmitting ? <><Loader2 size={15} className="animate-spin" />Posting…</> : intentMeta.submitLabel}
                 </motion.button>
               </div>
             </header>
             {!isStory && showDrafts && (
-              <div className="absolute right-4 top-[70px] z-30 w-[min(92vw,400px)]">
+              <div className="absolute right-4 top-[64px] z-30 w-[min(92vw,400px)]">
                 <DraftManager onClose={() => setShowDrafts(false)} onSelectDraft={restoreDraft} />
               </div>
             )}
 
             {/* Body */}
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-hide">
-              <div className="space-y-4 px-5 pb-8 pt-4">
+              <div className={cn('px-4 pb-5 pt-2', isStory ? 'space-y-4' : 'space-y-3')}>
                 {/* Authenticated identity - shared Avatar + verification badge */}
                 {!isStory && (
                   <div className="flex items-center gap-3">
@@ -307,22 +313,16 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       alt={user?.username || 'Your avatar'}
                       size="lg"
                     />
-                    <div className="min-w-0">
-                      <p className="flex items-center gap-1.5 text-sm font-semibold text-[#f5f5f5]">
-                        <span className="truncate">{user?.fullName || user?.username || 'VANTA creator'}</span>
-                        <VerificationBadge type={user?.verified && user.verificationType ? user.verificationType : 'NONE'} size="sm" showTooltip />
-                      </p>
-                      <p className="truncate text-xs text-white/40">@{user?.username || 'you'}</p>
-                    </div>
+                    <span className="sr-only">{user?.fullName || user?.username || 'VANTA creator'}</span>
                     <button type="button"
                       onClick={() => { textareaRef.current?.blur(); setShowEmojiPicker(false); setShowReplyAudience(true); }}
                       disabled={isSubmitting}
                       aria-label="Who can reply to this post"
                       aria-haspopup="dialog"
                       aria-expanded={showReplyAudience}
-                      className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full border border-[#c9a227]/45 px-3 py-1.5 text-xs font-semibold text-[#dfbd55] transition hover:bg-[var(--surface)] disabled:opacity-40"
+                      className="flex shrink-0 items-center gap-1.5 rounded-full border border-[#c9a227]/45 px-3 py-1.5 text-xs font-semibold text-[#dfbd55] transition hover:bg-[var(--surface)] disabled:opacity-40"
                     >
-                      <Globe2 size={13} /> {({ EVERYONE: 'Everyone', VERIFIED: 'Verified', FOLLOWING: 'Following', MENTIONED: 'Mentioned', EXTENDED: 'Follow network' } as const)[replyAudience]}
+                      <Globe2 size={13} /> {({ EVERYONE: 'Everyone', VERIFIED: 'Verified', FOLLOWING: 'Following', MENTIONED: 'Mentioned', EXTENDED: 'Follow network' } as const)[replyAudience]} <ChevronDown size={12} />
                     </button>
                   </div>
                 )}
@@ -337,9 +337,9 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                     onKeyUp={e => mentions.syncCaret(e.currentTarget)}
                     onKeyDown={e => { mentions.onKeyDown(e); }}
                     placeholder={intentMeta.placeholder}
-                    rows={5}
+                    rows={2}
                     maxLength={MAX_CHARS + 100}
-                    className={cn('w-full resize-none border-0 bg-transparent text-[23px] leading-relaxed text-white placeholder:text-white/40 outline-none focus:outline-none focus:ring-0 focus:shadow-none', mentions.open ? 'min-h-[90px]' : 'min-h-[38dvh]')}
+                    className="ml-[52px] block min-h-[72px] w-[calc(100%_-_52px)] resize-none border-0 bg-transparent p-0 text-xl leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-primary)] placeholder:opacity-45 outline-none focus:outline-none focus:ring-0 focus:shadow-none"
                     aria-label="Post content"
                   />
                 )}
@@ -456,6 +456,8 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       storyMode={isStory}
                       openPickerOnMount={isStory && storyKind === 'media'}
                       hideDropZone
+                      composerPreview={!isStory}
+                      className={isStory ? undefined : 'ml-[52px]'}
                     />
 
                     {isStory && media.length > 0 && (
@@ -476,7 +478,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                   </>
                 )}
 
-                {uploadSummary && (
+                {uploadSummary && (isStory || hasFailedMedia && !isUploadingMedia) && (
                   <div className="flex items-center justify-between gap-3">
                     <p className={cn('text-xs font-medium', uploadSummary.tone)}>{uploadSummary.label}</p>
                     {!isStory && media.length > 1 && (
