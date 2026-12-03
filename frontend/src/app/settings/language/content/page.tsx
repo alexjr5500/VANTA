@@ -35,11 +35,11 @@ export default function ContentLanguagesPage() {
   return <div className="space-y-4 pb-24">
     <PageHeader sticky bleed title="Select language" back="/settings/language" />
     <p className="text-sm text-[var(--text-secondary)]">Choose your preferred content languages. These selections are saved on this device; recommendation filtering is not yet connected.</p>
-    <div className="divide-y divide-[var(--border)]">
-      {[...locales].sort((a,b)=>localeNames[a].localeCompare(localeNames[b])).map(code=><label key={code} className="flex min-h-12 items-center justify-between gap-4 px-2 text-sm text-[var(--text-primary)]">
-        <span>{localeNames[code]}</span><input type="checkbox" disabled={!ready} checked={selected.includes(code)} onChange={event=>setSelected(previous=>event.target.checked?[...previous,code]:previous.filter(value=>value!==code))} className="h-5 w-5 accent-[var(--settings-accent)]" />
+    <div className="space-y-0">
+      {[...locales].sort((a,b)=>localeNames[a].localeCompare(localeNames[b])).map(code=><label key={code} className="flex min-h-11 items-center justify-between gap-4 px-2 text-sm text-[var(--text-primary)]">
+        <span>{new Intl.DisplayNames(['en'],{type:'language'}).of(code)}{code==='en'?'':' – '+localeNames[code]}</span><input type="checkbox" disabled={!ready} checked={selected.includes(code)} onChange={event=>setSelected(previous=>event.target.checked?[...previous,code]:previous.filter(value=>value!==code))} className="h-5 w-5 accent-[var(--settings-accent)]" />
       </label>)}
     </div>
-    <div className="sticky bottom-0 flex justify-end bg-[var(--surface)] p-3"><button type="button" disabled={!ready} onClick={save} className="rounded-full bg-[var(--active)] px-6 py-2.5 font-semibold text-[var(--active-foreground)] disabled:opacity-50">Done</button></div>
+    <div className="sticky bottom-0 flex justify-end bg-[var(--surface)] p-3"><button type="button" disabled={!ready} onClick={save} className="rounded-full bg-[var(--active)] px-6 py-2.5 font-semibold text-[var(--background)] disabled:opacity-50">Done</button></div>
   </div>;
 }
