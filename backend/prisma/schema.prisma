@@ -8,6 +8,7 @@ datasource db {
 }
 
 model User {
+  postPublicationReceipts PostPublicationReceipt[]
   issuedCommunityInvitations CommunityInvitation[] @relation("CommunityInviteIssuer")
   receivedCommunityInvitations CommunityInvitation[] @relation("CommunityInviteRecipient")
   id              String    @id @default(cuid())
@@ -4100,4 +4101,17 @@ model MilestoneDelivery {
   referenceKey String
   createdAt DateTime @default(now())
   @@id([userId, referenceKey])
+}
+
+
+// Client-generated publish key, scoped to the author. Committed atomically with content.
+model PostPublicationReceipt {
+  authorId String
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  clientId String
+  fingerprint String
+  resultId String
+  resultType String
+  createdAt DateTime @default(now())
+  @@id([authorId, clientId])
 }
