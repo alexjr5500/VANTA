@@ -10,8 +10,9 @@ describe('VANTA Live video quality policy', () => {
     expect(LIVE_VIDEO_PUBLISH_OPTIONS).toEqual({ degradationPreference: 'balanced', simulcast: true });
   });
   it('matches encoding to landscape and portrait captures', () => {
-    expect(liveEncodingForCapture(854, 480)).toEqual(VideoPresets.h480.encoding);
-    expect(liveEncodingForCapture(480, 854)).toEqual(VideoPresets.h480.encoding);
+    expect(liveEncodingForCapture(320, 180)).toEqual({ maxBitrate: 500_000, maxFramerate: 30 });
+    expect(liveEncodingForCapture(854, 480)).toEqual({ maxBitrate: 500_000, maxFramerate: 30 });
+    expect(liveEncodingForCapture(480, 854)).toEqual({ maxBitrate: 500_000, maxFramerate: 30 });
     expect(liveEncodingForCapture(1280, 720)).toEqual(VideoPresets.h720.encoding);
     expect(liveEncodingForCapture(720, 1280)).toEqual(VideoPresets.h720.encoding);
     expect(liveEncodingForCapture(1920, 1080)).toEqual(VideoPresets.h1080.encoding);

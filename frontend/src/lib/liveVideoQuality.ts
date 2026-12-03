@@ -24,7 +24,10 @@ export function liveEncodingForCapture(width?: number, height?: number) {
     return VideoPresets.h720.encoding;
   }
   const shortEdge = Math.min(width, height);
-  if (shortEdge <= 480) return VideoPresets.h480.encoding;
+  // This SDK exposes 4:3 and 16:9 preset families, not a portable h480 key.
+  // Use an explicit compatible 480p encoding budget rather than dereferencing
+  // a missing preset. Network congestion control can reduce it further.
+  if (shortEdge <= 480) return { maxBitrate: 500_000, maxFramerate: 30 };
   if (shortEdge <= 720) return VideoPresets.h720.encoding;
   return VideoPresets.h1080.encoding;
 }
