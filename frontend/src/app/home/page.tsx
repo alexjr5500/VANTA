@@ -5,6 +5,7 @@ import ScreenFeedback from '@/components/ui/ScreenFeedback';
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import PostPublishProgress from '@/components/upload/PostPublishProgress';
 import { readDefaultSection } from '@/lib/defaultSection';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -207,6 +208,12 @@ export default function HomePage() {
   }, [fetchFeed]);
 
   useEffect(() => {
+    const published = () => { feedRequest.current += 1; feedBusy.current = false; void refreshFeed(); };
+    window.addEventListener('vanta-post-published', published);
+    return () => window.removeEventListener('vanta-post-published', published);
+  }, [refreshFeed]);
+
+  useEffect(() => {
     if (!sectionReady || !token) return;
     if (skipRestoredFetch.current) { skipRestoredFetch.current = false; return; }
     setItems([]); setCursor(undefined); setHasMore(true); void fetchFeed(true);
@@ -402,6 +409,7 @@ export default function HomePage() {
     <div className="w-full min-w-0 px-0 pb-28 pt-1">
       <main className="mx-auto w-full max-w-[670px] min-w-0 px-3 sm:px-2 lg:px-0">
         <div className="mb-5 hidden items-center justify-between "><div><p className="text-xs font-semibold uppercase tracking-[.18em] text-[#666]">Home</p><h1 className="mt-1 text-xl font-semibold text-[#f5f5f5]">What&apos;s happening on VANTA</h1></div><button type="button" onClick={() => void refreshFeed()} aria-label="Refresh feed" className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/[.08] text-[#8a8a8a] transition hover:bg-white/[.05] hover:text-white"><RefreshCw size={16}/></button></div>
+        <PostPublishProgress />
         <StoryTray scrollRef={pageScrollRef} onBeforeOpen={rememberStatusReturn} onCreate={() => {
           if (navigator.userAgent.includes('VANTAAndroid')) openStatusFilePicker(openStoryModal);
           else openStoryModal();
