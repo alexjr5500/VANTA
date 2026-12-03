@@ -1,3 +1,4 @@
+import {prioritizeLanguages,viewerContentLanguages} from './content-language-ranking';
 import { sensitiveFilter, hideSensitiveForViewer } from "./sensitive-content.service";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../prisma";
@@ -108,16 +109,19 @@ export async function buildReelFeed(input: {
     },
   };
 
+  const languages=feed==='following'?[]:await viewerContentLanguages(userId);
   const reels = await prisma.video.findMany({
     where,
     // Candidate engagement counts were never used by the seeded shuffle.
     // Keep a stable indexed order without forcing a relation-count sort.
-    orderBy: [{ createdAt: "desc" as const }],
+    orderBy: [{ createdAt: "desc" as const },{id:'desc' as const}],
     take: MAX_CANDIDATES,
     select: {
       id: true,
       creatorId: true,
       createdAt: true,
+      title:true,
+      description:true,
     },
   });
 
@@ -128,6 +132,7 @@ export async function buildReelFeed(input: {
     id: reel.id,
     creatorId: reel.creatorId,
     createdAt: reel.createdAt,
+    caption:reel.description||reel.title,
   }));
 
   // Shuffle the complete eligible candidate pool for this seed. Avoid a
@@ -141,7 +146,7 @@ export async function buildReelFeed(input: {
     [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
   }
   // Preserve creator variety without dropping or duplicating any candidate.
-  const diversified = interleaveCreators(ordered, rand);
+  const diversified = prioritizeLanguages(interleaveCreators(ordered, rand),languages,v=>v.caption);
 
   const page = diversified.slice(start, start + limit);
   const nextStart = start + page.length < diversified.length ? start + page.length : null;
