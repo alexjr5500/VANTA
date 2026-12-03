@@ -1,7 +1,7 @@
 'use client';
 import { useSyncExternalStore } from 'react';
 import { isConstrainedNetwork, type NetworkHints } from './networkBudget';
-type Connection = EventTarget & NetworkHints;
+type Connection = EventTarget & NetworkHints & {type?:string};
 const listeners = new Set<() => void>();
 let attached: Connection | undefined;
 function getConnection(): Connection | undefined {
@@ -24,3 +24,7 @@ const serverSnapshot = () => false;
 export function useConstrainedNetwork(): boolean {
   return useSyncExternalStore(subscribe, snapshot, serverSnapshot);
 }
+
+/** Unknown connections are not treated as Wi-Fi. */
+const wifiSnapshot=()=>getConnection()?.type==='wifi';
+export function useConfirmedWifi():boolean{return useSyncExternalStore(subscribe,wifiSnapshot,serverSnapshot);}
