@@ -1,3 +1,4 @@
+import { publishComposerPost } from "../services/composer-publication";
 import { Request, Response } from "express";
 import { AuthRequest } from "../middleware/auth.middleware";
 import { feedService, uploadService } from "../services";
@@ -76,6 +77,11 @@ export const createPost = async (req: AuthRequest, res: Response): Promise<void>
   try {
     const userId = req.user?.userId;
     if (!userId) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+    if (req.body.clientPublishId !== undefined) {
+      res.status(201).json(await publishComposerPost(userId, req.body));
+      return;
+    }
 
     const { content, mediaUrl, mediaFileId, media } = req.body;
     const replyAudience = parseReplyAudience(req.body.replyAudience);
