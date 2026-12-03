@@ -3769,7 +3769,8 @@ html.light :is(.vanta-messaging-theme,.vanta-direct-info-shell,.vanta-call-scree
   margin: 0;
   padding: 16px 12px 20px;
   scroll-padding: 12px 0;
-  overflow-anchor: auto;
+  /* Explicit message anchors own reflow; browser anchoring must not compete. */
+  overflow-anchor: none;
 }
 .vanta-direct-chat .vanta-direct-header,
 .vanta-direct-chat .vanta-direct-selection-header {
