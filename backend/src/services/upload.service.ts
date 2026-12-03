@@ -787,16 +787,27 @@ export class UploadService {
     const cloud = /^cloudinary:image:(vanta\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+)$/.exec(file.path);
     if (cloud) {
       if (!useCloudinary || !cloud[1].startsWith("vanta/" + file.category + "/")) throw new Error("Unverified Cloudinary asset");
-      const result = await cloudinary.uploader.destroy(cloud[1], { resource_type: "image", type: "upload", invalidate: true, timeout: 10000 });
-      if (result.result !== "ok" && result.result !== "not found") throw new Error("Provider did not confirm erasure");
-      // Missing public asset is not sufficient if an authenticated copy exists.
+      // Reject ambiguous authenticated copies BEFORE any destructive call.
+      // Only a provider 404 proves the authenticated asset is absent.
+      let authenticatedExists = true;
       try {
         await cloudinary.api.resource(cloud[1], { resource_type: "image", type: "authenticated", timeout: 10000 });
+      } catch (error: any) {
+        if (error?.http_code === 404 || error?.error?.http_code === 404) authenticatedExists = false;
+        else throw error;
+      }
+      if (authenticatedExists) throw new Error("Authenticated asset requires separate review");
+      const result = await cloudinary.uploader.destroy(cloud[1], { resource_type: "image", type: "upload", invalidate: true, timeout: 10000 });
+      if (result.result !== "ok" && result.result !== "not found") throw new Error("Provider did not confirm erasure");
+      // Verify origin absence separately: a destroy acknowledgement alone
+      // does not establish that the public asset is no longer retrievable.
+      try {
+        await cloudinary.api.resource(cloud[1], { resource_type: "image", type: "upload", timeout: 10000 });
       } catch (error: any) {
         if (error?.http_code === 404 || error?.error?.http_code === 404) return;
         throw error;
       }
-      throw new Error("Authenticated asset requires separate review");
+      throw new Error("Public asset still present after erasure");
     }
     if (process.env.VANTA_PRIVACY_MEDIA_SHARED_STORAGE !== "true") throw new Error("Shared media storage not verified");
     const root = path.resolve(uploadDir);
