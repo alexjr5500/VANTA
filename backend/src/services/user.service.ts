@@ -794,7 +794,7 @@ export class UserService {
 
     if (data.language !== undefined) {
       const raw = typeof data.language === 'string' ? data.language.trim().toLowerCase() : '';
-      const language = ['en','fr','es','pt','ar','de','it','tr','ru','hi','ur','bn','id','vi','th','zh','zh-TW','ja','ko'].find(code => code.toLowerCase() === raw);
+      const language = ['system','en','fr','es','pt','ar','de','it','tr','ru','hi','ur','bn','id','vi','th','zh','zh-TW','ja','ko'].find(code => code.toLowerCase() === raw);
       if (!language) {
         throw new Error('Language must be a valid locale code');
       }
