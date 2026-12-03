@@ -28,3 +28,37 @@ Status: implementation in draft PR #378; not approved for launch. No production 
 7. Review legal operator identity, statutory retention, cross-border transfers, Play Data safety and privacy notice against actual release.
 
 No UI redesign or product feature expansion. No production rollout or APK release until mandatory checks pass.
+
+## Verified evidence and remaining operator decisions — 2026-12-03
+
+- Commit `775871c`: all 13 CI jobs passed, 1,077 backend regression tests passed, the three real PostgreSQL/filesystem privacy integration cases passed, Vercel preview READY, Android native compile and history scan passed. Evidence: https://github.com/alexjr5500/VANTA/actions/runs/47059344453 and https://vercel.com/vanta-73db/vanta/6Wuupk9csjCtYve98PTnkPhvwLiM.
+- The Cloudinary contract checks are mocked, not live. Local filesystem success is not Cloudinary success. Later changes add a guarded opt-in live test and packaged Android permission check; require fresh passing CI on the resulting commit.
+- Existing Railway staging media acceptance has Cloudinary variable names but its cloud identity has not been verified as distinct from production. Do not reuse or export its credentials without establishing isolation. Do not alter the staging service or run erasure against a real user object.
+
+### Live cloud acceptance (manual, approved QA account only)
+
+Configure the GitHub environment `privacy-cloud-qa` with required reviewers and restrict deployment branches to the reviewed privacy branch. Set environment variables `VANTA_PRIVACY_QA_ISOLATED=true` and `VANTA_PRIVACY_QA_CLOUD_NAME` to the dedicated non-production cloud name. Add environment secrets `PRIVACY_QA_CLOUDINARY_CLOUD_NAME`, `PRIVACY_QA_CLOUDINARY_API_KEY`, `PRIVACY_QA_CLOUDINARY_API_SECRET` from that cloud, not production. Never paste values into chat or logs. Dispatch the existing VANTA pull request checks workflow on `fix/prelaunch-compliance-phase-1` with `run_privacy_cloud_qa=true`; approve the reviewed commit before releasing the environment. GitHub Actions manual dispatch is not available through the current connector. Test creates two fresh random synthetic image IDs, checks actual origin absence and idempotent retry, verifies authenticated copy refusal, and cleans up only its own fixtures. CDN invalidation is requested but global cache propagation, provider backups and video/HLS derivatives require separate acceptance.
+
+### Retention register / decisions before activation
+
+| Category | Current policy / enforced scope | Outstanding gate |
+| --- | --- | --- |
+| Optional raw analytics | Configured 730 days by default, bounded eligible events; disposable DB tested | Review exact event inventory and provider copies |
+| Password resets and login challenges | Stored expiry, bounded sweep; disposable DB tested | Deploy only after release |
+| Account images | Explicit completed deletion and unshared/unheld ordinary images, storage confirmation; local storage tested | Live QA cloud, alias inventory, backups and derivative coverage |
+| Export archives | Existing 7-day download validity; physical sweep requires verified shared mount | Shared storage, actual archive deletion and retry behavior |
+| AI records | AI config declares 90 days; account erasure removes AI records | Distinguish temporary interaction logs from saved content/reports and moderation or fraud evidence; approve per-category policy |
+| Security audit | Existing 365-day configuration, hash chain | Approved archival/checkpoint procedure before purge |
+| KYC, finance, subscriptions | No general TTL enabled | Legal/statutory schedule, provider retention and holds; no blanket purge |
+| Backups | Existing backup lifecycle separate from privacy worker | Verify actual expiry, restoration erasure suppression and signing/restore evidence |
+| Messages and other media | Existing separate expiry mechanisms | Rights of other participants, evidence holds, videos/HLS/legacy objects |
+
+Critical: the account scrub currently removes authored content and verification rows before a comprehensive account-level hold policy has been accepted. Physical image reference checks do not solve database evidence retention. Do not enable deletion until holds and queue fairness are explicitly verified; do not assume that temporarily deactivated accounts are approved for erasure.
+
+### Android physical acceptance (signed internal release only; not public APK)
+
+Use synthetic accounts and devices running Android 12 or earlier, 13, and 14+. Capture the tested commit and APK SHA-256. Check fresh installation (no unsolicited notification permission prompt on 13+), explicit enable, denial, revocation from system settings, restart, login/logout/account switching, camera/microphone/media/location only when requested, selected-photo access, foreground/background/locked-screen calls, and provider token network behavior. The packaged release manifest check is not device acceptance. Do not distribute the CI-disposable signed artifact or publish an APK before approval.
+
+### Activation status
+
+All privacy workers and promotional sending stay disabled until these gates are accepted. No production data deletion or production environment change is authorized by a successful unit/CI test alone. Phase 3 remains blocked.
