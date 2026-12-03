@@ -1,6 +1,7 @@
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
 import { TrackSource } from '@livekit/protocol';
 import { v4 as uuidv4 } from 'uuid';
+import { resolveLiveSignalingUrl } from './live-signaling-url';
 
 // No credentials yet — we do NOT crash the whole process. Each capability method
 // throws a descriptive error so callers can surface an actionable message to the
@@ -31,6 +32,10 @@ const getRoomService = () => {
 };
 
 export class LiveKitService {
+  getSignalingUrl(): string | undefined {
+    return resolveLiveSignalingUrl(LIVEKIT_HOST, process.env.NEXT_PUBLIC_LIVEKIT_URL);
+  }
+
   /**
    * Create a LiveKit room for a livestream
    */

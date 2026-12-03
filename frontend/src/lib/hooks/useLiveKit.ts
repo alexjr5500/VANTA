@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Room, RoomEvent, RemoteParticipant, LocalParticipant, ConnectionState, VideoPresets, Track, type AudioCaptureOptions, type VideoCaptureOptions, type TrackPublishOptions } from 'livekit-client';
 import { apiGet } from '@/lib/apiClient';
 import { applyContinuousAutofocus } from '@/lib/cameraCapture';
+import { resolveLiveKitUrl } from '@/lib/liveSignalingUrl';
 
 interface UseLiveKitOptions {
   token?: string;
@@ -28,7 +29,7 @@ interface UseLiveKitReturn {
   connectionQuality: number;
   isConnecting: boolean;
   error: string | null;
-  connect: (token: string, roomName: string, publish?: PublishOptions) => Promise<void>;
+  connect: (token: string, roomName: string, publish?: PublishOptions, signalingUrl?: string) => Promise<void>;
   disconnect: () => Promise<void>;
   toggleCamera: () => Promise<void>;
   toggleMicrophone: () => Promise<void>;
@@ -101,7 +102,7 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
     setParticipantCount(remoteParticipants.length + (currentRoom.localParticipant ? 1 : 0));
   }, []);
 
-  const connect = useCallback(async (token: string, roomName: string, publish?: PublishOptions) => {
+  const connect = useCallback(async (token: string, roomName: string, publish?: PublishOptions, signalingUrl?: string) => {
     const generation = ++generationRef.current;
     const previousRoom = roomRef.current;
     roomRef.current = null;
@@ -264,7 +265,7 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
       // finished starting) does not fail the very first go-live attempt. Only
       // after every attempt fails is the "LiveKit is not connected" error
       // surfaced — i.e. when the server is genuinely unavailable.
-      const liveKitUrl = getLiveKitUrl();
+      const liveKitUrl = getLiveKitUrl(signalingUrl);
       const activeRoom = currentRoom;
       if (!activeRoom) throw new Error('Live room initialization failed');
       let lastConnectError: unknown;
@@ -505,30 +506,19 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
   };
 }
 
-// Resolve the LiveKit signaling URL for the current session.
-//
-// - Uses NEXT_PUBLIC_LIVEKIT_URL when configured. This repo points it at the
-//   local WSS bridge (wss://<LAN-IP>:7443) so HTTPS/mobile sessions are not
-//   blocked as mixed content, while desktop HTTP sessions can still connect.
-// - Otherwise derives a URL from the page's own origin so Live keeps working
-//   even when the env var is unset.
-export function getLiveKitUrl(): string {
-  const configured = process.env.NEXT_PUBLIC_LIVEKIT_URL;
-  if (configured) return configured;
-
-  if (typeof window !== 'undefined' && window.location?.hostname) {
-    const host = window.location.hostname;
-    const isSecure =
-      window.location.protocol === 'https:' || window.location.protocol === 'wss:';
-    return isSecure ? `wss://${host}:7443` : `ws://${host}:7880`;
-  }
-
-  return 'ws://localhost:7880';
+// Resolve the public signaling endpoint supplied with the server token.
+export function getLiveKitUrl(signalingUrl?: string): string {
+  const location = typeof window !== 'undefined' ? window.location : undefined;
+  return resolveLiveKitUrl({
+    signalingUrl,
+    configuredUrl: process.env.NEXT_PUBLIC_LIVEKIT_URL,
+    development: process.env.NODE_ENV === 'development',
+    hostname: location?.hostname,
+    secure: location?.protocol === 'https:',
+  });
 }
 
-// Helper to get LiveKit token from backend
-export async function getLiveKitToken(streamId: string, token: string, role: 'host' | 'viewer' = 'viewer'): Promise<string> {
+export async function getLiveKitToken(streamId: string, token: string, role: 'host' | 'viewer' = 'viewer'): Promise<{ token: string; signalingUrl?: string }> {
   const endpoint = role === 'host' ? `/api/live/${streamId}/host-token` : `/api/live/${streamId}/viewer-token`;
-  const data = await apiGet<any>(endpoint, token);
-  return data.token;
+  return apiGet<{ token: string; signalingUrl?: string }>(endpoint, token);
 }
