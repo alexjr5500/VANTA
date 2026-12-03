@@ -3743,7 +3743,8 @@ html.vanta-native-android .vanta-creator-bottom-nav { padding-bottom: 0; }
   --chat-safe-bottom: env(safe-area-inset-bottom, 0px);
   color-scheme: dark;
 }
-.vanta-direct-chat { box-sizing: border-box; background: var(--background); }
+.vanta-direct-chat { background: var(--background); }
+.vanta-direct-chat { box-sizing: border-box; }
 html.vanta-native-global-edge :is(.vanta-messaging-theme,.vanta-direct-info-shell,.vanta-call-screen,.vanta-call-banner,.vanta-direct-media-viewer) {
   --chat-safe-top: var(--vanta-edge-safe-top, 0px);
   --chat-safe-bottom: var(--vanta-edge-safe-bottom, 0px);
