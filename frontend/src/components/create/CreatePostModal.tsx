@@ -41,6 +41,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   const [showReplyAudience, setShowReplyAudience] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showGallery, setShowGallery] = useState(false);
+  const [editingMedia, setEditingMedia] = useState(false);
   const [showDrafts, setShowDrafts] = useState(false);
   const [draftNotice, setDraftNotice] = useState('');
   const [uploadSession, setUploadSession] = useState(0);
@@ -90,7 +91,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   // Reset intent and focus the text area once the sheet has settled.
   // Stories skip this - they open the media picker instead.
   useEffect(() => {
-    if (!open) { setShowGallery(false); return; }
+    if (!open) { setShowGallery(false); setEditingMedia(false); return; }
     setIntent(initialIntent);
     if (postPrefill) setContent(current => current || postPrefill);
     if (initialIntent === 'photo' || initialIntent === 'video') {
@@ -105,7 +106,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   // Close on Escape
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && open) {
+      if (e.key === 'Escape' && open && !editingMedia) {
         if (showReplyAudience) setShowReplyAudience(false);
         else if (showGallery) setShowGallery(false);
         else if (showEmojiPicker) setShowEmojiPicker(false);
@@ -115,7 +116,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, showEmojiPicker, showReplyAudience, showGallery]);
+  }, [open, showEmojiPicker, showReplyAudience, showGallery, editingMedia]);
 
   // Click outside emoji picker to close
   useEffect(() => {
@@ -131,7 +132,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   }, [showEmojiPicker]);
 
   const handleClose = useCallback(() => {
-    if (isSubmitting) return;
+    if (isSubmitting || editingMedia) return;
     if (hasContent) {
       const confirmed = window.confirm('Save this post as a draft before closing?');
       if (confirmed) {
@@ -150,7 +151,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     setError(null);
     onClose();
     closeAll();
-  }, [content, media, visibility, replyAudience, hasContent, isSubmitting, onClose, closeAll]);
+  }, [content, media, visibility, replyAudience, hasContent, isSubmitting, editingMedia, onClose, closeAll]);
 
   const restoreDraft = useCallback((draft: { content: string; media: { type: 'image' | 'video'; url: string; name: string }[]; replyAudience?: string }) => {
     if (hasContent && !window.confirm('Replace the current post with this saved draft?')) return;
@@ -172,7 +173,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   }, []);
 
   const handleSubmit = useCallback(async () => {
-    if (isSubmitting || !canSubmit || showGallery) return;
+    if (isSubmitting || !canSubmit || showGallery || editingMedia) return;
     setIsSubmitting(true);
     setError(null);
 
@@ -239,7 +240,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     } finally {
       setIsSubmitting(false);
     }
-  }, [content, media, canSubmit, isSubmitting, onClose, closeAll, token, intent, isTextStory, quoteUrl, replyAudience, showGallery]);
+  }, [content, media, canSubmit, isSubmitting, onClose, closeAll, token, intent, isTextStory, quoteUrl, replyAudience, showGallery, editingMedia]);
 
   useEffect(() => {
     if (!open || isStory || !textareaRef.current) return;
@@ -296,7 +297,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                     className="min-h-11 px-1 text-sm font-semibold text-[#dfbd55] transition hover:text-[#f2c75c]"
                     aria-expanded={showDrafts} aria-label="Open saved post drafts">Drafts</button>
                 )}
-                <motion.button type="button" onClick={handleSubmit} disabled={!canSubmit || isSubmitting || showGallery}
+                <motion.button type="button" onClick={handleSubmit} disabled={!canSubmit || isSubmitting || showGallery || editingMedia}
                   whileTap={{ scale: 0.96 }}
                   className={cn('flex min-h-[42px] items-center justify-center gap-1.5 rounded-full px-5 text-sm font-bold transition-colors',
                     canSubmit && !isSubmitting ? 'bg-[#c9a227] text-[#090b0e] hover:bg-[#dfbd55]' : 'cursor-not-allowed bg-[var(--surface)] text-[var(--text-primary)] opacity-40')}
@@ -466,6 +467,8 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       openPickerOnMount={isStory && storyKind === 'media'}
                       hideDropZone
                       composerPreview={!isStory}
+                      disabled={isSubmitting || showGallery}
+                      onEditingChange={setEditingMedia}
                       className={isStory ? undefined : 'ml-[52px]'}
                     />
 
