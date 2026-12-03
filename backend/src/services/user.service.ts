@@ -794,11 +794,18 @@ export class UserService {
 
     if (data.language !== undefined) {
       const raw = typeof data.language === 'string' ? data.language.trim().toLowerCase() : '';
-      const language = ['en','fr','es','pt','ar','de','it','tr','ru','hi','ur','bn','id','vi','th','zh','zh-TW','ja','ko'].find(code => code.toLowerCase() === raw);
+      const language = ['system','en','fr','es','pt','ar','de','it','tr','ru','hi','ur','bn','id','vi','th','zh','zh-TW','ja','ko'].find(code => code.toLowerCase() === raw);
       if (!language) {
         throw new Error('Language must be a valid locale code');
       }
       settings.language = language;
+    }
+
+    if(data.contentLanguages!==undefined){
+      const values:unknown=data.contentLanguages;
+      const supported=['en','fr','es','pt','ar','de','it','tr','ru','hi','ur','bn','id','vi','th','zh','zh-TW','ja','ko'];
+      if(!Array.isArray(values)||values.length>supported.length||values.some(value=>typeof value!=='string'||!supported.includes(value)))throw new Error('Invalid content languages');
+      settings.contentLanguages=[...new Set(values)];
     }
 
     for (const key of ['readReceipts', 'activityStatus', 'typingIndicators', 'messagePreviews', 'chatNotifications'] as const) {

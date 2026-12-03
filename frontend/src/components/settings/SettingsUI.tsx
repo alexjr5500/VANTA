@@ -95,6 +95,7 @@ export function useLocalPrefs<T extends Record<string, boolean | string>>(key: s
     const next = { ...current.current, [k]: value } as T;
     try {
       localStorage.setItem(key, JSON.stringify(next));
+      if(key==='vanta_content_extras')window.dispatchEvent(new Event('vanta-content-prefs'));
       current.current = next;
       setPrefs(next);
       setSaveError('');

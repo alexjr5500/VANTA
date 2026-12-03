@@ -36,7 +36,7 @@ export const getSuggestions = async (req: AuthRequest, res: Response): Promise<v
 export const getTrending = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const limit = Math.min(parseInt(typeof req.query.limit === "string" ? req.query.limit : "10", 10) || 10, 30);
-    const trending = await searchService.getTrending(limit);
+    const trending = await searchService.getTrending(limit,req.user?.userId);
     res.status(200).json(trending);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to get trending";

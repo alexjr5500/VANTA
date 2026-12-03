@@ -20,7 +20,8 @@ export default function AccountSettingsSync(){
      if(data.accent==='gold'||data.accent==='monochrome')setAccent(data.accent);
      if(data.density==='compact'||data.density==='comfortable')setDensity(data.density);
      const locale=locales.find(value=>value.toLowerCase()===data.language?.toLowerCase());
-     if(locale)void setLocale(locale);
+     if(data.language==='system')void setLocale('system');
+     else if(locale)void setLocale(locale);
    }).catch(()=>undefined);
    return()=>{active=false;};
  },[token,setAccent,setDensity,setLocale]);

@@ -555,6 +555,10 @@ describe('UserService', () => {
   });
 
   describe('updateUserSettings', () => {
+    test('rejects invalid content language codes',async()=>{
+      await expect(userService.updateUserSettings('user1',{contentLanguages:['en','invalid']})).rejects.toThrow('Invalid content languages');
+      await expect(userService.updateUserSettings('user1',{contentLanguages:'en'})).rejects.toThrow('Invalid content languages');
+    });
     test('should validate theme value', async () => {
       await expect(userService.updateUserSettings('user1', { theme: 'red' })).rejects.toThrow('Theme must be dark or light');
     });
