@@ -1,0 +1,75 @@
+name: Disposable Live WebRTC integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/src/lib/hooks/useLiveKit.ts'
+      - 'frontend/src/lib/liveSignalingUrl*'
+      - 'frontend/src/app/live/**'
+      - 'backend/src/services/live*'
+      - 'backend/src/controllers/live.controller.ts'
+      - 'backend/src/sockets/live.socket.ts'
+      - 'scripts/live-webrtc-ci.mjs'
+      - '.github/workflows/live-webrtc.yml'
+      - 'package-lock.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  media:
+    name: Real browser WebRTC, forced TURN and reconnect (isolated)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install locked client and server SDK
+        run: npm ci
+      - name: Start disposable LiveKit with embedded TURN
+        shell: bash
+        run: |
+          set -euo pipefail
+          secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$secret"
+          echo "LIVE_QA_SECRET=$secret" >> "$GITHUB_ENV"
+          node_ip="$(ip -4 route get 1.1.1.1 | sed -n 's/.*src \([0-9.]*\).*/\1/p' | head -1)"
+          test -n "$node_ip"
+          cat > "$RUNNER_TEMP/livekit-qa.yaml" <<EOF
+          port: 7880
+          bind_addresses:
+            - "0.0.0.0"
+          rtc:
+            node_ip: "$node_ip"
+            use_external_ip: false
+            tcp_port: 7881
+            udp_port: 7882
+          turn:
+            enabled: true
+            udp_port: 3478
+          keys:
+            vanta_qa: "$secret"
+          EOF
+          chmod 600 "$RUNNER_TEMP/livekit-qa.yaml"
+          docker run --detach --name vanta-live-qa --network host --volume "$RUNNER_TEMP/livekit-qa.yaml:/etc/livekit.yaml:ro" livekit/livekit-server:v1.9.11 --config /etc/livekit.yaml
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:7880/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "Disposable LiveKit did not become ready"
+          exit 1
+      - name: Exercise real media and reconnect
+        run: node scripts/live-webrtc-ci.mjs
+      - name: Clean up test server and generated configuration
+        if: always()
+        run: |
+          docker rm -f vanta-live-qa >/dev/null 2>&1 || true
+          rm -f "$RUNNER_TEMP/livekit-qa.yaml"
