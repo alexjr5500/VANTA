@@ -4,6 +4,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Database,Images,Globe,Wifi,Trash2,MoreVertical,X} from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import {useToast} from '@/components/ui/Toast';
+import {nativeDeviceStorage,useNativeSettings,type DeviceStorageStats} from '@/lib/nativeSettings';
 
 type Category='media'|'network'|'web';
 type Target=Category|'all';
@@ -30,7 +31,7 @@ async function inspect():Promise<Entry[]>{
   }
   return entries;
 }
-function format(bytes:number){return bytes<1048576?(bytes/1024).toFixed(1)+' KB':(bytes/1048576).toFixed(1)+' MB';}
+function format(bytes:number){return bytes>=1073741824?(bytes/1073741824).toFixed(1)+' GB':bytes<1048576?(bytes/1024).toFixed(1)+' KB':(bytes/1048576).toFixed(1)+' MB';}
 function summary(entries:Entry[]|null){
   if(!entries)return 'Unavailable';
   const known=entries.filter(e=>e.bytes!==null);
@@ -40,6 +41,8 @@ function summary(entries:Entry[]|null){
 
 export default function DeviceSettingsPage(){
   const toast=useToast();
+  const {settings}=useNativeSettings();
+  const [device,setDevice]=useState<DeviceStorageStats|null>(null);
   const [entries,setEntries]=useState<Entry[]|null>(null);
   const [estimate,setEstimate]=useState<{usage?:number;quota?:number}|null>(null);
   const [revision,setRevision]=useState(0);
@@ -57,6 +60,7 @@ export default function DeviceSettingsPage(){
     })();
     return()=>{active=false;};
   },[revision]);
+  useEffect(()=>{let active=true;void nativeDeviceStorage().then(value=>{if(active)setDevice(value);});return()=>{active=false;};},[settings?.nonce,revision]);
   useEffect(()=>{if(target)dialog.current?.showModal();else dialog.current?.close();},[target]);
   const close=()=>{if(!lock.current)setTarget(null);};
   const clear=async()=>{
@@ -80,11 +84,12 @@ export default function DeviceSettingsPage(){
   const percent=typeof usage==='number'&&typeof quota==='number'&&quota>0?Math.max(0,Math.min(100,usage/quota*100)):null;
   return <div className="space-y-5 pb-24">
     <PageHeader sticky bleed title="Manage storage" back="/settings/storage" actions={<button type="button" onClick={()=>setRevision(v=>v+1)} disabled={loading||busy} className="min-h-11 px-2 text-xs text-[var(--settings-accent-text)]">Refresh</button>}/>
+    {device&&<div className="space-y-2"><p className="text-sm font-semibold">{format(device.total-device.available)} of {format(device.total)} device storage used</p><div role="progressbar" aria-label="Android data partition usage" aria-valuenow={Math.round((device.total-device.available)/device.total*100)} className="h-2 overflow-hidden rounded-full bg-[var(--surface-secondary)]"><div className="h-full bg-[var(--settings-accent)]" style={{width:(device.total-device.available)/device.total*100+'%'}}/></div><p className="text-xs text-[var(--text-secondary)]">Android data partition, all apps combined.</p></div>}
     <div className="space-y-2 py-2">
       <p className="text-sm font-semibold">{typeof usage==='number'?format(usage)+' used':'Storage usage unavailable'}{typeof quota==='number'?' of '+format(quota)+' browser quota':''}</p>
       {percent!==null&&<div role="progressbar" aria-label="Browser storage usage" aria-valuenow={Math.round(percent)} className="flex h-2 overflow-hidden rounded-full bg-[var(--surface-secondary)]">{sizes.map((size,i)=><div key={i} style={{background:categoryColors[i],width:Math.min(100,size/(quota??1)*100)+'%'}}/>)}<div className="h-full bg-[var(--text-muted)]" style={{width:Math.max(0,percent-sizes.reduce((n,s)=>n+s/(quota??1)*100,0))+'%'}}/></div>}
       <div className="flex flex-wrap gap-3 text-[10px] text-[var(--text-secondary)]">{groups.map((g,i)=><span key={g.id} className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{background:categoryColors[i]}}/>{g.title}</span>)}</div>
-      <p className="text-xs text-[var(--text-secondary)]">Estimated VANTA origin storage, not total phone storage. Cache sizes use available response lengths; Android system and HTTP caches cannot be measured here.</p>
+      <p className="text-xs text-[var(--text-secondary)]">Estimated VANTA origin storage, not total phone storage. Cache sizes use available response lengths; Android HTTP cache sizes cannot be measured here.</p>
     </div>
     <div>
       {groups.map(({id,title,icon:Icon})=><button key={id} type="button" disabled={loading||busy||entries===null} onClick={()=>setTarget(id)} className="flex min-h-14 w-full items-center gap-3 text-start disabled:opacity-50"><Icon size={20} className="text-[var(--text-secondary)]"/><span className="flex-1 text-sm font-medium">{title}</span><span className="text-xs text-[var(--text-secondary)]">{loading?'Loading…':summary(entries?.filter(e=>e.category===id)??null)}</span><MoreVertical size={18}/></button>)}
