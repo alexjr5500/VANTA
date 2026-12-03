@@ -53,7 +53,7 @@ Configure the GitHub environment `privacy-cloud-qa` with required reviewers and 
 | Backups | Existing backup lifecycle separate from privacy worker | Verify actual expiry, restoration erasure suppression and signing/restore evidence |
 | Messages and other media | Existing separate expiry mechanisms | Rights of other participants, evidence holds, videos/HLS/legacy objects |
 
-Critical: the account scrub currently removes authored content and verification rows before a comprehensive account-level hold policy has been accepted. Physical image reference checks do not solve database evidence retention. Do not enable deletion until holds and queue fairness are explicitly verified; do not assume that temporarily deactivated accounts are approved for erasure.
+Critical: the account scrub now checks known moderation, copyright, child-safety, reporting and verification holds before deletion, defers held accounts and rotates them in the bounded queue. This conservative source guard is not a complete legal-hold policy: concurrent evidence creation, all polymorphic targets, hold release and lawful retention periods require independent verification. Do not enable deletion until holds and queue fairness are accepted; do not assume that temporarily deactivated accounts are approved for erasure.
 
 ### Android physical acceptance (signed internal release only; not public APK)
 
