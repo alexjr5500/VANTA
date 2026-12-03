@@ -14,6 +14,15 @@ describe('Direct messaging in-flow layout contract', () => {
     expect(chat).toContain("selectedMessageIds.size > 0 ? (activeConv.type === 'direct' ? null : (");
   });
 
+  it('reserves search chrome and bounds results inside the visible conversation', () => {
+    expect(chat).toContain('vanta-message-search shrink-0');
+    expect(chat).toContain('vanta-message-search-results min-h-0 shrink-0 overflow-y-auto overscroll-contain');
+    expect(chat).toContain('relative flex min-h-0 flex-1 basis-0 flex-col');
+    expect(css).toContain('max-height: min(160px, calc(var(--chat-viewport-height, 100dvh) * .22))');
+    expect(chat).toContain('useLayoutEffect(() => {\n    // Chat owns the viewport.');
+    expect(chat).toContain("useLayoutEffect(() => {\n    const viewport = messagesViewportRef.current;\n    if (activeConv?.type !== 'direct'");
+  });
+
   it('removes the overlapping floating chat architecture', () => {
     for (const old of ['vanta-floating-chat', '--chat-header-overlap', '--chat-composer-overlap']) {
       expect(chat).not.toContain(old);
