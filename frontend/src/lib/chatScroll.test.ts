@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatBottomDistance, chatMessageScrollTop, isChatNearBottom, scrollChatMessage, captureChatAnchor } from './chatScroll';
+import { chatBottomDistance, chatMessageScrollTop, isChatNearBottom, scrollChatMessage, captureChatAnchor, shouldRecordChatScroll } from './chatScroll';
 
 describe('Chat scroll geometry', () => {
   const viewport = { scrollTop: 400, scrollHeight: 1000, clientHeight: 400 };
@@ -11,6 +11,13 @@ describe('Chat scroll geometry', () => {
     expect(isChatNearBottom(viewport)).toBe(false);
     expect(isChatNearBottom({ ...viewport, scrollTop: 461 })).toBe(true);
     expect(isChatNearBottom({ ...viewport, scrollTop: 460 })).toBe(false);
+  });
+  it('does not reinterpret keyboard or media reflow as deliberate scrolling', () => {
+    const previous = { height: 400, content: 1000, top: 400 };
+    expect(shouldRecordChatScroll(previous, { ...viewport, clientHeight: 700, scrollTop: 300 })).toBe(false);
+    expect(shouldRecordChatScroll(previous, { ...viewport, scrollHeight: 1200 })).toBe(false);
+    expect(shouldRecordChatScroll(previous, viewport)).toBe(false);
+    expect(shouldRecordChatScroll(previous, { ...viewport, scrollTop: 500 })).toBe(true);
   });
   it('positions unread messages within the viewport and clamps to both bounds', () => {
     expect(chatMessageScrollTop(viewport, 80, 60, 'start')).toBe(468);
