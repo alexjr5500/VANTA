@@ -25,7 +25,7 @@ const LANGUAGES: { value: string; label: string }[] = locales.map((code) => ({
 export default function LanguageSettingsPage() {
   const { token } = useAuth();
   const toast = useToast();
-  const { locale, setLocale } = useI18n();
+  const { localePreference, setLocale } = useI18n();
   const tr = useLocalizedUiText();
   const chosenLocally = useRef(false);
 
@@ -36,8 +36,8 @@ export default function LanguageSettingsPage() {
   const pending = useRef(false);
 
   useEffect(() => {
-    setSelected(locale);
-  }, [locale]);
+    setSelected(localePreference);
+  }, [localePreference]);
 
   useEffect(() => {
     setReady(false); chosenLocally.current=false;
@@ -51,9 +51,9 @@ export default function LanguageSettingsPage() {
         if (!data?.language) return;
         // If the account has a saved language different from the current one,
         // switch the app to it.
-        const canonical = locales.find(code => code.toLowerCase() === data.language?.toLowerCase());
+        const canonical = data.language==='system'?'system':locales.find(code => code.toLowerCase() === data.language?.toLowerCase());
         if (!canonical) return;
-        if (canonical !== locale) void setLocale(canonical);
+        if (canonical !== localePreference) void setLocale(canonical);
         setSelected(canonical);
       })
       .catch(() => { if (!cancel) toast.error('Could not load saved language'); });
@@ -64,7 +64,7 @@ export default function LanguageSettingsPage() {
   }, [token]);
 
   const chooseLanguage = async (value: string) => {
-    const canonical = locales.find(code => code === value);
+    const canonical = value==='system'?'system':locales.find(code => code === value);
     if (!canonical || !token || pending.current) return;
     pending.current = true;
     chosenLocally.current = true;
@@ -92,8 +92,10 @@ export default function LanguageSettingsPage() {
         </p>
       </div>
 
+      <div className="flex flex-col items-center gap-2 rounded-xl bg-[var(--surface)] p-5"><span className="text-xl font-bold text-[var(--settings-accent-text)]">VANTA</span><span className="text-xs text-[var(--text-secondary)]">App language</span></div>
       <input type="search" aria-label="Search languages" placeholder="Search languages" value={query} onChange={event => setQuery(event.target.value)} className="settings-input w-full" />
-      <div className="divide-y divide-[var(--border)]">
+      <div className="space-y-1">
+        {!query.trim()&&<><p className="text-xs font-medium text-[var(--settings-accent-text)]">Suggested</p><button type="button" disabled={!ready||saving} onClick={()=>void chooseLanguage('system')} aria-pressed={selected==='system'} className="flex min-h-14 w-full items-center justify-between text-sm"><span>System default</span>{selected==='system'&&<Check size={18} className="text-[var(--settings-accent-text)]"/>}</button><p className="pt-3 text-xs font-medium text-[var(--settings-accent-text)]">All languages</p></>}
           {LANGUAGES.slice().sort((a,b)=>a.label.localeCompare(b.label)).filter(lang => (lang.label + ' ' + lang.value).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map(lang => (
             <button key={lang.value} type="button" disabled={!ready || saving} aria-pressed={selected===lang.value} onClick={()=>void chooseLanguage(lang.value)} className="flex min-h-14 w-full items-center gap-3 px-2 text-start text-sm text-[var(--text-primary)] hover:bg-[var(--surface-hover)] focus-visible:outline focus-visible:outline-[var(--active)] disabled:opacity-50">
               <span className="flex-1">{lang.label}</span>
