@@ -773,11 +773,11 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const conversationLongPressStartRef = useRef<{ x: number; y: number } | null>(null);
 
   // Store the reader's last intentional position, not a keyboard-induced clamp.
-  const rememberDirectScroll = useCallback((viewport: HTMLElement) => {
+  const rememberDirectScroll = useCallback((viewport: HTMLElement, preservedAnchor?: NonNullable<ReturnType<typeof captureChatAnchor>>) => {
     directScrollGeometryRef.current = {
       viewport, height: viewport.clientHeight, content: viewport.scrollHeight,
       top: viewport.scrollTop,
-      anchor: wasNearBottomRef.current ? null : captureChatAnchor(viewport),
+      anchor: wasNearBottomRef.current ? null : preservedAnchor ?? captureChatAnchor(viewport),
     };
   }, []);
 
@@ -2904,13 +2904,17 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       const scrollHeight = viewport.scrollHeight;
       const previous = directScrollGeometryRef.current;
       if (!height || previous?.viewport !== viewport || (height === previous.height && scrollHeight === previous.content)) return;
+      let preservedAnchor: NonNullable<ReturnType<typeof captureChatAnchor>> | undefined;
       if (initialScrollDoneRef.current && wasNearBottomRef.current) viewport.scrollTop = viewport.scrollHeight;
       else if (initialScrollDoneRef.current) {
         // Restore the same visible message across IME, media and header reflow.
         // A temporary clamp must not turn a history reader into a live follower.
-        if (!previous.anchor || !restoreChatAnchor(viewport, previous.anchor)) viewport.scrollTop = previous.top;
+        if (previous.anchor && restoreChatAnchor(viewport, previous.anchor)) preservedAnchor = previous.anchor;
+        else viewport.scrollTop = previous.top;
       }
-      rememberDirectScroll(viewport);
+      // Keep the original anchor even if the browser temporarily clamps the
+      // restored scrollTop; a later keyboard resize can make it reachable again.
+      rememberDirectScroll(viewport, preservedAnchor);
       if (initialScrollDoneRef.current) setAwayFromLatest(!isChatNearBottom(viewport));
     });
     observer.observe(viewport);
