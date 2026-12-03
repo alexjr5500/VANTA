@@ -8,6 +8,7 @@ export function localSettingsValue<T extends Record<string, boolean | string>>(r
       if(typeof value[key]!==typeof defaults[key])continue;
       if(key==='speed'&&!['1','1.5','2'].includes(value[key]))continue;
       if(key==='quality'&&!['auto','hd','sd'].includes(value[key]))continue;
+      if(['imagePolicy','videoPolicy','autoplayPolicy'].includes(String(key))&&!['legacy','always','wifi','never'].includes(value[key]))continue;
       next[key]=value[key];
     }
   }catch{/* corrupt storage */}
