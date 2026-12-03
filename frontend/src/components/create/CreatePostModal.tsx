@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { useContentCreation } from './ContentCreationContext';
 import EmojiPicker from './EmojiPicker';
+import PostGallery from './PostGallery';
 import MediaUploader, { MediaFile, MediaUploaderHandle } from './MediaUploader';
 import CharacterCounter from './CharacterCounter';
 import DraftManager, { savePostDraft } from './DraftManager';
@@ -39,6 +40,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   const [replyAudience, setReplyAudience] = useState<ReplyAudience>('EVERYONE');
   const [showReplyAudience, setShowReplyAudience] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [showGallery, setShowGallery] = useState(false);
   const [showDrafts, setShowDrafts] = useState(false);
   const [draftNotice, setDraftNotice] = useState('');
   const [uploadSession, setUploadSession] = useState(0);
@@ -88,8 +90,12 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   // Reset intent and focus the text area once the sheet has settled.
   // Stories skip this - they open the media picker instead.
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setShowGallery(false); return; }
     setIntent(initialIntent);
+    if (initialIntent === 'photo' || initialIntent === 'video') {
+      setShowGallery(true);
+      return;
+    }
     if (postPrefill) setContent(current => current || postPrefill);
     if (initialIntent === 'story') return;
     const timer = setTimeout(() => textareaRef.current?.focus({ preventScroll: true }), 350);
@@ -101,6 +107,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && open) {
         if (showReplyAudience) setShowReplyAudience(false);
+        else if (showGallery) setShowGallery(false);
         else if (showEmojiPicker) setShowEmojiPicker(false);
         else handleClose();
       }
@@ -108,7 +115,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, showEmojiPicker, showReplyAudience]);
+  }, [open, showEmojiPicker, showReplyAudience, showGallery]);
 
   // Click outside emoji picker to close
   useEffect(() => {
@@ -137,6 +144,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     setReplyAudience('EVERYONE');
     setShowReplyAudience(false);
     setShowEmojiPicker(false);
+    setShowGallery(false);
     setShowDrafts(false);
     setDraftNotice('');
     setError(null);
@@ -164,7 +172,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   }, []);
 
   const handleSubmit = useCallback(async () => {
-    if (isSubmitting || !canSubmit) return;
+    if (isSubmitting || !canSubmit || showGallery) return;
     setIsSubmitting(true);
     setError(null);
 
@@ -221,6 +229,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
       setReplyAudience('EVERYONE');
       setShowReplyAudience(false);
       setShowEmojiPicker(false);
+      setShowGallery(false);
       setShowDrafts(false);
       setDraftNotice('');
       onClose();
@@ -230,7 +239,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     } finally {
       setIsSubmitting(false);
     }
-  }, [content, media, canSubmit, isSubmitting, onClose, closeAll, token, intent, isTextStory, quoteUrl, replyAudience]);
+  }, [content, media, canSubmit, isSubmitting, onClose, closeAll, token, intent, isTextStory, quoteUrl, replyAudience, showGallery]);
 
   useEffect(() => {
     if (!open || isStory || !textareaRef.current) return;
@@ -287,7 +296,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                     className="min-h-11 px-1 text-sm font-semibold text-[#dfbd55] transition hover:text-[#f2c75c]"
                     aria-expanded={showDrafts} aria-label="Open saved post drafts">Drafts</button>
                 )}
-                <motion.button type="button" onClick={handleSubmit} disabled={!canSubmit || isSubmitting}
+                <motion.button type="button" onClick={handleSubmit} disabled={!canSubmit || isSubmitting || showGallery}
                   whileTap={{ scale: 0.96 }}
                   className={cn('flex min-h-[42px] items-center justify-center gap-1.5 rounded-full px-5 text-sm font-bold transition-colors',
                     canSubmit && !isSubmitting ? 'bg-[#c9a227] text-[#090b0e] hover:bg-[#dfbd55]' : 'cursor-not-allowed bg-[var(--surface)] text-[var(--text-primary)] opacity-40')}
@@ -491,6 +500,14 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
               </div>
             </div>
 
+            {!isStory && showGallery && (
+              <PostGallery remaining={Math.max(0, MAX_POST_MEDIA - media.length)}
+                onClose={() => setShowGallery(false)}
+                onBrowse={() => { uploaderRef.current?.openPicker(); setShowGallery(false); }}
+                onCamera={() => { uploaderRef.current?.openCamera(); setShowGallery(false); }}
+                onAdd={files => { uploaderRef.current?.addFiles(files); setShowGallery(false); }} />
+            )}
+
             {/* Emoji panel - sits directly above the toolbar */}
             <AnimatePresence>
               {showEmojiPicker && (
@@ -508,7 +525,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
               )}
             </AnimatePresence>
 
-            {!isStory && (
+            {!isStory && !showGallery && (
               <button type="button"
                 aria-haspopup="dialog"
                 aria-expanded={showReplyAudience}
@@ -521,12 +538,13 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
               </button>
             )}
             {/* Creation toolbar — all visible controls use the existing uploader. */}
-            <footer className="shrink-0 border-t border-[var(--border)] bg-[var(--background)] px-3 pt-1.5 pb-[max(8px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))]">
+            <footer className={cn('shrink-0 border-t border-[var(--border)] bg-[var(--background)] px-3 pt-1.5 pb-[max(8px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))]', showGallery && !isStory && 'hidden')}>
               <div className="flex items-center justify-between">
                 <div className="-ml-1.5 flex items-center">
                   <button
                     type="button"
-                    onClick={() => { if (isStory) setStoryKind('media'); uploaderRef.current?.openPicker('image'); }}
+                    onClick={() => { if (isStory) { setStoryKind('media'); uploaderRef.current?.openPicker('image'); } else { textareaRef.current?.blur(); setShowEmojiPicker(false); setShowGallery(value => !value); } }}
+                    aria-expanded={!isStory ? showGallery : undefined}
                     disabled={media.length >= (isStory ? 1 : MAX_POST_MEDIA)}
                     className="flex h-11 w-11 items-center justify-center rounded-full text-[#dfbd55] transition hover:bg-white/[0.06] hover:text-white active:scale-95 disabled:pointer-events-none disabled:opacity-30"
                     aria-label="Add photo"
@@ -536,7 +554,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                   </button>
                   <button
                     type="button"
-                    onClick={() => { if (isStory) setStoryKind('media'); uploaderRef.current?.openCamera(); }}
+                    onClick={() => { if (isStory) setStoryKind('media'); setShowGallery(false); uploaderRef.current?.openCamera(); }}
                     disabled={media.length >= (isStory ? 1 : MAX_POST_MEDIA)}
                     className="flex h-11 w-11 items-center justify-center rounded-full text-[#dfbd55] transition hover:bg-white/[0.06] active:scale-95 disabled:pointer-events-none disabled:opacity-30"
                     aria-label="Open camera"
@@ -546,7 +564,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                   </button>
                   <button
                     type="button"
-                    onClick={() => { if (isStory) setStoryKind('media'); uploaderRef.current?.openPicker('video'); }}
+                    onClick={() => { if (isStory) { setStoryKind('media'); uploaderRef.current?.openPicker('video'); } else { textareaRef.current?.blur(); setShowEmojiPicker(false); setShowGallery(value => !value); } }}
                     disabled={media.length >= (isStory ? 1 : MAX_POST_MEDIA)}
                     className="flex h-11 w-11 items-center justify-center rounded-full text-[#c8c8cc] transition hover:bg-white/[0.06] hover:text-white active:scale-95 disabled:pointer-events-none disabled:opacity-30"
                     aria-label="Add video"
@@ -556,7 +574,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+                    onClick={() => { setShowGallery(false); setShowEmojiPicker(!showEmojiPicker); }}
                     className={cn(
                       'flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/[0.06] hover:text-white active:scale-95',
                       showEmojiPicker ? 'bg-[#d6a83f]/15 text-[#d6a83f]' : 'text-[#c8c8cc]'
