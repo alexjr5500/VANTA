@@ -147,7 +147,7 @@ export class FeedService {
       const nextCursor = finishCursorPage(posts, limit);
 
       return {
-        items: (await this.withAttachments(posts)).map(post => enrichItemAuthors({
+        items: (await this.withAttachments(posts, userId)).map(post => enrichItemAuthors({
           ...post,
           isLiked: post.likes.length > 0,
           likes: undefined,
@@ -385,7 +385,7 @@ export class FeedService {
       const videoQueue = [...trendingVideos];
       // Resolve every attachment for both post sets in one round-trip so
       // multi-media posts render their full carousel in the home feed too.
-      const homePosts = await this.withAttachments([...followedPosts, ...trendingPosts]);
+      const homePosts = await this.withAttachments([...followedPosts, ...trendingPosts], userId);
       const followedById = new Map(homePosts.map((p: any) => [p.id, p]));
       const followedPostQueue = followedPosts.map(p => ({ ...this.formatPost(followedById.get(p.id) ?? p, userId), following: p.authorId !== userId }));
       const trendingPostQueue = trendingPosts.filter((p: any) => !followedPostQueue.some((fp: any) => fp.id === p.id)).map(p => ({ ...this.formatPost(followedById.get(p.id) ?? p, userId), following: false }));
