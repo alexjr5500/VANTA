@@ -1,3 +1,4 @@
+import { orderedPostAttachments, postMetadataForViewer } from "./post-attachment-metadata";
 import { prisma } from "../prisma";
 import { emitSocialEvent, emitSocialEventToUser } from "./social-events.service";
 import { contentViewService } from "./content-view.service";
@@ -126,16 +127,14 @@ export class PostService {
       select: { id: true, url: true, mimeType: true, fileType: true, createdAt: true },
       orderBy: { createdAt: "asc" },
     });
-    const attachments = files.map((file) => ({
-      id: file.id,
-      url: file.url,
-      type: file.fileType,
-      mimeType: file.mimeType,
-    }));
+    const attachments = orderedPostAttachments(files, post.attachmentMetadata);
+    const [metadata] = await postMetadataForViewer([post], userId);
+    const { attachmentMetadata: _privateMetadata, ...publicPost } = post;
     const mediaUrl = attachments[0]?.url || (post as any).mediaUrl || null;
 
     return enrichItemAuthors({
-      ...post,
+      ...publicPost,
+      ...metadata,
       mediaUrl,
       attachments: attachments.length > 0 ? attachments : mediaUrl ? [{ url: mediaUrl }] : [],
       isLiked: userId ? (post as any).likes?.length > 0 : false,
