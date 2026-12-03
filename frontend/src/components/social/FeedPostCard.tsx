@@ -92,6 +92,7 @@ const postAttachments = (item: Item): PostAttachment[] => {
         url: resolveMediaUrl(attachment?.url || attachment?.src || ''),
         type: attachment?.type,
         mimeType: attachment?.mimeType,
+        altText: attachment?.altText,
         poster: resolveMediaUrl(attachment?.thumbnailUrl || attachment?.posterUrl || attachment?.previewUrl || ''),
       }))
       .filter((attachment: PostAttachment) => Boolean(attachment.url));
@@ -236,6 +237,7 @@ export default function FeedPostCard({ item, currentUserId, onLike, onSave, onCo
           <button type="button" onClick={() => onMore(item)} aria-label="More post options" className="shrink-0 flex h-8 w-8 items-center justify-center rounded-lg text-[#666] transition hover:bg-white/[.05] hover:text-white"><MoreHorizontal size={17}/></button>
         </div>
         {item.location && <p className="truncate text-[10px] text-[#666]">{item.location}</p>}
+        {Array.isArray(item.taggedPeople) && item.taggedPeople.length > 0 && <p className="break-words text-xs text-[var(--text-muted)]">With {item.taggedPeople.map((person: { username: string }) => '@' + person.username).join(', ')}</p>}
         {captionText && <><p ref={captionRef} style={captionExpanded || hasPreviewLink ? undefined : { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 5, overflow: 'hidden' }} className="whitespace-pre-wrap break-words text-[14px] leading-[1.4] text-[#dedede]">{renderTextWithLinks(captionText, 'linkify', { mentions: true, hashtags: true })}</p>{captionOverflows && !hasPreviewLink && <button type="button" onClick={() => setCaptionExpanded(value => !value)} aria-expanded={captionExpanded} className="-mt-0.5 self-start text-[13px] font-medium text-[#c9a227] transition hover:text-[#e0bb4f]">{captionExpanded ? 'Show less' : 'Show more'}</button>}</>}
         {quoted && <QuoteEmbed quote={quoted.ref} />}
         {item.hashtags && <p className="text-[11px] text-[#c9a227]">{Array.isArray(item.hashtags) ? item.hashtags.map((tag: string) => `#${tag}`).join(' ') : item.hashtags}</p>}
@@ -252,7 +254,7 @@ export default function FeedPostCard({ item, currentUserId, onLike, onSave, onCo
                 feedCompact={feedCompactMedia}
               />
             ) : (
-              <PostMedia src={source} poster={poster || undefined} isVideo={singleIsVideo} alt={caption || `Post by ${creator.username || 'creator'}`} autoplayOnView={feedAutoplayOn} feedCompact={feedCompactMedia} onDoubleClick={() => { if (!item.liked) onLike(item); }}/>
+              <PostMedia src={source} poster={poster || undefined} isVideo={singleIsVideo} alt={attachments[0]?.altText || caption || `Post by ${creator.username || 'creator'}`} autoplayOnView={feedAutoplayOn} feedCompact={feedCompactMedia} onDoubleClick={() => { if (!item.liked) onLike(item); }}/>
             )}
           </div>
         )}
