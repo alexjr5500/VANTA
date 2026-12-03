@@ -128,12 +128,24 @@ export const startStream = async (req: AuthRequest, res: Response): Promise<void
       allowGuests,
       language,
       country,
-      recordingEnabled
+      recordingEnabled,
+      req.body.deferActivation === true
     );
-    res.status(201).json({ message: 'Live stream started', stream });
+    res.status(201).json({ message: stream.status === 'STARTING' ? 'Live stream prepared' : 'Live stream started', stream });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Internal server error';
     res.status(400).json({ error: message });
+  }
+};
+
+export const confirmStreamReady = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const hostId = req.user?.userId;
+    if (!hostId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+    const stream = await liveService.confirmStreamReady(getParamString(req.params.streamId), hostId, req.body?.cameraRequired !== false);
+    res.status(200).json({ stream });
+  } catch (error) {
+    res.status(409).json({ error: error instanceof Error ? error.message : 'Live media is not ready' });
   }
 };
 

@@ -6,6 +6,7 @@ import {
   getStream,
   getStreamChat,
   startStream,
+  confirmStreamReady,
   joinStream,
   leaveStream,
   sendMessage,
@@ -68,6 +69,7 @@ router.get('/:streamId', optionallyAuthenticateJWT, getStream);
 router.use(authenticateJWT);
 
 router.post('/start', startStream);
+router.post('/:streamId/ready', confirmStreamReady);
 router.post('/scheduled', createScheduledStream);
 router.patch('/:streamId/schedule', updateScheduledStream);
 router.delete('/:streamId/schedule', deleteScheduledStream);

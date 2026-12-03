@@ -514,7 +514,7 @@ export default function GoLivePage() {
 
       const { stream: created } = await apiPost<{ stream: StreamDetail }>(
         '/api/live/start',
-        { title: title.trim(), category: category || 'Just Chatting', description: `${mode} live`, allowGifts, allowGuests },
+        { title: title.trim(), category: category || 'Just Chatting', description: `${mode} live`, allowGifts, allowGuests, deferActivation: true },
         token,
       );
       createdId = created?.id;
@@ -533,12 +533,13 @@ export default function GoLivePage() {
       // `connect` resolves only after the room connected AND (if requested) the
       // camera/mic channels were verified as published � a failed connection or
       // a missing track throws inside the hook.
+      const cameraRequired = videoTrack.enabled;
       const previewDeviceId = videoTrack?.getSettings?.().deviceId;
       const previewMicDeviceId = audioTrack?.getSettings?.().deviceId;
       // Portrait lock is a no-op where the platform does not support it.
       void lockVantaPortrait();
       await lk.connect(hostConnection.token, created.liveKitRoom, {
-        camera: cam.isVideoOn,
+        camera: cameraRequired,
         microphone: micLive,
         // Pass the ACTUAL preview devices so LiveKit re-acquires the same
         // camera (front/rear) AND the same microphone the user granted,
@@ -550,6 +551,11 @@ export default function GoLivePage() {
       }, hostConnection.signalingUrl);
 
       assertCurrent();
+      // The backend checks the host's real published tracks before discovery.
+      const { stream: ready } = await apiPost<{ stream: StreamDetail }>(`/api/live/${created.id}/ready`, { cameraRequired }, token);
+      assertCurrent();
+      if (!ready?.active || ready.status !== 'LIVE') throw new Error('The live room is not ready');
+      setStreamData(ready);
       phaseRef.current = 'LIVE';
       setPhase('LIVE');
       toast.success('You are live!');
