@@ -1291,7 +1291,7 @@ export class LiveService {
   private async getLiveIdOwner(streamId: string) {
     const stream = await prisma.liveStream.findUnique({
       where: { id: streamId, moderationRemovedAt: null },
-      select: { id: true, hostId: true, liveKitRoom: true, active: true, status: true, allowGuests: true, guests: true, approvedGuests: true },
+      select: { id: true, hostId: true, liveKitRoom: true, active: true, status: true, allowGuests: true, guests: true, approvedGuests: true, bannedUsers: true },
     });
     return stream;
   }
@@ -1338,14 +1338,36 @@ export class LiveService {
     });
   }
 
+  async validateGuestInvitation(streamId: string, hostId: string, viewerId: string) {
+    const stream = await this.getLiveIdOwner(streamId);
+    if (!stream?.active || stream.status !== 'LIVE' || stream.hostId !== hostId) throw new Error('Unauthorized or stream not live');
+    if (!stream.allowGuests || viewerId === hostId || this.parseJsonList(stream.bannedUsers).includes(viewerId)) throw new Error('Viewer cannot join the stage');
+    const approved = this.parseJsonList(stream.approvedGuests);
+    if (approved.includes(viewerId) || approved.length >= LiveService.MAX_GUESTS) throw new Error('Guest stage unavailable');
+    if (!await prisma.streamViewer.findUnique({ where: { streamId_userId: { streamId, userId: viewerId } } })) throw new Error('Viewer is no longer watching');
+  }
+
+  async listGuestInvitationCandidates(streamId: string, hostId: string) {
+    const stream = await this.getLiveIdOwner(streamId);
+    if (!stream?.active || stream.status !== 'LIVE' || stream.hostId !== hostId) throw new Error('Unauthorized or stream not live');
+    const excluded = [hostId, ...this.parseJsonList(stream.approvedGuests), ...this.parseJsonList(stream.bannedUsers)];
+    const members = await prisma.streamViewer.findMany({
+      where: { streamId, userId: { notIn: excluded } }, take: 50,
+      include: { user: { select: { id: true, username: true, avatar: true } } },
+    });
+    return members.map(member => member.user);
+  }
+
   /** Reserve a slot only after a guest token can be generated. */
-  async acceptGuestRequest(streamId: string, hostId: string, viewerId: string): Promise<{ token: string; roomName: string }> {
+  async acceptGuestRequest(streamId: string, hostId: string, viewerId: string, invited = false): Promise<{ token: string; roomName: string }> {
     return this.changeGuestRoster(streamId, async stream => {
       if (stream.hostId !== hostId) throw new Error('Unauthorized');
       if (!stream.allowGuests) throw new Error('Guests are not allowed for this stream');
       const pending = this.parseJsonList(stream.guests);
       const approved = this.parseJsonList(stream.approvedGuests);
-      if (!pending.includes(viewerId)) throw new Error('No pending request from this user');
+      if (!invited && !pending.includes(viewerId)) throw new Error('No pending request from this user');
+      if (viewerId === hostId || this.parseJsonList(stream.bannedUsers).includes(viewerId)) throw new Error('Viewer cannot join the stage');
+      if (invited && !await prisma.streamViewer.findUnique({ where: { streamId_userId: { streamId, userId: viewerId } } })) throw new Error('Viewer is no longer watching');
       if (approved.includes(viewerId)) throw new Error('User is already approved');
       if (approved.length >= LiveService.MAX_GUESTS) throw new Error('The guest stage is full');
       if (!stream.liveKitRoom) throw new Error('Stream has no live room');
@@ -1397,6 +1419,65 @@ export class LiveService {
   /** Host ends a guest's stage-session (shortcut for removeGuest). */
   async endGuestSession(streamId: string, hostId: string, guestId: string) {
     return this.removeGuest(streamId, hostId, guestId, true);
+  }
+
+  private missingGuestSince = new Map<string, number>();
+  private guestSweepCursor: string | undefined;
+  private guestSweepRunning = false;
+  /** Reclaim disconnected/unconnected reservations after 120s of successful
+   * absence observations. Provider errors reset the observation grace. */
+  async sweepAbandonedGuestSlots(now = Date.now()) {
+    if (this.guestSweepRunning) return [];
+    this.guestSweepRunning = true;
+    const released: Array<{ streamId: string; guestIds: string[] }> = [];
+    try {
+      const streams = await prisma.liveStream.findMany({
+        where: { active: true, status: 'LIVE', moderationRemovedAt: null, AND: [{ approvedGuests: { not: null } }, { approvedGuests: { not: '[]' } }] },
+        select: { id: true, liveKitRoom: true, approvedGuests: true, guests: true },
+        orderBy: { id: 'asc' }, take: 100,
+        ...(this.guestSweepCursor ? { cursor: { id: this.guestSweepCursor }, skip: 1 } : {}),
+      });
+      this.guestSweepCursor = streams.length === 100 ? streams[streams.length - 1].id : undefined;
+      for (const stream of streams) {
+        if (!stream.liveKitRoom) continue;
+        const approved = this.parseJsonList(stream.approvedGuests);
+        const prefix = stream.id + ':';
+        let participants;
+        try { participants = await liveKitService.listParticipantsStrict(stream.liveKitRoom); }
+        catch {
+          for (const key of this.missingGuestSince.keys()) if (key.startsWith(prefix)) this.missingGuestSince.delete(key);
+          continue;
+        }
+        const present = new Set(participants.filter(p => p.permission?.canPublish === true || p.tracks?.some(t => t.source === TrackSource.CAMERA || t.source === TrackSource.MICROPHONE)).map(p => p.identity));
+        const expired: string[] = [];
+        for (const id of approved) {
+          const key = prefix + id;
+          if (present.has(id)) { this.missingGuestSince.delete(key); continue; }
+          const since = this.missingGuestSince.get(key);
+          if (since === undefined) this.missingGuestSince.set(key, now);
+          else if (now - since >= 120_000) expired.push(id);
+        }
+        if (!expired.length) continue;
+        let latest;
+        try { latest = await liveKitService.listParticipantsStrict(stream.liveKitRoom); }
+        catch {
+          for (const id of expired) this.missingGuestSince.delete(prefix + id);
+          continue;
+        }
+        const absent = expired.filter(id => !latest.some(p => p.identity === id && (p.permission?.canPublish === true || p.tracks?.length)));
+        if (!absent.length) continue;
+        const result = await prisma.liveStream.updateMany({
+          where: { id: stream.id, active: true, status: 'LIVE', moderationRemovedAt: null, approvedGuests: stream.approvedGuests, guests: stream.guests },
+          data: { approvedGuests: JSON.stringify(approved.filter(id => !absent.includes(id))) },
+        });
+        if (result.count === 1) {
+          for (const id of absent) this.missingGuestSince.delete(prefix + id);
+          released.push({ streamId: stream.id, guestIds: absent });
+        }
+      }
+      for (const [key, since] of this.missingGuestSince) if (now - since > 600_000) this.missingGuestSince.delete(key);
+      return released;
+    } finally { this.guestSweepRunning = false; }
   }
 
   /** Full snapshot of the guest stage: pending requests + on-stage guests + capacity. */

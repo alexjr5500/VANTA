@@ -229,6 +229,8 @@ export default function LiveViewerPage() {
 
   // Guest stage (kept functional — opened via the More sheet).
   const [guestStatus, setGuestStatus] = useState<'idle' | 'pending' | 'live' | 'denied'>('idle');
+  const [guestInvitation, setGuestInvitation] = useState<{ id: string; streamId: string; expiresAt: number; host?: { username?: string } } | null>(null);
+  const [inviteBusy, setInviteBusy] = useState(false);
   const [guestRoster, setGuestRoster] = useState<{ id: string; username: string; avatar?: string | null }[]>([]);
   const [guestCapacity, setGuestCapacity] = useState({ count: 0, limit: 4 });
 
@@ -584,8 +586,12 @@ socket.on('guest_state', (d: any) => {
         setGuestRoster((Array.isArray(d.guests) ? d.guests : []).map((g: any) => ({ id: g.id, username: g.username, avatar: g.avatar })));
         setGuestCapacity({ count: Number(d.guestCount) || 0, limit: Number(d.guestLimit) || 4 });
       });
+      socket.on('guest_invited', (d: any) => {
+        if (d?.streamId === rid && typeof d.id === 'string' && d.expiresAt > Date.now() && guestStatusRef.current !== 'live' && !joiningStageRef.current) setGuestInvitation(d);
+      });
       socket.on('guest_accepted', (d: any) => {
         if (d?.streamId !== rid || !d?.token || !d?.roomName) return;
+        setGuestInvitation(null);
         void joinStageRef.current(d.token, d.roomName, d.signalingUrl);
       });
       socket.on('guest_removed', (d: any) => {
@@ -976,6 +982,22 @@ const sendComment = useCallback(() => {
 
   const stageActive = guestStatus === 'live' || stageTiles.length > 1;
 
+  useEffect(() => {
+    if (!guestInvitation) return;
+    const timer = window.setTimeout(() => setGuestInvitation(null), Math.max(0, guestInvitation.expiresAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [guestInvitation]);
+  useEffect(() => { setGuestInvitation(null); }, [streamId, phase]);
+  const answerGuestInvitation = async (accept: boolean) => {
+    if (!guestInvitation || inviteBusy || !socketRef.current?.connected) return;
+    setInviteBusy(true);
+    try {
+      const result = await socketRef.current.timeout(5000).emitWithAck('guest_invite_response', { streamId: guestInvitation.streamId, invitationId: guestInvitation.id, accept });
+      if (!result?.ok) throw new Error(result?.error || 'Invitation unavailable');
+    } catch (error: any) { toast.error('Guest invitation', error?.message || 'Try again.'); }
+    finally { setInviteBusy(false); setGuestInvitation(null); }
+  };
+
   if (!token) {
     return (
       <main className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-[#050505] px-6 text-center text-white">
@@ -1138,6 +1160,17 @@ const sendComment = useCallback(() => {
           ))}
         </AnimatePresence>
       </div>
+
+      {guestInvitation && (
+        <div role="dialog" aria-label="Guest invitation" className="absolute inset-x-4 top-1/3 z-[90] rounded-2xl border border-[#D6A83F]/30 bg-black/95 p-4 text-white">
+          <p className="text-base font-semibold">Join the live stage?</p>
+          <p className="mt-2 text-sm text-white/70">@{guestInvitation.host?.username || 'Host'} invited you to share your camera and microphone. You can decline and keep watching.</p>
+          <div className="mt-4 flex gap-2">
+            <button type="button" disabled={inviteBusy} onClick={() => void answerGuestInvitation(false)} className="flex-1 rounded-xl border border-white/20 py-2 text-sm">Decline</button>
+            <button type="button" disabled={inviteBusy} onClick={() => void answerGuestInvitation(true)} className="flex-1 rounded-xl bg-[#D6A83F] py-2 text-sm font-bold text-black">Accept</button>
+          </div>
+        </div>
+      )}
 
       {/* Gift animations from any viewer */}
       <GiftAnimationOverlay events={giftAnimations} live />
