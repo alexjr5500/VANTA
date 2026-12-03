@@ -8,6 +8,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useContentCreation } from './ContentCreationContext';
 import EmojiPicker from './EmojiPicker';
 import PostGallery from './PostGallery';
+import PostAttachmentDetails from './PostAttachmentDetails';
+import type { MentionUser } from '@/components/social/MentionSuggestions';
 import MediaUploader, { MediaFile, MediaUploaderHandle } from './MediaUploader';
 import CharacterCounter from './CharacterCounter';
 import DraftManager, { savePostDraft } from './DraftManager';
@@ -41,6 +43,8 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   const [showReplyAudience, setShowReplyAudience] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showGallery, setShowGallery] = useState(false);
+  const [taggedPeople, setTaggedPeople] = useState<MentionUser[]>([]);
+  const [location, setLocation] = useState('');
   const [editingMedia, setEditingMedia] = useState(false);
   const [showDrafts, setShowDrafts] = useState(false);
   const [draftNotice, setDraftNotice] = useState('');
@@ -58,7 +62,9 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   const hasContent = content.trim().length > 0 || media.length > 0 || Boolean(quoteUrl);
   const isOverLimit = content.length > MAX_CHARS;
   const isUploadingMedia = media.some((item) => item.uploading || (!item.uploadedUrl && item.progress < 100 && !item.error));
-  const hasFailedMedia = media.some((item) => item.error || !item.uploadedUrl);
+  const hasPhotos = media.some(item => item.type === 'image');
+  const hasFailedMedia = media.some((item) => item.error || !item.uploadedUrl || !item.uploadedId);
+  useEffect(() => { if (!hasPhotos) { setTaggedPeople([]); setLocation(''); } }, [hasPhotos]);
   const canSubmit = isTextStory
     ? content.trim().length > 0 && !isOverLimit
     : hasContent && !isOverLimit && !isUploadingMedia && !hasFailedMedia && (!isStory || Boolean(media[0]?.uploadedId));
@@ -141,6 +147,8 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     }
     setContent('');
     setMedia([]);
+    setTaggedPeople([]);
+    setLocation('');
     setVisibility('public');
     setReplyAudience('EVERYONE');
     setShowReplyAudience(false);
@@ -157,6 +165,8 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     if (hasContent && !window.confirm('Replace the current post with this saved draft?')) return;
     setContent(draft.content);
     setMedia([]);
+    setTaggedPeople([]);
+    setLocation('');
     setUploadSession((session) => session + 1);
     // Drafts do not contain original File bytes: attachments must be reselected.
     setVisibility('public');
@@ -208,10 +218,13 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
         const attached = media.filter((item) => item.uploadedId || item.uploadedUrl);
         const mediaUrls = attached.map((item) => item.uploadedUrl).filter((url): url is string => Boolean(url));
         const mediaFileIds = attached.map((item) => item.uploadedId).filter((id): id is string => Boolean(id));
+        const photos = attached.filter(item => item.type === 'image');
+        const attachmentMetadata = photos.length ? { descriptions: photos.filter(item => item.altText?.trim()).map(item => ({ fileId: item.uploadedId!, altText: item.altText!.trim() })), taggedUserIds: taggedPeople.map(person => person.id), location: location.trim() } : undefined;
 
         await apiPost('/api/feed', {
           content: [content.trim(), quoteUrl].filter(Boolean).join('\n\n'),
           replyAudience,
+          ...(attachmentMetadata ? { attachmentMetadata } : {}),
           mediaUrl: mediaUrls[0],
           mediaFileId: mediaFileIds[0],
           media: {
@@ -226,6 +239,8 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
       invalidateCache();
       setContent('');
       setMedia([]);
+      setTaggedPeople([]);
+      setLocation('');
       setVisibility('public');
       setReplyAudience('EVERYONE');
       setShowReplyAudience(false);
@@ -235,12 +250,12 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
       setDraftNotice('');
       onClose();
       closeAll();
-    } catch {
-      setError("Couldn't publish your post. Check your connection and try again.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't publish your post. Check your connection and try again.");
     } finally {
       setIsSubmitting(false);
     }
-  }, [content, media, canSubmit, isSubmitting, onClose, closeAll, token, intent, isTextStory, quoteUrl, replyAudience, showGallery, editingMedia]);
+  }, [content, media, canSubmit, isSubmitting, onClose, closeAll, token, intent, isTextStory, quoteUrl, replyAudience, showGallery, editingMedia, taggedPeople, location]);
 
   useEffect(() => {
     if (!open || isStory || !textareaRef.current) return;
@@ -472,6 +487,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       className={isStory ? undefined : 'ml-[52px]'}
                     />
 
+                    {!isStory && hasPhotos && <PostAttachmentDetails token={token} people={taggedPeople} location={location} onPeople={setTaggedPeople} onLocation={setLocation} disabled={isSubmitting || showGallery || editingMedia} />}
                     {isStory && media.length > 0 && (
                       <div className="mx-auto w-full max-w-[520px]">
                         <label className="block text-xs font-medium text-white/60" htmlFor="story-caption">Add caption</label>
