@@ -46,7 +46,7 @@ export default function ContentLanguagesPage() {
   };
   return <div className="space-y-4 pb-24">
     <PageHeader sticky bleed title="Select language" back="/settings/language" />
-    <p className="text-sm text-[var(--text-secondary)]">Choose the languages you prefer for suggested creators. Post and trend language filtering is not yet available. Your choices follow your account.</p>
+    <p className="text-sm text-[var(--text-secondary)]">Choose languages to prioritize in suggested posts, Reels, trends and creators. Language recognition is approximate; other content may still appear. Your choices follow your account.</p>
     {error&&<div role="alert" className="text-sm text-red-400">{error}{!ready&&<button type="button" onClick={()=>setRevision(v=>v+1)} className="ms-2 underline">Retry</button>}</div>}
     <div className="space-y-0">
       {[...locales].sort((a,b)=>a==='en'?-1:b==='en'?1:(englishNames.of(a)??a).localeCompare(englishNames.of(b)??b)).map(code=><label key={code} className="flex min-h-11 items-center justify-between gap-4 px-2 text-sm text-[var(--text-primary)]">
