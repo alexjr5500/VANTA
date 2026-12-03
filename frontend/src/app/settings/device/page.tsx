@@ -7,7 +7,7 @@ import {useToast} from '@/components/ui/Toast';
 
 type Category='media'|'network'|'web';
 type Target=Category|'all';
-const groups=[{id:'media',title:'Media storage',icon:Images},{id:'network',title:'Network cache',icon:Wifi},{id:'web',title:'Web cache',icon:Globe}] as const;
+const groups=[{id:'media',title:'Media storage',icon:Images},{id:'network',title:'Network cache',icon:Wifi},{id:'web',title:'Web storage',icon:Globe}] as const;
 type Entry={cache:string;request:Request;category:Category;bytes:number|null};
 function categoryOf(response:Response):Category{
   const type=(response.headers.get('content-type')??'').toLowerCase();
@@ -75,15 +75,18 @@ export default function DeviceSettingsPage(){
   };
   const title=target==='all'?'Clear all storage':groups.find(g=>g.id===target)?.title??'';
   const usage=estimate?.usage,quota=estimate?.quota;
+  const categoryColors=['var(--settings-accent)','#9b7b44','#777777'];
+  const sizes=groups.map(g=>entries?.filter(e=>e.category===g.id&&e.bytes!==null).reduce((n,e)=>n+(e.bytes??0),0)??0);
   const percent=typeof usage==='number'&&typeof quota==='number'&&quota>0?Math.max(0,Math.min(100,usage/quota*100)):null;
   return <div className="space-y-5 pb-24">
     <PageHeader sticky bleed title="Manage storage" back="/settings/storage" actions={<button type="button" onClick={()=>setRevision(v=>v+1)} disabled={loading||busy} className="min-h-11 px-2 text-xs text-[var(--settings-accent-text)]">Refresh</button>}/>
     <div className="space-y-2 py-2">
       <p className="text-sm font-semibold">{typeof usage==='number'?format(usage)+' used':'Storage usage unavailable'}{typeof quota==='number'?' of '+format(quota)+' browser quota':''}</p>
-      {percent!==null&&<div role="progressbar" aria-label="Browser storage usage" aria-valuenow={Math.round(percent)} className="h-2 overflow-hidden rounded-full bg-[var(--surface-secondary)]"><div className="h-full bg-[var(--settings-accent)]" style={{width:percent+'%'}}/></div>}
+      {percent!==null&&<div role="progressbar" aria-label="Browser storage usage" aria-valuenow={Math.round(percent)} className="flex h-2 overflow-hidden rounded-full bg-[var(--surface-secondary)]">{sizes.map((size,i)=><div key={i} style={{background:categoryColors[i],width:Math.min(100,size/(quota??1)*100)+'%'}}/>)}<div className="h-full bg-[var(--text-muted)]" style={{width:Math.max(0,percent-sizes.reduce((n,s)=>n+s/(quota??1)*100,0))+'%'}}/></div>}
+      <div className="flex flex-wrap gap-3 text-[10px] text-[var(--text-secondary)]">{groups.map((g,i)=><span key={g.id} className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{background:categoryColors[i]}}/>{g.title}</span>)}</div>
       <p className="text-xs text-[var(--text-secondary)]">Estimated VANTA origin storage, not total phone storage. Cache sizes use available response lengths; Android system and HTTP caches cannot be measured here.</p>
     </div>
-    <div className="divide-y divide-[var(--border)]">
+    <div>
       {groups.map(({id,title,icon:Icon})=><button key={id} type="button" disabled={loading||busy||entries===null} onClick={()=>setTarget(id)} className="flex min-h-14 w-full items-center gap-3 text-start disabled:opacity-50"><Icon size={20} className="text-[var(--text-secondary)]"/><span className="flex-1 text-sm font-medium">{title}</span><span className="text-xs text-[var(--text-secondary)]">{loading?'Loading…':summary(entries?.filter(e=>e.category===id)??null)}</span><MoreVertical size={18}/></button>)}
       <button type="button" disabled={loading||busy||entries===null} onClick={()=>setTarget('all')} className="flex min-h-14 w-full items-center gap-3 text-start text-red-400 disabled:opacity-50"><Trash2 size={20}/><span className="flex-1 text-sm font-medium">Clear all storage</span><span className="text-xs text-[var(--text-secondary)]">{loading?'Loading…':summary(entries)}</span><MoreVertical size={18}/></button>
     </div>
