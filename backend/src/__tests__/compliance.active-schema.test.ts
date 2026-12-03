@@ -334,9 +334,30 @@ describe('compliance account lifecycle transactions', () => {
     await expect(complianceService.scheduleAccountDeletion('user-1', 'reason', new Date(Date.now() - 1000))).rejects.toThrow('The scheduled deletion date must be in the future.');
     expect(account.findUnique).not.toHaveBeenCalled();
   });
+  test('known evidence hold defers expired account before scrubbing or claiming deletion', async () => {
+    account.findMany.mockResolvedValueOnce([{ userId: 'held-user' }]).mockResolvedValueOnce([]);
+    const updatedAt = new Date(Date.now()-120000);
+    const tx = {
+      $queryRaw: jest.fn<any>().mockResolvedValue([{ held: true }]),
+      accountDeactivation: {
+        findUnique: jest.fn<any>().mockResolvedValue({ userId: 'held-user', status: 'SCHEDULED_FOR_DELETION', scheduledFor: new Date(Date.now()-60000), updatedAt }),
+        updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
+      },
+      user: { update: jest.fn(), findUnique: jest.fn() },
+    };
+    transaction.mockImplementation(async (callback: any) => callback(tx));
+    await expect(complianceService.permanentlyDeleteExpiredAccounts()).resolves.toMatchObject({ deleted: 0, failed: 1 });
+    expect(tx.user.update).not.toHaveBeenCalled();
+    expect(tx.user.findUnique).not.toHaveBeenCalled();
+    expect(tx.accountDeactivation.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'held-user', status: 'SCHEDULED_FOR_DELETION', updatedAt },
+      data: { updatedAt: expect.any(Date) },
+    });
+  });
   test('permanent deletion anonymizes profile identifiers and revokes sessions atomically', async () => {
     account.findMany.mockResolvedValueOnce([{ userId: 'user-1' }]).mockResolvedValueOnce([]);
     const tx = {
+      $queryRaw: jest.fn<any>().mockResolvedValue([{ held: false }]),
       accountDeactivation: {
         findUnique: jest.fn().mockResolvedValue({ userId: 'user-1', status: 'SCHEDULED_FOR_DELETION', scheduledFor: new Date(Date.now() - 1000) }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
