@@ -258,12 +258,12 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
 
     const updated = [...mediaFiles, ...newFiles];
     updateFiles(updated);
-    newFiles.filter(file => !file.error && !file.uploading).forEach(file => void uploadFileToServer(file));
+    if (!composerPreview) newFiles.filter(file => !file.error && !file.uploading).forEach(file => void uploadFileToServer(file));
 
     if (videosForTrim.length > 0) {
       setPendingTrimQueue((queue) => [...queue, ...videosForTrim]);
     }
-  }, [mediaFiles, maxFiles, updateFiles, uploadFileToServer]);
+  }, [mediaFiles, maxFiles, updateFiles, uploadFileToServer, composerPreview]);
 
   const retryUpload = useCallback((id: string) => {
     const target = mediaFiles.find((f) => f.id === id);
@@ -304,9 +304,9 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
         filesRef.current = next;
         return next;
       });
-      if (!error) void uploadFileToServer(trimmed);
+      if (!error && !composerPreview) void uploadFileToServer(trimmed);
     },
-    [pendingTrimQueue, uploadFileToServer]
+    [pendingTrimQueue, uploadFileToServer, composerPreview]
   );
 
   const handleTrimCancel = useCallback(() => {
@@ -348,14 +348,14 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
     const replacement: MediaFile = {
       id: 'media_edit_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9),
       file, name: file.name, type: 'image', size: file.size, altText: target.altText,
-      url: URL.createObjectURL(file), progress: 0, uploading: true,
+      url: URL.createObjectURL(file), progress: 0, uploading: !composerPreview,
     };
     abortControllers.current.get(target.id)?.abort();
     abortControllers.current.delete(target.id);
     updateFiles(filesRef.current.map(item => item.id === target.id ? replacement : item));
     URL.revokeObjectURL(target.url);
     if (target.uploadedId) void apiDelete(`/api/upload/files/${target.uploadedId}`, token ?? undefined).catch(() => {});
-    void uploadFileToServer(replacement);
+    if (!composerPreview) void uploadFileToServer(replacement);
     closeEditor();
   };
 
@@ -621,7 +621,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
 
                 {/* Action buttons */}
                 <div className={cn('absolute right-2 flex items-center gap-1.5', composerPreview ? 'top-2' : 'bottom-2')}>
-                  {media.error && (
+                  {media.error && !composerPreview && (
                     <button
                       disabled={disabled || Boolean(editingId)}
                       onClick={(e) => { e.stopPropagation(); retryUpload(media.id); }}
