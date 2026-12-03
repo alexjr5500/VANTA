@@ -18,6 +18,9 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.StatFs
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -1117,6 +1120,37 @@ class MainActivity : Activity() {
     }
 
     inner class VantaNativeSettingsBridge {
+        // Read-only connection hint; no network identifiers or location are returned.
+        @JavascriptInterface
+        fun isWifiConnected(nonce: String?): Boolean {
+            if (nonce != nativeSettingsNonce || !galleryPageTrusted) return false
+            return runCatching {
+                val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                val capabilities = manager.getNetworkCapabilities(manager.activeNetwork)
+                capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true &&
+                    !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            }.getOrDefault(false)
+        }
+
+        @JavascriptInterface
+        fun requestDeviceStorage(nonce: String?, requestId: String?) {
+            if (nonce != nativeSettingsNonce || !galleryPageTrusted || requestId.isNullOrBlank() ||
+                !requestId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) return
+            runOnUiThread {
+                if (destroying || isFinishing || !galleryPageTrusted || !::webView.isInitialized || !isTrustedPage(webView.url)) return@runOnUiThread
+                if (Uri.parse(webView.url).path != "/settings/device") return@runOnUiThread
+                val detail = JSONObject().apply {
+                    put("requestId", requestId)
+                    runCatching {
+                        val stats = StatFs(filesDir.absolutePath)
+                        put("total", stats.totalBytes)
+                        put("available", stats.availableBytes)
+                    }
+                }
+                webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('vanta-device-storage',{detail:" + detail.toString() + "}));", null)
+            }
+        }
+
         @JavascriptInterface
         fun setGlobalSystemBars(nonce: String?, active: Boolean, light: Boolean) {
             if (nonce != nativeSettingsNonce || !galleryPageTrusted) return
