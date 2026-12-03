@@ -112,7 +112,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   // Close on Escape
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && open && !editingMedia) {
+      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && open && !editingMedia) {
         if (showReplyAudience) setShowReplyAudience(false);
         else if (showGallery) setShowGallery(false);
         else if (showEmojiPicker) setShowEmojiPicker(false);
@@ -361,7 +361,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                     onClick={e => suggestions.sync(e.currentTarget)}
                     onSelect={e => suggestions.sync(e.currentTarget)}
                     onFocus={e => suggestions.sync(e.currentTarget)}
-                    onBlur={() => suggestions.reset()}
+                    onBlur={e => { if (!e.relatedTarget || !document.getElementById(suggestions.id)?.contains(e.relatedTarget)) suggestions.reset(); }}
                     onCompositionStart={() => suggestions.setComposing(true)}
                     onCompositionEnd={e => { suggestions.setComposing(false); suggestions.sync(e.currentTarget); }}
                     onKeyDown={e => { suggestions.onKeyDown(e); }}
@@ -372,7 +372,8 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                     placeholder={intentMeta.placeholder}
                     rows={2}
                     maxLength={MAX_CHARS + 100}
-                    className="ml-[52px] block min-h-[72px] w-[calc(100%_-_52px)] resize-none border-0 bg-transparent p-0 text-xl leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-primary)] placeholder:opacity-45 outline-none focus:outline-none focus:ring-0 focus:shadow-none"
+                    surfaceClassName="ml-[52px]"
+                    className="block min-h-[72px] resize-none border-0 bg-transparent p-0 text-xl leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-primary)] placeholder:opacity-45 outline-none focus:outline-none focus:ring-0 focus:shadow-none"
                     aria-label="Post content"
                   />
                 )}
