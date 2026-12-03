@@ -5,6 +5,8 @@ export interface NativeRecentMedia {
   size: number;
   thumbnailUrl: string;
   mediaUrl: string;
+  albumId?: string;
+  albumName?: string;
 }
 
 export type NativeGalleryStatus = 'loading' | 'permission' | 'ready' | 'unavailable' | 'error';
@@ -59,7 +61,10 @@ export function parseNativeGallery(raw: string, origin: string, nonce: string): 
           typeof thumbnailUrl !== 'string' || thumbnailUrl !== prefix + 'thumb/' + id ||
           typeof mediaUrl !== 'string' || mediaUrl !== prefix + 'full/' + id
         ) return [];
-        return [{ id, name, mimeType, size, thumbnailUrl, mediaUrl }];
+        const album = typeof item.albumId === 'string' && item.albumId.length > 0 && item.albumId.length <= 80 &&
+          typeof item.albumName === 'string' && item.albumName.trim().length > 0 && item.albumName.length <= 120
+          ? { albumId: item.albumId, albumName: item.albumName } : {};
+        return [{ id, name, mimeType, size, thumbnailUrl, mediaUrl, ...album }];
       }),
     };
   } catch {
