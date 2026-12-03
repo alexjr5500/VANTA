@@ -67,6 +67,7 @@ import { captureLivePreviewFrame } from '@/lib/livePreviewFrame';
 import { API_BASE_URL, authHeaders } from '@/lib/api';
 import { createSocket, type Socket } from '@/lib/socketClient';
 import { useLiveKit, getLiveKitToken } from '@/lib/hooks/useLiveKit';
+import { LIVE_FULL_FRAME_FIT } from '@/lib/liveVideoQuality';
 import { useLiveCamera, type LiveCameraError } from '@/lib/hooks/useLiveCamera';
 import { lockVantaPortrait, unlockVantaPortrait } from '@/lib/orientationLock';
 import { useContentCreation } from '@/components/create/ContentCreationContext';
@@ -244,7 +245,7 @@ function CameraFeed({ stream, mirror, muted, ariaLabel }: { stream: MediaStream 
         autoPlay
         muted={muted ?? true}
         aria-label={ariaLabel || 'Live camera'}
-        className="absolute inset-0 h-full w-full bg-[#050505] object-cover object-center sm:object-contain"
+        className={`absolute inset-0 h-full w-full bg-[#050505] ${LIVE_FULL_FRAME_FIT}`}
         style={{ transform: mirrorTransform }}
       />
     </>

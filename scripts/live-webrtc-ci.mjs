@@ -1,7 +1,9 @@
 // Local-only browser transport integration. Never accepts a production URL.
 import { createServer } from 'node:http';
 import { readFile, mkdtemp, rm } from 'node:fs/promises';
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import ts from 'typescript';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { createRequire } from 'node:module';
@@ -13,6 +15,21 @@ const secret = process.env.LIVE_QA_SECRET;
 if (!secret || !/^[a-f0-9]{64}$/.test(secret)) throw new Error('Disposable QA credentials required');
 const lkUrl = 'ws://127.0.0.1:7880';
 const bundle = await readFile(join(dirname(require.resolve('livekit-client')), 'livekit-client.umd.js'));
+// Compile the actual application policy, not a duplicate test-only policy.
+const qualitySource = await readFile(new URL('../frontend/src/lib/liveVideoQuality.ts', import.meta.url), 'utf8');
+const qualityBundle = ts.transpileModule(qualitySource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+const qualityJs = '(function(){ const exports={}; const require=()=>window.LivekitClient; ' + qualityBundle + '; window.VantaLiveQuality=exports; })();';
+const run = promisify(execFile);
+let shaped = false;
+async function shapeNetwork(enabled) {
+  if (enabled) {
+    await run('sudo', ['tc','qdisc','replace','dev','lo','root','tbf','rate','1200kbit','burst','32kb','latency','200ms']);
+    shaped = true;
+  } else if (shaped) {
+    await run('sudo', ['tc','qdisc','del','dev','lo','root']);
+    shaped = false;
+  }
+}
 const roomPrefix = 'qa-' + randomUUID();
 const tokens = {};
 for (const relay of [false, true]) {
@@ -25,9 +42,17 @@ for (const relay of [false, true]) {
   }
   tokens[String(relay)] = pair;
 }
-const html = '<!doctype html><html><body><script src="/sdk.js"></script></body></html>';
-const server = createServer((req, res) => {
-  if (req.url === '/sdk.js') {
+const html = '<!doctype html><html><body><script src="/sdk.js"></script><script src="/quality.js"></script></body></html>';
+const server = createServer(async (req, res) => {
+  if (req.url === '/quality.js') {
+    res.writeHead(200, { 'Content-Type': 'application/javascript' });
+    res.end(qualityJs);
+  } else if (req.method === 'POST' && (req.url === '/qa/limit' || req.url === '/qa/restore')) {
+    // Only the isolated CI browser may request these two fixed operations.
+    try { await shapeNetwork(req.url === '/qa/limit'); res.writeHead(204); }
+    catch { res.writeHead(500); }
+    res.end();
+  } else if (req.url === '/sdk.js') {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
     res.end(bundle);
   } else {
@@ -42,7 +67,9 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function browserTest(args) {
   const sdk = window.LivekitClient;
   if (!sdk?.Room) throw new Error('LiveKit browser SDK unavailable');
-  const { Room, RoomEvent } = sdk;
+  const { Room, RoomEvent, VideoQuality } = sdk;
+  const policy = window.VantaLiveQuality;
+  if (!policy) throw new Error('Application quality policy unavailable');
   const PCs = [];
   const NativePC = window.RTCPeerConnection;
   window.RTCPeerConnection = class extends NativePC {
@@ -59,14 +86,21 @@ async function browserTest(args) {
     throw new Error('Timed out: ' + label);
   }
   async function mediaStats(pcs) {
-    const result = { video: 0, audio: 0, relay: false };
+    const result = { video: 0, audio: 0, relay: false, videoBytes: 0, width: 0, height: 0 };
     for (const pc of pcs) {
       if (pc.connectionState === 'closed') continue;
       const report = await pc.getStats();
       for (const stat of report.values()) {
         if (stat.type !== 'inbound-rtp' || stat.isRemote) continue;
         const kind = stat.kind || stat.mediaType;
-        if (kind === 'video') result.video += stat.framesDecoded || 0;
+        if (kind === 'video') {
+          result.video += stat.framesDecoded || 0;
+          result.videoBytes += stat.bytesReceived || 0;
+          if ((stat.frameWidth || 0) * (stat.frameHeight || 0) > result.width * result.height) {
+            result.width = stat.frameWidth || 0;
+            result.height = stat.frameHeight || 0;
+          }
+        }
         if (kind === 'audio') result.audio += stat.packetsReceived || 0;
         const transport = report.get(stat.transportId);
         const pair = report.get(transport?.selectedCandidatePairId);
@@ -80,20 +114,34 @@ async function browserTest(args) {
   try {
     for (const relay of [false, true]) {
       PCs.length = 0;
-      const host = new Room({ adaptiveStream: false, dynacast: false });
-      const viewer = new Room({ adaptiveStream: false });
+      const host = new Room({
+        ...policy.LIVE_VIDEO_ROOM_OPTIONS,
+        videoCaptureDefaults: { resolution: { width: 1280, height: 720, frameRate: 30 } },
+        publishDefaults: { ...policy.LIVE_VIDEO_PUBLISH_OPTIONS, videoEncoding: policy.liveEncodingForCapture(1280, 720) },
+      });
+      const viewer = new Room(policy.LIVE_VIDEO_ROOM_OPTIONS);
+      const display = document.createElement('video');
+      display.autoplay = true; display.muted = true; display.playsInline = true;
+      display.style.width = '360px'; display.style.height = '640px';
+      display.style.objectFit = policy.LIVE_FULL_FRAME_FIT.includes('object-contain') ? 'contain' : 'cover';
+      document.body.appendChild(display);
+      let cameraPublication;
+      const media = new MediaStream();
+      display.srcObject = media;
       const options = { rtcConfig: { iceTransportPolicy: relay ? 'relay' : 'all' }, autoSubscribe: true };
       try {
         await host.connect(args.url, args.tokens[String(relay)].host, options);
         await host.localParticipant.setCameraEnabled(true);
         await host.localParticipant.setMicrophoneEnabled(true);
         const viewerStart = PCs.length;
-        viewer.on(RoomEvent.TrackSubscribed, track => {
-          const element = track.attach();
-          element.autoplay = true;
-          element.muted = true;
-          element.style.width = '320px';
-          document.body.appendChild(element);
+        viewer.on(RoomEvent.TrackSubscribed, (track, publication) => {
+          // Same raw MediaStream rendering contract as VANTA, not SDK attach().
+          if (track.kind === 'video') cameraPublication = publication;
+          if (!media.getTracks().includes(track.mediaStreamTrack)) media.addTrack(track.mediaStreamTrack);
+          void display.play().catch(() => {});
+        });
+        viewer.on(RoomEvent.TrackUnsubscribed, track => {
+          if (media.getTracks().includes(track.mediaStreamTrack)) media.removeTrack(track.mediaStreamTrack);
         });
         await viewer.connect(args.url, args.tokens[String(relay)].viewer, options);
         const viewerStats = () => mediaStats(PCs.slice(viewerStart));
@@ -102,6 +150,53 @@ async function browserTest(args) {
           return s.video > 5 && s.audio > 5 && (!relay || s.relay) ? s : null;
         }, relay ? 'TURN media with selected relay candidate' : 'direct media');
         results.push({ mode: relay ? 'forced TURN' : 'normal ICE', ...first });
+        if (!relay) {
+          const sample = async () => {
+            const start = performance.now();
+            const a = await viewerStats();
+            await sleep(2500);
+            const b = await viewerStats();
+            return { ...b, bitrateKbps: Math.round((b.videoBytes - a.videoBytes) * 8 / (performance.now() - start)), decodedDuringSample: b.video - a.video, audioDuringSample: b.audio - a.audio };
+          };
+          const high = await until(async () => {
+            const s = await viewerStats();
+            return s.width >= 1280 && s.height >= 720 && display.videoWidth >= 1280 && display.videoHeight >= 720 && cameraPublication ? s : null;
+          }, 'native 720p reception');
+          if (getComputedStyle(display).objectFit !== 'contain') throw new Error('Camera frame is cropped');
+          const highSample = await sample();
+          if (highSample.bitrateKbps <= 0 || highSample.decodedDuringSample <= 5) throw new Error('No sustained HD video');
+          results.push({ mode: 'HD full-frame reception', ...highSample, displayWidth: display.videoWidth, displayHeight: display.videoHeight, fit: getComputedStyle(display).objectFit });
+          cameraPublication.setVideoQuality(VideoQuality.LOW);
+          await until(async () => {
+            const s = await viewerStats();
+            return s.width > 0 && s.height > 0 && s.width < high.width && s.height < high.height ? s : null;
+          }, 'lower simulcast layer');
+          results.push({ mode: 'lower simulcast layer', ...await sample() });
+          cameraPublication.setVideoQuality(VideoQuality.HIGH);
+          await until(async () => {
+            const s = await viewerStats();
+            return s.width >= 1280 && s.height >= 720 ? s : null;
+          }, 'HD layer restored');
+          results.push({ mode: 'HD layer restored', ...await sample() });
+          try {
+            const limited = await fetch('/qa/limit', { method: 'POST' });
+            if (!limited.ok) throw new Error('Network shaping unavailable');
+            await sleep(8000);
+            const constrained = await sample();
+            if (constrained.decodedDuringSample <= 0 || constrained.audioDuringSample <= 0) throw new Error('Media stalled under constrained link');
+            results.push({ mode: '1200 kbit shared loopback bottleneck', ...constrained });
+          } finally {
+            const restored = await fetch('/qa/restore', { method: 'POST' });
+            if (!restored.ok) throw new Error('Network restore failed');
+          }
+          await until(async () => {
+            const s = await viewerStats();
+            return s.width >= 1280 && s.height >= 720 ? s : null;
+          }, 'HD recovery after link restoration');
+          const restored = await sample();
+          if (restored.decodedDuringSample <= 5 || restored.audioDuringSample <= 5) throw new Error('Media did not recover');
+          results.push({ mode: 'network restored', ...restored });
+        }
         // Trigger the SDK's real signal recovery path; verify decoded media
         // continues after the Reconnected event, not just the UI state.
         let reconnected = false;
@@ -181,9 +276,10 @@ try {
     const message = result.exceptionDetails.exception?.description?.split('\n')[0] || '';
     throw new Error(message.includes('Timed out:') ? message : 'Browser WebRTC integration failed (see test stage)');
   }
-  if (!Array.isArray(result.result.value) || result.result.value.length !== 4) throw new Error('Incomplete transport results');
+  if (!Array.isArray(result.result.value) || result.result.value.length !== 9) throw new Error('Incomplete transport results');
   console.log(JSON.stringify(result.result.value, null, 2));
 } finally {
+  await shapeNetwork(false).catch(() => {});
   ws?.close();
   if (browser && browser.exitCode === null) {
     browser.kill('SIGTERM');

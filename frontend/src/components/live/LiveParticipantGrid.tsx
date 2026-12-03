@@ -25,6 +25,7 @@ import VerificationBadge from '@/components/ui/VerificationBadge';
 import type { VerificationType } from '@/types/verification';
 import { MicOff, VideoOff } from 'lucide-react';
 import { sameMediaTracks } from '@/lib/liveMediaIdentity';
+import { LIVE_FULL_FRAME_FIT } from '@/lib/liveVideoQuality';
 import { MAX_STAGE_PARTICIPANTS, stageLayoutFor } from './liveStageLayout';
 
 export interface StageParticipant {
@@ -91,7 +92,7 @@ function StageVideo({ stream, muted = false, fit = 'cover' }: { stream: MediaStr
         muted={muted}
         className={
           fit === 'contain'
-            ? 'absolute inset-0 h-full w-full object-cover object-center sm:object-contain'
+            ? `absolute inset-0 h-full w-full ${LIVE_FULL_FRAME_FIT}`
             : 'relative h-full w-full object-cover object-center'
         }
         aria-label="Live stage participant"

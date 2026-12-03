@@ -42,6 +42,7 @@ import { ConnectionState } from 'livekit-client';
 import { useAuth } from '@/context/AuthContext';
 import { apiGet, apiPost } from '@/lib/apiClient';
 import { useLiveKit, getLiveKitToken } from '@/lib/hooks/useLiveKit';
+import { LIVE_FULL_FRAME_FIT } from '@/lib/liveVideoQuality';
 import { useLiveCamera, type LiveCameraError } from '@/lib/hooks/useLiveCamera';
 import { lockVantaPortrait, unlockVantaPortrait } from '@/lib/orientationLock';
 import { createSocket, type Socket } from '@/lib/socketClient';
@@ -178,7 +179,7 @@ function ViewerVideo({ stream, muted = false }: { stream: MediaStream | null; mu
         playsInline
         autoPlay
         muted={muted}
-        className="absolute inset-0 h-full w-full bg-[#050505] object-cover object-center sm:object-contain"
+        className={`absolute inset-0 h-full w-full bg-[#050505] ${LIVE_FULL_FRAME_FIT}`}
         aria-label="Live stream"
       />
     </>

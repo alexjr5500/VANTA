@@ -5,6 +5,7 @@ import { Room, RoomEvent, RemoteParticipant, LocalParticipant, ConnectionState, 
 import { apiGet } from '@/lib/apiClient';
 import { applyContinuousAutofocus } from '@/lib/cameraCapture';
 import { resolveLiveKitUrl } from '@/lib/liveSignalingUrl';
+import { LIVE_VIDEO_ROOM_OPTIONS, LIVE_VIDEO_PUBLISH_OPTIONS, liveEncodingForCapture } from '@/lib/liveVideoQuality';
 
 interface UseLiveKitOptions {
   token?: string;
@@ -143,8 +144,7 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
             }
           : VideoPresets.h1080.resolution;
         const newRoom = new Room({
-          adaptiveStream: true,
-          dynacast: true,
+          ...LIVE_VIDEO_ROOM_OPTIONS,
           videoCaptureDefaults: {
             resolution: captureResolution,
             facingMode: 'user',
@@ -155,13 +155,10 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
             autoGainControl: true,
           },
           publishDefaults: {
-            // Full bitrate for the primary layer; LiveKit's congestion control
-            // still adapts on weak links. `degradationPreference` keeps the
-            // encoder at the captured resolution (drops frames instead of
-            // blurring/downscaling) when bandwidth tightens.
-            videoEncoding: VideoPresets.h1080.encoding,
-            degradationPreference: 'maintain-resolution',
-            simulcast: true,
+            // Match the captured resolution and allow congestion control to
+            // trade resolution and frame rate rather than freezing motion.
+            videoEncoding: liveEncodingForCapture(captureResolution.width, captureResolution.height),
+            ...LIVE_VIDEO_PUBLISH_OPTIONS,
           },
         });
 
@@ -356,9 +353,8 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
         }
 
         const publishOptions: TrackPublishOptions = {
-          videoEncoding: VideoPresets.h1080.encoding,
-          degradationPreference: 'maintain-resolution',
-          simulcast: true,
+          videoEncoding: liveEncodingForCapture(cameraCaptureOptions?.resolution?.width, cameraCaptureOptions?.resolution?.height),
+          ...LIVE_VIDEO_PUBLISH_OPTIONS,
         };
 
         // LiveKit acquires the same selected hardware after the verified preview

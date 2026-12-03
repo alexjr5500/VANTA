@@ -6,6 +6,9 @@ on:
     paths:
       - 'frontend/src/lib/hooks/useLiveKit.ts'
       - 'frontend/src/lib/liveSignalingUrl*'
+      - 'frontend/src/lib/liveVideoQuality*'
+      - 'frontend/src/components/live/**'
+      - 'frontend/tailwind.config.ts'
       - 'frontend/src/app/live/**'
       - 'backend/src/services/live*'
       - 'backend/src/controllers/live.controller.ts'
@@ -66,10 +69,11 @@ jobs:
           done
           echo "Disposable LiveKit did not become ready"
           exit 1
-      - name: Exercise real media and reconnect
+      - name: Exercise real media, video quality and reconnect
         run: node scripts/live-webrtc-ci.mjs
       - name: Clean up test server and generated configuration
         if: always()
         run: |
+          sudo tc qdisc del dev lo root 2>/dev/null || true
           docker rm -f vanta-live-qa >/dev/null 2>&1 || true
           rm -f "$RUNNER_TEMP/livekit-qa.yaml"
