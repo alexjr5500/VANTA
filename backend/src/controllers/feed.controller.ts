@@ -1,9 +1,11 @@
+import { publishComposerPost } from "../services/composer-publication";
 import { Request, Response } from "express";
 import { AuthRequest } from "../middleware/auth.middleware";
 import { feedService, uploadService } from "../services";
 import { prisma } from "../prisma";
 import { cacheService, CACHE_KEYS } from "../services/cache.service";
 import { parseReplyAudience } from "../security/replyAudience";
+import { parseAttachmentMetadata, validatePostTags } from "../services/post-attachment-metadata";
 import { notificationService } from "../services/notification.service";
 
 const parseLimit = (value: unknown, defaultLimit = 20) => {
@@ -76,6 +78,11 @@ export const createPost = async (req: AuthRequest, res: Response): Promise<void>
     const userId = req.user?.userId;
     if (!userId) { res.status(401).json({ error: "Unauthorized" }); return; }
 
+    if (req.body.clientPublishId !== undefined) {
+      res.status(201).json(await publishComposerPost(userId, req.body));
+      return;
+    }
+
     const { content, mediaUrl, mediaFileId, media } = req.body;
     const replyAudience = parseReplyAudience(req.body.replyAudience);
 
@@ -126,6 +133,10 @@ export const createPost = async (req: AuthRequest, res: Response): Promise<void>
       const byId = new Map(owned.map(file => [file.id, file]));
       const ordered = uniqueFileIds.map(id => byId.get(id)!);
       const videos = ordered.filter(file => file.fileType === "VIDEO");
+      const photos = ordered.filter(file => file.fileType === "IMAGE");
+      const metadata = req.body.attachmentMetadata !== undefined ? parseAttachmentMetadata(req.body.attachmentMetadata, photos) : undefined;
+      if (metadata && !photos.length) throw new Error("Photo metadata requires at least one photo.");
+      if (metadata) await validatePostTags(userId, metadata.taggedUserIds);
       if (videos.length) {
         if (ordered.some(file =>
           (file.fileType !== "VIDEO" && file.fileType !== "IMAGE") ||
@@ -135,12 +146,12 @@ export const createPost = async (req: AuthRequest, res: Response): Promise<void>
           res.status(400).json({ error: "Select new photo and video uploads before publishing" });
           return;
         }
-        const photos = ordered.filter(file => file.fileType === "IMAGE");
+
         // Publish atomically. A failure must never leave a visible Reel
         // without a linked file or a half-created mixed-media Post.
         const created = await prisma.$transaction(async tx => {
           const photoPost = photos.length
-            ? await tx.post.create({ data: { authorId: userId, content: caption, mediaUrl: photos[0].url, replyAudience } })
+            ? await tx.post.create({ data: { authorId: userId, content: caption, mediaUrl: photos[0].url, replyAudience, ...(metadata ? { attachmentMetadata: metadata } : {}) } })
             : null;
           for (const file of photos) {
             const linked = await tx.uploadedFile.updateMany({
@@ -187,6 +198,23 @@ export const createPost = async (req: AuthRequest, res: Response): Promise<void>
         });
         return;
       }
+      if (metadata) {
+        if (photos.length !== ordered.length || photos.some(file => !["post-image", "post-media", "generic"].includes(file.category) || file.recordType !== null || !file.url)) throw new Error("Select new photo uploads before publishing");
+        const post = await prisma.$transaction(async tx => {
+          const created = await tx.post.create({ data: { authorId: userId, content: caption, mediaUrl: photos[0].url, replyAudience, attachmentMetadata: metadata } });
+          for (const file of photos) {
+            const linked = await tx.uploadedFile.updateMany({ where: { id: file.id, userId, deletedAt: null, recordType: null }, data: { recordType: "Post", recordId: created.id } });
+            if (linked.count !== 1) throw new Error("Photo upload was already used");
+          }
+          return created;
+        });
+        await Promise.allSettled([cacheService.delPattern(`feed:${userId}:*`), cacheService.delPattern("homefeed:*"), cacheService.del(CACHE_KEYS.TRENDING), cacheService.del(CACHE_KEYS.EXPLORE)]);
+        await notificationService.notifyPublishedMentions(userId, caption, { kind: "post", id: post.id }).catch(() => undefined);
+        res.status(201).json(post);
+        return;
+      }
+    } else if (req.body.attachmentMetadata !== undefined) {
+      throw new Error("Photo metadata requires uploaded photos.");
     }
 
     const post = await feedService.createPost(userId, caption, primaryUrl, replyAudience);

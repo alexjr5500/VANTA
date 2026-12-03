@@ -8,6 +8,7 @@ datasource db {
 }
 
 model User {
+  postPublicationReceipts PostPublicationReceipt[]
   issuedCommunityInvitations CommunityInvitation[] @relation("CommunityInviteIssuer")
   receivedCommunityInvitations CommunityInvitation[] @relation("CommunityInviteRecipient")
   id              String    @id @default(cuid())
@@ -801,6 +802,7 @@ model Post {
   author     User          @relation("UserPosts", fields: [authorId], references: [id], onDelete: Cascade)
   content    String
   mediaUrl   String?
+  attachmentMetadata Json?
   replyAudience String         @default("EVERYONE")
   pinned     Boolean       @default(false)
   likes      PostLike[]
@@ -4100,4 +4102,17 @@ model MilestoneDelivery {
   referenceKey String
   createdAt DateTime @default(now())
   @@id([userId, referenceKey])
+}
+
+
+// Client-generated publish key, scoped to the author. Committed atomically with content.
+model PostPublicationReceipt {
+  authorId String
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  clientId String
+  fingerprint String
+  resultId String
+  resultType String
+  createdAt DateTime @default(now())
+  @@id([authorId, clientId])
 }

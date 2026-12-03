@@ -2,12 +2,13 @@
 
 import React, { useState, useRef, useCallback, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Upload, Image, Video, X, FileWarning, CheckCircle2, Loader2, Camera } from 'lucide-react';
+import { Upload, Image, Video, X, FileWarning, CheckCircle2, Loader2, Camera, Pencil, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { useAuth } from '@/context/AuthContext';
 import { apiUpload } from '@/lib/apiClient';
 import { apiDelete } from '@/lib/apiClient';
+import PostImageEditor from './PostImageEditor';
 import VideoTrimModal from '@/components/video/VideoTrimModal';
 import type { VideoTrimResult } from '@/components/video/VideoTrimEditor';
 
@@ -61,6 +62,7 @@ export interface MediaFile {
   size: number;
   progress: number;
   uploading: boolean;
+  altText?: string;
   uploadedUrl?: string;
   uploadedId?: string;
   error?: string;
@@ -71,6 +73,8 @@ export interface MediaUploaderHandle {
   openPicker: (kind?: 'image' | 'video') => void;
   /** Capture a photo with the existing native camera input. */
   openCamera: () => void;
+  /** Add confirmed in-app gallery files through the normal validation/upload path. */
+  addFiles: (files: File[]) => void;
 }
 
 interface MediaUploaderProps {
@@ -81,10 +85,17 @@ interface MediaUploaderProps {
   className?: string;
   /** Hide the desktop drag & drop zone (mobile composers provide their own toolbar entry points). */
   hideDropZone?: boolean;
+  /** Reference-style post attachments; story and other upload surfaces are unchanged. */
+  composerPreview?: boolean;
+  onEditingChange?: (editing: boolean) => void;
+  disabled?: boolean;
 }
 
-const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(function MediaUploader({ onMediaChange, maxFiles = 10, storyMode = false, openPickerOnMount = false, className, hideDropZone = false }, ref) {
+const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(function MediaUploader({ onMediaChange, maxFiles = 10, storyMode = false, openPickerOnMount = false, className, hideDropZone = false, composerPreview = false, onEditingChange, disabled = false }, ref) {
   const [mediaFiles, setMediaFiles] = useState<MediaFile[]>([]);
+  const [altId, setAltId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editingMedia = mediaFiles.find(item => item.id === editingId);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -92,8 +103,8 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
   const filesRef = useRef<MediaFile[]>([]);
   const abortControllers = useRef(new Map<string, AbortController>());
   const pickerOpenedRef = useRef(false);
-  const [pendingTrimQueue, setPendingTrimQueue] = useState<File[]>([]);
-  const pendingTrimFile = pendingTrimQueue[0] ?? null;
+  const [pendingTrimQueue, setPendingTrimQueue] = useState<{ file: File; id: string }[]>([]);
+  const pendingTrimFile = pendingTrimQueue[0]?.file ?? null;
 
   useEffect(() => {
     if (!openPickerOnMount || pickerOpenedRef.current) return;
@@ -156,6 +167,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
           token ?? undefined,
           'POST',
           (percent) => {
+            if (controller.signal.aborted || abortControllers.current.get(mediaFile.id) !== controller) return;
             setMediaFiles((prev) =>
               prev.map((f) =>
                 f.id === mediaFile.id ? { ...f, progress: percent } : f
@@ -164,6 +176,10 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
           },
           controller.signal
         );
+        if (controller.signal.aborted || abortControllers.current.get(mediaFile.id) !== controller) {
+          if (result.id) void apiDelete(`/api/upload/files/${result.id}`, token ?? undefined).catch(() => {});
+          return;
+        }
         setMediaFiles((prev) =>
           prev.map((f) =>
             f.id === mediaFile.id
@@ -173,6 +189,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
         );
         abortControllers.current.delete(mediaFile.id);
       } catch (err) {
+        if (controller.signal.aborted || abortControllers.current.get(mediaFile.id) !== controller) return;
         setMediaFiles((prev) =>
           prev.map((f) =>
             f.id === mediaFile.id
@@ -189,7 +206,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
   const processFiles = useCallback((files: FileList | File[]) => {
     const newFiles: MediaFile[] = [];
     const existingCount = mediaFiles.length;
-    const videosForTrim: File[] = [];
+    const videosForTrim: { file: File; id: string }[] = [];
 
     for (let i = 0; i < files.length; i++) {
       if (existingCount + newFiles.length >= maxFiles) break;
@@ -216,7 +233,11 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
           });
         } else {
           // Valid videos go through the shared time-trimmer before publishing.
-          videosForTrim.push(file);
+          const id = `media_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 7)}`;
+          // Reserve the selected slot while trimming; it cannot be published yet.
+          newFiles.push({ id, file, type, url: URL.createObjectURL(file), name: file.name,
+            size: file.size, progress: 0, uploading: true });
+          videosForTrim.push({ file, id });
         }
         continue;
       }
@@ -237,12 +258,12 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
 
     const updated = [...mediaFiles, ...newFiles];
     updateFiles(updated);
-    newFiles.filter(file => !file.error).forEach(file => void uploadFileToServer(file));
+    if (!composerPreview) newFiles.filter(file => !file.error && !file.uploading).forEach(file => void uploadFileToServer(file));
 
     if (videosForTrim.length > 0) {
       setPendingTrimQueue((queue) => [...queue, ...videosForTrim]);
     }
-  }, [mediaFiles, maxFiles, updateFiles, uploadFileToServer]);
+  }, [mediaFiles, maxFiles, updateFiles, uploadFileToServer, composerPreview]);
 
   const retryUpload = useCallback((id: string) => {
     const target = mediaFiles.find((f) => f.id === id);
@@ -264,7 +285,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
       if (!target) return;
       setPendingTrimQueue((queue) => queue.slice(1));
       const trimmed: MediaFile = {
-        id: `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        id: target.id,
         file: result.file,
         type: 'video',
         url: URL.createObjectURL(result.file),
@@ -273,21 +294,32 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
         progress: 0,
         uploading: false,
       };
+      const previous = filesRef.current.find(item => item.id === target.id);
+      if (!previous) { URL.revokeObjectURL(trimmed.url); return; }
+      URL.revokeObjectURL(previous.url);
+      const error = validateFile(result.file);
+      if (error) { trimmed.error = error; }
       setMediaFiles((prev) => {
-        const next = [...prev, trimmed];
+        const next = prev.map(item => item.id === target.id ? trimmed : item);
         filesRef.current = next;
         return next;
       });
-      void uploadFileToServer(trimmed);
+      if (!error && !composerPreview) void uploadFileToServer(trimmed);
     },
-    [pendingTrimQueue, uploadFileToServer]
+    [pendingTrimQueue, uploadFileToServer, composerPreview]
   );
 
   const handleTrimCancel = useCallback(() => {
-    setPendingTrimQueue((queue) => queue.slice(1));
-  }, []);
+    const target = pendingTrimQueue[0];
+    if (!target) return;
+    const previous = filesRef.current.find(item => item.id === target.id);
+    if (previous) URL.revokeObjectURL(previous.url);
+    setMediaFiles(prev => prev.filter(item => item.id !== target.id));
+    setPendingTrimQueue(queue => queue.slice(1));
+  }, [pendingTrimQueue]);
 
   const removeFile = useCallback((id: string) => {
+    setPendingTrimQueue(queue => queue.filter(item => item.id !== id));
     abortControllers.current.get(id)?.abort();
     abortControllers.current.delete(id);
     setMediaFiles((prev) => {
@@ -300,6 +332,43 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
       return updated;
     });
   }, [token]);
+
+  const closeEditor = useCallback(() => {
+    setEditingId(null);
+    onEditingChange?.(false);
+  }, [onEditingChange]);
+
+  const saveEditedImage = (file: File) => {
+    const target = filesRef.current.find(item => item.id === editingId);
+    if (!target || target.type !== 'image' || disabled) { closeEditor(); return; }
+    if (file === target.file) { closeEditor(); return; }
+    const error = validateFile(file);
+    if (error) throw new Error(error);
+    // A new identity prevents late callbacks from replacing the edited image.
+    const replacement: MediaFile = {
+      id: 'media_edit_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9),
+      file, name: file.name, type: 'image', size: file.size, altText: target.altText,
+      url: URL.createObjectURL(file), progress: 0, uploading: !composerPreview,
+    };
+    abortControllers.current.get(target.id)?.abort();
+    abortControllers.current.delete(target.id);
+    updateFiles(filesRef.current.map(item => item.id === target.id ? replacement : item));
+    URL.revokeObjectURL(target.url);
+    if (target.uploadedId) void apiDelete(`/api/upload/files/${target.uploadedId}`, token ?? undefined).catch(() => {});
+    if (!composerPreview) void uploadFileToServer(replacement);
+    closeEditor();
+  };
+
+  const moveAttachment = (id: string, delta: number) => {
+    setMediaFiles(previous => {
+      const index = previous.findIndex(item => item.id === id);
+      const nextIndex = index + delta;
+      if (index < 0 || nextIndex < 0 || nextIndex >= previous.length) return previous;
+      const next = [...previous];
+      [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+      return next;
+    });
+  };
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -354,7 +423,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
     e.target.value = '';
   }, [processFiles]);
 
-  useImperativeHandle(ref, () => ({ openPicker, openCamera }), [openPicker, openCamera]);
+  useImperativeHandle(ref, () => ({ openPicker, openCamera, addFiles: processFiles }), [openPicker, openCamera, processFiles]);
 
   const formatSize = (bytes: number) => {
     if (bytes < 1024) return `${bytes}B`;
@@ -364,7 +433,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
 
   // Single-file flows (the post composer) show one large featured preview
   // instead of the compact grid so the media itself is the visual focus.
-  const featuredPreview = !storyMode && maxFiles === 1;
+  const featuredPreview = !storyMode && (maxFiles === 1 || (composerPreview && mediaFiles.length === 1));
 
   return (
     <div className={cn('space-y-3', className)}>
@@ -459,7 +528,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
       {mediaFiles.length > 0 && (
         <div className="grid grid-cols-2  gap-2">
           <AnimatePresence mode="popLayout">
-            {mediaFiles.map((media) => (
+            {mediaFiles.map((media, index) => (
                <motion.div
                 key={media.id}
                 initial={{ opacity: 0, scale: 0.9 }}
@@ -471,7 +540,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                   storyMode
                     ? 'mx-auto aspect-[9/16] w-full max-w-[240px] rounded-xl'
                     : featuredPreview
-                      ? 'col-span-2 rounded-2xl bg-black/40'
+                      ? 'col-span-2 rounded-2xl bg-[var(--surface)]'
                       : 'aspect-square rounded-xl',
                   media.error ? 'border-red-500/30' : 'border-white/[0.06]'
                 )}
@@ -502,7 +571,19 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                 )}
 
                 {/* Overlay gradient */}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/30" />
+                {!composerPreview && <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/30" />}
+
+                {composerPreview && media.type === 'image' && !media.error && /^(image\/jpeg|image\/png|image\/webp)$/.test(media.file.type) && (
+                  <button type="button" disabled={disabled || Boolean(editingId)} onClick={() => { setEditingId(media.id); onEditingChange?.(true); }}
+                    aria-label={`Edit ${media.name}`} className="absolute left-2 top-2 flex min-h-11 items-center gap-1.5 rounded-full bg-black/70 px-3 text-sm font-semibold text-white disabled:opacity-40">
+                    <Pencil size={16} /> Edit
+                  </button>
+                )}
+
+                {composerPreview && <div className="absolute inset-x-2 bottom-2 flex items-center justify-between gap-1">
+                  {media.type === 'image' ? <button type="button" disabled={disabled} onClick={() => setAltId(media.id)} aria-label={`Describe photo ${index + 1}`} className="min-h-10 rounded-full bg-black/75 px-3 text-xs font-bold text-white">ALT{media.altText ? ' ✓' : ''}</button> : <span className="rounded-full bg-black/75 px-2 py-1 text-xs text-white">Reel</span>}
+                  <span className="rounded-full bg-black/75 px-2 py-1 text-xs text-white">{index + 1}/{mediaFiles.length}</span>
+                </div>}
 
                 {/* Error badge */}
                 {media.error && (
@@ -513,14 +594,14 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                 )}
 
                 {/* File type badge */}
-                <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-sm text-[10px] text-white px-2 py-0.5 rounded-full flex items-center gap-1">
+                {!composerPreview && <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-sm text-[10px] text-white px-2 py-0.5 rounded-full flex items-center gap-1">
                   {media.type === 'image' ? <Image size={10} /> : <Video size={10} />}
                   {media.type === 'image' ? 'Photo' : 'Video'}
-                </div>
+                </div>}
 
                 {/* Progress bar */}
                 {media.uploading && (
-                  <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/[0.1]">
+                  <div role="progressbar" aria-label={`Uploading ${media.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={media.progress} className="absolute bottom-0 left-0 right-0 h-1 bg-white/[0.1]">
                     <motion.div
                       className="h-full bg-gradient-to-r from-[#d6a83f] to-[#c8c8cc]"
                       initial={{ width: 0 }}
@@ -531,7 +612,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                 )}
 
                 {/* Completed indicator */}
-                {media.progress === 100 && !media.error && (
+                {!composerPreview && media.progress === 100 && !media.error && (
                   <div className="absolute bottom-2 left-2 flex items-center gap-1 bg-emerald-500/80 text-white text-[9px] px-2 py-0.5 rounded-full">
                     <CheckCircle2 size={10} />
                     Ready
@@ -539,9 +620,10 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                 )}
 
                 {/* Action buttons */}
-                <div className="absolute bottom-2 right-2 flex items-center gap-1.5">
-                  {media.error && (
+                <div className={cn('absolute right-2 flex items-center gap-1.5', composerPreview ? 'top-2' : 'bottom-2')}>
+                  {media.error && !composerPreview && (
                     <button
+                      disabled={disabled || Boolean(editingId)}
                       onClick={(e) => { e.stopPropagation(); retryUpload(media.id); }}
                       className="bg-amber-500/80 backdrop-blur-sm rounded-lg px-2 py-1 text-[10px] font-medium text-white hover:bg-amber-500 transition"
                     >
@@ -549,32 +631,49 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                     </button>
                   )}
                   <button
+                    disabled={disabled || Boolean(editingId)}
                     onClick={(e) => { e.stopPropagation(); removeFile(media.id); }}
-                    className="bg-black/60 backdrop-blur-sm rounded-lg p-1.5 text-white/70 hover:text-white hover:bg-black/80 transition"
+                    className={cn('grid place-items-center bg-black/60 text-white hover:bg-black/80 transition', composerPreview ? 'h-11 w-11 rounded-full' : 'rounded-lg p-1.5 backdrop-blur-sm')}
                     aria-label={`Remove ${media.name}`}
                   >
-                    <X size={12} />
+                    <X size={composerPreview ? 20 : 12} />
                   </button>
                 </div>
 
                 {/* File name */}
-                <div className="absolute bottom-8 left-2 right-2">
+                {!composerPreview && <div className="absolute bottom-8 left-2 right-2">
                   <p className="text-[10px] text-white/70 truncate drop-shadow-lg">
                     {media.name}
                   </p>
-                </div>
+                </div>}
               </motion.div>
             ))}
           </AnimatePresence>
         </div>
       )}
 
+      {composerPreview && mediaFiles.length > 1 && <div className="space-y-1" aria-label="Attachment order">
+        {mediaFiles.map((media, index) => <div key={media.id} className="flex min-w-0 items-center gap-1 rounded-lg border border-[var(--border)] px-2">
+          <span className="min-w-0 flex-1 truncate text-xs">{index + 1}. {media.name}</span>
+          <button type="button" disabled={disabled || index === 0} onClick={() => moveAttachment(media.id, -1)} aria-label={`Move attachment ${index + 1} earlier`} className="grid h-11 w-11 place-items-center text-[#c9a227] disabled:opacity-30"><ChevronLeft size={20} /></button>
+          <button type="button" disabled={disabled || index === mediaFiles.length - 1} onClick={() => moveAttachment(media.id, 1)} aria-label={`Move attachment ${index + 1} later`} className="grid h-11 w-11 place-items-center text-[#c9a227] disabled:opacity-30"><ChevronRight size={20} /></button>
+        </div>)}
+      </div>}
+      {composerPreview && altId && mediaFiles.some(media => media.id === altId) && <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3" aria-label="Photo description">
+        <label className="block text-sm font-semibold" htmlFor="post-photo-alt">Describe this image</label>
+        <p className="my-1 text-xs text-[var(--text-muted)]">Help people using screen readers understand the photo.</p>
+        <textarea id="post-photo-alt" disabled={disabled} maxLength={1000} rows={4} value={mediaFiles.find(media => media.id === altId)?.altText || ''} onChange={event => { const value = event.target.value; setMediaFiles(previous => previous.map(media => media.id === altId ? { ...media, altText: value } : media)); }} className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 text-sm" />
+        <div className="flex items-center justify-between"><span className="text-xs text-[var(--text-muted)]">{mediaFiles.find(media => media.id === altId)?.altText?.length || 0}/1000</span><button type="button" onClick={() => setAltId(null)} className="min-h-10 rounded-full bg-[#c9a227] px-4 text-sm font-bold text-black">Done</button></div>
+      </section>}
+
       {/* Upload all complete message */}
-      {mediaFiles.length > 0 && mediaFiles.every((f) => f.progress === 100 && !f.error) && (
+      {!composerPreview && mediaFiles.length > 0 && mediaFiles.every((f) => f.progress === 100 && !f.error) && (
         <p className="text-[11px] text-emerald-400/80 text-center">
           {mediaFiles.length} file{mediaFiles.length !== 1 ? 's' : ''} uploaded successfully
         </p>
       )}
+
+      {editingMedia && <PostImageEditor key={editingMedia.id} file={editingMedia.file} onCancel={closeEditor} onSave={saveEditedImage} />}
 
       {/* Shared video trimmer — same UI for Posts and Stories */}
       <VideoTrimModal

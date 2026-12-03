@@ -14,6 +14,16 @@ describe('native Status gallery permission and media responses', () => {
     expect(result.items).toEqual([item]);
   });
 
+  it('preserves valid optional album metadata without breaking older APKs', () => {
+    const item = { id: 'i42', name: 'photo.jpg', mimeType: 'image/jpeg', size: 8000,
+      thumbnailUrl: prefix + 'thumb/i42', mediaUrl: prefix + 'full/i42' };
+    const album = { albumId: '42', albumName: 'Camera' };
+    const result = parseNativeGallery(JSON.stringify({ status: 'ready', items: [
+      { ...item, ...album }, { ...item, albumId: '42', albumName: 'x'.repeat(121) }, item,
+    ] }), origin, nonce);
+    expect(result.items).toEqual([{ ...item, ...album }, item, item]);
+  });
+
   it('never leaks photos before permission', () => {
     const result = parseNativeGallery(JSON.stringify({
       status: 'permission', items: [{ id: 'i42', name: 'secret.jpg' }],

@@ -31,6 +31,8 @@ type Post = {
   likesCount?: number; commentsCount?: number; shareCount?: number; views?: number;
   isLiked?: boolean; liked?: boolean; saved?: boolean; shares?: number; likes?: number; comments?: number;
   hashtags?: string[];
+  location?: string;
+  taggedPeople?: { id: string; username: string }[];
   author: { id: string; username: string; fullName?: string; avatar?: string; verified?: boolean; verificationType?: VerificationType | null; verificationBadge?: { badgeType?: string | null } | null; following?: boolean; isFollowing?: boolean };
 };
 
@@ -260,6 +262,8 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
               </p>
             )}
 
+            {post.location && <p className="px-4 text-xs text-[var(--text-muted)]">{post.location}</p>}
+            {!!post.taggedPeople?.length && <p className="px-4 text-xs text-[var(--text-muted)]">With {post.taggedPeople.map(person => '@' + person.username).join(', ')}</p>}
             {media && (
               <div className="relative w-full min-w-0 overflow-hidden bg-[#080808]">
                 {attachments.length > 1 ? (
@@ -272,7 +276,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
                   <PostMedia
                     src={media}
                     isVideo={Boolean((attachments[0] as any)?.type?.toLowerCase?.().includes('video'))}
-                    alt={post.author.username ? `Post by ${post.author.username}` : 'Post media'}
+                    alt={attachments[0]?.altText || (post.author.username ? `Post by ${post.author.username}` : 'Post media')}
                     autoplayOnView={false}
                     preload="metadata"
                   />

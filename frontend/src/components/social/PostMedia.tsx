@@ -14,6 +14,7 @@ export interface PostAttachment {
   poster?: string;
   type?: string;
   mimeType?: string;
+  altText?: string;
 }
 
 /**
@@ -297,7 +298,7 @@ export function PostMediaCarousel({
         src={only.url}
         poster={only.poster}
         isVideo={isVideoAttachment(only)}
-        alt={alt}
+        alt={only.altText || alt}
         autoplayOnView={autoplayOnView}
         feedCompact={feedCompact}
         onDoubleClick={onDoubleClick}
@@ -315,7 +316,7 @@ export function PostMediaCarousel({
         src={active.url}
         poster={active.poster}
         isVideo={isVideoAttachment(active)}
-        alt={alt}
+        alt={active.altText || alt}
         autoplayOnView={autoplayOnView}
         feedCompact={feedCompact}
         onDoubleClick={onDoubleClick}
