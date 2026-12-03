@@ -45,6 +45,13 @@ describe('Direct messaging in-flow layout contract', () => {
     expect(chat).toContain('geometry.height !== viewport.clientHeight || geometry.content !== viewport.scrollHeight');
     expect(chat).toContain('directScrollGeometryRef.current = null');
   });
+  it('keeps intentional history anchors across viewport changes without native double anchoring', () => {
+    expect(chat).toContain('shouldRecordChatScroll(geometry, viewport)');
+    expect(chat).toContain('restoreChatAnchor(viewport, previous.anchor)');
+    expect(chat).toContain('rememberDirectScroll(viewport)');
+    expect(chat).toContain('jumpToChatMessage(original)');
+    expect(css).toMatch(/\.vanta-direct-chat \.vanta-direct-wallpaper\s*\{[^}]*overflow-anchor:\s*none;/);
+  });
   it('uses a separate jump control and observes both history and viewport size', () => {
     expect(chat).toContain('aria-label="Jump to latest message"');
     expect(chat).toContain('observer.observe(messagesContentRef.current)');
