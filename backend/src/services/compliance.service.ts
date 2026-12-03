@@ -547,8 +547,8 @@ For questions about your data, contact privacy@vanta.app
   async permanentlyDeleteExpiredAccounts() {
     const now = new Date();
     const [scheduled, unrecovered] = await Promise.all([
-      prisma.accountDeactivation.findMany({ where: { status: 'SCHEDULED_FOR_DELETION', scheduledFor: { lte: now } }, orderBy: [{ scheduledFor: 'asc' }, { userId: 'asc' }], take: 10 }),
-      prisma.accountDeactivation.findMany({ where: { status: 'DEACTIVATED', recoveryPeriodEnd: { lte: now } }, orderBy: [{ recoveryPeriodEnd: 'asc' }, { userId: 'asc' }], take: 10 }),
+      prisma.accountDeactivation.findMany({ where: { status: 'SCHEDULED_FOR_DELETION', scheduledFor: { lte: now } }, orderBy: [{ updatedAt: 'asc' }, { userId: 'asc' }], take: 10 }),
+      prisma.accountDeactivation.findMany({ where: { status: 'DEACTIVATED', recoveryPeriodEnd: { lte: now } }, orderBy: [{ updatedAt: 'asc' }, { userId: 'asc' }], take: 10 }),
     ]);
     const scheduledResults: boolean[] = [];
     const unrecoveredResults: boolean[] = [];
@@ -570,6 +570,38 @@ For questions about your data, contact privacy@vanta.app
         const scheduledExpired = record.status === 'SCHEDULED_FOR_DELETION' && !!record.scheduledFor && record.scheduledFor <= now;
         const deactivationExpired = record.status === 'DEACTIVATED' && !!record.recoveryPeriodEnd && record.recoveryPeriodEnd <= now;
         if (!scheduledExpired && !deactivationExpired) return false;
+        // Fail closed on identified legal/evidence or identity-document holds.
+        // No generic TTL or release rule is assumed for these categories.
+        const [hold] = await tx.$queryRaw<Array<{ held: boolean }>>`
+          WITH owned AS (
+            SELECT ${userId}::text AS id
+            UNION SELECT id FROM "Post" WHERE "authorId"=${userId}
+            UNION SELECT id FROM "Video" WHERE "creatorId"=${userId}
+            UNION SELECT id FROM "Story" WHERE "userId"=${userId}
+            UNION SELECT id FROM "Message" WHERE "senderId"=${userId}
+            UNION SELECT id FROM "CommunityPost" WHERE "authorId"=${userId}
+            UNION SELECT id FROM "UploadedFile" WHERE "userId"=${userId}
+            UNION SELECT id FROM "LiveStream" WHERE "hostId"=${userId}
+          )
+          SELECT (
+            EXISTS (SELECT 1 FROM "ModerationQueue" WHERE "targetUserId"=${userId} OR "reportedBy"=${userId} OR "targetId" IN (SELECT id FROM owned))
+            OR EXISTS (SELECT 1 FROM "ModerationRemoval" WHERE "targetId" IN (SELECT id FROM owned))
+            OR EXISTS (SELECT 1 FROM "CopyrightClaim" WHERE "infringingUserId"=${userId} OR "claimantUserId"=${userId} OR "infringingContentId" IN (SELECT id FROM owned))
+            OR EXISTS (SELECT 1 FROM "ChildSafetyFlag" WHERE "userId"=${userId})
+            OR EXISTS (SELECT 1 FROM "Report" WHERE "targetId"=${userId} OR "reporterId"=${userId})
+            OR EXISTS (SELECT 1 FROM "VerificationRequest" WHERE "userId"=${userId})
+            OR EXISTS (SELECT 1 FROM "PropertyVerification" WHERE "userId"=${userId})
+          ) AS held
+        `;
+        if (hold?.held !== false) {
+          // Preserve pending status and rotate the candidate so held accounts
+          // cannot indefinitely starve other expired requests.
+          await tx.accountDeactivation.updateMany({
+            where: { userId, status: record.status, updatedAt: record.updatedAt },
+            data: { updatedAt: now },
+          });
+          return false;
+        }
         // Claim the exact expired state before touching user data.
         const claim = await tx.accountDeactivation.updateMany({
           where: { userId, status: record.status, ...(scheduledExpired ? { scheduledFor: { lte: now } } : { recoveryPeriodEnd: { lte: now } }) },
