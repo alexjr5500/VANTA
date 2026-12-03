@@ -3804,6 +3804,36 @@ html.light :is(.vanta-messaging-theme,.vanta-direct-info-shell,.vanta-call-scree
   background: var(--background) !important;
   border-top: 1px solid var(--chat-border);
 }
+/* Reserve a compact jump row only while older history is visible. The
+   control is a sibling of the scroller, so it cannot cover message content. */
+.vanta-direct-chat .vanta-direct-latest-row {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  padding-inline: 12px;
+  background: var(--background);
+}
+.vanta-direct-chat .vanta-direct-latest-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--chat-border);
+  border-radius: 999px;
+  background: var(--chat-input);
+  color: var(--chat-accent-ink);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: none;
+}
+.vanta-direct-chat .vanta-direct-latest-button:focus-visible {
+  outline: 2px solid var(--chat-focus);
+  outline-offset: -2px;
+}
 .vanta-direct-input-row {
   min-height: 50px;
   border-radius: 26px;
