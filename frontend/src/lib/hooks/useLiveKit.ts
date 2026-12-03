@@ -29,7 +29,7 @@ interface UseLiveKitReturn {
   isConnecting: boolean;
   error: string | null;
   connect: (token: string, roomName: string, publish?: PublishOptions) => Promise<void>;
-  disconnect: () => void;
+  disconnect: () => Promise<void>;
   toggleCamera: () => Promise<void>;
   toggleMicrophone: () => Promise<void>;
   screenShare: () => Promise<void>;
@@ -56,6 +56,36 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
   const [participantCount, setParticipantCount] = useState(0);
 
   const roomRef = useRef<Room | null>(null);
+  const generationRef = useRef(0);
+  const closingRef = useRef<Promise<void>>(Promise.resolve());
+
+  // Disconnect is asynchronous in LiveKit. Serialize teardown before another
+  // room can claim the same participant identity or camera/microphone.
+  const closeRoom = useCallback((oldRoom: Room | null): Promise<void> => {
+    if (oldRoom) {
+      closingRef.current = closingRef.current.then(async () => {
+        try {
+          await oldRoom.disconnect();
+        } catch (err) {
+          console.warn('LiveKit room teardown failed:', err);
+        }
+      });
+    }
+    return closingRef.current;
+  }, []);
+
+  const resetRoomState = useCallback(() => {
+    setRoom(null);
+    setParticipants([]);
+    setLocalParticipant(null);
+    setParticipantCount(0);
+    setConnectionState(ConnectionState.Disconnected);
+    setConnectionQuality(0);
+    setActiveSpeakers([]);
+    setIsCameraOn(false);
+    setIsMicrophoneOn(false);
+    setIsScreenSharing(false);
+  }, []);
 
   /** Last camera options used to publish — reused if the user toggles the camera
    *  back on, so re-acquired capture keeps the preview's native orientation
@@ -72,13 +102,25 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
   }, []);
 
   const connect = useCallback(async (token: string, roomName: string, publish?: PublishOptions) => {
+    const generation = ++generationRef.current;
+    const previousRoom = roomRef.current;
+    roomRef.current = null;
+    resetRoomState();
     setIsConnecting(true);
     setError(null);
     setLiveKitToken(token);
+    let currentRoom: Room | null = null;
+    const assertCurrent = () => {
+      if (generation !== generationRef.current) {
+        throw new Error('Live connection cancelled');
+      }
+    };
 
     try {
-      // Create new room if needed
-      if (!roomRef.current) {
+      await closeRoom(previousRoom);
+      assertCurrent();
+      // Never reuse an engine across separate connection or role attempts.
+      {
         // Camera tracks are published by re-acquiring the same hardware the
         // preview used. `videoCaptureDefaults` must NOT cap at 720p: passing
         // 1080p as an `ideal` keeps the published track at the device's native
@@ -122,32 +164,36 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
           },
         });
 
+        currentRoom = newRoom;
         roomRef.current = newRoom;
         setRoom(newRoom);
+        const isCurrent = () => generation === generationRef.current && roomRef.current === newRoom;
 
         // Setup event listeners
         newRoom.on(RoomEvent.ParticipantConnected, () => {
+          if (!isCurrent()) return;
           updateParticipants(newRoom);
         });
 
         newRoom.on(RoomEvent.ParticipantDisconnected, () => {
+          if (!isCurrent()) return;
           updateParticipants(newRoom);
         });
 
         newRoom.on(RoomEvent.TrackPublished, () => {
+          if (!isCurrent()) return;
           updateParticipants(newRoom);
         });
 
         newRoom.on(RoomEvent.TrackUnpublished, () => {
+          if (!isCurrent()) return;
           updateParticipants(newRoom);
         });
 
         newRoom.on(RoomEvent.ConnectionStateChanged, (state: ConnectionState) => {
+          if (!isCurrent()) return;
           setConnectionState(state);
           
-          if (state === ConnectionState.Connected) {
-            setIsConnecting(false);
-          }
           
           if (state === ConnectionState.Disconnected) {
             setIsConnecting(false);
@@ -155,40 +201,59 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
           }
         });
 
-        newRoom.on(RoomEvent.ConnectionQualityChanged, (quality) => {
+        newRoom.on(RoomEvent.ConnectionQualityChanged, (quality, participant) => {
+          if (!isCurrent() || participant !== newRoom.localParticipant) return;
           setConnectionQuality(quality as unknown as number);
         });
 
         newRoom.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+          if (!isCurrent()) return;
           setActiveSpeakers(speakers.map(s => s.identity));
         });
 
         newRoom.on(RoomEvent.MediaDevicesChanged, () => {
+          if (!isCurrent()) return;
           const cam = newRoom.localParticipant?.isCameraEnabled ?? false;
           const mic = newRoom.localParticipant?.isMicrophoneEnabled ?? false;
           setIsCameraOn(cam);
           setIsMicrophoneOn(mic);
         });
 
-        newRoom.on(RoomEvent.TrackMuted, (pub) => {
-          if (pub.kind === 'video') setIsCameraOn(false);
-          if (pub.kind === 'audio') setIsMicrophoneOn(false);
+        newRoom.on(RoomEvent.TrackMuted, (pub, participant) => {
+          if (!isCurrent() || participant !== newRoom.localParticipant) return;
+          if (pub.source === Track.Source.Camera) setIsCameraOn(false);
+          if (pub.source === Track.Source.Microphone) setIsMicrophoneOn(false);
         });
 
-        newRoom.on(RoomEvent.TrackUnmuted, (pub) => {
-          if (pub.kind === 'video') setIsCameraOn(true);
-          if (pub.kind === 'audio') setIsMicrophoneOn(true);
+        newRoom.on(RoomEvent.TrackUnmuted, (pub, participant) => {
+          if (!isCurrent() || participant !== newRoom.localParticipant) return;
+          if (pub.source === Track.Source.Camera) setIsCameraOn(true);
+          if (pub.source === Track.Source.Microphone) setIsMicrophoneOn(true);
         });
 
         newRoom.on(RoomEvent.Disconnected, () => {
+          if (!isCurrent()) return;
           setIsScreenSharing(false);
+          setParticipants([]);
+          setParticipantCount(0);
+          setActiveSpeakers([]);
+          setIsCameraOn(false);
+          setIsMicrophoneOn(false);
+          setConnectionQuality(0);
         });
 
         newRoom.on(RoomEvent.Reconnecting, () => {
+          if (!isCurrent()) return;
           setIsConnecting(true);
         });
 
         newRoom.on(RoomEvent.Reconnected, () => {
+          if (!isCurrent()) return;
+          setLocalParticipant(newRoom.localParticipant);
+          updateParticipants(newRoom);
+          setIsCameraOn(newRoom.localParticipant.isCameraEnabled);
+          setIsMicrophoneOn(newRoom.localParticipant.isMicrophoneEnabled);
+          setIsScreenSharing(newRoom.localParticipant.isScreenShareEnabled);
           setIsConnecting(false);
         });
       }
@@ -200,6 +265,8 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
       // after every attempt fails is the "LiveKit is not connected" error
       // surfaced — i.e. when the server is genuinely unavailable.
       const liveKitUrl = getLiveKitUrl();
+      const activeRoom = currentRoom;
+      if (!activeRoom) throw new Error('Live room initialization failed');
       let lastConnectError: unknown;
 
       for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -207,15 +274,19 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
           const backoff = attempt === 1 ? 400 : 1200;
           await new Promise((resolve) => setTimeout(resolve, backoff));
         }
+        assertCurrent();
+        setIsConnecting(true);
         try {
-          await roomRef.current.connect(liveKitUrl, token);
+          await activeRoom.connect(liveKitUrl, token);
+          assertCurrent();
           lastConnectError = null;
           break;
         } catch (err) {
+          assertCurrent();
           lastConnectError = err;
           // Leave the room object in a clean state for the next attempt.
           try {
-            roomRef.current.disconnect();
+            await activeRoom.disconnect();
           } catch {
             // Room may not be connected yet; nothing to tear down.
           }
@@ -228,6 +299,7 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
         );
       }
 
+      assertCurrent();
       if (publish) {
         const previewVideo = publish.mediaStream?.getVideoTracks()[0];
         const previewAudio = publish.mediaStream?.getAudioTracks()[0];
@@ -293,19 +365,20 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
         publish.mediaStream?.getTracks().forEach(track => track.stop());
         const [cameraPub, micPub] = await Promise.all([
           publish.camera
-            ? roomRef.current.localParticipant.setCameraEnabled(true, cameraCaptureOptions, publishOptions)
+            ? activeRoom.localParticipant.setCameraEnabled(true, cameraCaptureOptions, publishOptions)
             : Promise.resolve(undefined),
           publish.microphone
-            ? roomRef.current.localParticipant.setMicrophoneEnabled(true, microphoneCaptureOptions)
+            ? activeRoom.localParticipant.setMicrophoneEnabled(true, microphoneCaptureOptions)
             : Promise.resolve(undefined),
         ]);
 
+        assertCurrent();
         if (publish.camera) {
           let pub = cameraPub;
           if (!pub) {
             // find the camera publication (setCameraEnabled may resolve before
             // the publication is observable through isCameraEnabled).
-            for (const publication of roomRef.current.localParticipant.videoTrackPublications.values()) {
+            for (const publication of activeRoom.localParticipant.videoTrackPublications.values()) {
               if (publication.source === Track.Source.Camera) { pub = publication; break; }
             }
           }
@@ -313,11 +386,12 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
           if (!mt || mt.readyState !== 'live') throw new Error('Camera was not published');
           await applyContinuousAutofocus(mt);
         }
+        assertCurrent();
         if (publish.microphone) {
           let mpub = micPub;
           if (!mpub) {
             // find the microphone publication the same way as the camera above.
-            for (const publication of roomRef.current.localParticipant.audioTrackPublications.values()) {
+            for (const publication of activeRoom.localParticipant.audioTrackPublications.values()) {
               if (publication.source === Track.Source.Microphone) { mpub = publication; break; }
             }
           }
@@ -326,45 +400,40 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
         }
       }
       
-      setLocalParticipant(roomRef.current.localParticipant);
-      updateParticipants(roomRef.current);
+      assertCurrent();
+      setLocalParticipant(activeRoom.localParticipant);
+      updateParticipants(activeRoom);
 
-      const cam = roomRef.current.localParticipant?.isCameraEnabled ?? false;
-      const mic = roomRef.current.localParticipant?.isMicrophoneEnabled ?? false;
+      const cam = activeRoom.localParticipant?.isCameraEnabled ?? false;
+      const mic = activeRoom.localParticipant?.isMicrophoneEnabled ?? false;
       setIsCameraOn(cam);
       setIsMicrophoneOn(mic);
-
-    } catch (err: any) {
-      console.error('LiveKit connection error:', err);
-      setError(err.message || 'Failed to connect to the stream');
       setIsConnecting(false);
 
+    } catch (err: any) {
+      if (generation === generationRef.current) {
+        console.error('LiveKit connection error:', err);
+        roomRef.current = null;
+        resetRoomState();
+        setLiveKitToken(null);
+        setError(err.message || 'Failed to connect to the stream');
+        setIsConnecting(false);
+        await closeRoom(currentRoom);
+      }
       throw err;
     }
-  }, [updateParticipants]);
+  }, [closeRoom, resetRoomState, updateParticipants]);
 
-  const disconnect = useCallback(() => {
-    if (roomRef.current) {
-      roomRef.current.disconnect();
-    }
-    // Fully release the Room instance. `connect` re-creates a fresh Room (and
-    // fresh LocalParticipant) on the next call, which is the exact path the
-    // host takes on Go-Live. Reusing a disconnected Room for a second
-    // connect+publish (the viewer → guest stage-join flow) can leave stale
-    // participant/engine state that drops the newly published microphone
-    // track even though the camera publishes fine.
+  const disconnect = useCallback((): Promise<void> => {
+    ++generationRef.current;
+    const oldRoom = roomRef.current;
     roomRef.current = null;
-    setRoom(null);
-    setParticipants([]);
-    setLocalParticipant(null);
-    setParticipantCount(0);
+    resetRoomState();
     setLiveKitToken(null);
-    setConnectionState(ConnectionState.Disconnected);
     setIsConnecting(false);
-    setIsCameraOn(false);
-    setIsMicrophoneOn(false);
-    setIsScreenSharing(false);
-  }, []);
+    setError(null);
+    return closeRoom(oldRoom);
+  }, [closeRoom, resetRoomState]);
 
   const toggleCamera = useCallback(async () => {
     if (!roomRef.current?.localParticipant) return;
@@ -407,15 +476,15 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
   // Cleanup on unmount
   useEffect(() => {
     return () => {
-      if (roomRef.current) {
-        roomRef.current.disconnect();
-        roomRef.current = null;
-      }
+      ++generationRef.current;
+      const oldRoom = roomRef.current;
+      roomRef.current = null;
+      void closeRoom(oldRoom);
     };
-  }, []);
+  }, [closeRoom]);
 
   return {
-    room: roomRef.current,
+    room,
     token: liveKitToken,
     participants,
     localParticipant,
