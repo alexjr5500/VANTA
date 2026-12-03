@@ -1,3 +1,4 @@
+import { orderedPostAttachments, postMetadataForViewer } from "./post-attachment-metadata";
 import { sensitiveFilter, hideSensitiveForViewer } from "./sensitive-content.service";
 import { prisma } from "../prisma";
 import { feedPageKey, finishCursorPage, runFeedQueries } from "./feed-read-optimization";
@@ -516,7 +517,7 @@ export class FeedService {
    * the many existing single-media consumers, while `attachments` carries the
    * full ordered set.
    */
-  private async withAttachments(posts: any[]) {
+  private async withAttachments(posts: any[], viewerId?: string) {
     if (!Array.isArray(posts) || posts.length === 0) return posts;
     try {
       const { prisma } = await import("../prisma");
@@ -544,22 +545,20 @@ export class FeedService {
         byPost.set(file.recordId, list);
       }
 
-      return posts.map((post) => {
+      const metadata = await postMetadataForViewer(posts, viewerId);
+      return posts.map((post, index) => {
         const list = (byPost.get(post.id) ?? []).sort(
           (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
         );
-        const attachments = list.map((file) => ({
-          id: file.id,
-          url: file.url,
-          type: file.fileType,
-          mimeType: file.mimeType,
-        }));
+        const attachments = orderedPostAttachments(list, post.attachmentMetadata);
+        const { attachmentMetadata: _privateMetadata, ...publicPost } = post;
+        const enriched = { ...publicPost, ...metadata[index] };
         if (attachments.length > 0) {
           // Keep the legacy primary field consistent with the attachment list.
-          return { ...post, mediaUrl: attachments[0].url, attachments };
+          return { ...enriched, mediaUrl: attachments[0].url, attachments };
         }
         // Single-media legacy posts keep their stored mediaUrl.
-        return post.mediaUrl ? { ...post, attachments: [{ url: post.mediaUrl }] } : post;
+        return post.mediaUrl ? { ...enriched, attachments: [{ url: post.mediaUrl }] } : enriched;
       });
     } catch {
       // Attachment resolution is an enhancement — never fail the feed because
@@ -576,6 +575,8 @@ export class FeedService {
       type: 'post',
       content: post.content,
       replyAudience: post.replyAudience ?? "EVERYONE",
+      location: post.location,
+      taggedPeople: post.taggedPeople ?? [],
       media: post.mediaUrl,
       // Full ordered media set for multi-attachment posts. Single-media posts
       // still expose exactly one entry, so old clients see no behaviour change.
