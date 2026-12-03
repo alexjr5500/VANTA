@@ -14,6 +14,8 @@ import MediaUploader, { MediaFile, MediaUploaderHandle } from './MediaUploader';
 import CharacterCounter from './CharacterCounter';
 import DraftManager, { savePostDraft } from './DraftManager';
 import { apiPost, invalidateCache } from '@/lib/apiClient';
+import { useRouter } from 'next/navigation';
+import { enqueuePost } from '@/lib/uploads/postStore';
 import Avatar from '@/components/ui/Avatar';
 import QuoteEmbed from '@/components/social/QuoteEmbed';
 import ReplyAudienceSheet from './ReplyAudienceSheet';
@@ -33,6 +35,8 @@ interface CreatePostModalProps {
 
 export default function CreatePostModal({ open, initialIntent = 'post', onClose }: CreatePostModalProps) {
   const { user, token } = useAuth();
+  const router = useRouter();
+  const submitting = useRef(false);
   const { closeAll, postPrefill, quoteTarget } = useContentCreation();
   const [content, setContent] = useState('');
   const [intent, setIntent] = useState(initialIntent);
@@ -61,14 +65,14 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   const isTextStory = isStory && storyKind === 'text';
   const hasContent = content.trim().length > 0 || media.length > 0 || Boolean(quoteUrl);
   const isOverLimit = content.length > MAX_CHARS;
-  const isUploadingMedia = media.some((item) => item.uploading || (!item.uploadedUrl && item.progress < 100 && !item.error));
+  const isUploadingMedia = media.some((item) => item.uploading || (isStory && !item.uploadedUrl && item.progress < 100 && !item.error));
   const hasPhotos = media.some(item => item.type === 'image');
-  const hasFailedMedia = media.some((item) => item.error || !item.uploadedUrl || !item.uploadedId);
+  const hasFailedMedia = media.some((item) => item.error || (isStory && (!item.uploadedUrl || !item.uploadedId)));
   useEffect(() => { if (!hasPhotos) { setTaggedPeople([]); setLocation(''); } }, [hasPhotos]);
   const canSubmit = isTextStory
     ? content.trim().length > 0 && !isOverLimit
     : hasContent && !isOverLimit && !isUploadingMedia && !hasFailedMedia && (!isStory || Boolean(media[0]?.uploadedId));
-  const uploadSummary = media.length === 0
+  const uploadSummary = !isStory || media.length === 0
     ? null
     : media.every((item) => item.progress === 100 && !item.error)
       ? { label: 'Ready to publish', tone: 'text-emerald-400' }
@@ -183,7 +187,8 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   }, []);
 
   const handleSubmit = useCallback(async () => {
-    if (isSubmitting || !canSubmit || showGallery || editingMedia) return;
+    if (submitting.current || isSubmitting || !canSubmit || showGallery || editingMedia) return;
+    submitting.current = true;
     setIsSubmitting(true);
     setError(null);
 
@@ -212,31 +217,20 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
           }, token ?? undefined);
         }
       } else {
-        // Publish EVERY selected attachment to the same post, in the order the
-        // user chose them. `mediaUrl`/`mediaFileId` are still sent as the
-        // primary attachment so older backend builds keep working unchanged.
-        const attached = media.filter((item) => item.uploadedId || item.uploadedUrl);
-        const mediaUrls = attached.map((item) => item.uploadedUrl).filter((url): url is string => Boolean(url));
-        const mediaFileIds = attached.map((item) => item.uploadedId).filter((id): id is string => Boolean(id));
-        const photos = attached.filter(item => item.type === 'image');
-        const attachmentMetadata = photos.length ? { descriptions: photos.filter(item => item.altText?.trim()).map(item => ({ fileId: item.uploadedId!, altText: item.altText!.trim() })), taggedUserIds: taggedPeople.map(person => person.id), location: location.trim() } : undefined;
-
-        await apiPost('/api/feed', {
+        if (!user?.id || !token) throw new Error('Sign in before posting.');
+        enqueuePost({
+          ownerId: user.id,
           content: [content.trim(), quoteUrl].filter(Boolean).join('\n\n'),
           replyAudience,
-          ...(attachmentMetadata ? { attachmentMetadata } : {}),
-          mediaUrl: mediaUrls[0],
-          mediaFileId: mediaFileIds[0],
-          media: {
-            urls: mediaUrls,
-            fileIds: mediaFileIds,
-          },
-        }, token ?? undefined);
+          media: media.map(item => ({ file: item.file, type: item.type, altText: item.altText })),
+          taggedUserIds: taggedPeople.map(person => person.id),
+          location: location.trim(),
+        }, token);
+        router.push('/home');
       }
 
-      // The server confirmed creation - invalidate cached feed data so the
-      // feed refetches fresh content using the existing architecture.
-      invalidateCache();
+      if (isStory) invalidateCache();
+      setUploadSession(session => session + 1);
       setContent('');
       setMedia([]);
       setTaggedPeople([]);
@@ -253,9 +247,10 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't publish your post. Check your connection and try again.");
     } finally {
+      submitting.current = false;
       setIsSubmitting(false);
     }
-  }, [content, media, canSubmit, isSubmitting, onClose, closeAll, token, intent, isTextStory, quoteUrl, replyAudience, showGallery, editingMedia, taggedPeople, location]);
+  }, [content, media, canSubmit, isSubmitting, onClose, closeAll, token, intent, isTextStory, quoteUrl, replyAudience, showGallery, editingMedia, taggedPeople, location, user?.id, router, isStory]);
 
   useEffect(() => {
     if (!open || isStory || !textareaRef.current) return;
