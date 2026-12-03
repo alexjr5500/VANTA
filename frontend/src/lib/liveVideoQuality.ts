@@ -11,6 +11,12 @@ export const LIVE_VIDEO_ROOM_OPTIONS = {
   dynacast: true,
 } as const;
 
+/** Preserve motion as well as sharpness when congestion forces a tradeoff. */
+export const LIVE_VIDEO_PUBLISH_OPTIONS = {
+  degradationPreference: 'balanced',
+  simulcast: true,
+} as const;
+
 /** Use the capture's short edge to match encoding budget, independent of
  * portrait or landscape orientation. Do not treat a 480p camera as 1080p. */
 export function liveEncodingForCapture(width?: number, height?: number) {

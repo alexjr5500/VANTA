@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { VideoPresets } from 'livekit-client';
-import { LIVE_VIDEO_ROOM_OPTIONS, liveEncodingForCapture, LIVE_FULL_FRAME_FIT } from './liveVideoQuality';
+import { LIVE_VIDEO_ROOM_OPTIONS, LIVE_VIDEO_PUBLISH_OPTIONS, liveEncodingForCapture, LIVE_FULL_FRAME_FIT } from './liveVideoQuality';
 
 describe('VANTA Live video quality policy', () => {
   it('does not run element-based adaptive streaming on raw MediaStreams', () => {
     expect(LIVE_VIDEO_ROOM_OPTIONS).toEqual({ adaptiveStream: false, dynacast: true });
+  });
+  it('keeps simulcast and balanced congestion handling enabled', () => {
+    expect(LIVE_VIDEO_PUBLISH_OPTIONS).toEqual({ degradationPreference: 'balanced', simulcast: true });
   });
   it('matches encoding to landscape and portrait captures', () => {
     expect(liveEncodingForCapture(854, 480)).toEqual(VideoPresets.h480.encoding);
