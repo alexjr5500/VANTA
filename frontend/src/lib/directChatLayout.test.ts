@@ -60,6 +60,22 @@ describe('Direct messaging in-flow layout contract', () => {
     expect(chat).not.toContain('.scrollIntoView(');
   });
 
+  it('places the compact latest control outside message history and hides it when not relevant', () => {
+    const jump = chat.slice(chat.indexOf('{/* In-flow jump row:'), chat.indexOf('{/* Message Input */}'));
+    expect(jump).toContain("activeConv.type === 'direct' && awayFromLatest && messages.length > 0 && !selectedMessageIds.size && !detailsOpen && !mediaViewer");
+    expect(jump).toContain('className="vanta-direct-latest-row"');
+    expect(jump).toContain('<ArrowDown size={18} aria-hidden="true"/>');
+    expect(jump).toContain('pendingNewMessage && <span');
+    expect(jump).toContain('viewport.scrollTop = viewport.scrollHeight');
+    expect(jump).toContain('rememberDirectScroll(viewport)');
+    expect(jump).toContain('setAwayFromLatest(false)');
+    expect(jump).toContain('setPendingNewMessage(false)');
+    expect(jump).not.toContain('absolute');
+    expect(chat).not.toContain("'Latest ↓'");
+    expect(css).toMatch(/\.vanta-direct-latest-row\s*\{[^}]*position:\s*relative;[^}]*flex:\s*0 0 auto;/);
+    expect(css).toMatch(/\.vanta-direct-latest-button\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;[^}]*box-shadow:\s*none;/);
+  });
+
   it('keeps direct selection row geometry stable and excludes pending messages', () => {
     expect(chat).toContain("activeConv.type === 'direct' ? 'vanta-direct-selectable'");
     expect(chat).toContain("activeConv.type === 'direct' ? 'vanta-direct-selection-indicator' : 'left-2.5'");
