@@ -1,0 +1,27 @@
+import { VideoPresets } from 'livekit-client';
+
+/**
+ * VANTA's video elements render combined native MediaStreams through srcObject.
+ * They do not register LiveKit element attachments, so SDK visibility-based
+ * adaptiveStream is incompatible with this renderer. Simulcast and network
+ * congestion adaptation remain active; viewers request the best available layer.
+ */
+export const LIVE_VIDEO_ROOM_OPTIONS = {
+  adaptiveStream: false,
+  dynacast: true,
+} as const;
+
+/** Use the capture's short edge to match encoding budget, independent of
+ * portrait or landscape orientation. Do not treat a 480p camera as 1080p. */
+export function liveEncodingForCapture(width?: number, height?: number) {
+  if (!width || !height || !Number.isFinite(width) || !Number.isFinite(height) || width < 0 || height < 0) {
+    return VideoPresets.h720.encoding;
+  }
+  const shortEdge = Math.min(width, height);
+  if (shortEdge <= 480) return VideoPresets.h480.encoding;
+  if (shortEdge <= 720) return VideoPresets.h720.encoding;
+  return VideoPresets.h1080.encoding;
+}
+
+/** Keep the entire host frame visible on both desktop and portrait phones. */
+export const LIVE_FULL_FRAME_FIT = 'object-contain object-center';
