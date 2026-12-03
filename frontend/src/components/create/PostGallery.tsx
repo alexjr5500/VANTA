@@ -154,7 +154,7 @@ export default function PostGallery({ remaining, onClose, onBrowse, onCamera, on
         {status === 'error' && <p role="status" className="p-3 text-center text-xs">Gallery unavailable. Use Browse to select files.</p>}
       </div>
       {error && <p role="alert" className="px-3 py-2 text-sm text-red-500">{error}</p>}
-      <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-2">
+      <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-2 pb-[max(8px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))]">
         <span aria-live="polite" className="text-xs text-[var(--text-primary)]">{selected.length} / {remaining} selected</span>
         <button type="button" disabled={busy || !selected.length || selected.length > remaining} onClick={confirm} className="min-h-11 rounded-full bg-[#c9a227] px-5 text-sm font-bold text-black disabled:opacity-40">{busy ? 'Adding…' : `Add (${selected.length})`}</button>
       </div>
