@@ -3743,7 +3743,7 @@ html.vanta-native-android .vanta-creator-bottom-nav { padding-bottom: 0; }
   --chat-safe-bottom: env(safe-area-inset-bottom, 0px);
   color-scheme: dark;
 }
-.vanta-direct-chat { background: var(--background); }
+.vanta-direct-chat { box-sizing: border-box; background: var(--background); }
 html.vanta-native-global-edge :is(.vanta-messaging-theme,.vanta-direct-info-shell,.vanta-call-screen,.vanta-call-banner,.vanta-direct-media-viewer) {
   --chat-safe-top: var(--vanta-edge-safe-top, 0px);
   --chat-safe-bottom: var(--vanta-edge-safe-bottom, 0px);
@@ -3848,6 +3848,11 @@ html.light .vanta-direct-chat .vanta-bubble-own :is([class~="text-white"],[class
   background: var(--chat-chrome);
   border-color: var(--chat-border);
   color: var(--chat-ink);
+}
+/* Search results must scroll inside their own budget, not crowd out the
+   history or push the composer beyond the keyboard-adjusted viewport. */
+.vanta-direct-chat .vanta-message-search-results {
+  max-height: min(160px, calc(var(--chat-viewport-height, 100dvh) * .22));
 }
 .vanta-direct-chat .vanta-message-search input { font-size: 16px; min-height: var(--chat-target); color: var(--chat-ink); }
 .vanta-direct-chat .vanta-message-search button { min-height: var(--chat-target); min-width: var(--chat-target); color: var(--chat-ink); }
@@ -4281,6 +4286,12 @@ html.vanta-native-chat-edge.vanta-keyboard-overlap .vanta-direct-chat { padding-
 html.vanta-native-android.vanta-native-chat-edge .vanta-direct-chat .vanta-direct-selection-footer { padding-bottom: 8px; }
 html:not(.vanta-native-android) .vanta-direct-chat { padding-top: env(safe-area-inset-top, 0px); }
 html.vanta-keyboard-overlap .vanta-direct-chat :is(.vanta-direct-composer,.vanta-direct-selection-footer) { padding-bottom: 8px; }
+/* The native pane or host shell already owns the system navigation inset.
+   Do not reserve it again on the direct message composer. */
+html.vanta-native-global-edge .vanta-direct-chat .vanta-direct-composer,
+html.vanta-native-chat-edge .vanta-direct-chat .vanta-direct-composer {
+  padding-bottom: 6px !important;
+}
 
 /* Native edge-to-edge rollout: the updated APK supplies actual system-bar
    insets after the web surface opts in. Existing browser and APK layouts are
