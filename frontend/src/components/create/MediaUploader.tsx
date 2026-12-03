@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useCallback, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Upload, Image, Video, X, FileWarning, CheckCircle2, Loader2, Camera, Pencil } from 'lucide-react';
+import { Upload, Image, Video, X, FileWarning, CheckCircle2, Loader2, Camera, Pencil, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { useAuth } from '@/context/AuthContext';
@@ -62,6 +62,7 @@ export interface MediaFile {
   size: number;
   progress: number;
   uploading: boolean;
+  altText?: string;
   uploadedUrl?: string;
   uploadedId?: string;
   error?: string;
@@ -92,6 +93,7 @@ interface MediaUploaderProps {
 
 const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(function MediaUploader({ onMediaChange, maxFiles = 10, storyMode = false, openPickerOnMount = false, className, hideDropZone = false, composerPreview = false, onEditingChange, disabled = false }, ref) {
   const [mediaFiles, setMediaFiles] = useState<MediaFile[]>([]);
+  const [altId, setAltId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const editingMedia = mediaFiles.find(item => item.id === editingId);
   const [isDragging, setIsDragging] = useState(false);
@@ -345,7 +347,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
     // A new identity prevents late callbacks from replacing the edited image.
     const replacement: MediaFile = {
       id: 'media_edit_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9),
-      file, name: file.name, type: 'image', size: file.size,
+      file, name: file.name, type: 'image', size: file.size, altText: target.altText,
       url: URL.createObjectURL(file), progress: 0, uploading: true,
     };
     abortControllers.current.get(target.id)?.abort();
@@ -355,6 +357,17 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
     if (target.uploadedId) void apiDelete(`/api/upload/files/${target.uploadedId}`, token ?? undefined).catch(() => {});
     void uploadFileToServer(replacement);
     closeEditor();
+  };
+
+  const moveAttachment = (id: string, delta: number) => {
+    setMediaFiles(previous => {
+      const index = previous.findIndex(item => item.id === id);
+      const nextIndex = index + delta;
+      if (index < 0 || nextIndex < 0 || nextIndex >= previous.length) return previous;
+      const next = [...previous];
+      [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+      return next;
+    });
   };
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
@@ -515,7 +528,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
       {mediaFiles.length > 0 && (
         <div className="grid grid-cols-2  gap-2">
           <AnimatePresence mode="popLayout">
-            {mediaFiles.map((media) => (
+            {mediaFiles.map((media, index) => (
                <motion.div
                 key={media.id}
                 initial={{ opacity: 0, scale: 0.9 }}
@@ -566,6 +579,11 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                     <Pencil size={16} /> Edit
                   </button>
                 )}
+
+                {composerPreview && <div className="absolute inset-x-2 bottom-2 flex items-center justify-between gap-1">
+                  {media.type === 'image' ? <button type="button" disabled={disabled} onClick={() => setAltId(media.id)} aria-label={`Describe photo ${index + 1}`} className="min-h-10 rounded-full bg-black/75 px-3 text-xs font-bold text-white">ALT{media.altText ? ' ✓' : ''}</button> : <span className="rounded-full bg-black/75 px-2 py-1 text-xs text-white">Reel</span>}
+                  <span className="rounded-full bg-black/75 px-2 py-1 text-xs text-white">{index + 1}/{mediaFiles.length}</span>
+                </div>}
 
                 {/* Error badge */}
                 {media.error && (
@@ -633,6 +651,20 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
           </AnimatePresence>
         </div>
       )}
+
+      {composerPreview && mediaFiles.length > 1 && <div className="space-y-1" aria-label="Attachment order">
+        {mediaFiles.map((media, index) => <div key={media.id} className="flex min-w-0 items-center gap-1 rounded-lg border border-[var(--border)] px-2">
+          <span className="min-w-0 flex-1 truncate text-xs">{index + 1}. {media.name}</span>
+          <button type="button" disabled={disabled || index === 0} onClick={() => moveAttachment(media.id, -1)} aria-label={`Move attachment ${index + 1} earlier`} className="grid h-11 w-11 place-items-center text-[#c9a227] disabled:opacity-30"><ChevronLeft size={20} /></button>
+          <button type="button" disabled={disabled || index === mediaFiles.length - 1} onClick={() => moveAttachment(media.id, 1)} aria-label={`Move attachment ${index + 1} later`} className="grid h-11 w-11 place-items-center text-[#c9a227] disabled:opacity-30"><ChevronRight size={20} /></button>
+        </div>)}
+      </div>}
+      {composerPreview && altId && mediaFiles.some(media => media.id === altId) && <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3" aria-label="Photo description">
+        <label className="block text-sm font-semibold" htmlFor="post-photo-alt">Describe this image</label>
+        <p className="my-1 text-xs text-[var(--text-muted)]">Help people using screen readers understand the photo.</p>
+        <textarea id="post-photo-alt" disabled={disabled} maxLength={1000} rows={4} value={mediaFiles.find(media => media.id === altId)?.altText || ''} onChange={event => { const value = event.target.value; setMediaFiles(previous => previous.map(media => media.id === altId ? { ...media, altText: value } : media)); }} className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 text-sm" />
+        <div className="flex items-center justify-between"><span className="text-xs text-[var(--text-muted)]">{mediaFiles.find(media => media.id === altId)?.altText?.length || 0}/1000</span><button type="button" onClick={() => setAltId(null)} className="min-h-10 rounded-full bg-[#c9a227] px-4 text-sm font-bold text-black">Done</button></div>
+      </section>}
 
       {/* Upload all complete message */}
       {!composerPreview && mediaFiles.length > 0 && mediaFiles.every((f) => f.progress === 100 && !f.error) && (
