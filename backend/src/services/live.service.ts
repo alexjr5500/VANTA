@@ -3,6 +3,7 @@ import { prisma } from "../prisma";
 import { cacheService, CACHE_KEYS, CACHE_TTL } from "./cache.service";
 import { dbPerformanceTracker } from "./monitoring.service";
 import { liveKitService } from "./livekit.service";
+import { TrackSource } from '@livekit/protocol';
 import { notificationService } from "./notification.service";
 import { BADGE_USER_SELECT, enrichPublicUser, enrichItemAuthors } from "./public-verification";
 
@@ -18,6 +19,7 @@ import { BADGE_USER_SELECT, enrichPublicUser, enrichItemAuthors } from "./public
 //   * the LiveKit room is closed
 //   * the host can immediately start a new Live afterwards
 export const LIVE_HEARTBEAT_TIMEOUT_MS = 30_000;
+export const LIVE_START_TIMEOUT_MS = 90_000;
 /** How often the server-side sweeper looks for expired sessions. */
 export const LIVE_SESSION_SWEEP_INTERVAL_MS = 10_000;
 
@@ -55,12 +57,14 @@ export class LiveService {
   }
 
   async getActiveStreams(cursor?: string, limit: number = 20, viewerId?: string) {
-    const result = await cacheService.getOrSet(CACHE_KEYS.LIVE_STREAMS, async () => {
+    // Discovery must not reuse a page cached for a different cursor/limit.
+    limit = Math.min(Math.max(Math.trunc(limit) || 20, 1), 50);
+    const result = await (async () => {
       const queryStart = Date.now();
       
       const streams = await prisma.liveStream.findMany({
         where: { active: true, status: "LIVE", moderationRemovedAt: null },
-        orderBy: { viewerCount: "desc" },
+        orderBy: [{ viewerCount: "desc" }, { id: "desc" }],
         take: limit + 1,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
         include: {
@@ -72,9 +76,11 @@ export class LiveService {
 
       dbPerformanceTracker.trackQuery('LiveStream', Date.now() - queryStart, 'findManyActive');
 
-      const nextCursor = streams.length > limit ? streams.pop()?.id : undefined;
-      return { items: streams.map((s) => this.serializeStream(s)), nextCursor };
-    }, CACHE_TTL.SHORT);
+      const hasMore = streams.length > limit;
+      const page = streams.slice(0, limit);
+      const nextCursor = hasMore ? page[page.length - 1]?.id : undefined;
+      return { items: page.map((s) => this.serializeStream(s)), nextCursor };
+    })();
     const visibleItems = await this.filterVisibleStreams(result.items, viewerId);
     return { ...result, items: visibleItems };
   }
@@ -97,7 +103,7 @@ export class LiveService {
       
       return this.serializeStream(stream);
     }, CACHE_TTL.SHORT);
-    if (!stream) return null;
+    if (!stream || (stream.status === 'STARTING' && stream.hostId !== viewerId)) return null;
     const [visible] = await this.filterVisibleStreams([stream], viewerId);
     return visible || null;
   }
@@ -113,23 +119,25 @@ export class LiveService {
     allowGuests?: boolean,
     language?: string,
     country?: string,
-    recordingEnabled?: boolean
+    recordingEnabled?: boolean,
+    deferActivation = false
   ) {
-    // Create LiveKit room
-    const roomName = liveKitService.generateRoomName(hostId);
-    await liveKitService.createRoom(roomName);
-
-    // Get host info for token
+    // Resolve the host before allocating a room; a database lookup failure
+    // must not leave a room that no session owns.
     const host = await prisma.user.findUnique({
       where: { id: hostId },
       select: { id: true, username: true, fullName: true, avatar: true },
     });
+    if (!host) throw new Error('Host not found');
+
+    const roomName = liveKitService.generateRoomName(hostId);
+    await liveKitService.createRoom(roomName);
 
     let stream;
     // LiveKit rooms of stale sessions discovered inside the transaction get
     // closed AFTER it commits (interactive transactions on the SQLite dev
     // connection must not issue nested non-tx prisma calls).
-    const staleRoomCleanups: string[] = [];
+    const staleCleanups: Array<{ id: string; room?: string | null }> = [];
     try {
       // Ensure the StreamCategory row exists before the create, because
       // `categoryName` is a foreign key to StreamCategory. Without this, going
@@ -153,8 +161,8 @@ export class LiveService {
         // it and create two active sessions for one host (only one heartbeat
         // would ever be sent, leaving an orphaned "active" session).
         const existing = await tx.liveStream.findFirst({
-          where: { hostId, active: true, status: 'LIVE', moderationRemovedAt: null },
-          select: { id: true, lastHostHeartbeat: true, startedAt: true, liveKitRoom: true },
+          where: { hostId, moderationRemovedAt: null, OR: [{ active: true, status: 'LIVE' }, { active: false, status: 'STARTING' }] },
+          select: { id: true, status: true, lastHostHeartbeat: true, startedAt: true, liveKitRoom: true },
         });
         if (existing) {
           // Never trust a bare `active = true` flag: if the previous session's
@@ -162,7 +170,7 @@ export class LiveService {
           // cleaned up first, otherwise the host would be permanently blocked
           // from going Live again after a crash / disconnect.
           const heartbeat = existing.lastHostHeartbeat || existing.startedAt || new Date(0);
-          if (Date.now() - new Date(heartbeat).getTime() <= LIVE_HEARTBEAT_TIMEOUT_MS) {
+          if (Date.now() - new Date(heartbeat).getTime() <= (existing.status === 'STARTING' ? LIVE_START_TIMEOUT_MS : LIVE_HEARTBEAT_TIMEOUT_MS)) {
             throw new Error('You already have an active livestream');
           }
           // Stale session: mark it ended inside the transaction (the viewer
@@ -171,7 +179,7 @@ export class LiveService {
             where: { id: existing.id },
             data: { active: false, status: 'ENDED', endedAt: new Date(), lastHostHeartbeat: new Date() },
           });
-          if (existing.liveKitRoom) staleRoomCleanups.push(existing.liveKitRoom);
+          staleCleanups.push({ id: existing.id, room: existing.liveKitRoom });
         }
 
         try {
@@ -189,9 +197,9 @@ export class LiveService {
               country,
               recordingEnabled: recordingEnabled ?? false,
               liveKitRoom: roomName,
-              status: 'LIVE',
-              active: true,
-              startedAt: new Date(),
+              status: deferActivation ? 'STARTING' : 'LIVE',
+              active: !deferActivation,
+              startedAt: deferActivation ? null : new Date(),
               lastHostHeartbeat: new Date(),
               viewerCount: 0,
               peakViewers: 0,
@@ -220,9 +228,9 @@ export class LiveService {
                 country,
                 recordingEnabled: recordingEnabled ?? false,
                 liveKitRoom: roomName,
-                status: 'LIVE',
-                active: true,
-                startedAt: new Date(),
+                status: deferActivation ? 'STARTING' : 'LIVE',
+                active: !deferActivation,
+                startedAt: deferActivation ? null : new Date(),
                 lastHostHeartbeat: new Date(),
                 viewerCount: 0,
                 peakViewers: 0,
@@ -244,26 +252,66 @@ export class LiveService {
 
     // A stale session was discovered inside the transaction: close its LiveKit
     // room and drop its viewer roster now that the commit has succeeded.
-    if (staleRoomCleanups.length) {
-      await Promise.allSettled(staleRoomCleanups.map((r) => liveKitService.closeRoom(r)));
-    }
+    await Promise.allSettled(staleCleanups.flatMap(({ id, room }) => [
+      prisma.streamViewer.deleteMany({ where: { streamId: id } }),
+      cacheService.del(CACHE_KEYS.LIVE_STREAM(id)),
+      ...(room ? [liveKitService.closeRoom(room)] : []),
+    ]));
 
     // Invalidate streams cache (new session created, so the old cached copy for
     // any stale session is also obsolete).
     await cacheService.del(CACHE_KEYS.LIVE_STREAMS);
 
-    const followers = await prisma.streamFollower.findMany({
-      where: { streamerId: hostId },
-      select: { followerId: true },
-    });
-    notificationService.notifyLiveStarted(
-      followers.map(({ followerId }) => followerId),
-      host?.username || hostId,
-      stream.id,
-      stream.title,
-    ).catch((error) => console.error('Failed to notify livestream followers:', error));
-    
+    if (!deferActivation) await this.notifyStarted(hostId, host.username || hostId, stream.id, stream.title);
     return stream;
+  }
+
+  private async notifyStarted(hostId: string, username: string, streamId: string, title: string) {
+    // A notification dependency must not make a committed session look like
+    // a failed start to its host.
+    try {
+      const followers = await prisma.streamFollower.findMany({
+        where: { streamerId: hostId },
+        select: { followerId: true },
+      });
+      void notificationService.notifyLiveStarted(
+        followers.map(({ followerId }) => followerId),
+        username,
+        streamId,
+        title,
+      ).catch((error) => console.error('Failed to notify livestream followers:', error));
+    } catch (error) {
+      console.error('Failed to look up livestream followers:', error);
+    }
+  }
+
+  /** A pending broadcast is not discoverable until the media server verifies publication. */
+  async confirmStreamReady(streamId: string, hostId: string, cameraRequired: boolean) {
+    const stream = await prisma.liveStream.findUnique({ where: { id: streamId, moderationRemovedAt: null } });
+    if (!stream || stream.hostId !== hostId) throw new Error('Stream not found or unauthorized');
+    if (stream.active && stream.status === 'LIVE') return stream;
+    if (stream.status !== 'STARTING' || !stream.liveKitRoom) throw new Error('Stream is no longer starting');
+    const participants = await liveKitService.listParticipants(stream.liveKitRoom);
+    const host = participants.find(p => p.identity === hostId);
+    const hasTrack = (source: TrackSource) => host?.tracks?.some((t: { source: TrackSource; muted?: boolean }) => t.source === source && !t.muted);
+    if (!hasTrack(TrackSource.MICROPHONE) || (cameraRequired && !hasTrack(TrackSource.CAMERA))) throw new Error('Host media is not ready');
+    const now = new Date();
+    let ready;
+    try {
+      ready = await prisma.liveStream.update({
+        where: { id: streamId, hostId, active: false, status: 'STARTING', moderationRemovedAt: null, lastHostHeartbeat: { gte: new Date(now.getTime() - LIVE_START_TIMEOUT_MS) } },
+        data: { active: true, status: 'LIVE', startedAt: now, lastHostHeartbeat: now },
+      });
+    } catch (error) {
+      if ((error as { code?: string })?.code !== 'P2025') throw error;
+      const current = await prisma.liveStream.findUnique({ where: { id: streamId, moderationRemovedAt: null } });
+      if (current?.active && current.status === 'LIVE' && current.hostId === hostId) return current;
+      throw new Error('Stream is no longer starting');
+    }
+    await Promise.allSettled([cacheService.del(CACHE_KEYS.LIVE_STREAMS), cacheService.del(CACHE_KEYS.LIVE_STREAM(streamId))]);
+    const owner = await prisma.user.findUnique({ where: { id: hostId }, select: { username: true } }).catch(() => null);
+    await this.notifyStarted(hostId, owner?.username || hostId, ready.id, ready.title);
+    return ready;
   }
 
   async endStream(streamId: string, hostId: string) {
@@ -274,6 +322,7 @@ export class LiveService {
     if (!stream) throw new Error("Stream not found");
     if (stream.hostId !== hostId) throw new Error("Unauthorized");
 
+    if (stream.status !== 'STARTING' && (!stream.active || stream.status !== 'LIVE')) return stream;
     return this.finishStream(stream);
   }
 
@@ -282,19 +331,27 @@ export class LiveService {
    * stale-session sweeper. Marks the session ended, closes the LiveKit room
    * (if any) and invalidates the active-streams caches.
    */
-  private async finishStream(stream: { id: string; startedAt?: Date | null; liveKitRoom?: string | null }) {
+  private async finishStream(stream: { id: string; startedAt?: Date | null; liveKitRoom?: string | null; status?: string }, staleCutoff?: Date) {
     // Calculate duration
     const duration = stream.startedAt
       ? Math.floor((Date.now() - stream.startedAt.getTime()) / 1000)
       : 0;
 
-    // Close LiveKit room
-    if (stream.liveKitRoom) {
-      await liveKitService.closeRoom(stream.liveKitRoom).catch(() => undefined);
-    }
-
+    // Commit the authoritative end before closing the media room. A stale
+    // sweep uses a conditional write, so a recovered heartbeat wins the race.
     const updated = await prisma.liveStream.update({
-      where: { id: stream.id },
+      where: {
+        id: stream.id,
+        moderationRemovedAt: null,
+        ...(staleCutoff ? {
+          active: stream.status !== 'STARTING',
+          status: stream.status === 'STARTING' ? 'STARTING' : 'LIVE',
+          OR: [
+            { lastHostHeartbeat: { lt: staleCutoff } },
+            { lastHostHeartbeat: null, startedAt: { lt: staleCutoff } },
+          ],
+        } : {}),
+      },
       data: {
         active: false,
         status: 'ENDED',
@@ -303,6 +360,10 @@ export class LiveService {
         duration,
       },
     });
+
+    if (stream.liveKitRoom) {
+      await liveKitService.closeRoom(stream.liveKitRoom).catch(() => undefined);
+    }
 
     // Tear down the viewer roster for the ended session: the per-viewer
     // membership rows served their purpose (unique join dedup + live counts)
@@ -327,9 +388,18 @@ export class LiveService {
     const stream = await prisma.liveStream.findUnique({
       where: { id: streamId, moderationRemovedAt: null },
     });
-    if (!stream || !stream.active || stream.status !== 'LIVE') return null;
-    const ended = await this.finishStream(stream);
-    return { ...ended, reason: 'host_timeout' as const };
+    if (!stream || (stream.status !== 'STARTING' && (!stream.active || stream.status !== 'LIVE'))) return null;
+    const cutoff = new Date(Date.now() - (stream.status === 'STARTING' ? LIVE_START_TIMEOUT_MS : LIVE_HEARTBEAT_TIMEOUT_MS));
+    const heartbeat = stream.lastHostHeartbeat ?? stream.startedAt;
+    if (!heartbeat || heartbeat >= cutoff) return null;
+    try {
+      const ended = await this.finishStream(stream, cutoff);
+      return { ...ended, reason: 'host_timeout' as const };
+    } catch (error) {
+      // Prisma P2025: the row is no longer stale (or no longer active).
+      if ((error as { code?: string })?.code === 'P2025') return null;
+      throw error;
+    }
   }
 
   /**
@@ -342,7 +412,7 @@ export class LiveService {
       where: { id: streamId, moderationRemovedAt: null },
     });
     if (!stream) throw new Error('Stream not found');
-    if (!stream.active || stream.status !== 'LIVE') {
+    if (stream.status !== 'STARTING' && (!stream.active || stream.status !== 'LIVE')) {
       return { ...stream, alreadyEnded: true };
     }
     return this.finishStream(stream);
@@ -411,11 +481,10 @@ export class LiveService {
     const cutoff = new Date(Date.now() - LIVE_HEARTBEAT_TIMEOUT_MS);
     const stale = await prisma.liveStream.findMany({
       where: {
-        active: true,
-        status: 'LIVE',
+        moderationRemovedAt: null,
         OR: [
-          { lastHostHeartbeat: { lt: cutoff } },
-          { lastHostHeartbeat: null, startedAt: { lt: cutoff } },
+          { active: true, status: 'LIVE', OR: [{ lastHostHeartbeat: { lt: cutoff } }, { lastHostHeartbeat: null, startedAt: { lt: cutoff } }] },
+          { active: false, status: 'STARTING', lastHostHeartbeat: { lt: new Date(Date.now() - LIVE_START_TIMEOUT_MS) } },
         ],
       },
       select: { id: true, hostId: true, liveKitRoom: true },
@@ -648,6 +717,7 @@ export class LiveService {
         ? [{ totalViewers: 'desc' }, { viewerCount: 'desc' }]
         : [{ viewerCount: 'desc' }, { createdAt: 'desc' }];
 
+    orderBy.push({ id: 'desc' });
     const streams = await prisma.liveStream.findMany({
       where,
       orderBy,
@@ -660,8 +730,9 @@ export class LiveService {
       },
     });
 
-    const nextCursor = streams.length > limit ? streams.pop()?.id : undefined;
-    const visibleStreams = await this.filterVisibleStreams(streams, viewerId);
+    const page = streams.slice(0, limit);
+    const nextCursor = streams.length > limit ? page[page.length - 1]?.id : undefined;
+    const visibleStreams = await this.filterVisibleStreams(page, viewerId);
     return { items: visibleStreams.map((s) => this.serializeStream(s)), nextCursor };
   }
 
@@ -688,7 +759,7 @@ export class LiveService {
     const stream = await prisma.liveStream.findUnique({ where: { id: streamId, moderationRemovedAt: null } });
     if (!stream) throw new Error('Stream not found');
     if (stream.hostId !== hostId) throw new Error('Unauthorized');
-    if (stream.active || stream.status === 'LIVE') throw new Error('End the livestream before deleting it');
+    if (stream.active || stream.status === 'LIVE' || stream.status === 'STARTING') throw new Error('End the livestream before deleting it');
     await prisma.liveStream.delete({ where: { id: streamId, moderationRemovedAt: null } });
     await Promise.all([cacheService.del(CACHE_KEYS.LIVE_STREAMS), cacheService.del(CACHE_KEYS.LIVE_STREAM(streamId))]);
   }
@@ -890,9 +961,9 @@ export class LiveService {
   async getHostToken(streamId: string, hostId: string) {
     const stream = await prisma.liveStream.findUnique({ 
       where: { id: streamId, moderationRemovedAt: null },
-      select: { liveKitRoom: true, hostId: true },
+      select: { liveKitRoom: true, hostId: true, active: true, status: true },
     });
-    if (!stream || !stream.liveKitRoom) throw new Error("Stream not found");
+    if (!stream || !stream.liveKitRoom || (stream.status !== 'STARTING' && (!stream.active || stream.status !== 'LIVE'))) throw new Error("Stream not found or no longer live");
     if (stream.hostId !== hostId) throw new Error("Unauthorized");
 
     const user = await prisma.user.findUnique({

@@ -1,4 +1,5 @@
 import { LiveService } from '../services/live.service';
+import { TrackSource } from '@livekit/protocol';
 import { liveKitService } from '../services/livekit.service';
 import { prisma } from '../prisma';
 
@@ -68,6 +69,7 @@ jest.mock('../services/livekit.service', () => ({
     generateRoomName: jest.fn().mockReturnValue('vanta_host1_test'),
     createRoom: jest.fn().mockResolvedValue({ roomName: 'vanta_host1_test' }),
     generateHostToken: jest.fn().mockReturnValue('host-token'),
+    listParticipants: jest.fn().mockResolvedValue([]),
     closeRoom: jest.fn().mockResolvedValue(undefined),
   },
 }));
@@ -111,6 +113,7 @@ describe('LiveService', () => {
       },
     }));
     (prisma.liveStream.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.user.findUnique as jest.Mock).mockResolvedValue(mockStream.host);
     (prisma.userSettings.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.follow.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.streamFollower.findMany as jest.Mock).mockResolvedValue([]);
@@ -122,12 +125,71 @@ describe('LiveService', () => {
   });
 
   describe('startStream', () => {
+    test('does not allocate a room if host lookup fails', async () => {
+      (prisma.user.findUnique as jest.Mock).mockRejectedValueOnce(new Error('database unavailable'));
+      await expect(liveService.startStream('host1', 'Test', 'Just Chatting')).rejects.toThrow('database unavailable');
+      expect(liveKitService.createRoom).not.toHaveBeenCalled();
+    });
+    test('closes the allocated room if session creation fails', async () => {
+      (prisma.liveStream.create as jest.Mock).mockRejectedValueOnce(new Error('database write failed'));
+      await expect(liveService.startStream('host1', 'Test', 'Just Chatting')).rejects.toThrow('database write failed');
+      expect(liveKitService.closeRoom).toHaveBeenCalledWith('vanta_host1_test');
+    });
+    test('returns a committed session even if follower lookup fails', async () => {
+      (prisma.liveStream.create as jest.Mock).mockResolvedValue(mockStream);
+      (prisma.streamFollower.findMany as jest.Mock).mockRejectedValueOnce(new Error('notifications unavailable'));
+      await expect(liveService.startStream('host1', 'Test', 'Just Chatting')).resolves.toMatchObject({ id: 'stream1', active: true });
+      expect(liveKitService.closeRoom).not.toHaveBeenCalled();
+    });
+
     test('should start a new stream', async () => {
       (prisma.liveStream.create as jest.Mock).mockResolvedValue(mockStream);
       (prisma.user.findUnique as jest.Mock).mockResolvedValue(mockStream.host);
 
       const result = await liveService.startStream('host1', 'Test Stream', 'Just Chatting');
       expect(result.active).toBe(true);
+    });
+  });
+
+  describe('stream readiness', () => {
+    const pending = { ...mockStream, active: false, status: 'STARTING', startedAt: null, lastHostHeartbeat: new Date() };
+    test('prepares an undiscoverable session without notifying followers', async () => {
+      (prisma.liveStream.create as jest.Mock).mockResolvedValue(pending);
+      await expect(liveService.startStream('host1', 'Test', 'Just Chatting', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, true)).resolves.toMatchObject({ active: false, status: 'STARTING' });
+      expect(prisma.liveStream.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ active: false, status: 'STARTING', startedAt: null }) }));
+      expect(prisma.streamFollower.findMany).not.toHaveBeenCalled();
+    });
+    test('rejects viewer tokens and permits only the owner host token during preparation', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(pending);
+      await expect(liveService.getViewerToken('stream1', 'viewer1')).rejects.toThrow('no longer live');
+      await expect(liveService.getHostToken('stream1', 'viewer1')).rejects.toThrow('Unauthorized');
+      await expect(liveService.getHostToken('stream1', 'host1')).resolves.toBe('host-token');
+    });
+    test('does not activate until host camera and microphone are published', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(pending);
+      (liveKitService.listParticipants as jest.Mock).mockResolvedValueOnce([{ identity: 'host1', tracks: [{ source: TrackSource.MICROPHONE }] }]);
+      await expect(liveService.confirmStreamReady('stream1', 'host1', true)).rejects.toThrow('Host media is not ready');
+      expect(prisma.liveStream.update).not.toHaveBeenCalled();
+    });
+    test('activates verified media and notifies followers after the write', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(pending);
+      (liveKitService.listParticipants as jest.Mock).mockResolvedValueOnce([{ identity: 'host1', tracks: [{ source: TrackSource.MICROPHONE }, { source: TrackSource.CAMERA }] }]);
+      (prisma.liveStream.update as jest.Mock).mockResolvedValue(mockStream);
+      await expect(liveService.confirmStreamReady('stream1', 'host1', true)).resolves.toMatchObject({ active: true, status: 'LIVE' });
+      expect(prisma.liveStream.update).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ status: 'STARTING', active: false }), data: expect.objectContaining({ active: true, status: 'LIVE' }) }));
+      expect(prisma.streamFollower.findMany).toHaveBeenCalled();
+    });
+    test('cancels an unpublished session', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(pending);
+      (prisma.liveStream.update as jest.Mock).mockResolvedValue({ ...pending, status: 'ENDED' });
+      await expect(liveService.endStream('stream1', 'host1')).resolves.toMatchObject({ active: false, status: 'ENDED' });
+      expect(liveKitService.closeRoom).toHaveBeenCalledWith(pending.liveKitRoom);
+    });
+    test('sweeps abandoned preparations but retains recent ones', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValueOnce(pending).mockResolvedValueOnce({ ...pending, lastHostHeartbeat: new Date(Date.now() - 100_000) });
+      (prisma.liveStream.update as jest.Mock).mockResolvedValue({ ...pending, status: 'ENDED' });
+      await expect(liveService.endStaleStream('stream1')).resolves.toBeNull();
+      await expect(liveService.endStaleStream('stream1')).resolves.toMatchObject({ status: 'ENDED' });
     });
   });
 
@@ -138,6 +200,14 @@ describe('LiveService', () => {
 
       const result = await liveService.endStream('stream1', 'host1');
       expect(result.active).toBe(false);
+    });
+
+    test('does not rewrite an already ended session on repeat end', async () => {
+      const ended = { ...mockStream, active: false, status: 'ENDED' };
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(ended);
+      await expect(liveService.endStream('stream1', 'host1')).resolves.toEqual(ended);
+      expect(prisma.liveStream.update).not.toHaveBeenCalled();
+      expect(liveKitService.closeRoom).not.toHaveBeenCalled();
     });
 
     test('should throw for non-existent stream', async () => {
@@ -154,6 +224,18 @@ describe('LiveService', () => {
   });
 
   describe('getActiveStreams', () => {
+    test('uses the last returned item as the cursor and fetches each page independently', async () => {
+      (prisma.liveStream.findMany as jest.Mock)
+        .mockResolvedValueOnce([{ ...mockStream, id: 'a' }, { ...mockStream, id: 'b' }, { ...mockStream, id: 'c' }])
+        .mockResolvedValueOnce([{ ...mockStream, id: 'c' }]);
+      const first = await liveService.getActiveStreams(undefined, 2);
+      expect(first.nextCursor).toBe('b');
+      expect(first.items.map(item => item.id)).toEqual(['a', 'b']);
+      const second = await liveService.getActiveStreams(first.nextCursor, 2);
+      expect(second.items.map(item => item.id)).toEqual(['c']);
+      expect(prisma.liveStream.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: { id: 'b' }, skip: 1 }));
+    });
+
     test('hides active streams when the host disables live-stream visibility', async () => {
       (prisma.liveStream.findMany as jest.Mock).mockResolvedValue([mockStream]);
       (prisma.userSettings.findMany as jest.Mock).mockResolvedValue([
@@ -210,6 +292,20 @@ describe('LiveService', () => {
   });
 
   describe('joinStream', () => {
+    test('does not join an ended stream', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, active: false, status: 'ENDED' });
+      await expect(liveService.joinStream('stream1', 'viewer1')).rejects.toThrow('Stream is not live');
+      expect(prisma.streamViewer.create).not.toHaveBeenCalled();
+    });
+    test('does not increment total viewers for an existing membership', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(mockStream);
+      (prisma.streamViewer.findUnique as jest.Mock).mockResolvedValue({ userId: 'viewer1' });
+      (prisma.streamViewer.count as jest.Mock).mockResolvedValue(1);
+      await expect(liveService.joinStream('stream1', 'viewer1')).resolves.toBe(1);
+      expect(prisma.streamViewer.create).not.toHaveBeenCalled();
+      expect(prisma.liveStream.update).not.toHaveBeenCalled();
+    });
+
     test('should increment viewer count on join', async () => {
       (prisma.streamViewer.findUnique as jest.Mock).mockResolvedValue(null);
       (prisma.streamViewer.create as jest.Mock).mockResolvedValue({});
@@ -379,6 +475,22 @@ describe('LiveService', () => {
   });
 
   describe('endStaleStream / sweepStaleLiveStreams', () => {
+    test('does not terminate a host that has resumed heartbeats', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, lastHostHeartbeat: new Date() });
+      await expect(liveService.endStaleStream('stream1')).resolves.toBeNull();
+      expect(prisma.liveStream.update).not.toHaveBeenCalled();
+      expect(liveKitService.closeRoom).not.toHaveBeenCalled();
+    });
+    test('does not close media if heartbeat wins the conditional end race', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, lastHostHeartbeat: new Date(Date.now() - 60_000) });
+      (prisma.liveStream.update as jest.Mock).mockRejectedValueOnce(Object.assign(new Error('No matching stale row'), { code: 'P2025' }));
+      await expect(liveService.endStaleStream('stream1')).resolves.toBeNull();
+      expect(prisma.liveStream.update).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ active: true, status: 'LIVE', OR: expect.any(Array) }),
+      }));
+      expect(liveKitService.closeRoom).not.toHaveBeenCalled();
+    });
+
     test('endStaleStream ends an abandoned session and closes the LiveKit room', async () => {
       const stale = { ...mockStream, startedAt: new Date(Date.now() - 120_000) };
       (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(stale);
@@ -416,10 +528,11 @@ describe('LiveService', () => {
       (prisma.liveStream.findMany as jest.Mock).mockResolvedValue([]);
       await liveService.sweepStaleLiveStreams();
       const where = (prisma.liveStream.findMany as jest.Mock).mock.calls[0][0].where;
-      expect(where.active).toBe(true);
-      expect(where.status).toBe('LIVE');
-      expect(where.OR[0].lastHostHeartbeat.lt).toBeInstanceOf(Date);
-      expect(where.OR[1].lastHostHeartbeat).toBeNull();
+      expect(where.OR[0].active).toBe(true);
+      expect(where.OR[0].status).toBe('LIVE');
+      expect(where.OR[0].OR[0].lastHostHeartbeat.lt).toBeInstanceOf(Date);
+      expect(where.OR[0].OR[1].lastHostHeartbeat).toBeNull();
+      expect(where.OR[1].status).toBe('STARTING');
     });
   });
 
@@ -459,6 +572,7 @@ describe('LiveService', () => {
       // The ghost LiveKit room is closed after the transaction commits, and the
       // host can immediately go Live again.
       expect(liveKitService.closeRoom).toHaveBeenCalledWith('vanta_ghost');
+      expect(prisma.streamViewer.deleteMany).toHaveBeenCalledWith({ where: { streamId: 'stream1' } });
       expect(prisma.liveStream.create).toHaveBeenCalledTimes(1);
     });
 
