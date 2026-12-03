@@ -801,6 +801,13 @@ export class UserService {
       settings.language = language;
     }
 
+    if(data.contentLanguages!==undefined){
+      const values:unknown=data.contentLanguages;
+      const supported=['en','fr','es','pt','ar','de','it','tr','ru','hi','ur','bn','id','vi','th','zh','zh-TW','ja','ko'];
+      if(!Array.isArray(values)||values.length>supported.length||values.some(value=>typeof value!=='string'||!supported.includes(value)))throw new Error('Invalid content languages');
+      settings.contentLanguages=[...new Set(values)];
+    }
+
     for (const key of ['readReceipts', 'activityStatus', 'typingIndicators', 'messagePreviews', 'chatNotifications'] as const) {
       if (data[key] !== undefined) {
         if (typeof data[key] !== 'boolean') throw new Error(`Invalid boolean preference: ${key}`);
