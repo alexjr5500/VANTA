@@ -15,9 +15,10 @@ const TIMEZONE_STORAGE_KEY = 'vanta-timezone';
  * 3. Geolocation (IP-based, optional)
  * 4. Default locale
  */
-export async function detectLocale(): Promise<Locale> {
+export async function detectLocale(): Promise<Locale|'system'> {
   // 1. Check stored preference first
   const stored = getStoredLocale();
+  if(stored==='system')return 'system';
   if (stored && isValidLocale(stored)) {
     return stored;
   }
@@ -57,10 +58,10 @@ export function detectBrowserLocale(): Locale | null {
 /**
  * Store the user's locale preference
  */
-export function storeLocale(locale: Locale): void {
+export function storeLocale(locale: Locale, preference: Locale|'system'=locale): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+    localStorage.setItem(LOCALE_STORAGE_KEY, preference);
     // Also set a cookie for server-side detection
     document.cookie = `NEXT_LOCALE=${locale}; path=/; max-age=${365 * 24 * 60 * 60}; SameSite=Lax`;
   } catch {

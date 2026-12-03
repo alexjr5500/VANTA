@@ -4,6 +4,9 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import androidx.browser.customtabs.CustomTabsIntent
 import android.app.Activity
+import android.app.AlertDialog
+import android.app.usage.StorageStatsManager
+import android.os.storage.StorageManager
 import android.app.Dialog
 import android.Manifest
 import android.content.pm.PackageManager
@@ -18,6 +21,9 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.StatFs
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -1117,6 +1123,72 @@ class MainActivity : Activity() {
     }
 
     inner class VantaNativeSettingsBridge {
+        // Read-only connection hint; no network identifiers or location are returned.
+        @JavascriptInterface
+        fun isWifiConnected(nonce: String?): Boolean {
+            if (nonce != nativeSettingsNonce || !galleryPageTrusted) return false
+            return runCatching {
+                val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                val capabilities = manager.getNetworkCapabilities(manager.activeNetwork)
+                capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true &&
+                    !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            }.getOrDefault(false)
+        }
+
+        @JavascriptInterface
+        fun requestDeviceStorage(nonce: String?, requestId: String?) {
+            if (nonce != nativeSettingsNonce || !galleryPageTrusted || requestId.isNullOrBlank() ||
+                !requestId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) return
+            runOnUiThread {
+                if (destroying || isFinishing || !galleryPageTrusted || !::webView.isInitialized || !isTrustedPage(webView.url)) return@runOnUiThread
+                if (Uri.parse(webView.url).path != "/settings/device") return@runOnUiThread
+                val detail = JSONObject().apply {
+                    put("requestId", requestId)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) runCatching {
+                        val storage = getSystemService(Context.STORAGE_SERVICE) as StorageManager
+                        val manager = getSystemService(Context.STORAGE_STATS_SERVICE) as StorageStatsManager
+                        val uuid = storage.getUuidForPath(filesDir)
+                        put("appCacheBytes", manager.queryStatsForUid(uuid, android.os.Process.myUid()).cacheBytes)
+                    }
+                    runCatching {
+                        val stats = StatFs(filesDir.absolutePath)
+                        put("total", stats.totalBytes)
+                        put("available", stats.availableBytes)
+                    }
+                }
+                webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('vanta-device-storage',{detail:" + detail.toString() + "}));", null)
+            }
+        }
+
+        // WebView's documented resource-cache API does not clear cookies,
+        // localStorage, IndexedDB, files, accounts, or the native app's data.
+        @JavascriptInterface
+        fun clearHttpCache(nonce: String?, requestId: String?) {
+            if (nonce != nativeSettingsNonce || !galleryPageTrusted || requestId.isNullOrBlank() ||
+                !requestId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) return
+            runOnUiThread {
+                if (destroying || isFinishing || !galleryPageTrusted || !::webView.isInitialized || !isTrustedPage(webView.url)) return@runOnUiThread
+                if (Uri.parse(webView.url).path != "/settings/device") return@runOnUiThread
+                val original = webView
+                fun reply(ok: Boolean) {
+                    if (destroying || isFinishing || original !== webView || !galleryPageTrusted || !isTrustedPage(original.url) ||
+                        Uri.parse(original.url).path != "/settings/device") return
+                    val detail = JSONObject().put("requestId", requestId).put("ok", ok)
+                    original.evaluateJavascript("window.dispatchEvent(new CustomEvent('vanta-http-cache-result',{detail:" + detail.toString() + "}));", null)
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Clear VANTA network cache?")
+                    .setMessage("Cached web resources may be downloaded again. Your account, messages, drafts and downloads are kept.")
+                    .setNegativeButton("Cancel") { _, _ -> reply(false) }
+                    .setOnCancelListener { reply(false) }
+                    .setPositiveButton("Clear") { _, _ ->
+                        if (destroying || isFinishing || original !== webView || !galleryPageTrusted || !isTrustedPage(original.url) ||
+                            Uri.parse(original.url).path != "/settings/device") return@setPositiveButton
+                        reply(runCatching { original.clearCache(true) }.isSuccess)
+                    }.show()
+            }
+        }
+
         @JavascriptInterface
         fun setGlobalSystemBars(nonce: String?, active: Boolean, light: Boolean) {
             if (nonce != nativeSettingsNonce || !galleryPageTrusted) return

@@ -1,3 +1,4 @@
+import {prioritizeLanguages,viewerContentLanguages} from './content-language-ranking';
 import { sensitiveFilter, hideSensitiveForViewer } from "./sensitive-content.service";
 import { prisma } from "../prisma";
 import { feedPageKey, finishCursorPage, runFeedQueries } from "./feed-read-optimization";
@@ -197,7 +198,8 @@ export class FeedService {
 
   private async getHomeFeedCached(userId: string, cursor?: string, limit: number = 15, seed?: string) {
     const hide = await hideSensitiveForViewer(userId);
-    const cacheKey = feedPageKey(CACHE_KEYS.HOME_FEED(userId), cursor, limit, seed) + ':sensitive-v1:' + hide;
+    const languages=await viewerContentLanguages(userId);
+    const cacheKey = feedPageKey(CACHE_KEYS.HOME_FEED(userId), cursor, limit, seed) + ':sensitive-v1:' + hide + ':languages-v1:'+languages.join(',');
     
     return cacheService.getOrSet(cacheKey, async () => {
       const queryStart = Date.now();
@@ -243,10 +245,10 @@ export class FeedService {
       // present, the (already-capped) discovery bucket is deterministically
       // rotated so refreshes surface different eligible reels — no full-table
       // random sort.
-      const readTrendingVideos = async () => seededShuffle(await prisma.video.findMany({
+      const readTrendingVideos = async () => prioritizeLanguages(seededShuffle(await prisma.video.findMany({
         where: { moderationRemovedAt: null, publishStatus: 'PUBLISHED', videoUrl: { not: null }, ...sensitiveFilter(hide) },
         orderBy: [{ views: 'desc' }, { createdAt: 'desc' }],
-        take: 12,
+        take: languages.length?36:12,
         include: {
           creator: {
                 select: {
@@ -263,7 +265,7 @@ export class FeedService {
           saves: { where: { userId }, select: { id: true } },
           _count: { select: { likes: true, comments: true } },
         },
-      }), seed || '').slice(0, 8);
+      }), seed || ''),languages,v=>v.description||v.title).slice(0, 8);
 
       // 3. Posts from followed creators (most recent)
       const readFollowedPosts = () => prisma.post.findMany({
@@ -279,17 +281,17 @@ export class FeedService {
       });
 
       // 4. Trending posts (global). Seed-rotated discovery bucket (capped).
-      const readTrendingPosts = async () => seededShuffle(await prisma.post.findMany({
+      const readTrendingPosts = async () => prioritizeLanguages(seededShuffle(await prisma.post.findMany({
         where: { authorId: { notIn: followingIds }, moderationRemovedAt: null, ...sensitiveFilter(hide) },
         orderBy: [{ likes: { _count: 'desc' } }, { createdAt: 'desc' }],
-        take: 10,
+        take: languages.length?30:10,
         include: {
           ...WITH_AUTHOR,
           likes: { where: { userId }, select: { id: true } },
           saves: { where: { userId }, select: { id: true } },
           _count: { select: { likes: true, comments: true } },
         },
-      }), seed || '').slice(0, 5);
+      }), seed || ''),languages,p=>p.content).slice(0, 5);
 
       // 5. Community posts. Seed-rotated discovery bucket (capped).
       const readCommunityPosts = async () => seededShuffle(await prisma.communityPost.findMany({
@@ -346,19 +348,25 @@ export class FeedService {
           verified: true,
         },
         orderBy: [{ followers: { _count: 'desc' } }, { createdAt: 'desc' }],
-        take: 6,
+        take: languages.length?24:6,
         select: {
           id: true,
           username: true,
           fullName: true,
           avatar: true,
-          profile: { select: { avatarUrl: true } },
+          profile: { select: { avatarUrl: true, languages:true } },
           verified: true,
           bio: true,
           ...BADGE_USER_SELECT,
           _count: { select: { followers: true, posts: true } },
         },
-      }), seed || '').slice(0, 3);
+      }), seed || '').sort((a,b)=>{
+        const preferred=(raw:string|null|undefined)=>{
+          if(!languages.length||!raw)return 0;
+          try{const parsed:unknown=JSON.parse(raw);return Array.isArray(parsed)&&parsed.some(code=>typeof code==='string'&&languages.includes(code))?1:0;}catch{return 0;}
+        };
+        return preferred(b.profile?.languages)-preferred(a.profile?.languages);
+      }).slice(0, 3);
 
       // Keep pool pressure bounded to three independent reads per feed request.
       // Group order is preserved so ranking and the seeded mix stay unchanged.
@@ -660,6 +668,7 @@ export class FeedService {
 
   async getTrendingFeed(cursor?: string, limit: number = 20, userId?: string) {
     const hide = await hideSensitiveForViewer(userId);
+    const languages=await viewerContentLanguages(userId);
     const load = async () => {
       const queryStart = Date.now();
       
@@ -681,14 +690,15 @@ export class FeedService {
       dbPerformanceTracker.trackQuery('Post', Date.now() - queryStart, 'findManyTrending');
 
       const nextCursor = finishCursorPage(posts, limit);
-      return { items: posts, nextCursor };
+      return { items: prioritizeLanguages(posts,languages,p=>p.content), nextCursor };
     };
     // Only the canonical first page uses the existing shared invalidation key.
-    return hide && !cursor && limit === 20 ? cacheService.getOrSet(CACHE_KEYS.TRENDING, load, CACHE_TTL.MEDIUM) : load();
+    return !languages.length && hide && !cursor && limit === 20 ? cacheService.getOrSet(CACHE_KEYS.TRENDING, load, CACHE_TTL.MEDIUM) : load();
   }
 
   async getExploreFeed(cursor?: string, limit: number = 30, userId?: string) {
     const hide = await hideSensitiveForViewer(userId);
+    const languages=await viewerContentLanguages(userId);
     const load = async () => {
       const queryStart = Date.now();
       
@@ -725,7 +735,7 @@ export class FeedService {
 
       dbPerformanceTracker.trackQuery('Explore', Date.now() - queryStart, 'findMany');
 
-      return { posts, streams, videos };
+      return { posts:prioritizeLanguages(posts,languages,p=>p.content), streams, videos:prioritizeLanguages(videos,languages,v=>v.description||v.title) };
     };
     // Only the canonical first page uses the existing shared invalidation key.
     return hide && !cursor && limit === 30 ? cacheService.getOrSet(CACHE_KEYS.EXPLORE, load, CACHE_TTL.MEDIUM) : load();

@@ -13,6 +13,8 @@ import { cn } from '@/lib/utils';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { isVideoItem, detailPathFor } from '@/lib/feedIdentity';
 import { useContentPrefs } from '@/lib/useContentPrefs';
+import {useConfirmedWifi} from '@/lib/useConstrainedNetwork';
+import {mediaAutoplay} from '@/lib/mediaNetworkPolicy';
 import { renderTextWithLinks } from '@/lib/linkify';
 import QuoteEmbed from '@/components/social/QuoteEmbed';
 import { extractQuoteRef } from '@/lib/quotePost';
@@ -109,7 +111,8 @@ export default function FeedPostCard({ item, currentUserId, onLike, onSave, onCo
   // Feed video autoplay follows the persisted Video Autoplay preference.
   // Before localStorage hydrates it stays OFF, so default-off users never
   // see a video start on first paint.
-  const feedAutoplayOn = contentPrefsHydrated ? contentPrefs.homeAutoplay : false;
+  const wifi=useConfirmedWifi();
+  const feedAutoplayOn = contentPrefsHydrated && mediaAutoplay(contentPrefs.autoplayPolicy,wifi,contentPrefs.homeAutoplay,contentPrefs.lowerData);
   const creator = getAuthor(item);
   const creatorAvatar = creator.profile?.avatarUrl || creator.avatarUrl || creator.avatar || creator.profilePicture || '';
   const isOwn = creator.id === currentUserId;

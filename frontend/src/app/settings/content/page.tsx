@@ -23,7 +23,10 @@ import {
   useLocalPrefs,
 } from '@/components/settings/SettingsUI';
 
+import {NETWORK_POLICY_DEFAULTS} from '@/lib/mediaNetworkPolicy';
+
 const LOCAL_DEFAULTS = {
+  ...NETWORK_POLICY_DEFAULTS,
   autoplay: true,
   homeAutoplay: false,
   lowerData: false,
@@ -63,6 +66,7 @@ export default function ContentMediaSettingsPage() {
       </div>
 
       <DefaultSectionSetting area="timeline" />
+      <SettingsLink href="/settings/storage/data-usage" title="Network-specific media preferences" description="Explicit network rules override the legacy playback and quality choices below." />
       <SettingsGroup title="External links"><SettingsLink href="/settings/content/external-links" title="Open links" description="Choose how external websites open on this device" /></SettingsGroup>
       <SettingsGroup
         icon={Play}

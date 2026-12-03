@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Video } from 'lucide-react';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
-import { useConstrainedNetwork } from '@/lib/useConstrainedNetwork';
+import { useConstrainedNetwork,useConfirmedWifi } from '@/lib/useConstrainedNetwork';
+import {useContentPrefs} from '@/lib/useContentPrefs';
+import {networkPolicyAllows,reducedPublicMedia} from '@/lib/mediaNetworkPolicy';
 
 /** One attachment of a VANTA multi-media post (API shape from /api/feed). */
 export interface PostAttachment {
@@ -84,10 +86,15 @@ export default function PostMedia({
   const [playing, setPlaying] = useState(false);
   const progressRef = useRef<HTMLDivElement>(null);
   const constrained = useConstrainedNetwork();
-  const conserveFeedData = feedCompact && constrained;
-
-  const resolved = resolveMediaUrl(src);
-  const video = isVideo ?? (resolved ? isVideoSource(resolved) : false);
+  const {prefs,hydrated}=useContentPrefs();
+  const wifi=useConfirmedWifi();
+  const conserveFeedData = feedCompact && (constrained || prefs.lowerData);
+  const original=resolveMediaUrl(src);
+  const video = isVideo ?? (original ? isVideoSource(original) : false);
+  const low=hydrated&&(prefs.lowerData||!networkPolicyAllows(video?prefs.videoPolicy:prefs.imagePolicy,wifi,video?prefs.quality!=='sd':true));
+  const variant=low?reducedPublicMedia(original,video?'video':'image'):original;
+  const [failedVariant,setFailedVariant]=useState('');
+  const resolved=failedVariant===variant?original:variant;
 
   // Feed videos must stop as soon as the user starts scrolling, even when
   // autoplay is disabled and the video was started manually. Autoplay remains
@@ -169,7 +176,7 @@ export default function PostMedia({
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           onEnded={() => setPlaying(false)}
-          onError={() => setPlaying(false)}
+          onError={() => {setPlaying(false);if(resolved!==original)setFailedVariant(variant);}}
           onLoadedMetadata={(event) => {
             const element = event.currentTarget;
             // When older uploads have no generated poster, seek a tiny amount
@@ -217,6 +224,7 @@ export default function PostMedia({
       <div className="relative mx-auto aspect-[16/9] w-full overflow-hidden bg-black">
         <img
           src={resolved}
+          onError={()=>{if(resolved!==original)setFailedVariant(variant);}}
           alt={alt}
           loading="lazy"
           decoding="async"
@@ -230,6 +238,7 @@ export default function PostMedia({
   return (
     <img
       src={resolved}
+      onError={()=>{if(resolved!==original)setFailedVariant(variant);}}
       alt={alt}
       loading="lazy"
       decoding="async"

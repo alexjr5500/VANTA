@@ -1,3 +1,4 @@
+import {prioritizeLanguages,viewerContentLanguages} from './content-language-ranking';
 import { prisma } from "../prisma";
 import { cacheService, CACHE_KEYS, CACHE_TTL } from "./cache.service";
 import { BADGE_USER_SELECT, enrichPublicUser, enrichItemAuthors } from "./public-verification";
@@ -207,8 +208,9 @@ export class SearchService {
     }, CACHE_TTL.MEDIUM);
   }
 
-  async getTrending(limit: number = 10) {
-    return cacheService.getOrSet(CACHE_KEYS.TRENDING_SEARCHES, async () => {
+  async getTrending(limit: number = 10,userId?:string) {
+    const languages=await viewerContentLanguages(userId);
+    const load=async()=>{
       const [trendingPosts, trendingVideos, liveStreams] = await Promise.all([
         prisma.post.findMany({
           where: { moderationRemovedAt: null },
@@ -238,8 +240,9 @@ export class SearchService {
         }),
       ]);
 
-      return { posts: trendingPosts.map(enrichItemAuthors), videos: trendingVideos.map(enrichItemAuthors), liveStreams: liveStreams.map(enrichItemAuthors) };
-    }, CACHE_TTL.MEDIUM);
+      return { posts: prioritizeLanguages(trendingPosts,languages,p=>p.content).map(enrichItemAuthors), videos: prioritizeLanguages(trendingVideos,languages,v=>v.description||v.title).map(enrichItemAuthors), liveStreams: liveStreams.map(enrichItemAuthors) };
+    };
+    return languages.length?load():cacheService.getOrSet(CACHE_KEYS.TRENDING_SEARCHES,load,CACHE_TTL.MEDIUM);
   }
 }
 
