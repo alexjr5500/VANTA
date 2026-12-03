@@ -92,11 +92,11 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   useEffect(() => {
     if (!open) { setShowGallery(false); return; }
     setIntent(initialIntent);
+    if (postPrefill) setContent(current => current || postPrefill);
     if (initialIntent === 'photo' || initialIntent === 'video') {
       setShowGallery(true);
       return;
     }
-    if (postPrefill) setContent(current => current || postPrefill);
     if (initialIntent === 'story') return;
     const timer = setTimeout(() => textareaRef.current?.focus({ preventScroll: true }), 350);
     return () => clearTimeout(timer);
