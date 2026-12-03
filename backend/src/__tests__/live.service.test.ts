@@ -140,6 +140,14 @@ describe('LiveService', () => {
       expect(result.active).toBe(false);
     });
 
+    test('does not rewrite an already ended session on repeat end', async () => {
+      const ended = { ...mockStream, active: false, status: 'ENDED' };
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(ended);
+      await expect(liveService.endStream('stream1', 'host1')).resolves.toEqual(ended);
+      expect(prisma.liveStream.update).not.toHaveBeenCalled();
+      expect(liveKitService.closeRoom).not.toHaveBeenCalled();
+    });
+
     test('should throw for non-existent stream', async () => {
       (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(null);
 
@@ -154,6 +162,18 @@ describe('LiveService', () => {
   });
 
   describe('getActiveStreams', () => {
+    test('uses the last returned item as the cursor and fetches each page independently', async () => {
+      (prisma.liveStream.findMany as jest.Mock)
+        .mockResolvedValueOnce([{ ...mockStream, id: 'a' }, { ...mockStream, id: 'b' }, { ...mockStream, id: 'c' }])
+        .mockResolvedValueOnce([{ ...mockStream, id: 'c' }]);
+      const first = await liveService.getActiveStreams(undefined, 2);
+      expect(first.nextCursor).toBe('b');
+      expect(first.items.map(item => item.id)).toEqual(['a', 'b']);
+      const second = await liveService.getActiveStreams(first.nextCursor, 2);
+      expect(second.items.map(item => item.id)).toEqual(['c']);
+      expect(prisma.liveStream.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: { id: 'b' }, skip: 1 }));
+    });
+
     test('hides active streams when the host disables live-stream visibility', async () => {
       (prisma.liveStream.findMany as jest.Mock).mockResolvedValue([mockStream]);
       (prisma.userSettings.findMany as jest.Mock).mockResolvedValue([

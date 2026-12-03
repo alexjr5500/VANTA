@@ -254,6 +254,7 @@ export default function LiveViewerPage() {
   const phaseRef = useRef<ViewerPhase>('LOADING');
   const guestStatusRef = useRef(guestStatus);
   const loadStreamRef = useRef<() => Promise<void>>(async () => undefined);
+  const loadGenerationRef = useRef(0);
 
   const EMOJI_PALETTE = ['❤️', '💜', '🔥', '💙', '😂', '😍', '🎉', '👍', '🙌', '👏', '😭', '🥳', '✨', '💎', '🚀'];
 
@@ -364,8 +365,13 @@ export default function LiveViewerPage() {
   }, []);
 
   const handleStreamEnded = useCallback(() => {
-    if (streamIdRef.current && socketRef.current) socketRef.current.emit('leave_stream', streamIdRef.current);
-    disconnect();
+    ++loadGenerationRef.current;
+    cleanupRef.current?.();
+    cleanupRef.current = () => undefined;
+    socketRef.current = null;
+    giftSocketRef.current = null;
+    void disconnect();
+    setRemoteVideo(null);
     setPhase('ENDED');
   }, [disconnect]);
 
@@ -609,14 +615,26 @@ socket.on('guest_state', (d: any) => {
       console.error('Socket setup failed:', err);
     }
   }, [appendMessage, handleStreamEnded, toast, burstReaction, noticeJoin, user, enqueueGiftAnimation]);
-// Load stream, view as LiveKit viewer, load chat + follow status, join socket.
+  const setupSocketRef = useRef(setupSocket);
+  useEffect(() => { setupSocketRef.current = setupSocket; }, [setupSocket]);
+  // Load stream only on a route/auth change or an explicit retry, not chat rerenders.
   const loadStream = useCallback(async () => {
     if (!token || !streamIdRef.current) return;
-    loadStreamRef.current = loadStream;
+    const rid = streamIdRef.current;
+    const generation = ++loadGenerationRef.current;
+    const current = () => generation === loadGenerationRef.current && streamIdRef.current === rid;
+    cleanupRef.current?.();
+    cleanupRef.current = () => undefined;
+    socketRef.current = null;
+    giftSocketRef.current = null;
+    setRemoteVideo(null);
     setPhase('LOADING');
     setConnectError(null);
     try {
-      const data = await apiGet<StreamDetail>(`/api/live/${streamIdRef.current}`, token);
+      await disconnect();
+      if (!current()) return;
+      const data = await apiGet<StreamDetail>(`/api/live/${rid}`, token, { skipCache: true });
+      if (!current()) return;
       setStream(data);
       if (!data || !data.active || data.status !== 'LIVE' || !data.liveKitRoom) {
         setPhase('ENDED');
@@ -624,11 +642,14 @@ socket.on('guest_state', (d: any) => {
       }
       setViewers(data.viewerCount ?? 0);
 
-      const viewerConnection = await getLiveKitToken(streamIdRef.current, token, 'viewer');
+      const viewerConnection = await getLiveKitToken(rid, token, 'viewer');
+      if (!current()) return;
       await connect(viewerConnection.token, data.liveKitRoom, { camera: false, microphone: false }, viewerConnection.signalingUrl);
+      if (!current()) return;
 
-      apiGet<any>(`/api/live/${streamIdRef.current}/chat`, token, { skipCache: true })
+      apiGet<any>(`/api/live/${rid}/chat`, token, { skipCache: true })
         .then((d) => {
+          if (!current()) return;
           const messagesRaw =
             (Array.isArray(d?.messages) ? d.messages : undefined) ??
             (Array.isArray(d?.messages?.items) ? d.messages.items : undefined) ??
@@ -637,26 +658,37 @@ socket.on('guest_state', (d: any) => {
         })
         .catch(() => undefined);
 
-      apiGet<any>(`/api/live/${streamIdRef.current}/guests`, token, { skipCache: true })
+      apiGet<any>(`/api/live/${rid}/guests`, token, { skipCache: true })
         .then((d) => {
-          if (!d) return;
+          if (!current() || !d) return;
           setGuestRoster((Array.isArray(d.guests) ? d.guests : []).map((g: any) => ({ id: g.id, username: g.username, avatar: g.avatar })));
           setGuestCapacity({ count: Number(d.guestCount) || 0, limit: Number(d.guestLimit) || 4 });
         })
         .catch(() => undefined);
 
-      setupSocket(streamIdRef.current, token);
+      setupSocketRef.current(rid, token);
       setPhase('LIVE');
     } catch (err: any) {
+      if (!current()) return;
       console.error('Viewer load failed:', err);
       setConnectError(err?.message || 'Unable to connect to the live stream');
       setPhase('ERROR');
     }
-  }, [token, connect, setupSocket]);
+  }, [token, connect, disconnect]);
 
+  useEffect(() => { loadStreamRef.current = loadStream; }, [loadStream]);
   useEffect(() => {
-    void loadStream();
-  }, [loadStream]);
+    streamIdRef.current = streamId;
+    void loadStreamRef.current();
+    return () => {
+      ++loadGenerationRef.current;
+      cleanupRef.current?.();
+      cleanupRef.current = () => undefined;
+      socketRef.current = null;
+      giftSocketRef.current = null;
+      void disconnect();
+    };
+  }, [streamId, token, disconnect]);
 
   // Attach the host's remote video AND audio tracks once the room is connected.
   // The combined MediaStream is handed to a <video> element, whose browser

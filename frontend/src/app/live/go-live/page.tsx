@@ -318,9 +318,12 @@ export default function GoLivePage() {
   const endLiveRef = useRef<() => void>(() => undefined);
   const endedRef = useRef(false);
   const liveAttemptRef = useRef(false);
+  const startingRef = useRef(false);
+  const startGenerationRef = useRef(0);
+  const pendingCleanupRef = useRef<string | null>(null);
 
   useEffect(() => { phaseRef.current = phase; }, [phase]);
-  useEffect(() => { streamIdRef.current = streamData?.id ?? null; }, [streamData?.id]);
+  // streamIdRef is assigned synchronously when a session is created/cleared.
 
   const isPreLive = phase === 'IDLE' || phase === 'REQUESTING_PERMISSIONS' || phase === 'CAMERA_PREVIEW' || phase === 'CONFIGURING_LIVE';
   const isLiveRoom = phase === 'LIVE';
@@ -386,7 +389,7 @@ export default function GoLivePage() {
   useEffect(() => {
     const onPageHide = () => {
       const sid = streamIdRef.current;
-      if (phaseRef.current === 'LIVE' && sid && !endedRef.current) {
+      if ((phaseRef.current === 'LIVE' || phaseRef.current === 'CONNECTING_TO_LIVE') && sid && !endedRef.current) {
         try { hostSocketRef.current?.emit('end_stream', { streamId: sid }); } catch { /* noop */ }
         try {
           void fetch(`${API_BASE_URL}/api/live/${sid}/end`, {
@@ -397,6 +400,8 @@ export default function GoLivePage() {
     };
     window.addEventListener('pagehide', onPageHide);
     return () => {
+      ++startGenerationRef.current;
+      onPageHide();
       window.removeEventListener('pagehide', onPageHide);
       void unlockVantaPortrait();
       lk.disconnect();
@@ -445,9 +450,9 @@ export default function GoLivePage() {
 
   /** GO LIVE: start the real stream only after camera/mic + LiveKit verify. */
   const startLive = useCallback(async () => {
-    if (!token) return;
-    if (phaseRef.current !== 'CAMERA_PREVIEW' && phaseRef.current !== 'CONFIGURING_LIVE') return;
-    if (!cam.stream) {
+    if (!token || startingRef.current) return;
+    if (phaseRef.current !== 'CAMERA_PREVIEW' && phaseRef.current !== 'CONFIGURING_LIVE' && phaseRef.current !== 'ERROR') return;
+    if (phaseRef.current !== 'ERROR' && !cam.getStream()) {
       toast.error('Camera not ready', 'Enable your camera before going live.');
       return;
     }
@@ -456,11 +461,24 @@ export default function GoLivePage() {
       return;
     }
 
+    startingRef.current = true;
+    const generation = ++startGenerationRef.current;
+    const assertCurrent = () => { if (generation !== startGenerationRef.current) throw new Error('Live start cancelled'); };
+    let createdId: string | undefined;
+    endedRef.current = false;
+    phaseRef.current = 'CONNECTING_TO_LIVE';
     setPhase('CONNECTING_TO_LIVE');
     setConnectError(null);
     setBusy(true);
     liveAttemptRef.current = true;
     try {
+      if (pendingCleanupRef.current) {
+        await apiPut<any>(`/api/live/${pendingCleanupRef.current}/end`, {}, token);
+        pendingCleanupRef.current = null;
+      }
+      assertCurrent();
+      if (!cam.getStream()?.getVideoTracks().some(track => track.readyState === 'live')) await cam.startPreview(false);
+      assertCurrent();
       // Ensure a live audio track exists (requests mic permission inside this
       // user gesture when the browser has not granted it yet).
       if (!cam.getStream()?.getAudioTracks().length) {
@@ -499,6 +517,8 @@ export default function GoLivePage() {
         { title: title.trim(), category: category || 'Just Chatting', description: `${mode} live`, allowGifts, allowGuests },
         token,
       );
+      createdId = created?.id;
+      assertCurrent();
       if (!created?.id || !created?.liveKitRoom) {
         throw new Error('The live room could not be created. Try again.');
       }
@@ -506,6 +526,7 @@ export default function GoLivePage() {
       streamIdRef.current = created.id;
 
       const hostConnection = await getLiveKitToken(created.id, token, 'host');
+      assertCurrent();
 
       // LiveKit acquires the same hardware the preview used and stops the
       // preview tracks, so the on-screen source becomes the published room feed.
@@ -528,10 +549,24 @@ export default function GoLivePage() {
         mediaStream: state || undefined,
       }, hostConnection.signalingUrl);
 
+      assertCurrent();
+      phaseRef.current = 'LIVE';
       setPhase('LIVE');
       toast.success('You are live!');
     } catch (err: any) {
       console.error('Start live failed:', err);
+      if (generation === startGenerationRef.current) {
+        await lk.disconnect();
+        cam.stopAll();
+        void unlockVantaPortrait();
+      }
+      if (createdId) {
+        try { await apiPut<any>(`/api/live/${createdId}/end`, {}, token); }
+        catch { pendingCleanupRef.current = createdId; }
+      }
+      if (generation !== startGenerationRef.current) return;
+      streamIdRef.current = null;
+      setStreamData(null);
       const mapped: LiveCameraError = err?.code
         ? (err as LiveCameraError)
         : { code: 'LIVE_CONNECTION_FAILED', message: err?.message || 'The stream could not be started. Check your connection and retry.' };
@@ -539,38 +574,44 @@ export default function GoLivePage() {
       setPhase('ERROR');
       toast.error('Unable to go live', mapped.message);
     } finally {
-      setBusy(false);
+      startingRef.current = false;
+      if (generation === startGenerationRef.current) setBusy(false);
     }
-  }, [token, title, mode, cam, lk, toast]);
+  }, [token, title, category, mode, allowGifts, allowGuests, cam, lk, toast]);
 /** End the live: notify the backend + viewers, then tear down media. */
   const endLive = useCallback(async () => {
     const sid = streamIdRef.current;
     if (!token || !sid) return;
     const current = phaseRef.current;
     if (current !== 'LIVE' && current !== 'CONNECTING_TO_LIVE') return;
+    if (endedRef.current) return;
     endedRef.current = true;
-
-    try { hostSocketRef.current?.emit('end_stream', { streamId: sid }); } catch { /* noop */ }
+    ++startGenerationRef.current;
+    phaseRef.current = 'ENDING_LIVE';
     setPhase('ENDING_LIVE');
     setSheet('none');
     try {
-      await apiPut<any>(`/api/live/${sid}/end`, {}, token).catch(async () => {
-        await apiPost<any>(`/api/live/${sid}/end`, {}, token).catch(() => undefined);
-      });
-      await new Promise((r) => window.setTimeout(r, 400));
-    } catch { /* already ended */ }
+      await apiPut<any>(`/api/live/${sid}/end`, {}, token);
+      try { hostSocketRef.current?.emit('end_stream', { streamId: sid }); } catch { /* noop */ }
+    } catch {
+      // Stop publishing even if the API is unreachable; the heartbeat sweeper
+      // is the last-resort cleanup. Never report an unacknowledged end as done.
+      pendingCleanupRef.current = sid;
+      toast.error('Live stopped locally', 'Server confirmation unavailable. Retry before starting again.');
+    }
 
     try { hostSocketRef.current?.emit('leave_stream', sid); } catch { /* noop */ }
     try { giftSocketRef.current?.emit('leave:stream', sid); } catch { /* noop */ }
     try { giftSocketRef.current?.disconnect(); } catch { /* noop */ }
     try { hostSocketRef.current?.disconnect(); } catch { /* noop */ }
-    lk.disconnect();
+    await lk.disconnect();
     cam.stopAll();
+    phaseRef.current = 'LIVE_ENDED';
     setPhase('LIVE_ENDED');
     // Release the portrait screen lock — the live experience is over.
     void unlockVantaPortrait();
     void loadSummary(sid);
-    toast.success('Live ended');
+    if (pendingCleanupRef.current !== sid) toast.success('Live ended');
   }, [token, lk, cam, toast]);
 
   useEffect(() => { endLiveRef.current = endLive; }, [endLive]);
@@ -1349,7 +1390,7 @@ export default function GoLivePage() {
             </button>
             <button
               type="button"
-              onClick={() => { setPhase('CAMERA_PREVIEW'); setTitle(''); setStreamData(null); setChatLines([]); endedRef.current = false; void cam.startPreview(false); }}
+              onClick={() => { setPhase('CAMERA_PREVIEW'); setTitle(''); setStreamData(null); streamIdRef.current = null; setChatLines([]); endedRef.current = false; void cam.startPreview(false); }}
               className="flex-1 rounded-2xl bg-[#D6A83F] py-3 text-sm font-extrabold text-black transition hover:bg-[#E4B64C]"
             >
               Go Live again

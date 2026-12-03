@@ -55,12 +55,14 @@ export class LiveService {
   }
 
   async getActiveStreams(cursor?: string, limit: number = 20, viewerId?: string) {
-    const result = await cacheService.getOrSet(CACHE_KEYS.LIVE_STREAMS, async () => {
+    // Discovery must not reuse a page cached for a different cursor/limit.
+    limit = Math.min(Math.max(Math.trunc(limit) || 20, 1), 50);
+    const result = await (async () => {
       const queryStart = Date.now();
       
       const streams = await prisma.liveStream.findMany({
         where: { active: true, status: "LIVE", moderationRemovedAt: null },
-        orderBy: { viewerCount: "desc" },
+        orderBy: [{ viewerCount: "desc" }, { id: "desc" }],
         take: limit + 1,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
         include: {
@@ -72,9 +74,11 @@ export class LiveService {
 
       dbPerformanceTracker.trackQuery('LiveStream', Date.now() - queryStart, 'findManyActive');
 
-      const nextCursor = streams.length > limit ? streams.pop()?.id : undefined;
-      return { items: streams.map((s) => this.serializeStream(s)), nextCursor };
-    }, CACHE_TTL.SHORT);
+      const hasMore = streams.length > limit;
+      const page = streams.slice(0, limit);
+      const nextCursor = hasMore ? page[page.length - 1]?.id : undefined;
+      return { items: page.map((s) => this.serializeStream(s)), nextCursor };
+    })();
     const visibleItems = await this.filterVisibleStreams(result.items, viewerId);
     return { ...result, items: visibleItems };
   }
@@ -274,6 +278,7 @@ export class LiveService {
     if (!stream) throw new Error("Stream not found");
     if (stream.hostId !== hostId) throw new Error("Unauthorized");
 
+    if (!stream.active || stream.status !== 'LIVE') return stream;
     return this.finishStream(stream);
   }
 
@@ -648,6 +653,7 @@ export class LiveService {
         ? [{ totalViewers: 'desc' }, { viewerCount: 'desc' }]
         : [{ viewerCount: 'desc' }, { createdAt: 'desc' }];
 
+    orderBy.push({ id: 'desc' });
     const streams = await prisma.liveStream.findMany({
       where,
       orderBy,
@@ -660,8 +666,9 @@ export class LiveService {
       },
     });
 
-    const nextCursor = streams.length > limit ? streams.pop()?.id : undefined;
-    const visibleStreams = await this.filterVisibleStreams(streams, viewerId);
+    const page = streams.slice(0, limit);
+    const nextCursor = streams.length > limit ? page[page.length - 1]?.id : undefined;
+    const visibleStreams = await this.filterVisibleStreams(page, viewerId);
     return { items: visibleStreams.map((s) => this.serializeStream(s)), nextCursor };
   }
 
@@ -890,9 +897,9 @@ export class LiveService {
   async getHostToken(streamId: string, hostId: string) {
     const stream = await prisma.liveStream.findUnique({ 
       where: { id: streamId, moderationRemovedAt: null },
-      select: { liveKitRoom: true, hostId: true },
+      select: { liveKitRoom: true, hostId: true, active: true, status: true },
     });
-    if (!stream || !stream.liveKitRoom) throw new Error("Stream not found");
+    if (!stream || !stream.liveKitRoom || !stream.active || stream.status !== 'LIVE') throw new Error("Stream not found or no longer live");
     if (stream.hostId !== hostId) throw new Error("Unauthorized");
 
     const user = await prisma.user.findUnique({
