@@ -71,6 +71,8 @@ export interface MediaUploaderHandle {
   openPicker: (kind?: 'image' | 'video') => void;
   /** Capture a photo with the existing native camera input. */
   openCamera: () => void;
+  /** Add confirmed in-app gallery files through the normal validation/upload path. */
+  addFiles: (files: File[]) => void;
 }
 
 interface MediaUploaderProps {
@@ -94,8 +96,8 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
   const filesRef = useRef<MediaFile[]>([]);
   const abortControllers = useRef(new Map<string, AbortController>());
   const pickerOpenedRef = useRef(false);
-  const [pendingTrimQueue, setPendingTrimQueue] = useState<File[]>([]);
-  const pendingTrimFile = pendingTrimQueue[0] ?? null;
+  const [pendingTrimQueue, setPendingTrimQueue] = useState<{ file: File; id: string }[]>([]);
+  const pendingTrimFile = pendingTrimQueue[0]?.file ?? null;
 
   useEffect(() => {
     if (!openPickerOnMount || pickerOpenedRef.current) return;
@@ -191,7 +193,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
   const processFiles = useCallback((files: FileList | File[]) => {
     const newFiles: MediaFile[] = [];
     const existingCount = mediaFiles.length;
-    const videosForTrim: File[] = [];
+    const videosForTrim: { file: File; id: string }[] = [];
 
     for (let i = 0; i < files.length; i++) {
       if (existingCount + newFiles.length >= maxFiles) break;
@@ -218,7 +220,11 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
           });
         } else {
           // Valid videos go through the shared time-trimmer before publishing.
-          videosForTrim.push(file);
+          const id = `media_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 7)}`;
+          // Reserve the selected slot while trimming; it cannot be published yet.
+          newFiles.push({ id, file, type, url: URL.createObjectURL(file), name: file.name,
+            size: file.size, progress: 0, uploading: true });
+          videosForTrim.push({ file, id });
         }
         continue;
       }
@@ -239,7 +245,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
 
     const updated = [...mediaFiles, ...newFiles];
     updateFiles(updated);
-    newFiles.filter(file => !file.error).forEach(file => void uploadFileToServer(file));
+    newFiles.filter(file => !file.error && !file.uploading).forEach(file => void uploadFileToServer(file));
 
     if (videosForTrim.length > 0) {
       setPendingTrimQueue((queue) => [...queue, ...videosForTrim]);
@@ -266,7 +272,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
       if (!target) return;
       setPendingTrimQueue((queue) => queue.slice(1));
       const trimmed: MediaFile = {
-        id: `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        id: target.id,
         file: result.file,
         type: 'video',
         url: URL.createObjectURL(result.file),
@@ -275,21 +281,32 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
         progress: 0,
         uploading: false,
       };
+      const previous = filesRef.current.find(item => item.id === target.id);
+      if (!previous) { URL.revokeObjectURL(trimmed.url); return; }
+      URL.revokeObjectURL(previous.url);
+      const error = validateFile(result.file);
+      if (error) { trimmed.error = error; }
       setMediaFiles((prev) => {
-        const next = [...prev, trimmed];
+        const next = prev.map(item => item.id === target.id ? trimmed : item);
         filesRef.current = next;
         return next;
       });
-      void uploadFileToServer(trimmed);
+      if (!error) void uploadFileToServer(trimmed);
     },
     [pendingTrimQueue, uploadFileToServer]
   );
 
   const handleTrimCancel = useCallback(() => {
-    setPendingTrimQueue((queue) => queue.slice(1));
-  }, []);
+    const target = pendingTrimQueue[0];
+    if (!target) return;
+    const previous = filesRef.current.find(item => item.id === target.id);
+    if (previous) URL.revokeObjectURL(previous.url);
+    setMediaFiles(prev => prev.filter(item => item.id !== target.id));
+    setPendingTrimQueue(queue => queue.slice(1));
+  }, [pendingTrimQueue]);
 
   const removeFile = useCallback((id: string) => {
+    setPendingTrimQueue(queue => queue.filter(item => item.id !== id));
     abortControllers.current.get(id)?.abort();
     abortControllers.current.delete(id);
     setMediaFiles((prev) => {
@@ -356,7 +373,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
     e.target.value = '';
   }, [processFiles]);
 
-  useImperativeHandle(ref, () => ({ openPicker, openCamera }), [openPicker, openCamera]);
+  useImperativeHandle(ref, () => ({ openPicker, openCamera, addFiles: processFiles }), [openPicker, openCamera, processFiles]);
 
   const formatSize = (bytes: number) => {
     if (bytes < 1024) return `${bytes}B`;
