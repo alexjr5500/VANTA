@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import VantaLogo from '@/components/ui/VantaLogo';
 import { useAuth } from '@/context/AuthContext';
 import { useI18n } from '@/lib/i18n/context';
 import { locales, localeNames, type Locale } from '@/lib/i18n/config';
@@ -87,12 +88,12 @@ export default function LanguageSettingsPage() {
       />
 
       <div className="-mt-2">
-        <p className="text-sm leading-relaxed text-white/45">
+        <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
           {tr('Choose your display language. Supported translations are loaded from the VANTA translation set.')}
         </p>
       </div>
 
-      <div className="flex flex-col items-center gap-2 rounded-xl bg-[var(--surface)] p-5"><span className="text-xl font-bold text-[var(--settings-accent-text)]">VANTA</span><span className="text-xs text-[var(--text-secondary)]">App language</span></div>
+      <div className="flex flex-col items-center gap-2 rounded-xl bg-[var(--surface)] p-5"><VantaLogo size={48}/><span className="text-xs text-[var(--text-secondary)]">App language</span></div>
       <input type="search" aria-label="Search languages" placeholder="Search languages" value={query} onChange={event => setQuery(event.target.value)} className="settings-input w-full" />
       <div className="space-y-1">
         {!query.trim()&&<><p className="text-xs font-medium text-[var(--settings-accent-text)]">Suggested</p><button type="button" disabled={!ready||saving} onClick={()=>void chooseLanguage('system')} aria-pressed={selected==='system'} className="flex min-h-14 w-full items-center justify-between text-sm"><span>System default</span>{selected==='system'&&<Check size={18} className="text-[var(--settings-accent-text)]"/>}</button><p className="pt-3 text-xs font-medium text-[var(--settings-accent-text)]">All languages</p></>}
@@ -107,7 +108,7 @@ export default function LanguageSettingsPage() {
 
       <div className="flex items-center gap-2 px-1">
         <Check size={13} className="shrink-0 text-[var(--settings-accent-text)]" aria-hidden="true" />
-        <p className="text-xs text-white/30">
+        <p className="text-xs text-[var(--text-secondary)]">
           {tr('Your language selection updates supported screens immediately. Some screens remain in English until translations are completed.')}
         </p>
       </div>
