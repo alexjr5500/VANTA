@@ -8,7 +8,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import type { Locale } from './config';
 import { defaultLocale } from './config';
-import { detectLocale, storeLocale, detectTimezone, storeTimezone } from './locale-detection';
+import { detectLocale, storeLocale, detectTimezone, storeTimezone, detectBrowserLocale } from './locale-detection';
 import type { TranslationKeys } from './types';
 import enDefaultTranslations from './translations/en.json';
 
@@ -18,7 +18,8 @@ interface I18nContextType {
   locale: Locale;
   direction: 'ltr' | 'rtl';
   isLoading: boolean;
-  setLocale: (locale: Locale) => Promise<void>;
+  localePreference: Locale | 'system';
+  setLocale: (locale: Locale | 'system') => Promise<void>;
   t: (path: string, params?: Record<string, string | number>) => string;
   formatDate: (date: Date | string | number, options?: Intl.DateTimeFormatOptions) => string;
   formatTime: (date: Date | string | number, options?: Intl.DateTimeFormatOptions) => string;
@@ -67,6 +68,7 @@ function interpolateTemplate(template: string, params?: Record<string, string | 
 
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(defaultLocale);
+  const [localePreference,setLocalePreference]=useState<Locale|'system'>(defaultLocale);
   // Initialize with pre-loaded English translations so SSR and first client render match
   const [translations, setTranslations] = useState<TranslationKeys>(enDefaultTranslations as unknown as TranslationKeys);
   const [isLoading, setIsLoading] = useState(true);
@@ -103,14 +105,16 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Set locale and load its translations
-  const setLocale = useCallback(async (newLocale: Locale) => {
+  const setLocale = useCallback(async (preference: Locale|'system') => {
+    const newLocale=preference==='system'?(detectBrowserLocale()??defaultLocale):preference;
     const request = ++localeRequestRef.current;
     setIsLoading(true);
     const translations = await loadTranslations(newLocale);
     if (mountedRef.current && localeRequestRef.current === request) {
       setTranslations(translations);
       setLocaleState(newLocale);
-      storeLocale(newLocale);
+      setLocalePreference(preference);
+      storeLocale(newLocale,preference);
       document.documentElement.lang = newLocale;
       document.documentElement.dir = newLocale === 'ar' || newLocale === 'ur' ? 'rtl' : 'ltr';
       setIsLoading(false);
@@ -219,13 +223,14 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     mountedRef.current = true;
 
     async function init() {
+      const initialRequest=localeRequestRef.current;
       const detected = await detectLocale();
       const tz = detectTimezone();
 
       setTimezone(tz);
       storeTimezone(tz);
 
-      await setLocale(detected);
+      if(localeRequestRef.current===initialRequest)await setLocale(detected);
       if (mountedRef.current) {
         setIsLoading(false);
       }
@@ -238,8 +243,16 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     };
   }, [setLocale]);
 
+  useEffect(()=>{
+    if(localePreference!=='system')return;
+    const refresh=()=>{void setLocale('system');};
+    window.addEventListener('languagechange',refresh);
+    return()=>window.removeEventListener('languagechange',refresh);
+  },[localePreference,setLocale]);
+
   const value: I18nContextType = {
     locale,
+    localePreference,
     direction,
     isLoading,
     setLocale,
