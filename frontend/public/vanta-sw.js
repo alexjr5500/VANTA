@@ -275,12 +275,14 @@ function startupResponseAllowed(response, url) {
     : url.endsWith('.css') ? mime === 'text/css'
     : /^(?:font\/woff2?|application\/(?:font-woff|octet-stream))$/.test(mime);
 }
-async function warmStartupAssets(rawUrls) {
+async function warmStartupAssets(rawUrls, clientId) {
   var urls = Array.from(new Set(rawUrls.slice(0, STARTUP_MAX_ITEMS).map(startupAssetUrl).filter(Boolean)));
   if (!urls.length) return;
   var cache = await caches.open(STARTUP_CACHE);
   for (var url of urls) {
     try {
+      var client = await self.clients.get(clientId);
+      if (!client || client.visibilityState !== 'visible') break;
       if (await cache.match(url)) continue;
       var response = await fetch(url, { credentials: 'omit', mode: 'same-origin', redirect: 'error', cache: 'default' });
       if (!startupResponseAllowed(response, url)) continue;
@@ -303,9 +305,9 @@ async function warmStartupAssets(rawUrls) {
   }
 }
 self.addEventListener('message', function (event) {
-  if (!event.data || event.data.type !== 'vanta-warm-startup-assets' || !Array.isArray(event.data.urls) || !event.source || !event.source.url) return;
+  if (!event.data || event.data.type !== 'vanta-warm-startup-assets' || !Array.isArray(event.data.urls) || !event.source || !event.source.url || !event.source.id) return;
   try { if (new URL(event.source.url).origin !== self.location.origin) return; } catch (_) { return; }
-  startupQueue = startupQueue.catch(function () {}).then(function () { return warmStartupAssets(event.data.urls); }).catch(function () {});
+  startupQueue = startupQueue.catch(function () {}).then(function () { return warmStartupAssets(event.data.urls, event.source.id); }).catch(function () {});
   event.waitUntil(startupQueue);
 });
 self.addEventListener('fetch', function (event) {
