@@ -59,7 +59,7 @@ export function renderImageEdit(canvas: HTMLCanvasElement, image: HTMLImageEleme
   ctx.rotate(g.turns * Math.PI / 2);
   ctx.imageSmoothingQuality = 'high';
   const filter = `brightness(${edit.brightness}%) contrast(${edit.contrast}%) ${FILTERS[edit.filter]}`.trim();
-  if (!('filter' in ctx) && (edit.brightness !== 100 || edit.contrast !== 100 || edit.filter !== 'Original')) {
+  if (typeof ctx.filter !== 'string' && (edit.brightness !== 100 || edit.contrast !== 100 || edit.filter !== 'Original')) {
     ctx.restore(); throw new Error('Image filters are not supported by this browser.');
   }
   ctx.filter = filter;
