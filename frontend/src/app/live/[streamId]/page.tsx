@@ -414,7 +414,7 @@ export default function LiveViewerPage() {
     return { media, micLive, micDeviceId };
   }, [cam]);
 
-  const joinStage = useCallback(async (token: string, roomName: string) => {
+  const joinStage = useCallback(async (token: string, roomName: string, signalingUrl?: string) => {
     // Duplicate acceptance (double-tap or a re-sent event) must never trigger a
     // second connect/publish — one participant, one media stream, one room.
     if (joiningStageRef.current) return;
@@ -440,7 +440,7 @@ export default function LiveViewerPage() {
         cameraDeviceId: previewDeviceId || undefined,
         microphoneDeviceId: micDeviceId || undefined,
         mediaStream: media,
-      });
+      }, signalingUrl);
 
       // 3. Confirmed live → update the joined-stage UI. The preview stream is
       //    already consumed by the publish path; the self-tile now shows the
@@ -549,7 +549,7 @@ socket.on('guest_state', (d: any) => {
       });
       socket.on('guest_accepted', (d: any) => {
         if (d?.streamId !== rid || !d?.token || !d?.roomName) return;
-        void joinStageRef.current(d.token, d.roomName);
+        void joinStageRef.current(d.token, d.roomName, d.signalingUrl);
       });
       socket.on('guest_removed', (d: any) => {
         if (d?.streamId === rid && guestStatusRef.current !== 'idle') {
@@ -623,8 +623,8 @@ socket.on('guest_state', (d: any) => {
       }
       setViewers(data.viewerCount ?? 0);
 
-      const viewerToken = await getLiveKitToken(streamIdRef.current, token, 'viewer');
-      await connect(viewerToken, data.liveKitRoom, { camera: false, microphone: false });
+      const viewerConnection = await getLiveKitToken(streamIdRef.current, token, 'viewer');
+      await connect(viewerConnection.token, data.liveKitRoom, { camera: false, microphone: false }, viewerConnection.signalingUrl);
 
       apiGet<any>(`/api/live/${streamIdRef.current}/chat`, token, { skipCache: true })
         .then((d) => {

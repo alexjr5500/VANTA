@@ -471,7 +471,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
         if (accept) {
           const { token, roomName } = await liveService.acceptGuestRequest(streamId, userId, viewerId);
           const guest = await getUserIdentity(viewerId);
-          io.to(`user_${viewerId}`).emit('guest_accepted', { streamId, roomName, token, guest });
+          io.to(`user_${viewerId}`).emit('guest_accepted', { streamId, roomName, token, guest, signalingUrl: liveKitService.getSignalingUrl() });
           emitActivity(io, streamId, 'guest_joined', { user: guest });
         } else {
           await liveService.rejectGuestRequest(streamId, userId, viewerId);

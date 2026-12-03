@@ -504,7 +504,7 @@ export default function GoLivePage() {
       setStreamData(created);
       streamIdRef.current = created.id;
 
-      const hostToken = await getLiveKitToken(created.id, token, 'host');
+      const hostConnection = await getLiveKitToken(created.id, token, 'host');
 
       // LiveKit acquires the same hardware the preview used and stops the
       // preview tracks, so the on-screen source becomes the published room feed.
@@ -515,7 +515,7 @@ export default function GoLivePage() {
       const previewMicDeviceId = audioTrack?.getSettings?.().deviceId;
       // Portrait lock is a no-op where the platform does not support it.
       void lockVantaPortrait();
-      await lk.connect(hostToken, created.liveKitRoom, {
+      await lk.connect(hostConnection.token, created.liveKitRoom, {
         camera: cam.isVideoOn,
         microphone: micLive,
         // Pass the ACTUAL preview devices so LiveKit re-acquires the same
@@ -525,7 +525,7 @@ export default function GoLivePage() {
         cameraDeviceId: previewDeviceId || undefined,
         microphoneDeviceId: previewMicDeviceId || undefined,
         mediaStream: state || undefined,
-      });
+      }, hostConnection.signalingUrl);
 
       setPhase('LIVE');
       toast.success('You are live!');

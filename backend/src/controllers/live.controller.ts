@@ -312,7 +312,7 @@ export const getViewerToken = async (req: AuthRequest, res: Response): Promise<v
     }
 
     const token = await liveService.getViewerToken(streamId, userId);
-    res.status(200).json({ token });
+    res.status(200).json({ token, signalingUrl: liveKitService.getSignalingUrl() });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Internal server error';
     res.status(400).json({ error: message });
@@ -330,7 +330,7 @@ export const getHostToken = async (req: AuthRequest, res: Response): Promise<voi
     }
 
     const token = await liveService.getHostToken(streamId, hostId);
-    res.status(200).json({ token });
+    res.status(200).json({ token, signalingUrl: liveKitService.getSignalingUrl() });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Internal server error';
     res.status(400).json({ error: message });
@@ -524,7 +524,7 @@ export const getGuestToken = async (req: AuthRequest, res: Response): Promise<vo
     }
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, username: true } });
     const token = await liveKitService.generateGuestToken(stream.liveKitRoom, userId, user?.username || userId);
-    res.status(200).json({ token, roomName: stream.liveKitRoom });
+    res.status(200).json({ token, roomName: stream.liveKitRoom, signalingUrl: liveKitService.getSignalingUrl() });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Internal server error';
     res.status(400).json({ error: message });
