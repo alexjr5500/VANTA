@@ -26,6 +26,8 @@ export default function PostImageEditor({ file, onCancel, onSave }: {
   const [error, setError] = useState('');
   const [renderError, setRenderError] = useState('');
   const canvas = useRef<HTMLCanvasElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const focus = useRef<HTMLButtonElement>(null);
   const pointer = useRef<{ id: number; start: Point; before: ImageEdit } | null>(null);
   const saving = useRef(false);
@@ -53,6 +55,17 @@ export default function PostImageEditor({ file, onCancel, onSave }: {
     document.addEventListener('keydown', escape, true);
     return () => document.removeEventListener('keydown', escape, true);
   }, [onCancel]);
+
+  useEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    const measure = () => setStageSize({ width: Math.max(0, element.clientWidth - 16), height: Math.max(0, element.clientHeight - 16) });
+    measure();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    observer?.observe(element);
+    window.addEventListener('resize', measure);
+    return () => { observer?.disconnect(); window.removeEventListener('resize', measure); };
+  }, []);
 
   // The crop tool shows the whole rotated image plus an adjustable crop frame;
   // all other tools display the exact composition that will be exported.
@@ -111,7 +124,7 @@ export default function PostImageEditor({ file, onCancel, onSave }: {
     else remember(active.before);
   };
   const save = async () => {
-    if (!image || saving.current || renderError) return;
+    if (!image || saving.current || renderError || pointer.current) return;
     saving.current = true; setBusy(true); setError('');
     try {
       const output = await exportImageEdit(image, file, edit);
@@ -126,6 +139,9 @@ export default function PostImageEditor({ file, onCancel, onSave }: {
     const height = Math.min(1, rotated / ratio);
     change({ crop: { x: (1 - width) / 2, y: (1 - height) / 2, width, height } });
   };
+  const rotatedRatio = image ? (edit.turns % 2 ? image.naturalHeight / image.naturalWidth : image.naturalWidth / image.naturalHeight) : 1;
+  const ratio = tool === 'Crop' ? rotatedRatio : rotatedRatio * edit.crop.width / edit.crop.height;
+  const displayWidth = Math.min(stageSize.width, stageSize.height * ratio);
   if (typeof document === 'undefined') return null;
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label="Edit post image" className="fixed inset-x-0 top-0 bottom-[var(--vanta-kb,0px)] z-[350] flex min-h-0 flex-col bg-[var(--background)] text-[var(--text-primary)]"
@@ -142,13 +158,10 @@ export default function PostImageEditor({ file, onCancel, onSave }: {
         <button type="button" onClick={undo} disabled={busy || !history.length} aria-label="Undo edit" className="grid h-11 w-11 place-items-center disabled:opacity-35"><Undo2 size={22} /></button>
         <button type="button" onClick={save} disabled={busy || !image || !!renderError} className="min-h-10 rounded-full bg-[#c9a227] px-5 font-bold text-black disabled:opacity-40">{busy ? 'Saving…' : 'Save'}</button>
       </header>
-      <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black p-2">
-        {image ? <div className="relative max-h-full max-w-full" style={{ aspectRatio: tool === 'Crop'
-          ? (edit.turns % 2 ? image.naturalHeight / image.naturalWidth : image.naturalWidth / image.naturalHeight)
-          : (edit.turns % 2 ? image.naturalHeight / image.naturalWidth : image.naturalWidth / image.naturalHeight) * edit.crop.width / edit.crop.height,
-          height: '100%', width: 'auto', maxWidth: '100%' }}>
+      <div ref={stage} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black p-2">
+        {image ? <div className="relative shrink-0 overflow-hidden" style={{ width: displayWidth, height: displayWidth / ratio }}>
           <canvas ref={canvas} aria-label="Image preview. Drag to crop or draw; tap to place text." className="block h-full w-full touch-none object-fill"
-            onPointerDown={start} onPointerMove={move} onPointerUp={event => end(event)} onPointerCancel={event => end(event, true)} />
+            onPointerDown={start} onPointerMove={move} onPointerUp={event => end(event)} onPointerCancel={event => end(event, true)} onLostPointerCapture={event => end(event, true)} />
           {tool === 'Crop' && <div className="pointer-events-none absolute border-2 border-[#c9a227] shadow-[0_0_0_999px_rgba(0,0,0,0.48)]" style={{ left: edit.crop.x * 100 + '%', top: edit.crop.y * 100 + '%', width: edit.crop.width * 100 + '%', height: edit.crop.height * 100 + '%' }}>
             <div className="absolute inset-0 grid grid-cols-3 grid-rows-3">{Array.from({ length: 9 }, (_, i) => <span key={i} className="border border-white/25" />)}</div>
           </div>}
