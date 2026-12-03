@@ -197,7 +197,9 @@ export class FeedService {
 
   private async getHomeFeedCached(userId: string, cursor?: string, limit: number = 15, seed?: string) {
     const hide = await hideSensitiveForViewer(userId);
-    const cacheKey = feedPageKey(CACHE_KEYS.HOME_FEED(userId), cursor, limit, seed) + ':sensitive-v1:' + hide;
+    const settings=await prisma.userSettings.findUnique({where:{userId},select:{contentLanguages:true}});
+    const languages=(settings?.contentLanguages??[]).slice().sort();
+    const cacheKey = feedPageKey(CACHE_KEYS.HOME_FEED(userId), cursor, limit, seed) + ':sensitive-v1:' + hide + ':languages-v1:'+languages.join(',');
     
     return cacheService.getOrSet(cacheKey, async () => {
       const queryStart = Date.now();
@@ -346,19 +348,25 @@ export class FeedService {
           verified: true,
         },
         orderBy: [{ followers: { _count: 'desc' } }, { createdAt: 'desc' }],
-        take: 6,
+        take: languages.length?24:6,
         select: {
           id: true,
           username: true,
           fullName: true,
           avatar: true,
-          profile: { select: { avatarUrl: true } },
+          profile: { select: { avatarUrl: true, languages:true } },
           verified: true,
           bio: true,
           ...BADGE_USER_SELECT,
           _count: { select: { followers: true, posts: true } },
         },
-      }), seed || '').slice(0, 3);
+      }), seed || '').sort((a,b)=>{
+        const preferred=(raw:string|null|undefined)=>{
+          if(!languages.length||!raw)return 0;
+          try{const parsed:unknown=JSON.parse(raw);return Array.isArray(parsed)&&parsed.some(code=>typeof code==='string'&&languages.includes(code))?1:0;}catch{return 0;}
+        };
+        return preferred(b.profile?.languages)-preferred(a.profile?.languages);
+      }).slice(0, 3);
 
       // Keep pool pressure bounded to three independent reads per feed request.
       // Group order is preserved so ranking and the seeded mix stay unchanged.
