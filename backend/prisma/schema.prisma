@@ -801,6 +801,7 @@ model Post {
   author     User          @relation("UserPosts", fields: [authorId], references: [id], onDelete: Cascade)
   content    String
   mediaUrl   String?
+  attachmentMetadata Json?
   replyAudience String         @default("EVERYONE")
   pinned     Boolean       @default(false)
   likes      PostLike[]
