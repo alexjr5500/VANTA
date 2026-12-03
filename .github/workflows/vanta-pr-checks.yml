@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      run_privacy_cloud_qa:
+        description: 'Use separately approved isolated Cloudinary QA credentials'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -247,6 +252,37 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
         run: node backend/scripts/verify-reference-gift-migration.cjs
+
+  privacy-cloud-live:
+    name: Live synthetic Cloudinary erasure acceptance
+    if: github.event_name == 'workflow_dispatch' && inputs.run_privacy_cloud_qa && github.ref == 'refs/heads/fix/prelaunch-compliance-phase-1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: privacy-cloud-qa
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies before providing credentials
+        run: npm --prefix backend install
+      - name: Generate active Prisma client without cloud credentials
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_privacy_test?schema=public
+        run: npx prisma generate
+      - name: Test only newly minted synthetic images
+        env:
+          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_privacy_test?schema=public
+          VANTA_RUN_PRIVACY_CLOUD_QA: '1'
+          VANTA_PRIVACY_QA_ISOLATED: ${{ vars.VANTA_PRIVACY_QA_ISOLATED }}
+          VANTA_PRIVACY_QA_CLOUD_NAME: ${{ vars.VANTA_PRIVACY_QA_CLOUD_NAME }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.PRIVACY_QA_CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.PRIVACY_QA_CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.PRIVACY_QA_CLOUDINARY_API_SECRET }}
+        run: npm --prefix backend run test -- --runInBand src/__tests__/privacy-cloudinary-live.integration.test.ts
 
   privacy-postgres:
     name: Privacy erasure and retention on disposable PostgreSQL
