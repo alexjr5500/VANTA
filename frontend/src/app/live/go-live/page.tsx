@@ -1017,8 +1017,8 @@ export default function GoLivePage() {
       // audio-only guest still needs their mic routed to the host (Task 5).
       const vids: MediaStreamTrack[] = [];
       const auds: MediaStreamTrack[] = [];
-      p.videoTrackPublications?.forEach((pub: any) => { if (pub?.track?.mediaStreamTrack) vids.push(pub.track.mediaStreamTrack); });
-      p.audioTrackPublications?.forEach((pub: any) => { if (pub?.track?.mediaStreamTrack) auds.push(pub.track.mediaStreamTrack); });
+      p.videoTrackPublications?.forEach((pub: any) => { if (!pub?.isMuted && pub?.track?.mediaStreamTrack?.readyState === 'live') vids.push(pub.track.mediaStreamTrack); });
+      p.audioTrackPublications?.forEach((pub: any) => { if (!pub?.isMuted && pub?.track?.mediaStreamTrack?.readyState === 'live') auds.push(pub.track.mediaStreamTrack); });
       if (!vids.length && !auds.length && !p.videoTrackPublications?.size && !p.audioTrackPublications?.size) return;
       const hasAudio = auds.length > 0;
       const guest = byId.get(p.identity);

@@ -248,6 +248,7 @@ export default function LiveViewerPage() {
   // Guards against a duplicate `guest_accepted` event racing into a second
   // connect/publish while the first stage-join is still in flight.
   const joiningStageRef = useRef(false);
+  const stageGenerationRef = useRef(0);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatStickRef = useRef(true);
   const [chatStuck, setChatStuck] = useState(true);
@@ -365,6 +366,11 @@ export default function LiveViewerPage() {
   }, []);
 
   const handleStreamEnded = useCallback(() => {
+    ++stageGenerationRef.current;
+    phaseRef.current = 'ENDED';
+    guestStatusRef.current = 'idle';
+    setGuestStatus('idle');
+    camStopRef.current();
     ++loadGenerationRef.current;
     cleanupRef.current?.();
     cleanupRef.current = () => undefined;
@@ -421,7 +427,6 @@ export default function LiveViewerPage() {
     return { media, micLive, micDeviceId };
   }, [cam]);
 
-  const stageGenerationRef = useRef(0);
   const releaseGuestSlot = useCallback(async (rid: string) => {
     const socket = socketRef.current;
     if (!socket?.connected) return;
@@ -708,6 +713,7 @@ socket.on('guest_state', (d: any) => {
     streamIdRef.current = streamId;
     void loadStreamRef.current();
     return () => {
+      ++stageGenerationRef.current;
       ++loadGenerationRef.current;
       cleanupRef.current?.();
       cleanupRef.current = () => undefined;
@@ -912,10 +918,10 @@ const sendComment = useCallback(() => {
       const vids: MediaStreamTrack[] = [];
       const auds: MediaStreamTrack[] = [];
       (p.videoTrackPublications || new Set())?.forEach((pub: any) => {
-        if (pub?.track?.mediaStreamTrack) vids.push(pub.track.mediaStreamTrack);
+        if (!pub?.isMuted && pub?.track?.mediaStreamTrack?.readyState === 'live') vids.push(pub.track.mediaStreamTrack);
       });
       (p.audioTrackPublications || new Set())?.forEach((pub: any) => {
-        if (pub?.track?.mediaStreamTrack) auds.push(pub.track.mediaStreamTrack);
+        if (!pub?.isMuted && pub?.track?.mediaStreamTrack?.readyState === 'live') auds.push(pub.track.mediaStreamTrack);
       });
       const isHost = p.identity === stream?.host?.id;
       const isKnownGuest = guestRoster.some((g) => g.id === p.identity);
@@ -932,7 +938,7 @@ const sendComment = useCallback(() => {
         isHost,
         stream: vids.length || auds.length ? new MediaStream([...vids, ...auds]) : null,
         cameraOn: vids.length > 0,
-        micOn: auds.length > 0 || (p.audioTrackPublications?.size || 0) > 0,
+        micOn: auds.length > 0,
         speaking: activeSpeakers.includes(p.identity),
       });
     });
@@ -945,10 +951,10 @@ const sendComment = useCallback(() => {
       const vids: MediaStreamTrack[] = [];
       const auds: MediaStreamTrack[] = [];
       (localPart?.videoTrackPublications || new Set())?.forEach((pub: any) => {
-        if (pub?.track?.mediaStreamTrack) vids.push(pub.track.mediaStreamTrack);
+        if (!pub?.isMuted && pub?.track?.mediaStreamTrack?.readyState === 'live') vids.push(pub.track.mediaStreamTrack);
       });
       (localPart?.audioTrackPublications || new Set())?.forEach((pub: any) => {
-        if (pub?.track?.mediaStreamTrack) auds.push(pub.track.mediaStreamTrack);
+        if (!pub?.isMuted && pub?.track?.mediaStreamTrack?.readyState === 'live') auds.push(pub.track.mediaStreamTrack);
       });
       items.push({
         id: (user as any)?.id || 'me',
@@ -957,7 +963,7 @@ const sendComment = useCallback(() => {
         verified: false,
         stream: vids.length || auds.length ? new MediaStream([...vids, ...auds]) : null,
         cameraOn: vids.length > 0,
-        micOn: auds.length > 0 || (localPart?.audioTrackPublications?.size || 0) > 0,
+        micOn: auds.length > 0,
         speaking: activeSpeakers.includes(String((user as any)?.id)),
         muted: true,
       });
