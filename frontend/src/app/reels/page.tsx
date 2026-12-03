@@ -1,6 +1,7 @@
 'use client';
 
-import { useConstrainedNetwork } from '@/lib/useConstrainedNetwork';
+import { useConstrainedNetwork,useConfirmedWifi } from '@/lib/useConstrainedNetwork';
+import {mediaAutoplay,networkPolicyAllows,reducedPublicMedia} from '@/lib/mediaNetworkPolicy';
 
 import BookmarkIcon from '@/components/ui/BookmarkIcon';
 
@@ -141,7 +142,9 @@ export default function ReelsPage() {
   const [feedRevision, setFeedRevision] = useState(0);
   const { prefs: contentPrefs, hydrated: contentPrefsReady } = useContentPrefs();
   const networkSaveData = useConstrainedNetwork();
+  const wifi=useConfirmedWifi();
   const lowerData = contentPrefs.lowerData || networkSaveData;
+  const preferReduced=contentPrefsReady&&(contentPrefs.lowerData||!networkPolicyAllows(contentPrefs.videoPolicy,wifi,contentPrefs.quality!=='sd'));
   const [commentsFor, setCommentsFor] = useState<Reel | null>(null);
   const [shareFor, setShareFor] = useState<Reel | null>(null);
   const [moreFor, setMoreFor] = useState<Reel | null>(null);
@@ -172,7 +175,7 @@ export default function ReelsPage() {
   // listeners must attach only once the scroll viewport actually exists.
   const hasReels = reels.length > 0;
   const activeId = reels[active]?.id;
-  const wantsPlayback = manualPlayback && manualPlayback.id === activeId ? manualPlayback.play : contentPrefsReady && contentPrefs.autoplay;
+  const wantsPlayback = manualPlayback && manualPlayback.id === activeId ? manualPlayback.play : contentPrefsReady && mediaAutoplay(contentPrefs.autoplayPolicy,wifi,contentPrefs.autoplay,contentPrefs.lowerData);
   const shouldPlay = !!(activeId && wantsPlayback && visiblePage && !loading);
   const playbackIntent = useRef({ id: activeId, play: shouldPlay });
   playbackIntent.current = { id: activeId, play: shouldPlay };
@@ -759,6 +762,7 @@ export default function ReelsPage() {
             isOwn={Boolean(user && ((user.id && String(reel.author.id) === String(user.id)) || (user.username && reel.author.username?.toLowerCase() === user.username.toLowerCase())))}
             index={index}
             active={active === index}
+            preferReduced={preferReduced}
             preload={shouldMountReelVideo(index, active, visiblePage, lowerData) ? reelPreload(index, active, lowerData, visiblePage, playingId === activeId) : null}
             muted={muted}
             shouldPlay={active === index && shouldPlay}
@@ -822,8 +826,8 @@ export default function ReelsPage() {
   );
 }
 
-function ReelCard({ reel, isOwn, index, active, preload, muted, shouldPlay, blocked, onReady, onPlaying, onStopped, videos, sections, followPending, onPlayToggle, onLike, onEnsureLike, likePending, onSave, onComment, onGift, onFollow, onMore, onShare, onCreator }: {
-  reel: Reel; isOwn: boolean; index: number; active: boolean; preload: 'auto' | 'metadata' | null; muted: boolean; shouldPlay: boolean; blocked: boolean;
+function ReelCard({ reel, isOwn, index, active, preferReduced, preload, muted, shouldPlay, blocked, onReady, onPlaying, onStopped, videos, sections, followPending, onPlayToggle, onLike, onEnsureLike, likePending, onSave, onComment, onGift, onFollow, onMore, onShare, onCreator }: {
+  reel: Reel; isOwn: boolean; index: number; active: boolean; preferReduced: boolean; preload: 'auto' | 'metadata' | null; muted: boolean; shouldPlay: boolean; blocked: boolean;
   onReady: (id: string) => void; onPlaying: (id: string) => void; onStopped: (id: string) => void;
   videos: MutableRefObject<Record<string, HTMLVideoElement | null>>;
   sections: MutableRefObject<Record<string, HTMLElement | null>>;
@@ -843,7 +847,9 @@ function ReelCard({ reel, isOwn, index, active, preload, muted, shouldPlay, bloc
   useEffect(() => {
     setNativeHlsSupported(Boolean(document.createElement('video').canPlayType('application/vnd.apple.mpegurl')));
   }, []);
-  const playbackSource = chooseReelPlaybackSource(reel.videoUrl, reel.hlsUrl, nativeHlsSupported, failedHlsUrl === reel.hlsUrl);
+  const [failedReduced,setFailedReduced]=useState<string|null>(null);
+  const reduced=preferReduced?reducedPublicMedia(reel.videoUrl,'video'):reel.videoUrl;
+  const playbackSource = reduced!==reel.videoUrl&&failedReduced!==reduced?reduced:chooseReelPlaybackSource(reel.videoUrl, reel.hlsUrl, nativeHlsSupported, failedHlsUrl === reel.hlsUrl);
   const pulseTimer = useRef<number>();
   const tapTimer = useRef<number>();
   const lastTap = useRef<ReelTap | null>(null);
@@ -955,6 +961,7 @@ function ReelCard({ reel, isOwn, index, active, preload, muted, shouldPlay, bloc
               disableRemotePlayback
               onLoadStart={() => { setHasFrame(false); setVideoLoading(true); setVideoError(''); }}
               onError={(event) => {
+                if(playbackSource===reduced&&reduced!==reel.videoUrl){onStopped(reel.id);setFailedReduced(reduced);return;}
                 if (nativeHlsSupported && reel.hlsUrl && playbackSource === reel.hlsUrl && failedHlsUrl !== reel.hlsUrl) {
                   onStopped(reel.id);
                   setFailedHlsUrl(reel.hlsUrl);
