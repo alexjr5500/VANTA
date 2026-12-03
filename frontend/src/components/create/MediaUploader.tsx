@@ -81,9 +81,11 @@ interface MediaUploaderProps {
   className?: string;
   /** Hide the desktop drag & drop zone (mobile composers provide their own toolbar entry points). */
   hideDropZone?: boolean;
+  /** Reference-style post attachments; story and other upload surfaces are unchanged. */
+  composerPreview?: boolean;
 }
 
-const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(function MediaUploader({ onMediaChange, maxFiles = 10, storyMode = false, openPickerOnMount = false, className, hideDropZone = false }, ref) {
+const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(function MediaUploader({ onMediaChange, maxFiles = 10, storyMode = false, openPickerOnMount = false, className, hideDropZone = false, composerPreview = false }, ref) {
   const [mediaFiles, setMediaFiles] = useState<MediaFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -364,7 +366,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
 
   // Single-file flows (the post composer) show one large featured preview
   // instead of the compact grid so the media itself is the visual focus.
-  const featuredPreview = !storyMode && maxFiles === 1;
+  const featuredPreview = !storyMode && (maxFiles === 1 || (composerPreview && mediaFiles.length === 1));
 
   return (
     <div className={cn('space-y-3', className)}>
@@ -471,7 +473,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                   storyMode
                     ? 'mx-auto aspect-[9/16] w-full max-w-[240px] rounded-xl'
                     : featuredPreview
-                      ? 'col-span-2 rounded-2xl bg-black/40'
+                      ? 'col-span-2 rounded-2xl bg-[var(--surface)]'
                       : 'aspect-square rounded-xl',
                   media.error ? 'border-red-500/30' : 'border-white/[0.06]'
                 )}
@@ -502,7 +504,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                 )}
 
                 {/* Overlay gradient */}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/30" />
+                {!composerPreview && <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/30" />}
 
                 {/* Error badge */}
                 {media.error && (
@@ -513,14 +515,14 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                 )}
 
                 {/* File type badge */}
-                <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-sm text-[10px] text-white px-2 py-0.5 rounded-full flex items-center gap-1">
+                {!composerPreview && <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-sm text-[10px] text-white px-2 py-0.5 rounded-full flex items-center gap-1">
                   {media.type === 'image' ? <Image size={10} /> : <Video size={10} />}
                   {media.type === 'image' ? 'Photo' : 'Video'}
-                </div>
+                </div>}
 
                 {/* Progress bar */}
                 {media.uploading && (
-                  <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/[0.1]">
+                  <div role="progressbar" aria-label={`Uploading ${media.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={media.progress} className="absolute bottom-0 left-0 right-0 h-1 bg-white/[0.1]">
                     <motion.div
                       className="h-full bg-gradient-to-r from-[#d6a83f] to-[#c8c8cc]"
                       initial={{ width: 0 }}
@@ -531,7 +533,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                 )}
 
                 {/* Completed indicator */}
-                {media.progress === 100 && !media.error && (
+                {!composerPreview && media.progress === 100 && !media.error && (
                   <div className="absolute bottom-2 left-2 flex items-center gap-1 bg-emerald-500/80 text-white text-[9px] px-2 py-0.5 rounded-full">
                     <CheckCircle2 size={10} />
                     Ready
@@ -539,7 +541,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                 )}
 
                 {/* Action buttons */}
-                <div className="absolute bottom-2 right-2 flex items-center gap-1.5">
+                <div className={cn('absolute right-2 flex items-center gap-1.5', composerPreview ? 'top-2' : 'bottom-2')}>
                   {media.error && (
                     <button
                       onClick={(e) => { e.stopPropagation(); retryUpload(media.id); }}
@@ -550,19 +552,19 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                   )}
                   <button
                     onClick={(e) => { e.stopPropagation(); removeFile(media.id); }}
-                    className="bg-black/60 backdrop-blur-sm rounded-lg p-1.5 text-white/70 hover:text-white hover:bg-black/80 transition"
+                    className={cn('grid place-items-center bg-black/60 text-white hover:bg-black/80 transition', composerPreview ? 'h-11 w-11 rounded-full' : 'rounded-lg p-1.5 backdrop-blur-sm')}
                     aria-label={`Remove ${media.name}`}
                   >
-                    <X size={12} />
+                    <X size={composerPreview ? 20 : 12} />
                   </button>
                 </div>
 
                 {/* File name */}
-                <div className="absolute bottom-8 left-2 right-2">
+                {!composerPreview && <div className="absolute bottom-8 left-2 right-2">
                   <p className="text-[10px] text-white/70 truncate drop-shadow-lg">
                     {media.name}
                   </p>
-                </div>
+                </div>}
               </motion.div>
             ))}
           </AnimatePresence>
@@ -570,7 +572,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
       )}
 
       {/* Upload all complete message */}
-      {mediaFiles.length > 0 && mediaFiles.every((f) => f.progress === 100 && !f.error) && (
+      {!composerPreview && mediaFiles.length > 0 && mediaFiles.every((f) => f.progress === 100 && !f.error) && (
         <p className="text-[11px] text-emerald-400/80 text-center">
           {mediaFiles.length} file{mediaFiles.length !== 1 ? 's' : ''} uploaded successfully
         </p>
