@@ -9,7 +9,7 @@
  * IMPORTANT: served verbatim from frontend/public/vanta-sw.js (never processed
  * by Next.js). Plain JavaScript, no imports. Bump the version to force updates.
  */
-/* vanta-sw version: 1.1.1 */
+/* vanta-sw version: 1.2.0 */
 
 'use strict';
 
@@ -249,4 +249,85 @@ self.addEventListener('pushsubscriptionchange', function (event) {
       newSubscription: snapshot(event.newSubscription),
     })
   );
+});
+
+/* Public, content-hashed build resources only. Never cache navigations, RSC,
+ * API responses, uploads, account data or cross-origin resources. */
+var STARTUP_CACHE = 'vanta-startup-assets-v1';
+var STARTUP_MAX_ITEMS = 48;
+var STARTUP_MAX_BYTES = 1024 * 1024;
+var startupQueue = Promise.resolve();
+
+function startupAssetUrl(raw) {
+  try {
+    var u = new URL(raw, self.location.origin);
+    if (u.origin !== self.location.origin || u.username || u.password || u.search || u.hash) return null;
+    if (!/^\/_next\/static\/(?:chunks|css|media)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]*[a-f0-9]{16,}[A-Za-z0-9_.-]*\.(?:js|css|woff2?)$/.test(u.pathname)) return null;
+    return u.href;
+  } catch (_) { return null; }
+}
+function startupResponseAllowed(response, url) {
+  if (!response || response.status !== 200 || response.type !== 'basic' || response.redirected || response.url !== url) return false;
+  var cc = response.headers.get('cache-control') || '';
+  var mime = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!/\bpublic\b/i.test(cc) || !/\bimmutable\b/i.test(cc) || /\b(?:private|no-store|no-cache)\b/i.test(cc) || response.headers.has('vary') && /(?:cookie|authorization|\*)/i.test(response.headers.get('vary'))) return false;
+  return url.endsWith('.js') ? /^(?:application|text)\/(?:javascript|ecmascript)$/.test(mime)
+    : url.endsWith('.css') ? mime === 'text/css'
+    : /^(?:font\/woff2?|application\/(?:font-woff|octet-stream))$/.test(mime);
+}
+async function warmStartupAssets(rawUrls, clientId) {
+  var urls = Array.from(new Set(rawUrls.slice(0, STARTUP_MAX_ITEMS).map(startupAssetUrl).filter(Boolean)));
+  if (!urls.length) return;
+  var cache = await caches.open(STARTUP_CACHE);
+  for (var url of urls) {
+    try {
+      var client = await self.clients.get(clientId);
+      if (!client || client.visibilityState !== 'visible') break;
+      if (await cache.match(url)) continue;
+      var response = await fetch(url, { credentials: 'omit', mode: 'same-origin', redirect: 'error', cache: 'default' });
+      if (!startupResponseAllowed(response, url)) continue;
+      // Bound actual decoded body size, not just the advertised wire size.
+      var length = Number(response.headers.get('content-length'));
+      if (length > STARTUP_MAX_BYTES || !response.body) continue;
+      var reader = response.clone().body.getReader();
+      var bytes = 0;
+      while (true) {
+        var part = await reader.read();
+        if (part.done) break;
+        bytes += part.value.byteLength;
+        if (bytes > STARTUP_MAX_BYTES) { void reader.cancel(); break; }
+      }
+      if (bytes > STARTUP_MAX_BYTES) { void response.body.cancel(); continue; }
+      var keys = await cache.keys();
+      while (keys.length >= STARTUP_MAX_ITEMS) await cache.delete(keys.shift());
+      await cache.put(url, response);
+    } catch (_) { /* optional acceleration must never break the app */ }
+  }
+}
+self.addEventListener('message', function (event) {
+  if (!event.data || event.data.type !== 'vanta-warm-startup-assets' || !Array.isArray(event.data.urls) || !event.source || !event.source.url || !event.source.id) return;
+  try { if (new URL(event.source.url).origin !== self.location.origin) return; } catch (_) { return; }
+  startupQueue = startupQueue.catch(function () {}).then(function () { return warmStartupAssets(event.data.urls, event.source.id); }).catch(function () {});
+  event.waitUntil(startupQueue);
+});
+self.addEventListener('fetch', function (event) {
+  var req = event.request;
+  if (req.method !== 'GET' || !['script', 'style', 'font'].includes(req.destination) ||
+      req.headers.has('range') || req.headers.has('authorization') || req.cache === 'reload' || req.cache === 'no-store' || req.cache === 'no-cache' ||
+      !startupAssetUrl(req.url)) return;
+  event.respondWith((async function () {
+    try {
+      var cache = await caches.open(STARTUP_CACHE);
+      var hit = await cache.match(req.url);
+      if (hit && startupResponseAllowed(hit, req.url)) return hit;
+    } catch (_) { /* storage may be disabled or evicted */ }
+    return fetch(req);
+  })());
+});
+self.addEventListener('activate', function (event) {
+  event.waitUntil(caches.keys().then(function (keys) {
+    return Promise.all(keys.filter(function (key) {
+      return key.startsWith('vanta-startup-assets-') && key !== STARTUP_CACHE;
+    }).map(function (key) { return caches.delete(key); }));
+  }).catch(function () {}));
 });

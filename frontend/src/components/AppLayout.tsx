@@ -10,6 +10,8 @@ import { bottomNavScrollDecision, rememberRouteOffset, takeRouteOffset } from '@
 import { cn } from '@/lib/utils';
 import { notificationDestination } from '@/lib/notificationDestination';
 import { isConstrainedNetwork } from '@/lib/networkBudget';
+import { readContentPrefs } from '@/lib/useContentPrefs';
+import { scheduleStartupResources } from '@/lib/startupResources';
 import { isSettingsPage, settingsScrollKey, parseSettingsScrollOffset } from '@/lib/settingsPersistence';
 import {
   MessageCircle,
@@ -247,15 +249,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { user, logout } = useAuth();
+  useEffect(() => {
+    if (!user?.id || pathname !== '/home') return;
+    return scheduleStartupResources();
+  }, [user?.id, pathname]);
   const warmedRoutes = useRef(false);
   useEffect(() => {
     if (!user?.id) { warmedRoutes.current = false; return; }
     if (warmedRoutes.current || pathname !== '/home') return;
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-    if (isConstrainedNetwork(connection) || !navigator.onLine) return;
+    if (readContentPrefs().lowerData || isConstrainedNetwork(connection) || !navigator.onLine) return;
     // Do not compete with the first feed paint. Warm just two common route bundles.
     const timer = window.setTimeout(() => {
-      if (document.visibilityState !== 'visible' || !navigator.onLine || isConstrainedNetwork(connection)) return;
+      if (document.visibilityState !== 'visible' || !navigator.onLine || readContentPrefs().lowerData || isConstrainedNetwork(connection)) return;
       warmedRoutes.current = true;
       router.prefetch('/profile'); router.prefetch('/notifications');
     }, 1500);
