@@ -18,23 +18,27 @@ export function useComposerSuggestions({ value, onChange, token, inputRef, enabl
   const [selection, setSelection] = useState({ start: -1, end: -1 });
   const [dismissed, setDismissed] = useState('');
   const [composing, setComposing] = useState(false);
-  const [result, setResult] = useState<{ key: string; items: Suggestion[]; status: 'ready' | 'error' } | null>(null);
+  const [result, setResult] = useState<{ key: string; token: string; items: Suggestion[]; status: 'ready' | 'error' } | null>(null);
   const [index, setIndex] = useState(0);
   const current = composerTokenAtCaret(value, selection.start, selection.end);
   const key = current ? current.kind + ':' + current.start + ':' + current.query : '';
   const open = Boolean(enabled && token && key && !composing && dismissed !== key);
   const scope = useRef({ token, key, open });
   scope.current = { token, key, open };
-  const matches = open && result?.key === key ? result.items : [];
-  const loading = open && result?.key !== key;
-  const error = open && result?.key === key && result.status === 'error';
+  const currentResult = result?.key === key && result.token === token ? result : null;
+  const matches = open && currentResult ? currentResult.items : [];
+  const loading = open && !currentResult;
+  const error = open && currentResult?.status === 'error';
   const activeIndex = Math.min(index, Math.max(0, matches.length - 1));
 
   const sync = useCallback((input: HTMLTextAreaElement) => {
     setSelection({ start: input.selectionStart, end: input.selectionEnd });
+    const next = composerTokenAtCaret(input.value, input.selectionStart, input.selectionEnd);
+    const nextKey = next ? next.kind + ':' + next.start + ':' + next.query : '';
+    setDismissed(previous => previous === nextKey ? previous : '');
   }, []);
   const close = useCallback(() => { setDismissed(key); }, [key]);
-  const reset = useCallback(() => { setSelection({ start: -1, end: -1 }); setDismissed(''); setResult(null); }, []);
+  const reset = useCallback(() => { setSelection({ start: -1, end: -1 }); setDismissed(''); setResult(null); setComposing(false); }, []);
 
   useEffect(() => {
     if (!open || !current || !token) return;
@@ -53,8 +57,8 @@ export function useComposerSuggestions({ value, onChange, token, inputRef, enabl
         const items: Suggestion[] = current.kind === 'hashtag'
           ? (Array.isArray(data.hashtags) ? data.hashtags : []).filter(item => /^[a-z0-9_]{2,30}$/.test(item.tag) && Number.isFinite(item.count)).map(item => ({ ...item, kind: 'hashtag' }))
           : (Array.isArray(data.users) ? data.users : []).filter(item => /^[a-zA-Z0-9_]{2,30}$/.test(item.username)).map(item => ({ ...item, kind: 'mention' }));
-        setResult({ key, items: items.slice(0, 12), status: 'ready' });
-      }).catch(() => { if (stillCurrent()) setResult({ key, items: [], status: 'error' }); });
+        setResult({ key, token: requestedToken, items: items.slice(0, 12), status: 'ready' });
+      }).catch(() => { if (stillCurrent()) setResult({ key, token: requestedToken, items: [], status: 'error' }); });
     }, 180);
     return () => { live = false; controller.abort(); window.clearTimeout(timer); };
   }, [key, open, token]);
@@ -99,7 +103,7 @@ export default function ComposerSuggestions({ suggestions }: { suggestions: Retu
       {suggestions.error && <p role="status" className="p-3 text-xs text-[var(--text-muted)]">Suggestions unavailable. You can continue typing.</p>}
       {!suggestions.loading && !suggestions.error && !suggestions.matches.length && <p role="status" className="p-3 text-xs text-[var(--text-muted)]">No matching {hashtag ? 'hashtags' : 'accounts'}.</p>}
       {suggestions.matches.map((item, index) => <button key={item.kind === 'hashtag' ? item.tag : item.id} id={suggestions.id + '-option-' + index} type="button" role="option" aria-selected={index === suggestions.activeIndex}
-        onMouseDown={event => event.preventDefault()} onMouseEnter={() => suggestions.setIndex(index)} onClick={() => suggestions.pick(item)}
+        onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()} onMouseEnter={() => suggestions.setIndex(index)} onClick={() => suggestions.pick(item)}
         className={'flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left ' + (index === suggestions.activeIndex ? 'bg-[var(--surface)]' : '')}>
         {item.kind === 'hashtag' ? <><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#c9a227]/10 text-[#c9a227]"><Hash size={22} /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-[#c9a227]">#{item.tag}</span><span className="block text-xs text-[var(--text-muted)]">{item.count} recent {item.count === 1 ? 'post or reel' : 'posts and reels'}</span></span></> :
           <><Avatar src={item.avatar} alt={item.username} size="md" /><span className="min-w-0 flex-1"><span className="flex items-center gap-1 text-sm font-semibold"><span className="truncate">{item.fullName || item.username}</span>{item.verified && item.verificationType && <VerificationBadge type={item.verificationType} size="xs" />}</span><span className="block truncate text-xs text-[#c9a227]">@{item.username}{item.following ? ' · Following' : ''}</span></span></>}
