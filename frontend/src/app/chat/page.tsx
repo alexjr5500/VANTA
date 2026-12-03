@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils';
 import {
   Bell, MessageCircle, Search, Compass, Radio, House, Clapperboard, User, Megaphone,
   Send, Paperclip, Check, CheckCheck,
-  Loader2, Users, ArrowLeft, X, UserPlus, Camera, BellOff, AtSign,
+  Loader2, Users, ArrowLeft, ArrowDown, X, UserPlus, Camera, BellOff, AtSign,
   Pin, Image as ImageIcon, FileText, Info, ChevronRight, Flag, Ban, Pencil, RefreshCw,
   Shield, Trash2, Crown, Globe2, Lock, UserMinus, Copy, Forward, Smile, Keyboard, MoreVertical, MapPin, BarChart3, Music2, Wallet as WalletIcon,
   Mic, Square, Phone, Video, Play, QrCode,
@@ -3871,17 +3871,25 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
             {activeConv.type === 'direct' && selectedReactionMessage && visibleReactions.length > 0 && !detailsOpen && (
               <ChatReactionPicker key={`${activeConversation}:${selectedReactionMessage.id}`} messageId={selectedReactionMessage.id} own={selectedReactionMessage.isOwn} reactions={visibleReactions} activeReactions={(selectedReactionMessage.reactions ?? []).filter(item => item.userId === user?.id).map(item => item.reaction)} viewportRef={messagesViewportRef} contentRef={messagesContentRef} onReact={reaction => reactToMessage(selectedReactionMessage, reaction)} onSuccess={closeMessageSelection} />
             )}
-            {activeConv.type === 'direct' && awayFromLatest && !selectedMessageIds.size && (
-              <button type="button" aria-label="Jump to latest message" className="absolute bottom-3 right-4 z-20 flex min-h-11 items-center gap-2 rounded-full border border-white/15 bg-[#262039] px-3 text-sm font-semibold text-white shadow-lg" onClick={() => {
-                const viewport = messagesViewportRef.current;
-                if (viewport) viewport.scrollTop = viewport.scrollHeight;
-                wasNearBottomRef.current = true;
-                if (viewport) rememberDirectScroll(viewport);
-                setAwayFromLatest(false);
-                setPendingNewMessage(false);
-              }}>{pendingNewMessage ? 'New messages ↓' : 'Latest ↓'}</button>
-            )}
             </div>
+
+            {/* In-flow jump row: never cover messages, polls or call records. */}
+            {activeConv.type === 'direct' && awayFromLatest && messages.length > 0 && !selectedMessageIds.size && !detailsOpen && !mediaViewer && (
+              <div className="vanta-direct-latest-row">
+                <button type="button" aria-label="Jump to latest message" aria-describedby={pendingNewMessage ? 'vanta-latest-new-status' : undefined} className="vanta-direct-latest-button" onMouseDown={event => event.preventDefault()} onClick={() => {
+                  const viewport = messagesViewportRef.current;
+                  if (!viewport) return;
+                  wasNearBottomRef.current = true;
+                  viewport.scrollTop = viewport.scrollHeight;
+                  rememberDirectScroll(viewport);
+                  setAwayFromLatest(false);
+                  setPendingNewMessage(false);
+                }}>
+                  {pendingNewMessage && <span id="vanta-latest-new-status">New messages</span>}
+                  <ArrowDown size={18} aria-hidden="true"/>
+                </button>
+              </div>
+            )}
 
             {/* Message Input */}
             {selectedMessageIds.size > 0 ? (activeConv.type === 'direct' ? null : (
