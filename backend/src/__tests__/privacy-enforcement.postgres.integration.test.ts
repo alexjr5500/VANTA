@@ -89,6 +89,40 @@ suite('Privacy enforcement with actual PostgreSQL and local storage', () => {
     expect(fs.existsSync(outside)).toBe(true);
     expect(fs.existsSync(file.filePath)).toBe(false);
   });
+  test('account erasure preserves held evidence and rotates held candidates instead of starving other requests', async () => {
+    const { complianceService } = await import('../services/compliance.service');
+    const held: Array<{ userId: string; postId: string }> = [];
+    async function schedule(offset: number) {
+      const userId = await user(false);
+      await db.user.update({ where: { id: userId }, data: { status: 'SCHEDULED_FOR_DELETION', bio: 'synthetic private data' } });
+      await db.accountDeactivation.create({ data: {
+        userId, deactivationType: 'SCHEDULED', status: 'SCHEDULED_FOR_DELETION',
+        scheduledFor: past, recoveryPeriodEnd: past, updatedAt: new Date(past.getTime() + offset),
+      } });
+      await db.accountDeletionRequest.create({ data: { userId, scheduledFor: past } });
+      const post = await db.post.create({ data: { authorId: userId, content: 'synthetic evidence' } });
+      return { userId, postId: post.id };
+    }
+    for (let i = 0; i < 10; i++) {
+      const fixture = await schedule(i);
+      await db.moderationQueue.create({ data: { targetType: 'POST', targetId: fixture.postId, status: 'PENDING' } });
+      held.push(fixture);
+    }
+    const eligible = await schedule(100);
+    await db.session.create({ data: { userId: eligible.userId, token: randomUUID(), expiresAt: future } });
+    expect(await complianceService.permanentlyDeleteExpiredAccounts()).toMatchObject({ deleted: 0, failed: 10 });
+    const second = await complianceService.permanentlyDeleteExpiredAccounts();
+    expect(second).toMatchObject({ deleted: 1, failed: 9 });
+    for (const fixture of held) {
+      expect((await db.accountDeactivation.findUniqueOrThrow({ where: { userId: fixture.userId } })).status).toBe('SCHEDULED_FOR_DELETION');
+      expect((await db.accountDeletionRequest.findUniqueOrThrow({ where: { userId: fixture.userId } })).status).toBe('PENDING');
+      expect(await db.post.findUnique({ where: { id: fixture.postId } })).not.toBeNull();
+    }
+    expect(await db.post.findUnique({ where: { id: eligible.postId } })).toBeNull();
+    expect(await db.session.count({ where: { userId: eligible.userId } })).toBe(0);
+    expect(await db.user.findUnique({ where: { id: eligible.userId } })).toMatchObject({ status: 'DELETED', bio: null });
+    expect((await db.accountDeletionRequest.findUniqueOrThrow({ where: { userId: eligible.userId } })).status).toBe('PROCESSED');
+  });
   test('retention removes expired optional events and credentials but preserves current and financial evidence', async () => {
     const userId = await user(false);
     const old = await db.analyticsEvent.create({ data: { userId, eventType: 'page_view', createdAt: past } });
