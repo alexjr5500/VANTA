@@ -9,8 +9,8 @@ export default function CategoryPage() {
     <div className="space-y-4 pb-24">
       <PageHeader sticky bleed title="Storage and Data" back="/settings" />
       <SettingsGroup>
-        <SettingsLink href="/settings/device" icon={Database} title="Device storage" description="Clear cached app data" />
-        <SettingsLink href="/settings/content" icon={Wifi} title="Data usage" description="Manage media quality and data usage" />
+        <SettingsLink href="/settings/storage/data-usage" icon={Wifi} title="Data usage" />
+        <SettingsLink href="/settings/device" icon={Database} title="Manage storage" />
       </SettingsGroup>
     </div>
   );
