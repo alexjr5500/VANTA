@@ -454,10 +454,12 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
       try {
         if (typeof streamId !== 'string') throw new Error('Invalid request');
         if (!rateLimit('guest_request', 'guest_error')) return;
-        const result = await liveService.cancelGuestRequest(streamId, userId);
+        await liveService.cancelGuestRequest(streamId, userId);
         emitActivity(io, streamId, 'guest_cancelled', { user: { id: userId, username: (await getUserIdentity(userId)).username } });
         const hostId = streamHosts.get(streamId);
-        if (hostId) io.to(`user_${hostId}`).emit('guest_pending', result);
+        const state = await liveService.getGuestState(streamId);
+        io.to(`stream_${streamId}`).emit('guest_state', state);
+        if (hostId) io.to(`user_${hostId}`).emit('guest_state', state);
       } catch (err) {
         console.error('Error cancelling guest request:', err);
       }
@@ -472,7 +474,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
           const { token, roomName } = await liveService.acceptGuestRequest(streamId, userId, viewerId);
           const guest = await getUserIdentity(viewerId);
           io.to(`user_${viewerId}`).emit('guest_accepted', { streamId, roomName, token, guest, signalingUrl: liveKitService.getSignalingUrl() });
-          emitActivity(io, streamId, 'guest_joined', { user: guest });
+          // Approval reserves a slot; announce joining only after publication.
         } else {
           await liveService.rejectGuestRequest(streamId, userId, viewerId);
           io.to(`user_${viewerId}`).emit('guest_rejected', { streamId });
@@ -486,6 +488,20 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
         io.to(`user_${userId}`).emit('guest_state', guestState);
       } catch (err: any) {
         socket.emit('guest_error', { error: err.message || 'Unable to respond to request' });
+      }
+    });
+
+    socket.on('guest_ready', async (data, ack?: (result: { ok: boolean; error?: string }) => void) => {
+      const { streamId } = data || {};
+      try {
+        if (typeof streamId !== 'string' || socket.data.streamId !== streamId) throw new Error('Invalid request');
+        await liveService.confirmGuestReady(streamId, userId);
+        const guest = await getUserIdentity(userId);
+        emitActivity(io, streamId, 'guest_joined', { user: guest });
+        io.to(`stream_${streamId}`).emit('guest_state', await liveService.getGuestState(streamId));
+        if (typeof ack === 'function') ack({ ok: true });
+      } catch (err: any) {
+        if (typeof ack === 'function') ack({ ok: false, error: err.message || 'Guest media not ready' });
       }
     });
 
@@ -521,7 +537,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
       }
     });
 
-    socket.on('guest_leave', async (data) => {
+    socket.on('guest_leave', async (data, ack?: (result: { ok: boolean; error?: string }) => void) => {
       const { streamId } = data || {};
       try {
         if (typeof streamId !== 'string') throw new Error('Invalid request');
@@ -531,7 +547,9 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
         emitActivity(io, streamId, 'guest_left', { user: { id: userId, username: (await getUserIdentity(userId)).username } });
         const guestState = await liveService.getGuestState(streamId);
         io.to(`stream_${streamId}`).emit('guest_state', guestState);
+        if (typeof ack === 'function') ack({ ok: true });
       } catch (err) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Unable to release guest slot' });
         console.error('Error leaving stage:', err);
       }
     });

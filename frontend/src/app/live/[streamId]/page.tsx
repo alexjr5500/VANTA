@@ -421,19 +421,31 @@ export default function LiveViewerPage() {
     return { media, micLive, micDeviceId };
   }, [cam]);
 
+  const stageGenerationRef = useRef(0);
+  const releaseGuestSlot = useCallback(async (rid: string) => {
+    const socket = socketRef.current;
+    if (!socket?.connected) return;
+    try { await socket.timeout(5000).emitWithAck('guest_leave', { streamId: rid }); } catch { /* restore playback even if acknowledgement is lost */ }
+  }, []);
+
   const joinStage = useCallback(async (token: string, roomName: string, signalingUrl?: string) => {
     // Duplicate acceptance (double-tap or a re-sent event) must never trigger a
     // second connect/publish — one participant, one media stream, one room.
-    if (joiningStageRef.current) return;
+    if (joiningStageRef.current || guestStatusRef.current === 'live' || phaseRef.current !== 'LIVE') return;
     joiningStageRef.current = true;
+    const rid = streamIdRef.current;
+    const generation = ++stageGenerationRef.current;
+    const current = () => generation === stageGenerationRef.current && rid === streamIdRef.current && phaseRef.current === 'LIVE';
     setGuestStatus('pending');
     try {
-      await disconnect();
       // 1. Media lifecycle: camera must exist and be LIVE. The mic joins when
       //    its permission was granted; a denied/absent mic degrades gracefully
       //    to a camera-only stage join instead of blocking the guest.
       const { media, micLive, micDeviceId } = await ensureGuestMedia();
       const previewDeviceId = media.getVideoTracks()[0]?.getSettings?.().deviceId;
+      if (!current()) { cam.stopAll(); return; }
+      await disconnect();
+      if (!current()) { cam.stopAll(); return; }
 
       // 2. Connect/join the stage AND publish: the verified preview stream is
       //    handed to the existing LiveKit pipeline, which stops the preview and
@@ -452,31 +464,44 @@ export default function LiveViewerPage() {
       // 3. Confirmed live → update the joined-stage UI. The preview stream is
       //    already consumed by the publish path; the self-tile now shows the
       //    LiveKit-published track (see stageTiles).
+      if (!current()) { cam.stopAll(); return; }
+      const socket = socketRef.current;
+      if (!socket?.connected) throw new Error('Guest signaling disconnected');
+      const ready = await socket.timeout(5000).emitWithAck('guest_ready', { streamId: rid });
+      if (!ready?.ok) throw new Error(ready?.error || 'Guest media is not ready');
+      if (!current()) { cam.stopAll(); return; }
       cam.stopAll();
+      guestStatusRef.current = 'live';
       setGuestStatus('live');
       toast.success('You are on stage!');
       if (!micLive) toast.info('Camera only', 'Enable your microphone in More if you want to talk.');
     } catch (err: any) {
+      if (!current()) return;
       console.error('Failed to join the stage:', err);
+      guestStatusRef.current = 'idle';
       setGuestStatus('idle');
       // Tear down a half-connected room / acquired media so no broken
       // participant or lingering camera stays behind after a genuine failure.
       try { await disconnect(); } catch { /* noop */ }
       cam.stopAll();
+      await releaseGuestSlot(rid);
+      if (current()) void loadStreamRef.current();
       toast.error('Could not join the stage', err?.message || 'Please try again.');
     } finally {
       joiningStageRef.current = false;
     }
-  }, [cam, connect, disconnect, ensureGuestMedia, toast]);
+  }, [cam, connect, disconnect, ensureGuestMedia, releaseGuestSlot, toast]);
 
-  const leaveStage = useCallback(() => {
-    socketRef.current?.emit('guest_leave', { streamId: streamIdRef.current });
+  const leaveStage = useCallback(async () => {
+    const rid = streamIdRef.current;
+    const generation = ++stageGenerationRef.current;
+    guestStatusRef.current = 'idle';
     setGuestStatus('idle');
-    if (guestStatusRef.current === 'live') disconnect();
-    // Release any preview camera/mic the lifecycle acquired.
+    await disconnect();
     cam.stopAll();
-    void loadStreamRef.current?.();
-  }, [cam, disconnect]);
+    await releaseGuestSlot(rid);
+    if (generation === stageGenerationRef.current && rid === streamIdRef.current && phaseRef.current === 'LIVE') void loadStreamRef.current();
+  }, [cam, disconnect, releaseGuestSlot]);
 
   const joinStageRef = useRef(joinStage);
   useEffect(() => { joinStageRef.current = joinStage; }, [joinStage]);
@@ -540,7 +565,7 @@ export default function LiveViewerPage() {
       });
       socket.on('guest_request_sent', () => setGuestStatus('pending'));
       socket.on('guest_error', (d: any) => {
-        setGuestStatus('idle');
+        if (guestStatusRef.current !== 'live' && !joiningStageRef.current) setGuestStatus('idle');
         if (d?.error) toast.error('Request to join', d.error);
       });
       socket.on('guest_rejected', (d: any) => {
@@ -560,10 +585,12 @@ socket.on('guest_state', (d: any) => {
       });
       socket.on('guest_removed', (d: any) => {
         if (d?.streamId === rid && guestStatusRef.current !== 'idle') {
+          ++stageGenerationRef.current;
+          guestStatusRef.current = 'idle';
           setGuestStatus('idle');
-          toast.info('Removed from stage', 'You are back to watching.');
-          disconnect();
+          toast.info('Removed from stage', 'You are returning to watching.');
           camStopRef.current();
+          void loadStreamRef.current();
         }
       });
       socket.on('viewer_joined', (d: any) => {
@@ -861,11 +888,21 @@ const sendComment = useCallback(() => {
     lkRoom.on('trackUnsubscribed', bump);
     lkRoom.on('participantConnected', bump);
     lkRoom.on('participantDisconnected', bump);
+    lkRoom.on('trackMuted', bump);
+    lkRoom.on('trackUnmuted', bump);
+    lkRoom.on('localTrackPublished', bump);
+    lkRoom.on('localTrackUnpublished', bump);
+    lkRoom.on('reconnected', bump);
     return () => {
       lkRoom.off('trackSubscribed', bump);
       lkRoom.off('trackUnsubscribed', bump);
       lkRoom.off('participantConnected', bump);
       lkRoom.off('participantDisconnected', bump);
+      lkRoom.off('trackMuted', bump);
+      lkRoom.off('trackUnmuted', bump);
+      lkRoom.off('localTrackPublished', bump);
+      lkRoom.off('localTrackUnpublished', bump);
+      lkRoom.off('reconnected', bump);
     };
   }, [room, phase]);
 
@@ -885,7 +922,7 @@ const sendComment = useCallback(() => {
       // Only host + approved guests (or anyone publishing media) become tiles.
       // Anonymous view-only participants publish nothing and must never render
       // as a second/third grid tile.
-      if (!isHost && !isKnownGuest && vids.length === 0 && auds.length === 0) return;
+      if (!isHost && (!isKnownGuest || (vids.length === 0 && auds.length === 0 && !p.videoTrackPublications?.size && !p.audioTrackPublications?.size))) return;
       const rosterGuest = guestRoster.find((g) => g.id === p.identity);
       items.push({
         id: p.identity,

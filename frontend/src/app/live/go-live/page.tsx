@@ -831,15 +831,9 @@ export default function GoLivePage() {
     if (!sid || !hostSocketRef.current) return;
     hostSocketRef.current.emit('guest_respond', { streamId: sid, viewerId, accept });
     setGuestRequest(null);
-    if (accept) {
-      setGuestStage((prev) => ({
-        ...prev,
-        pending: prev.pending.filter((g) => g.id !== viewerId),
-        guests: prev.guests.some((g) => g.id === viewerId) ? prev.guests : [...prev.guests, { id: viewerId, username: 'You', avatar: null }],
-      }));
-      toast.success('Guest added', 'They can now join your live with their camera & mic.');
-    }
-    // The authoritative roster arrives via `guest_state` right after.
+    // Do not optimistically add a ghost tile or report a successful join.
+    // The authoritative roster and actual media publications drive the stage.
+    if (accept) toast.info('Guest approval sent', 'The guest must connect their media before appearing on stage.');
   }, [toast]);
 
   const removeGuest = useCallback((guestId: string) => {
@@ -997,11 +991,17 @@ export default function GoLivePage() {
     room.on('trackUnsubscribed', bump as any);
     room.on('participantConnected', bump);
     room.on('participantDisconnected', bump);
+    room.on('trackMuted', bump);
+    room.on('trackUnmuted', bump);
+    room.on('reconnected', bump);
     return () => {
       room.off('trackSubscribed', bump as any);
       room.off('trackUnsubscribed', bump as any);
       room.off('participantConnected', bump);
       room.off('participantDisconnected', bump);
+      room.off('trackMuted', bump);
+      room.off('trackUnmuted', bump);
+      room.off('reconnected', bump);
     };
   }, [phase, lk.room]);
 
@@ -1019,7 +1019,8 @@ export default function GoLivePage() {
       const auds: MediaStreamTrack[] = [];
       p.videoTrackPublications?.forEach((pub: any) => { if (pub?.track?.mediaStreamTrack) vids.push(pub.track.mediaStreamTrack); });
       p.audioTrackPublications?.forEach((pub: any) => { if (pub?.track?.mediaStreamTrack) auds.push(pub.track.mediaStreamTrack); });
-      const hasAudio = auds.length > 0 || p.audioTrackPublications?.size > 0;
+      if (!vids.length && !auds.length && !p.videoTrackPublications?.size && !p.audioTrackPublications?.size) return;
+      const hasAudio = auds.length > 0;
       const guest = byId.get(p.identity);
       tiles.push({
         id: p.identity,
