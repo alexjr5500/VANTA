@@ -102,6 +102,7 @@ jobs:
           src/__tests__/privacy-retention.test.ts
           src/__tests__/marketing-consent.test.ts
           src/__tests__/privacy-media-erasure.test.ts
+          src/__tests__/privacy-cloudinary-erasure.test.ts
           src/__tests__/security.verification-admin-routes.test.ts
           src/__tests__/security.audit-log-hash.test.ts
           src/__tests__/wallet.service.test.ts
