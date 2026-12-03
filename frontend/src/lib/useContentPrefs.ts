@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import {NETWORK_POLICY_DEFAULTS} from './mediaNetworkPolicy';
+import {localSettingsValue} from './settingsPersistence';
 
 /**
  * Device-local content & media preferences, synchronized with the Content &
@@ -16,6 +18,9 @@ export interface ContentPrefs {
   lowerData: boolean;
   quality: string;
   hideSensitive: boolean;
+  imagePolicy: string;
+  videoPolicy: string;
+  autoplayPolicy: string;
 }
 
 export const CONTENT_PREFS_DEFAULTS: ContentPrefs = {
@@ -24,6 +29,7 @@ export const CONTENT_PREFS_DEFAULTS: ContentPrefs = {
   lowerData: false,
   quality: 'auto',
   hideSensitive: true,
+  ...NETWORK_POLICY_DEFAULTS,
 };
 
 export function readContentPrefs(): ContentPrefs {
@@ -31,8 +37,7 @@ export function readContentPrefs(): ContentPrefs {
   try {
     const raw = localStorage.getItem(CONTENT_PREFS_KEY);
     if (!raw) return CONTENT_PREFS_DEFAULTS;
-    const parsed = JSON.parse(raw) as Partial<ContentPrefs>;
-    return { ...CONTENT_PREFS_DEFAULTS, ...parsed };
+    return localSettingsValue(raw,{...CONTENT_PREFS_DEFAULTS});
   } catch {
     return CONTENT_PREFS_DEFAULTS;
   }
@@ -50,7 +55,8 @@ export function useContentPrefs(): { prefs: ContentPrefs; hydrated: boolean } {
   useEffect(() => {
     refresh();
     window.addEventListener('storage', refresh);
-    return () => window.removeEventListener('storage', refresh);
+    window.addEventListener('vanta-content-prefs',refresh);
+    return () => {window.removeEventListener('storage', refresh);window.removeEventListener('vanta-content-prefs',refresh);};
   }, [refresh]);
 
   return { prefs, hydrated };
