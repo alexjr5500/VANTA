@@ -281,7 +281,7 @@ class ComplianceService {
             bonusCoins: true, lockedCoins: true, isFrozen: true, frozenAt: true,
             freezeReason: true, usdtWalletAddress: true, createdAt: true, updatedAt: true,
           } },
-          userSettings: true, notificationPrefs: true,
+          userSettings: true, notificationPrefs: true, vAiMemory: true,
         },
       });
       if (!user) throw new Error('User not found');
@@ -297,7 +297,7 @@ class ComplianceService {
           coins: user.coins, earnings: user.earnings, createdAt: user.createdAt,
         },
         profile: user.profile, wallet: user.wallet,
-        settings: { userSettings: user.userSettings, notificationPrefs: user.notificationPrefs },
+        settings: { userSettings: user.userSettings, notificationPrefs: user.notificationPrefs, vAiMemory: user.vAiMemory },
       };
 
       const datasets = [

@@ -3,21 +3,21 @@ import { useEffect, useState } from 'react';
 import { apiGet } from './apiClient';
 
 export type VAiAccessState = 'checking' | 'allowed' | 'unavailable';
-type Access = { token: string; state: VAiAccessState; inference?: boolean; models?: string[] };
+type Access = { token: string; state: VAiAccessState; inference?: boolean; models?: string[]; history?: boolean };
 export function useVAiAccess(token: string | null | undefined) {
   const [result, setResult] = useState<Access | null>(null);
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
     setResult({ token, state: 'checking' });
-    void apiGet<{ allowed: boolean; mode: string; inference: boolean; models?: string[] }>('/api/creator/v-ai/access', token, { skipCache: true, signal: controller.signal })
+    void apiGet<{ allowed: boolean; mode: string; inference: boolean; models?: string[]; history?: boolean }>('/api/creator/v-ai/access', token, { skipCache: true, signal: controller.signal })
       .then(data => {
-        if (!controller.signal.aborted) setResult({ token, state: data.allowed === true && (data.mode === 'preview' || data.mode === 'chat') ? 'allowed' : 'unavailable', inference: data.mode === 'chat' && data.inference === true, models: data.models });
+        if (!controller.signal.aborted) setResult({ token, state: data.allowed === true && (data.mode === 'preview' || data.mode === 'chat') ? 'allowed' : 'unavailable', inference: data.mode === 'chat' && data.inference === true, models: data.models, history: data.history === true });
       })
       .catch(() => {
         if (!controller.signal.aborted) setResult({ token, state: 'unavailable' });
       });
     return () => controller.abort();
   }, [token]);
-  return { state: !token ? 'unavailable' : result?.token === token ? result.state : 'checking' , inference: Boolean(token && result?.token === token && result.inference), models: token && result?.token === token ? result.models ?? [] : [] } as { state: VAiAccessState; inference: boolean; models: string[] };
+  return { state: !token ? 'unavailable' : result?.token === token ? result.state : 'checking' , inference: Boolean(token && result?.token === token && result.inference), history: Boolean(token && result?.token === token && result.history), models: token && result?.token === token ? result.models ?? [] : [] } as { state: VAiAccessState; inference: boolean; models: string[]; history: boolean };
 }
