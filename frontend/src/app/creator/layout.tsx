@@ -216,6 +216,9 @@ export default function CreatorLayout({ children }: { children: React.ReactNode 
     );
   }
 
+  // V-Ai owns its screen and safe-area handling. The Studio entitlement
+  // effect above still applies; the page also checks authenticated AI access.
+  if (pathname === '/creator/v-ai') return <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[var(--background)] text-[var(--text-primary)]">{children}</div>;
   const title = STUDIO_TITLES[pathname || ''] || 'Creator Studio';
 
 
