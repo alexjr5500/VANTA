@@ -4,7 +4,7 @@ import { authorizeVAi } from './v-ai.controller';
 import { inferenceConfig, permittedChat, providerEvents, reserveChat, validateChat, estimateReservation, moderateVAi, moderateGroq, generateGroq, VAiCooldownError, VAiProviderRateLimitError, MAX_OUTPUT_TOKENS, VAiInstructions } from '../ai/v-ai-provider';
 import { prisma } from '../prisma';
 import { vantaHelpAnswer } from '../ai/vanta-product-knowledge';
-import { documentsEnabled, validateDocument, DOCUMENT_INSTRUCTIONS } from '../ai/v-ai-document';
+import { documentsEnabled, groqDocumentsEnabled, validateDocument, DOCUMENT_INSTRUCTIONS } from '../ai/v-ai-document';
 import { memoryContext } from '../ai/v-ai-history';
 
 export async function streamVAi(req: AuthRequest, res: Response): Promise<void> {
@@ -20,10 +20,10 @@ async function runVAi(req:AuthRequest,res:Response,documentMode:boolean):Promise
   const config = inferenceConfig();
   if (!config) { res.status(503).json({ error: 'V-Ai chat is not enabled' }); return; }
   const groq = config.provider === 'groq';
-  if (groq && documentMode) { res.status(404).json({error:'Document analysis is not enabled for this provider'}); return; }
+  if (groq && documentMode && !groqDocumentsEnabled()) { res.status(404).json({error:'Document analysis is not enabled for this provider'}); return; }
   const input = documentMode ? validateDocument(req.body) : validateChat(req.body);
   if (!input || (input.model === 'reasoning' && !config.reasoning)) { res.status(400).json({ error: 'Invalid chat request' }); return; }
-  if (groq && Buffer.byteLength(JSON.stringify(input.messages),'utf8') > 3000) { res.status(400).json({error:'Free V-Ai chat requires shorter conversation context'}); return; }
+  if (groq && Buffer.byteLength(JSON.stringify(input.messages),'utf8') > 3000) { res.status(400).json({error:documentMode?'Free document analysis supports only small text extracts. Select a shorter document.':'Free V-Ai chat requires shorter conversation context'}); return; }
   const userId = req.user!.userId;
   const abort = new AbortController();
   const close = () => abort.abort();
