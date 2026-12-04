@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect } from 'react';
+import { useAuth } from '@/context/AuthContext';
 import {
   Radio, Users, RefreshCw, XCircle, Ban, AlertTriangle, Loader2,
   Clock, MessageSquare, Gift,
@@ -25,6 +26,7 @@ interface StreamRow {
 }
 
 export default function LivePage() {
+  const { token } = useAuth();
   const [streams, setStreams] = useState<StreamRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -36,8 +38,7 @@ export default function LivePage() {
     setLoading(true);
     setError(null);
     try {
-      const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
-      if (!token) return;
+      if (!token) throw new Error('Your admin session is unavailable. Please sign in again.');
       const result: any = await getLiveStreams(token, { limit: 50 });
       const body = Array.isArray(result) ? { streams: result, total: result.length } : result;
       setStreams(body.streams || []);
@@ -47,12 +48,11 @@ export default function LivePage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => { void fetchData(); }, [fetchData]);
 
   const runAction = async (stream: StreamRow, action: 'end' | 'suspend') => {
-    const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
     if (!token || busyId) return;
     const ok = window.confirm(action === 'end' ? `End the stream "${stream.title}"?` : `Suspend the stream "${stream.title}"? The host will be disconnected.`);
     if (!ok) return;
