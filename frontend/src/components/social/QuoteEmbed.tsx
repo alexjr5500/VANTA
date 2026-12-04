@@ -43,11 +43,17 @@ export default function QuoteEmbed({ quote, className = '', defer = false }: { q
   useEffect(() => {
     if (!shouldLoad) return;
     let active = true;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => {
+      if (active) setResult({ key, token, data: null });
+      controller.abort();
+    }, 15000);
     const path = quote.kind === 'reel' ? `/api/reels/${encodeURIComponent(quote.id)}` : `/api/feed/${encodeURIComponent(quote.id)}`;
-    void apiGet<Record<string, any>>(path, token || undefined, { skipCache: true })
+    void apiGet<Record<string, any>>(path, token || undefined, { skipCache: true, signal: controller.signal })
       .then(res => { const v = res?.id ? res : null; if (active) setResult({ key, token, data: v }); })
-      .catch(() => { if (active) setResult({ key, token, data: null }); });
-    return () => { active = false; };
+      .catch(() => { if (active) setResult({ key, token, data: null }); })
+      .finally(() => window.clearTimeout(timeout));
+    return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
   }, [key, quote.id, quote.kind, token, shouldLoad]);
 
   const open = (e: React.SyntheticEvent) => { e.stopPropagation(); router.push(quote.path); };
