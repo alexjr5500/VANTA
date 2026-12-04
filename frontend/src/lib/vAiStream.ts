@@ -3,8 +3,8 @@ export type VAiMessage = { role: 'user' | 'assistant'; content: string };
 export async function streamVAi(token: string, model: string, messages: VAiMessage[], signal: AbortSignal, onDelta: (text: string) => void) {
   return streamRequest(token,'/api/creator/v-ai/chat',{model,messages},signal,onDelta);
 }
-export function streamVAiDocument(token:string,text:string,question:string,signal:AbortSignal,onDelta:(text:string)=>void){
- return streamRequest(token,'/api/creator/v-ai/documents/analyze',{text,question},signal,onDelta);
+export function streamVAiDocument(token:string,documents:{name:string;text:string}[],question:string,signal:AbortSignal,onDelta:(text:string)=>void){
+ return streamRequest(token,'/api/creator/v-ai/documents/analyze',{documents,question},signal,onDelta);
 }
 async function streamRequest(token:string,path:string,body:object,signal:AbortSignal,onDelta:(text:string)=>void){
   const res = await fetch(API_BASE_URL + path, {

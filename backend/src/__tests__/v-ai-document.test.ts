@@ -16,3 +16,10 @@ test('rejects empty, binary, oversize, excessive lines, arbitrary objects and en
  expect(validateDocument({text:'valid',question:'x'.repeat(2001)})).toBeNull();
  expect(validateDocument({text:'valid',question:' '})).toBeNull();
 });
+
+test('multi-document inputs use stable source IDs and enforce aggregate limits',()=>{
+ const input=validateDocument({documents:[{name:'a.pdf',text:'Page 1: Alpha'},{name:'b.xlsx',text:'Sheet A row 1: A1=12'}],question:'Compare'});
+ expect(JSON.parse(input!.messages[0].content).documents).toEqual([{id:'D1',name:'a.pdf',lines:'L1: Page 1: Alpha'},{id:'D2',name:'b.xlsx',lines:'L1: Sheet A row 1: A1=12'}]);
+ expect(validateDocument({documents:Array(4).fill({name:'a',text:'x'}),question:'q'})).toBeNull();
+ expect(validateDocument({documents:[{name:'a',text:'x'.repeat(7000)},{name:'b',text:'x'.repeat(6000)}],question:'q'})).toBeNull();
+});

@@ -205,6 +205,8 @@ jobs:
         run: npx prisma generate
       - name: Build backend
         run: npm --prefix backend run build
+      - name: Exercise isolated V-Ai PDF, Word and Excel extraction workers
+        run: node --test backend/scripts/v-ai-extraction.test.cjs
 
   durable-queue-postgres:
     name: Durable queue PostgreSQL integration and concurrency
