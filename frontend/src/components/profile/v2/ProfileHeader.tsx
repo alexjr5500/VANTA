@@ -50,9 +50,7 @@ export default function ProfileHeader({ profile, own, onFollow, onMessage, onGif
     </button>
 
     <div className="profile-overview">
-      {/* The avatar sits on the cover's bottom-left edge, and the compact
-          action buttons straddle the cover/profile boundary on the right so
-          the header stays tight (no tall separate action row). */}
+      {/* The avatar overlaps the cover; existing actions sit below the profile information. */}
       <div className="profile-avatar">
         <button
           type="button"
@@ -65,23 +63,7 @@ export default function ProfileHeader({ profile, own, onFollow, onMessage, onGif
         </button>
       </div>
 
-      <div className="profile-actions">
-        {own ? (
-          <>
-            <Link className="profile-pill edit-action" href="/profile/editprofile" aria-label="Edit profile"><Pencil size={14} /><span>Edit Profile</span></Link>
-            <button className="profile-icon share-action" onClick={onCopy} aria-label="Share profile"><Share2 size={16} /></button>
-          </>
-        ) : (
-          <>
-            <button className={`profile-pill ${profile.isFollowing ? '' : 'primary'}`} onClick={onFollow} disabled={followPending} aria-busy={followPending}>
-              {profile.isFollowing ? <><UserCheck size={14} /><span>{followPending ? 'Updating' : 'Following'}</span></> : <><UserPlus size={14} /><span>{followPending ? 'Updating' : 'Follow'}</span></>}
-            </button>
-            <button className="profile-icon message" onClick={onMessage} aria-label="Message"><MessageCircle size={16} /></button>
-            <button className="profile-icon share-action" onClick={onCopy} aria-label="Share profile"><Share2 size={16} /></button>
-            <button className="profile-icon gift-action" onClick={onGift} aria-label="Send gift"><Gift size={16} /></button>
-          </>
-        )}
-      </div>
+
 
       <div className="profile-identity">
         <div className="name-line">
@@ -104,6 +86,24 @@ export default function ProfileHeader({ profile, own, onFollow, onMessage, onGif
         <button onClick={() => onPeople('following')}><strong>{formatCount(stats.following)}</strong><span>Following</span></button>
         <div><strong>{formatCount(stats.posts)}</strong><span>Posts</span></div>
         <div><strong>{formatCount(stats.likes)}</strong><span>Likes</span></div>
+      </div>
+
+      <div className={`profile-actions ${own ? 'own-actions' : 'visitor-actions'}`}>
+        {own ? (
+          <>
+            <Link className="profile-pill edit-action" href="/profile/editprofile" aria-label="Edit profile"><Pencil size={14} /><span>Edit Profile</span></Link>
+            <button className="profile-pill share-action" onClick={onCopy} aria-label="Share profile"><Share2 size={16} /><span>Share</span></button>
+          </>
+        ) : (
+          <>
+            <button className={`profile-pill ${profile.isFollowing ? '' : 'primary'}`} onClick={onFollow} disabled={followPending} aria-busy={followPending}>
+              {profile.isFollowing ? <><UserCheck size={14} /><span>{followPending ? 'Updating' : 'Following'}</span></> : <><UserPlus size={14} /><span>{followPending ? 'Updating' : 'Follow'}</span></>}
+            </button>
+            <button className="profile-icon message" onClick={onMessage} aria-label="Message"><MessageCircle size={16} /></button>
+            <button className="profile-icon share-action" onClick={onCopy} aria-label="Share profile"><Share2 size={16} /></button>
+            <button className="profile-icon gift-action" onClick={onGift} aria-label="Send gift"><Gift size={16} /></button>
+          </>
+        )}
       </div>
     </div>
 
