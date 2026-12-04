@@ -32,6 +32,7 @@ export async function authorizeVAi(req: AuthRequest, res: Response): Promise<boo
   }
 }
 
+import { liveConfig, LIVE_VOICES, LIVE_SECONDS } from '../ai/v-ai-live';
 import { voiceConfig } from '../ai/v-ai-voice';
 import { researchConfig } from '../ai/v-ai-research';
 import { documentsEnabled } from '../ai/v-ai-document';
@@ -44,5 +45,6 @@ export async function getVAiAccess(req: AuthRequest, res: Response): Promise<voi
   const images = imageConfig();
   const research = researchConfig();
   const voice = voiceConfig();
-  res.json(config ? { allowed: true, mode: 'chat', inference: true, models: ['auto', ...(config.reasoning ? ['reasoning'] : [])], ...(historyEnabled() ? { history: true } : {}), ...(voice ? { voice: true } : {}), ...(research ? { webResearch: true, deepResearch: Boolean(research.deepModel) } : {}), ...(documentsEnabled() ? { documents: true } : {}), ...(images ? { images: true, imageEditing: images.edit } : {}) } : { allowed: true, mode: 'preview', inference: false });
+  const live = liveConfig();
+  res.json(config ? { allowed: true, mode: 'chat', inference: true, models: ['auto', ...(config.reasoning ? ['reasoning'] : [])], ...(historyEnabled() ? { history: true } : {}), ...(live ? { liveVoice: true, liveVoices: LIVE_VOICES, liveSeconds: LIVE_SECONDS } : {}), ...(voice ? { voice: true } : {}), ...(research ? { webResearch: true, deepResearch: Boolean(research.deepModel) } : {}), ...(documentsEnabled() ? { documents: true } : {}), ...(images ? { images: true, imageEditing: images.edit } : {}) } : { allowed: true, mode: 'preview', inference: false });
 }

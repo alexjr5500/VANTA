@@ -18,6 +18,7 @@ import { provisionDatabaseSchema } from './provision-db';
 import { initializeSecurity, config, rateLimiter, botProtection, auditLog } from './security';
 import { sendError, AppError } from './utils/api-error';
 import { authenticateSocket, handleConnect, handleDisconnect } from './security';
+import { registerVAiLive } from './ai/v-ai-live.socket';
 import { registerSessionNamespace } from './security/socketSessionLifecycle';
 import { buildAllowedOrigins, isOriginAllowed } from './security/cors';
 import authRoutes from './routes/auth.routes';
@@ -586,6 +587,7 @@ const io = new Server(httpServer, {
 
 // Authenticate WebSocket connections using enterprise security
 io.use(authenticateSocket);
+registerVAiLive(io);
 
 // Initialize Socket.io handlers
 handleChatSocket(io, realtimeConfig ? { ready: () => realtimeAdapter.ready } : undefined);

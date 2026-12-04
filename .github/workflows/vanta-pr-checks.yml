@@ -166,6 +166,7 @@ jobs:
           src/__tests__/v-ai-document.test.ts
           src/__tests__/v-ai-research.test.ts
           src/__tests__/v-ai-voice.test.ts
+          src/__tests__/v-ai-live.test.ts
 
       - name: Install media verification tools
         run: |
