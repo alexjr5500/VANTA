@@ -1,4 +1,4 @@
-import { inferenceConfig, validateChat, providerEvents, reserveChat, permittedChat, estimateReservation, moderateVAi } from '../ai/v-ai-provider';
+import { inferenceConfig, validateChat, providerEvents, reserveChat, permittedChat, estimateReservation, moderateVAi, moderateGroq, generateGroq } from '../ai/v-ai-provider';
 import { prisma } from '../prisma';
 jest.mock('../prisma', () => ({ prisma: {
   $transaction: jest.fn(),
@@ -6,7 +6,7 @@ jest.mock('../prisma', () => ({ prisma: {
   aIFeatureFlag: { findUnique: jest.fn() },
 } }));
 const env = {...process.env};
-beforeEach(() => { jest.resetAllMocks(); process.env = {...env}; delete process.env.VAI_INFERENCE_ENABLED; });
+beforeEach(() => { jest.resetAllMocks(); process.env = {...env}; delete process.env.VAI_INFERENCE_ENABLED; delete process.env.VAI_PROVIDER; delete process.env.VAI_GROQ_SAFETY_APPROVED; });
 afterAll(() => { process.env = env; });
 test('requires explicit paid inference configuration, including a bounded global cap', () => {
   expect(inferenceConfig()).toBeNull();
@@ -77,4 +77,35 @@ test('moderation fails closed on flagged, unavailable and malformed responses', 
     spy.mockResolvedValueOnce(new Response('',{status:503}));
     await expect(moderateVAi('test','text',signal)).rejects.toThrow('Moderation unavailable');
   } finally { spy.mockRestore(); }
+});
+
+test('Groq requires explicit selection, separate key, safety approval and bounded cap',()=>{
+  Object.assign(process.env,{VAI_PROVIDER:'groq',VAI_INFERENCE_ENABLED:'true',GROQ_API_KEY:'groq-test',VAI_DAILY_REQUEST_CAP:'20',VAI_DAILY_BUDGET_MICROS:'1000000',VAI_MAX_INPUT_USD_PER_MILLION:'1',VAI_MAX_OUTPUT_USD_PER_MILLION:'1'});
+  expect(inferenceConfig()).toBeNull();
+  process.env.VAI_GROQ_SAFETY_APPROVED='true';
+  expect(inferenceConfig()).toMatchObject({provider:'groq',key:'groq-test',model:'openai/gpt-oss-20b',reasoning:undefined});
+  process.env.VAI_DAILY_REQUEST_CAP='21';
+  expect(inferenceConfig()).toBeNull();
+  process.env.VAI_DAILY_REQUEST_CAP='20'; delete process.env.GROQ_API_KEY; process.env.OPENAI_API_KEY='other';
+  expect(inferenceConfig()).toBeNull();
+});
+test('Groq validates safety output and never falls back to OpenAI',async()=>{
+  const spy=jest.spyOn(global,'fetch');
+  const signal=new AbortController().signal;
+  const completion=(content:string,finish_reason='stop')=>new Response(JSON.stringify({choices:[{finish_reason,message:{content}}]}));
+  try {
+    spy.mockResolvedValueOnce(completion('{"safe":true}'));
+    expect(await moderateGroq('secret','hello',signal)).toBe(true);
+    spy.mockResolvedValueOnce(completion('{"safe":false}'));
+    expect(await moderateGroq('secret','unsafe',signal)).toBe(false);
+    spy.mockResolvedValueOnce(completion('{"safe":"true"}'));
+    await expect(moderateGroq('secret','hello',signal)).rejects.toThrow();
+    spy.mockResolvedValueOnce(new Response('',{status:429}));
+    await expect(moderateGroq('secret','hello',signal)).rejects.toThrow();
+    spy.mockResolvedValueOnce(completion('partial','length'));
+    await expect(generateGroq('secret',[{role:'user',content:'hi'}],'system',signal)).rejects.toThrow();
+    spy.mockResolvedValueOnce(completion('hello'));
+    expect((await generateGroq('secret',[{role:'user',content:'hi'}],'system',signal)).text).toBe('hello');
+    expect(spy.mock.calls.every(c=>c[0]==='https://api.groq.com/openai/v1/chat/completions')).toBe(true);
+  }finally{spy.mockRestore();}
 });
