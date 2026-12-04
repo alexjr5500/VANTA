@@ -1,11 +1,12 @@
 import type { Response } from 'express';
 import type { AuthRequest } from '../middleware/auth.middleware';
 import { authorizeVAi } from './v-ai.controller';
-import { inferenceConfig, permittedChat, providerEvents, reserveChat, validateChat } from '../ai/v-ai-provider';
+import { inferenceConfig, permittedChat, providerEvents, reserveChat, validateChat, estimateReservation, moderateVAi, MAX_OUTPUT_TOKENS, VAiInstructions } from '../ai/v-ai-provider';
 import { prisma } from '../prisma';
 
 export async function streamVAi(req: AuthRequest, res: Response): Promise<void> {
   if (!await authorizeVAi(req, res)) return;
+  if (res.destroyed || res.writableEnded) return;
   const config = inferenceConfig();
   if (!config) { res.status(503).json({ error: 'V-Ai chat is not enabled' }); return; }
   const input = validateChat(req.body);
@@ -19,14 +20,20 @@ export async function streamVAi(req: AuthRequest, res: Response): Promise<void> 
   try {
     if (!await permittedChat(userId)) { res.status(403).json({ error: 'Enable AI features in Privacy Center before using V-Ai chat' }); return; }
     if (abort.signal.aborted) { if (!res.destroyed) res.status(504).json({error:'V-Ai request timed out'}); return; }
-    const reservation = await reserveChat(userId, config.cap);
-    if (!reservation) { res.status(429).json({ error: 'Daily V-Ai request limit reached' }); return; }
+    const reservedMicros = estimateReservation(input.messages, config.inputRate, config.outputRate);
+    const reservation = await reserveChat(userId, config.cap, config.budgetMicros, reservedMicros);
+    if (!reservation) { res.status(429).json({ error: 'Daily V-Ai request or estimated spending limit reached' }); return; }
+    if (abort.signal.aborted) { if (!res.destroyed) res.status(504).json({error:'V-Ai request timed out'}); return; }
+    const combined = input.messages.map(message => message.role + ': ' + message.content).join('\n');
+    if (!await moderateVAi(config.key, combined, abort.signal)) {
+      res.status(422).json({ error: 'This request could not pass V-Ai safety checks' }); return;
+    }
     if (abort.signal.aborted) { if (!res.destroyed) res.status(504).json({error:'V-Ai request timed out'}); return; }
     const model = input.model === 'reasoning' ? config.reasoning! : config.model;
     const upstream = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST', signal: abort.signal, redirect: 'error',
       headers: { Authorization: 'Bearer ' + config.key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, input: input.messages, instructions: 'You are V-Ai, an AI assistant for VANTA creators. Be accurate and do not claim access to private VANTA data or tools.', stream: true, store: false, max_output_tokens: 2048 }),
+      body: JSON.stringify({ model, input: input.messages, instructions: VAiInstructions, stream: true, store: false, max_output_tokens: MAX_OUTPUT_TOKENS }),
     });
     if (!upstream.ok || !upstream.body) { await upstream.body?.cancel(); res.status(502).json({ error: 'AI provider unavailable' }); return; }
     res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
@@ -34,18 +41,29 @@ export async function streamVAi(req: AuthRequest, res: Response): Promise<void> 
     res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders();
     let completed = false;
-    let length = 0;
+    let generated = '';
+    let released = 0;
+    // Cumulative checks before releasing batches reduce partial-output risk.
+    // Already released text cannot be recalled if later context is flagged.
+    const release = async () => {
+      if (generated.length === released) return;
+      if (!await moderateVAi(config.key, generated, abort.signal)) throw new Error('Response blocked by moderation');
+      if (abort.signal.aborted) throw new Error('Response cancelled');
+      emit({ type: 'delta', text: generated.slice(released) });
+      released = generated.length;
+    };
     for await (const event of providerEvents(upstream.body)) {
       if (abort.signal.aborted) break;
       if ((event.type === 'response.output_text.delta' || event.type === 'response.refusal.delta') && typeof event.delta === 'string') {
-        length += event.delta.length;
-        if (length > 32000) throw new Error('Output limit exceeded');
-        emit({ type: 'delta', text: event.delta });
+        generated += event.delta;
+        if (generated.length > 32000) throw new Error('Output limit exceeded');
+        if (generated.length - released >= 768) await release();
       } else if (event.type === 'response.completed') {
         const usage = event.response?.usage;
         if (usage && Number.isSafeInteger(usage.input_tokens) && Number.isSafeInteger(usage.output_tokens)) {
-          await prisma.featureUsage.update({ where: { id: reservation.id }, data: { metadata: JSON.stringify({ model, inputTokens: usage.input_tokens, outputTokens: usage.output_tokens }) } });
+          await prisma.featureUsage.update({ where: { id: reservation.id }, data: { metadata: JSON.stringify({ reservedMicros, model, inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, estimatedActualMicros: Math.ceil(usage.input_tokens * config.inputRate + usage.output_tokens * config.outputRate) }) } });
         }
+        await release();
         completed = true;
         emit({ type: 'done' });
         break;
