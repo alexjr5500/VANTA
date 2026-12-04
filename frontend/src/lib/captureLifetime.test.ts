@@ -15,6 +15,21 @@ describe('live capture lifetime', () => {
     expect(a).toHaveBeenCalledOnce();
     expect(b).toHaveBeenCalledOnce();
   });
+  it('immediately releases an acquired but uncommitted preview during teardown', () => {
+    const lifetime = new CaptureLifetime();
+    const { stop, stream } = media();
+    lifetime.accept(lifetime.snapshot(), stream);
+    lifetime.invalidate();
+    expect(stop).toHaveBeenCalledOnce();
+  });
+  it('transfers ownership to the committed preview without retaining a reference', () => {
+    const lifetime = new CaptureLifetime();
+    const { stop, stream } = media();
+    lifetime.accept(lifetime.snapshot(), stream);
+    lifetime.release(stream);
+    lifetime.invalidate();
+    expect(stop).not.toHaveBeenCalled();
+  });
   it('does not stop an active generation', () => {
     const lifetime = new CaptureLifetime();
     const { stop, stream } = media();

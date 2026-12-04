@@ -44,6 +44,7 @@ import { useAuth } from '@/context/AuthContext';
 import { apiGet, apiPost } from '@/lib/apiClient';
 import { useLiveKit, getLiveKitToken } from '@/lib/hooks/useLiveKit';
 import { LIVE_FULL_FRAME_FIT } from '@/lib/liveVideoQuality';
+import { subscribeLiveAppLifecycle } from '@/lib/liveAppLifecycle';
 import { useLiveCamera, type LiveCameraError } from '@/lib/hooks/useLiveCamera';
 import { lockVantaPortrait, unlockVantaPortrait } from '@/lib/orientationLock';
 import { createSocket, type Socket } from '@/lib/socketClient';
@@ -266,6 +267,8 @@ export default function LiveViewerPage() {
   const guestStatusRef = useRef(guestStatus);
   const loadStreamRef = useRef<() => Promise<void>>(async () => undefined);
   const loadGenerationRef = useRef(0);
+  const backgroundRef = useRef(false);
+  const resumeViewerRef = useRef(false);
 
   const EMOJI_PALETTE = ['❤️', '💜', '🔥', '💙', '😂', '😍', '🎉', '👍', '🙌', '👏', '😭', '🥳', '✨', '💎', '🚀'];
 
@@ -446,7 +449,7 @@ export default function LiveViewerPage() {
   const joinStage = useCallback(async (token: string, roomName: string, signalingUrl?: string) => {
     // Duplicate acceptance (double-tap or a re-sent event) must never trigger a
     // second connect/publish — one participant, one media stream, one room.
-    if (joiningStageRef.current || guestStatusRef.current === 'live' || phaseRef.current !== 'LIVE') return;
+    if (backgroundRef.current || joiningStageRef.current || guestStatusRef.current === 'live' || phaseRef.current !== 'LIVE') return;
     joiningStageRef.current = true;
     const rid = streamIdRef.current;
     const generation = ++stageGenerationRef.current;
@@ -665,7 +668,7 @@ socket.on('guest_state', (d: any) => {
   useEffect(() => { setupSocketRef.current = setupSocket; }, [setupSocket]);
   // Load stream only on a route/auth change or an explicit retry, not chat rerenders.
   const loadStream = useCallback(async () => {
-    if (!token || !streamIdRef.current) return;
+    if (!token || !streamIdRef.current || backgroundRef.current) return;
     const rid = streamIdRef.current;
     const generation = ++loadGenerationRef.current;
     const current = () => generation === loadGenerationRef.current && streamIdRef.current === rid;
@@ -736,6 +739,46 @@ socket.on('guest_state', (d: any) => {
       void disconnect();
     };
   }, [streamId, token, disconnect]);
+
+  useEffect(() => {
+    const suspend = () => {
+      if (backgroundRef.current) return;
+      backgroundRef.current = true;
+      resumeViewerRef.current = phaseRef.current === 'LIVE' || phaseRef.current === 'LOADING';
+      ++stageGenerationRef.current;
+      ++loadGenerationRef.current;
+      if (guestStatusRef.current !== 'idle' || joiningStageRef.current) {
+        socketRef.current?.emit('guest_leave', { streamId: streamIdRef.current });
+      }
+      guestStatusRef.current = 'idle';
+      setGuestStatus('idle');
+      setGuestInvitation(null);
+      camStopRef.current();
+      cleanupRef.current?.();
+      cleanupRef.current = () => undefined;
+      socketRef.current = null;
+      giftSocketRef.current = null;
+      setRemoteVideo(null);
+      void disconnect();
+      if (resumeViewerRef.current) { phaseRef.current = 'LOADING'; setPhase('LOADING'); }
+    };
+    const resume = () => {
+      backgroundRef.current = false;
+      if (resumeViewerRef.current) {
+        resumeViewerRef.current = false;
+        void loadStreamRef.current(); // Viewer token only; never restore guest capture.
+      }
+    };
+    const unsubscribe = subscribeLiveAppLifecycle(suspend, resume);
+    const restorePage = (event: PageTransitionEvent) => { if (event.persisted) resume(); };
+    window.addEventListener('pagehide', suspend);
+    window.addEventListener('pageshow', restorePage);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('pagehide', suspend);
+      window.removeEventListener('pageshow', restorePage);
+    };
+  }, [disconnect]);
 
   // Attach the host's remote video AND audio tracks once the room is connected.
   // The combined MediaStream is handed to a <video> element, whose browser

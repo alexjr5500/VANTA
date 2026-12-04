@@ -245,19 +245,21 @@ export function useLiveCamera() {
           const audioStream = await requestMicrophone();
           lifetime.accept(epoch, audioStream);
           videoStream.addTrack(audioStream.getAudioTracks()[0]);
+          lifetime.release(audioStream);
         } catch {
           /* mic stays off — caller sees micPerm/error */
         }
       }
       lifetime.accept(epoch, videoStream);
       commitStream(videoStream);
+      lifetime.release(videoStream);
       pending = undefined;
       return streamRef.current;
     } catch (error) {
       if (!lifetime.isCurrent(epoch)) return null;
       throw error;
     } finally {
-      pending?.getTracks().forEach(t => t.stop());
+      if (pending) { pending.getTracks().forEach(t => t.stop()); lifetime.release(pending); }
       if (lifetime.isCurrent(epoch)) { loadingRef.current = false; setLoading(false); }
     }
   }, [commitStream, requestCamera, requestMicrophone, lifetime]);
@@ -269,6 +271,7 @@ export function useLiveCamera() {
     const epoch = lifetime.snapshot();
     const revision = ++audioRevision.current;
     const audioStream = await requestMicrophone();
+    lifetime.release(audioStream);
     if (!lifetime.isCurrent(epoch) || target !== streamRef.current || revision !== audioRevision.current) {
       audioStream.getTracks().forEach(t => t.stop());
       return false;
@@ -315,12 +318,15 @@ export function useLiveCamera() {
         audio: false,
       });
       if (!current()) { replacement.getTracks().forEach(t => t.stop()); return false; }
+      lifetime.accept(epoch, replacement);
       const newTrack = replacement.getVideoTracks()[0];
       if (!newTrack || newTrack.readyState !== 'live') {
         replacement.getTracks().forEach((t) => t.stop());
+        lifetime.release(replacement);
         return false;
       }
       await applyContinuousAutofocus(newTrack);
+      lifetime.release(replacement);
       if (!current()) { replacement.getTracks().forEach(t => t.stop()); return false; }
       if (currentTrack) {
         target.removeTrack(currentTrack);
@@ -359,12 +365,15 @@ export function useLiveCamera() {
       const constraints = pickVideoConstraints(input, { deviceId: input?.deviceId, quality, forceFacingMode: null });
       const replacement = await getUserMediaWithFallback({ video: constraints });
       if (!current()) { replacement.getTracks().forEach(t => t.stop()); return false; }
+      lifetime.accept(epoch, replacement);
       const newTrack = replacement.getVideoTracks()[0];
       if (!newTrack || newTrack.readyState !== 'live') {
         replacement.getTracks().forEach((t) => t.stop());
+        lifetime.release(replacement);
         return false;
       }
       await applyContinuousAutofocus(newTrack);
+      lifetime.release(replacement);
       if (!current()) { replacement.getTracks().forEach(t => t.stop()); return false; }
       if (currentTrack) {
         target.removeTrack(currentTrack);
