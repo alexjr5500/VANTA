@@ -12,6 +12,6 @@ export const emitSocialEventToUser = (userId: string, event: string, payload: Re
   ioRef?.to(`user_${userId}`).emit(event, payload);
 };
 
-export const emitSocialEventToRoom = (room: string, event: string, payload: Record<string, unknown>) => {
+export const emitSocialEventToRoom = (room: string | string[], event: string, payload: Record<string, unknown>) => {
   ioRef?.to(room).emit(event, payload);
 };

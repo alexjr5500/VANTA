@@ -538,11 +538,9 @@ export class GiftService {
       { quantity, isAnon: Boolean(options.isAnon), isSuper: options.isSuper },
       streamId,
     );
-    if (streamId) {
-      emitSocialEventToRoom(`stream_${streamId}`, 'gift_received', giftRealtimeEvent);
-    }
-    emitSocialEventToUser(receiverId, 'gift_received', giftRealtimeEvent);
-    emitSocialEventToUser(senderId, 'gift_received', giftRealtimeEvent);
+    const giftRooms = [`user_${receiverId}`, `user_${senderId}`];
+    if (streamId) giftRooms.push(`stream_${streamId}`);
+    emitSocialEventToRoom(giftRooms, 'gift_received', giftRealtimeEvent);
 
     return {
       transaction: result.transaction,

@@ -171,7 +171,9 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
             const peers = await io.in(`stream_${streamId}`).fetchSockets();
             const alreadyPresent = hasOtherViewer(peers, socket.id, userId, streamId);
             const count = await liveService.joinStream(streamId, userId, tx);
-            const role = await getStreamRole(streamId, userId);
+            const owner = await tx.liveStream.findUniqueOrThrow({ where: { id: streamId }, select: { hostId: true, approvedGuests: true } });
+            const approved = owner.approvedGuests ? JSON.parse(owner.approvedGuests) : [];
+            const role = owner.hostId === userId ? 'host' : Array.isArray(approved) && approved.includes(userId) ? 'guest' : 'viewer';
             if (!socket.connected) {
               if (!alreadyPresent && role !== 'host') await liveService.leaveStream(streamId, userId, tx);
               return null;
