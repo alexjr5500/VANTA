@@ -42,9 +42,10 @@ import { inferenceConfig } from '../ai/v-ai-provider';
 export async function getVAiAccess(req: AuthRequest, res: Response): Promise<void> {
   if (!await authorizeVAi(req, res)) return;
   const config = inferenceConfig();
-  const images = imageConfig();
-  const research = researchConfig();
-  const voice = voiceConfig();
-  const live = liveConfig();
-  res.json(config ? { allowed: true, mode: 'chat', inference: true, models: ['auto', ...(config.reasoning ? ['reasoning'] : [])], ...(historyEnabled() ? { history: true } : {}), ...(live ? { liveVoice: true, liveVoices: LIVE_VOICES, liveSeconds: LIVE_SECONDS } : {}), ...(voice ? { voice: true } : {}), ...(research ? { webResearch: true, deepResearch: Boolean(research.deepModel) } : {}), ...(documentsEnabled() ? { documents: true } : {}), ...(images ? { images: true, imageEditing: images.edit } : {}) } : { allowed: true, mode: 'preview', inference: false });
+  const groq = config?.provider === 'groq';
+  const images = groq ? null : imageConfig();
+  const research = groq ? null : researchConfig();
+  const voice = groq ? null : voiceConfig();
+  const live = groq ? null : liveConfig();
+  res.json(config ? { allowed: true, mode: 'chat', inference: true, models: ['auto', ...(config.reasoning ? ['reasoning'] : [])], ...(historyEnabled() ? { history: true } : {}), ...(live ? { liveVoice: true, liveVoices: LIVE_VOICES, liveSeconds: LIVE_SECONDS } : {}), ...(voice ? { voice: true } : {}), ...(research ? { webResearch: true, deepResearch: Boolean(research.deepModel) } : {}), ...(!groq && documentsEnabled() ? { documents: true } : {}), ...(images ? { images: true, imageEditing: images.edit } : {}) } : { allowed: true, mode: 'preview', inference: false });
 }
