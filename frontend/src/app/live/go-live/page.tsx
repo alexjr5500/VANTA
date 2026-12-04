@@ -80,6 +80,7 @@ import { useToast } from '@/components/ui/Toast';
 import { cn, formatNumber } from '@/lib/utils';
 import GiftAnimationOverlay from '@/components/gifts/GiftAnimationOverlay';
 import { useLiveGiftAnimationQueue } from '@/components/gifts/useGiftAnimationQueue';
+import { clearAcknowledgedDraft, liveGiftTransactionId } from '@/lib/liveEngagement';
 import LiveParticipantGrid, { type StageParticipant } from '@/components/live/LiveParticipantGrid';
 import { reconcileLiveMedia } from '@/lib/liveMediaIdentity';
 import { reconcileLiveChat } from '@/lib/liveChatDedupe';
@@ -295,6 +296,9 @@ export default function GoLivePage() {
   useEffect(() => { if (!chatOpen || phase !== 'LIVE') setChatEditing(false); }, [chatOpen, phase]);
   const [chatLines, setChatLines] = useState<ChatLine[]>([]);
   const [chatInput, setChatInput] = useState('');
+  const [sendingChat, setSendingChat] = useState(false);
+  const sendingChatRef = useRef(false);
+  const giftCountedRef = useRef(new Set<string>());
   const hostChatRef = useRef<HTMLTextAreaElement>(null);
   const hostMentions = useMentionSuggestions({ value: chatInput, onChange: setChatInput, token, inputRef: hostChatRef });
   const [chatPaused, setChatPaused] = useState(false);
@@ -432,10 +436,10 @@ export default function GoLivePage() {
   }, []);
 
   const sendReaction = useCallback(async (emoji: string) => {
-    burstReaction(emoji);
     const sid = streamIdRef.current;
     const sock = hostSocketRef.current;
-    if (!sock || !sid) return;
+    if (!sock?.connected || !sid) return;
+    burstReaction(emoji);
     sock.emit('reaction', { streamId: sid, emoji });
   }, [burstReaction]);
 
@@ -455,6 +459,7 @@ export default function GoLivePage() {
     }
     try {
       await navigator.clipboard.writeText(url);
+      if (hostSocketRef.current?.connected && streamIdRef.current === sid) hostSocketRef.current.emit('live_share', { streamId: sid });
       toast.success('Link copied', 'Share the link with your fans.');
     } catch {
       toast.error('Could not share', 'Copy the link manually.');
@@ -770,11 +775,17 @@ export default function GoLivePage() {
       const sys: ChatLine = { id: `ev-${d.at}-${d.type}-${Math.random().toString(36).slice(2, 6)}`, message: line, kind: 'system', meta: { type: d.type }, createdAt: d.at };
       setChatLines((prev) => reconcileLiveChat(prev, [sys], { maxVisible: 80, ...HOST_CHAT_RECONCILE }).visible as ChatLine[]);
     });
+    const acceptGift = (payload: any) => {
+      const id = liveGiftTransactionId(payload, rid);
+      if (!id || giftCountedRef.current.has(id)) return false;
+      giftCountedRef.current.add(id);
+      setLiveGiftCount(c => c + 1);
+      return true;
+    };
     // Gift events published on the main socket room by the economy service.
     sock.on('gift_received', (giftPayload: any) => {
-      if (!alive || giftPayload?.streamId !== rid) return;
+      if (!alive || !acceptGift(giftPayload)) return;
       const tx = giftPayload?.transaction || giftPayload;
-      setLiveGiftCount((c) => c + 1);
       enqueueGiftAnimation({
         ...tx,
         senderId: tx?.senderId || giftPayload?.senderId, senderName: tx?.senderName || giftPayload?.senderName,
@@ -800,8 +811,7 @@ export default function GoLivePage() {
       gsock.on('connect', () => gsock.emit('join:stream', rid));
       gsock.on('gift:received', (giftPayload: any) => {
         if (!alive) return;
-        if (giftPayload?.receiverId || giftPayload?.streamId) {
-          setLiveGiftCount((c) => c + 1);
+        if (acceptGift(giftPayload)) {
           enqueueGiftAnimation({
             ...giftPayload, senderId: giftPayload.senderId, senderName: giftPayload.senderName,
             giftId: giftPayload.giftId, giftName: giftPayload.giftName, amount: giftPayload.amount,
@@ -857,13 +867,21 @@ export default function GoLivePage() {
   }, [phase, streamData?.id, token]);
 
   // Send a chat message from the streamer without leaving the live.
-  const sendChat = useCallback(() => {
-    const text = chatInput.trim();
+  const sendChat = useCallback(async () => {
+    const draft = chatInput;
+    const text = draft.trim();
     const sid = streamIdRef.current;
-    if (!text || !sid || chatPaused) return;
-    if (!hostSocketRef.current?.connected) { toast.error('Chat reconnecting', 'Your message is saved. Try again when connected.'); return; }
-    hostSocketRef.current.emit('send_comment', { streamId: sid, comment: text });
-    setChatInput('');
+    const socket = hostSocketRef.current;
+    if (!text || !sid || chatPaused || sendingChatRef.current) return;
+    if (!socket?.connected) { toast.error('Chat reconnecting', 'Your message is saved. Try again when connected.'); return; }
+    sendingChatRef.current = true;
+    setSendingChat(true);
+    try {
+      const ack = await socket.timeout(8000).emitWithAck('send_comment', { streamId: sid, comment: text });
+      if (!ack?.ok) throw new Error(ack?.error || 'Message not confirmed');
+      if (streamIdRef.current === sid) setChatInput(current => clearAcknowledgedDraft(current, draft));
+    } catch (error: any) { toast.error('Chat', error?.message || 'Delivery unconfirmed. Check chat before retrying.'); }
+    finally { sendingChatRef.current = false; setSendingChat(false); }
   }, [chatInput, chatPaused, toast]);
 
   useEffect(() => {
@@ -951,6 +969,7 @@ export default function GoLivePage() {
     setViewers(0);
     setDuration(0);
     setLiveGiftCount(0);
+    giftCountedRef.current.clear();
     setChatPaused(false);
   }, [phase, streamData?.id]);
 
@@ -1369,7 +1388,7 @@ export default function GoLivePage() {
                   type="button"
                   onPointerDown={(e) => e.preventDefault()}
                   onClick={sendChat}
-                  disabled={!chatInput.trim() || chatPaused}
+                  disabled={!chatInput.trim() || chatPaused || sendingChat}
                   aria-label="Send message"
                   className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#D6A83F] text-black transition-colors disabled:opacity-40"
                 >
