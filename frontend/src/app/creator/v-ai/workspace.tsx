@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, AudioLines, Copy, FileText, Globe, Image, Menu, Paperclip, Pencil, Plus, RotateCcw, Search, Sparkles, Square, Trash2, X } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowLeft, ArrowUp, AudioLines, Copy, FileText, Globe, Image, Menu, Paperclip, Pencil, Plus, RotateCcw, Search, Sparkles, Square, Trash2, X } from 'lucide-react';
 import { VAiFormattedText } from './format';
 import { streamVAi } from '@/lib/vAiStream';
 
@@ -19,7 +20,8 @@ const tools = [
 ];
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_FILES = 5;
-export default function VAiWorkspace({ token = '', inference = false, models = [] }: { token?: string; inference?: boolean; models?: string[] }) {
+export default function VAiWorkspace({ token = '', inference = false, models = [], provider }: { token?: string; inference?: boolean; models?: string[]; provider?: 'groq' | 'openai' }) {
+  const groq = provider === 'groq';
   const [drafts, setDrafts] = useState<Draft[]>(() => [initialDraft()]);
   const [activeId, setActiveId] = useState(1);
   const [query, setQuery] = useState('');
@@ -36,6 +38,34 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
   const fileInput = useRef<HTMLInputElement>(null);
   const draft = drafts.find(d => d.id === activeId) ?? drafts[0];
   const editId = draft.editId;
+  const messageArea = useRef<HTMLDivElement>(null);
+  const stickToBottom = useRef(true);
+  const drawer = useRef<HTMLElement>(null);
+  const drawerToggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!groq || !input.current) return;
+    const el = input.current;
+    el.style.height = 'auto';
+    el.style.height = Math.min(128, Math.max(44, el.scrollHeight)) + 'px';
+  }, [groq, draft.text]);
+  useEffect(() => { stickToBottom.current = true; if (messageArea.current) messageArea.current.scrollTop = messageArea.current.scrollHeight; }, [activeId]);
+  useEffect(() => { if (groq && stickToBottom.current && messageArea.current) messageArea.current.scrollTop = messageArea.current.scrollHeight; }, [groq, draft.messages, notice]);
+  useEffect(() => {
+    if (!groq || !showHistory) return;
+    const panel = drawer.current;
+    panel?.querySelector<HTMLElement>('button')?.focus();
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); setShowHistory(false); }
+      if (e.key !== 'Tab' || !panel) return;
+      const controls = Array.from(panel.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled])'));
+      const first = controls[0], last = controls.at(-1);
+      if (!first || !last) return;
+      if (e.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', handler);
+    return () => { document.removeEventListener('keydown',handler); drawerToggle.current?.focus({preventScroll:true}); };
+  },[groq,showHistory]);
   const patch = (change: Partial<Draft>) => setDrafts(old => old.map(d => d.id === draft.id ? { ...d, ...change } : d));
   const newChat = () => {
     if (activeStream.current) return;
@@ -85,7 +115,9 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
       }
       history.push({ id: nextMessageId.current++, text: draft.text, role: 'user', attachmentNames: [] });
     }
+    if (groq && new TextEncoder().encode(JSON.stringify(history.filter(m => m.text.trim() && m.status !== 'interrupted').map(m => ({role:m.role ?? 'user',content:m.text})))).length > 3000) { setNotice('Free chat context limit reached. Start a new chat.'); return; }
     if (history.some(m => m.text.length > 20000) || history.length > 31 || history.reduce((sum,m) => sum + m.text.length,0) > 32000) { setNotice('Chat context limit reached. Start a new chat.'); return; }
+    stickToBottom.current = true;
     const chatId = draft.id;
     const assistantId = nextMessageId.current++;
     const controller = new AbortController();
@@ -101,12 +133,56 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
       setNotice(controller.signal.aborted ? 'Response stopped.' : error instanceof Error ? error.message : 'Response interrupted.');
     } finally { if (activeStream.current === controller) { activeStream.current = null; setBusy(false); } }
   };
+  if (groq) return (
+    <div data-vanta-page="v-ai" className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[var(--background)] text-[var(--text-primary)]" style={{paddingTop:'var(--vanta-edge-safe-top, env(safe-area-inset-top, 0px))',paddingBottom:'var(--vanta-visible-safe-bottom, env(safe-area-inset-bottom, 0px))',paddingLeft:'env(safe-area-inset-left, 0px)',paddingRight:'env(safe-area-inset-right, 0px)'}}>
+      <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-[var(--border)] bg-[var(--header-surface)] px-2">
+        <Link href="/discover" aria-label="Back to Discover" className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-[var(--surface-hover)]"><ArrowLeft size={22}/></Link>
+        <div className="flex min-w-0 flex-1 items-center gap-2"><Sparkles size={22} className="shrink-0 text-[#c9a227]"/><h1 className="truncate text-base font-semibold">V-Ai</h1><span className="text-xs text-[var(--text-secondary)]">Free</span></div>
+        <button ref={drawerToggle} type="button" aria-label="Open chat history" aria-expanded={showHistory} aria-controls={showHistory?'vai-history':undefined} className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-[var(--surface-hover)]" onClick={()=>setShowHistory(true)}><Menu size={22}/></button>
+        <button type="button" disabled={busy} aria-label="New chat" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[#c9a227] disabled:opacity-40" onClick={newChat}><Plus size={24}/></button>
+      </header>
+      <div ref={messageArea} data-vai-message-scroll className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain" onScroll={e=>{const el=e.currentTarget;stickToBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<100;}}>
+        <div className="mx-auto flex min-h-full w-full max-w-[820px] flex-col px-4 py-5 sm:px-6">
+          {!draft.messages.length ? <div className="flex flex-1 flex-col items-center justify-center py-5 text-center">
+            <div className="mb-5 grid h-16 w-16 place-items-center rounded-3xl border border-[#c9a227]/30 bg-[#c9a227]/10"><Sparkles size={34} className="text-[#c9a227]"/></div>
+            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">How can I help you?</h2>
+            <p className="mt-2 max-w-sm text-sm text-[var(--text-secondary)]">Ask a question, explore an idea or create something new.</p>
+            <div className="mt-6 grid w-full max-w-sm grid-cols-1 gap-2 sm:grid-cols-2">{[{label:'Write a caption',prompt:'Help me write a caption for '},{label:'Explain something',prompt:'Explain '},{label:'Brainstorm ideas',prompt:'Give me ideas for '},{label:'Learn something new',prompt:'Teach me about '}].map(item=><button type="button" key={item.label} className="min-h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left text-sm hover:bg-[var(--surface-hover)]" onClick={()=>{patch({text:item.prompt});input.current?.focus();}}>{item.label}</button>)}</div>
+          </div> : <ol aria-label="V-Ai conversation" className="flex flex-col gap-6">{draft.messages.map(message=><li key={message.id} className={message.role==='assistant'?'min-w-0 break-words':'ml-auto max-w-[86%] min-w-0 break-words rounded-2xl bg-[var(--surface-secondary)] px-4 py-3'}>
+            {message.role==='assistant' && <div className="mb-2 flex items-center gap-2 text-sm font-medium"><Sparkles size={17} className="text-[#c9a227]"/>V-Ai</div>}
+            {message.text ? <VAiFormattedText text={message.text}/> : message.status==='streaming' ? <p role="status" className="text-sm text-[var(--text-secondary)]">Thinking…</p> : null}
+            {message.status==='interrupted' && <p className="text-sm text-[var(--text-secondary)]">Response interrupted. {message.id===draft.messages.at(-1)?.id && !busy && <button type="button" className="text-[#c9a227] underline" onClick={()=>void generate(true)}>Retry</button>}</p>}
+            {message.text && <div className="mt-1 flex gap-1"><button type="button" aria-label="Copy message" className="grid min-h-10 min-w-10 place-items-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]" onClick={()=>void copy(message.text)}><Copy size={16}/></button>{message.role!=='assistant'&&<button type="button" aria-label="Edit message" disabled={busy||Boolean(draft.text)} className="grid min-h-10 min-w-10 place-items-center rounded-lg text-[var(--text-secondary)] disabled:opacity-40" onClick={()=>{patch({text:message.text,editId:message.id});input.current?.focus();}}><Pencil size={16}/></button>}</div>}
+          </li>)}</ol>}
+        </div>
+      </div>
+      <footer data-vai-composer className="shrink-0 border-t border-[var(--border)] bg-[var(--background)] px-3 pt-2 pb-2">
+        <div className="mx-auto w-full max-w-[820px]">
+          {notice && <div role="status" className="mb-2 text-sm text-[var(--text-secondary)]">{notice}{notice.includes('Privacy Center')&&<Link href="/privacy-center?tab=consent" className="ml-2 text-[#c9a227] underline">Open Privacy Center</Link>}</div>}
+          {editId!==null&&<div className="mb-1 flex items-center justify-between text-xs text-[var(--text-secondary)]">Editing message<button type="button" className="min-h-10 text-[#c9a227]" onClick={()=>patch({text:'',editId:null})}>Cancel</button></div>}
+          <div className="flex items-end gap-2 rounded-[24px] border border-[var(--border)] bg-[var(--surface-secondary)] p-2">
+            <textarea ref={input} rows={1} value={draft.text} maxLength={3000} aria-label="Message draft" placeholder="Ask V-Ai anything…" disabled={busy||!inference} className="min-h-11 max-h-32 min-w-0 flex-1 resize-none bg-transparent px-3 py-3 text-base outline-none" onChange={e=>patch({text:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();void generate();}}}/>
+            {busy ? <button type="button" aria-label="Stop response" onClick={()=>activeStream.current?.abort()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black"><Square size={18}/></button> : <button type="button" aria-label="Send message" disabled={!inference||!draft.text.trim()} onClick={()=>void generate()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black disabled:opacity-35"><ArrowUp size={22}/></button>}
+          </div>
+          <p className="mt-1 text-center text-[11px] leading-4 text-[var(--text-secondary)]">Free text chat uses Groq · AI can make mistakes.</p>
+          <p className="text-center text-[11px] leading-4 text-[var(--text-secondary)]">Session only · Shared usage limits apply.</p>
+        </div>
+      </footer>
+      {showHistory&&<div className="absolute inset-0 z-30 flex"><button type="button" tabIndex={-1} aria-label="Dismiss chat history" className="absolute inset-0 bg-black/60" onClick={()=>setShowHistory(false)}/><aside ref={drawer} id="vai-history" role="dialog" aria-modal="true" aria-label="Conversation history" className="relative flex h-full w-[85%] max-w-[340px] flex-col border-r border-[var(--border)] bg-[var(--surface)] p-3" style={{paddingTop:'max(12px,var(--vanta-edge-safe-top,env(safe-area-inset-top,0px)))',paddingBottom:'max(12px,var(--vanta-visible-safe-bottom,env(safe-area-inset-bottom,0px)))'}}>
+        <div className="flex items-center justify-between"><h2 className="font-semibold">Your chats</h2><button type="button" data-vanta-back-close aria-label="Close chat history" onClick={()=>setShowHistory(false)} className="grid h-11 w-11 place-items-center rounded-full"><X size={22}/></button></div>
+        <button type="button" disabled={busy} className="mt-2 flex min-h-11 items-center gap-2 rounded-xl bg-[#c9a227]/15 px-3 text-sm text-[#c9a227] disabled:opacity-40" onClick={newChat}><Plus size={20}/>New chat</button>
+        <label className="mt-3 flex items-center gap-2 rounded-xl border border-[var(--border)] px-3"><Search size={17}/><input type="search" aria-label="Search chat drafts" placeholder="Search chats" className="min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+        <div className="mt-3 min-h-0 flex-1 overflow-y-auto">{matchingDrafts.length===0&&<p className="p-2 text-sm text-[var(--text-secondary)]">No matching chats.</p>}{matchingDrafts.map(d=><div key={d.id} className={'flex items-center rounded-xl '+(d.id===activeId?'bg-[var(--surface-secondary)]':'')}><button type="button" disabled={busy} aria-current={d.id===activeId?'true':undefined} className="min-h-12 min-w-0 flex-1 truncate px-3 text-left text-sm" onClick={()=>{setActiveId(d.id);setShowHistory(false);setNotice('');setPreview(false);}}>{title(d)}</button><button type="button" disabled={busy} aria-label={'Delete '+title(d)} className="grid min-h-11 min-w-11 place-items-center text-[var(--text-secondary)]" onClick={()=>remove(d.id)}><Trash2 size={16}/></button></div>)}</div>
+        <p className="mt-2 text-xs text-[var(--text-secondary)]">Chats are kept only in this session.</p>
+      </aside></div>}
+    </div>
+  );
   return <div className="grid min-w-0 gap-3 min-[1200px]:grid-cols-[230px_minmax(0,1fr)]">
     <aside aria-label="Conversation history" className={`vc-panel min-w-0 space-y-3 p-3 ${showHistory ? 'block' : 'hidden'} min-[1200px]:block`}>
       <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Chats</h2><button className={iconButton + " min-[1200px]:hidden"} aria-label="Close chat history" onClick={() => setShowHistory(false)}><X size={18}/></button></div>
       <button className="vc-focus flex min-h-11 w-full items-center gap-2 rounded-lg bg-console-gold-soft px-3 text-sm text-console-gold" onClick={newChat}><Plus size={18}/> New chat</button>
       <label className="flex items-center gap-2 rounded-lg border border-console-border px-2"><Search size={16}/><input className="min-h-11 min-w-0 flex-1 bg-transparent text-sm outline-none" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search chats" aria-label="Search chat drafts"/></label>
-      <p className="text-xs text-console-text-3">Session chats only. Persistent history arrives in Phase 4.</p>
+      <p className="text-xs text-console-text-3">Session chats only. Chats are cleared when you leave this workspace.</p>
       <div className="max-h-[50vh] space-y-1 overflow-y-auto">
         {matchingDrafts.length === 0 && <p className="p-2 text-xs text-console-text-3">No matching chats.</p>}
         {matchingDrafts.map(d => <div key={d.id} className={`flex min-w-0 items-center rounded-lg ${d.id === draft.id ? 'bg-console-gold-soft' : ''}`}>
@@ -118,15 +194,15 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
     <section className="vc-panel flex min-w-0 flex-col overflow-hidden">
       <header className="flex flex-wrap items-center gap-2 border-b border-console-border px-3 py-2">
         <button className={iconButton + " min-[1200px]:hidden"} aria-label="Toggle chat history" aria-expanded={showHistory} onClick={() => setShowHistory(v => !v)}><Menu size={20}/></button>
-        <Sparkles className="text-console-gold" size={22}/><span className="font-semibold">V-Ai</span>
-        <label className="ml-auto flex items-center gap-2 text-xs text-console-text-2">Model<select className="vc-focus min-h-11 min-w-0 max-w-[180px] rounded-lg border border-console-border bg-console-bg2 px-2" disabled={busy} value={model} onChange={e => setModel(e.target.value)}><option value="auto">{inference ? "Auto" : "Auto (not connected)"}</option><option value="reasoning" disabled={!models.includes("reasoning")}>Reasoning</option></select></label>
-        <button className={iconButton} aria-label="New chat" onClick={newChat}><Plus size={20}/></button>
+        <Sparkles className="text-console-gold" size={22}/><span className="font-semibold">{groq ? 'Free chat' : 'V-Ai'}</span>
+        {!groq && <label className="ml-auto flex items-center gap-2 text-xs text-console-text-2">Model<select className="vc-focus min-h-11 min-w-0 max-w-[180px] rounded-lg border border-console-border bg-console-bg2 px-2" disabled={busy} value={model} onChange={e => setModel(e.target.value)}><option value="auto">{inference ? "Auto" : "Auto (not connected)"}</option><option value="reasoning" disabled={!models.includes("reasoning")}>Reasoning</option></select></label>}
+        <button className={iconButton + (groq ? ' ml-auto' : '')} aria-label="New chat" onClick={newChat}><Plus size={20}/></button>
       </header>
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-5 px-4 py-8 sm:px-6">
-        {draft.messages.length === 0 && <div className="text-center"><Sparkles size={42} className="mx-auto mb-3 text-console-gold"/><h2 className="text-xl font-semibold sm:text-2xl">What can I help you create?</h2><p className="mt-2 text-sm text-console-text-2">Your AI workspace for creativity and growth.</p></div>}
-        <p role="status" className="rounded-lg border border-console-border bg-console-bg2 p-3 text-center text-xs text-console-text-2">{inference ? 'Text chat sends your messages to OpenAI. Chats stay in this page session; attachments, research and voice are not connected.' : 'Workspace preview · AI responses, uploads, research and voice are not connected. Drafts stay in this page session only.'}</p>
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-3 px-4 py-4 sm:px-6">
+        {draft.messages.length === 0 && <div className="text-center"><Sparkles size={42} className="mx-auto mb-3 text-console-gold"/><h2 className="text-xl font-semibold sm:text-2xl">{groq ? 'How can I help you?' : 'What can I help you create?'}</h2><p className="mt-2 text-sm text-console-text-2">{groq ? 'Ask V-Ai a question or get help with an idea.' : 'Your AI workspace for creativity and growth.'}</p></div>}
+        <p role="status" className="rounded-lg border border-console-border bg-console-bg2 p-3 text-center text-xs text-console-text-2">{inference ? (groq ? 'Free text chat uses Groq. Chats stay in this page session; shared usage limits apply.' : `Text chat sends your messages to ${provider === 'openai' ? 'OpenAI' : 'the configured AI provider'}. Chats stay in this page session; attachments, research and voice are not connected.`) : 'Workspace preview · AI responses, uploads, research and voice are not connected. Drafts stay in this page session only.'}</p>
         {draft.messages.length === 0 && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {tools.map(({name,icon:Icon,prompt}) => <button key={name} className="vc-focus flex min-h-16 flex-col items-start gap-2 rounded-lg border border-console-border p-3 text-left text-sm disabled:opacity-50" disabled={busy || !prompt} onClick={() => {patch({text: draft.text ? draft.text + '\n' + prompt : prompt}); setPreview(false); input.current?.focus();}}><Icon size={19} className="text-console-gold"/><span>{name}</span>{!prompt && <span className="text-xs text-console-text-3">Coming later</span>}</button>)}
+          {tools.filter(tool => !groq || Boolean(tool.prompt)).map(({name,icon:Icon,prompt}) => <button key={name} className="vc-focus flex min-h-16 flex-col items-start gap-2 rounded-lg border border-console-border p-3 text-left text-sm disabled:opacity-50" disabled={busy || !prompt} onClick={() => {patch({text: draft.text ? draft.text + '\n' + prompt : prompt}); setPreview(false); input.current?.focus();}}><Icon size={19} className="text-console-gold"/><span>{name}</span>{!prompt && <span className="text-xs text-console-text-3">Coming later</span>}</button>)}
         </div>}
         {draft.messages.length > 0 && <ol aria-label="Local conversation preview" className="space-y-4">{draft.messages.map(message => <li key={message.id} className={(message.role === "assistant" ? "mr-auto " : "ml-auto ") + "max-w-[95%] rounded-2xl border border-console-border bg-console-bg2 p-3 sm:max-w-[85%]"}><p className="mb-2 text-xs text-console-text-3">{message.role === 'assistant' ? 'V-Ai' : inference ? 'You' : 'You · Local preview'}{message.status === 'streaming' ? ' · Responding…' : message.status === 'interrupted' ? ' · Interrupted' : ''}</p><VAiFormattedText text={message.text}/>{message.attachmentNames.length > 0 && <p className="mt-2 break-all text-xs text-console-text-3">Selected files: {message.attachmentNames.join(", ")}</p>}<div className="mt-1 flex justify-end gap-1"><button className={iconButton} aria-label="Copy preview message" onClick={() => void copy(message.text)}><Copy size={16}/></button><button className={iconButton} disabled={busy || message.role === 'assistant' || Boolean(draft.text || draft.files.length)} aria-label="Edit preview message" onClick={() => {patch({text:message.text, editId:message.id}); input.current?.focus();}}><Pencil size={16}/></button></div></li>)}</ol>}
         {preview && draft.text && <div className="rounded-xl border border-console-border p-4"><div className="mb-3 flex items-center justify-between"><span className="text-xs text-console-text-3">Your draft preview</span><button className={iconButton} aria-label="Edit draft" onClick={() => {setPreview(false); input.current?.focus();}}><Pencil size={16}/></button></div><VAiFormattedText text={draft.text}/></div>}
@@ -145,8 +221,8 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
             e.target.value='';
           }}/>
           <div className="flex flex-wrap items-center gap-1">
-            <button className={iconButton} aria-label="Select attachments locally" disabled={inference || busy || editId !== null} onClick={() => fileInput.current?.click()}><Paperclip size={19}/></button>
-            <label className="flex items-center gap-1 text-xs text-console-text-2">Tools<select aria-label="AI tool selector" className="min-h-11 max-w-[130px] rounded-lg bg-console-bg2" defaultValue="chat"><option value="chat">Chat</option><option disabled>Image generation</option><option disabled>Deep research</option><option disabled>Voice</option><option disabled>Files</option></select></label>
+            {!groq && <button className={iconButton} aria-label="Select attachments locally" disabled={inference || busy || editId !== null} onClick={() => fileInput.current?.click()}><Paperclip size={19}/></button>}
+            {!groq && <label className="flex items-center gap-1 text-xs text-console-text-2">Tools<select aria-label="AI tool selector" className="min-h-11 max-w-[130px] rounded-lg bg-console-bg2" defaultValue="chat"><option value="chat">Chat</option><option disabled>Image generation</option><option disabled>Deep research</option><option disabled>Voice</option><option disabled>Files</option></select></label>}
             <button className={iconButton} disabled={!draft.text} aria-label="Preview formatting" onClick={() => setPreview(v => !v)}><FileText size={18}/></button>
             <button className={iconButton} disabled={!draft.text} aria-label="Copy draft" onClick={() => void copy()}><Copy size={17}/></button>
             <div className="ml-auto flex gap-1">
@@ -158,7 +234,7 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
         </div>
         {!inference && <button className="vc-focus mt-2 min-h-11 rounded-lg border border-console-border px-3 text-sm text-console-text-2 disabled:opacity-40" disabled={!draft.text.trim()} onClick={addPreviewMessage}>{editId === null ? "Add to local chat preview" : "Save preview edit"}</button>}
         <p className="mt-2 text-center text-xs text-console-text-3">AI can make mistakes. Check important information.</p>
-        {notice && <p role="status" className="mt-2 text-xs text-console-text-2">{notice}</p>}
+        {notice && <div role="status" className="mt-2 text-sm text-console-text-2">{notice}{notice.includes('Privacy Center') && <a className="ml-2 text-console-gold underline" href="/privacy-center?tab=consent">Open Privacy Center</a>}</div>}
       </div>
     </section>
   </div>;

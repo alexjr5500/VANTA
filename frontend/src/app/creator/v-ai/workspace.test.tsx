@@ -30,3 +30,16 @@ describe('V-Ai Phase 2 preview', () => {
     expect(html).toContain('display="block"');
   });
 });
+
+it('shows accurate Groq disclosure and only supported tools for the free pilot', () => {
+  const html = renderToStaticMarkup(<VAiWorkspace token="test" inference models={['auto']} provider="groq" />);
+  expect(html).toContain('Free text chat uses Groq');
+  expect(html).not.toContain('messages to OpenAI');
+  expect(html).not.toContain('Create image');
+  expect(html).not.toContain('AI tool selector');
+  expect(html).toContain('data-vanta-page="v-ai"');
+  expect(html).toContain('data-vai-message-scroll');
+  expect(html).toContain('data-vai-composer');
+  expect(html).toContain('Back to Discover');
+  expect(html).toContain('Open chat history');
+});

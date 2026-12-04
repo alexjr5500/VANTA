@@ -38,7 +38,7 @@ import { researchConfig } from '../ai/v-ai-research';
 import { documentsEnabled } from '../ai/v-ai-document';
 import { imageConfig } from '../ai/v-ai-image';
 import { historyEnabled } from '../ai/v-ai-history';
-import { inferenceConfig } from '../ai/v-ai-provider';
+import { inferenceConfig, permittedChat } from '../ai/v-ai-provider';
 export async function getVAiAccess(req: AuthRequest, res: Response): Promise<void> {
   if (!await authorizeVAi(req, res)) return;
   const config = inferenceConfig();
@@ -47,5 +47,10 @@ export async function getVAiAccess(req: AuthRequest, res: Response): Promise<voi
   const research = groq ? null : researchConfig();
   const voice = groq ? null : voiceConfig();
   const live = groq ? null : liveConfig();
-  res.json(config ? { allowed: true, mode: 'chat', inference: true, models: ['auto', ...(config.reasoning ? ['reasoning'] : [])], ...(historyEnabled() ? { history: true } : {}), ...(live ? { liveVoice: true, liveVoices: LIVE_VOICES, liveSeconds: LIVE_SECONDS } : {}), ...(voice ? { voice: true } : {}), ...(research ? { webResearch: true, deepResearch: Boolean(research.deepModel) } : {}), ...(!groq && documentsEnabled() ? { documents: true } : {}), ...(images ? { images: true, imageEditing: images.edit } : {}) } : { allowed: true, mode: 'preview', inference: false });
+  let consentGranted = false;
+  if (config) {
+    try { consentGranted = await permittedChat(req.user!.userId); }
+    catch { res.status(503).json({error:'V-Ai consent could not be verified'}); return; }
+  }
+  res.json(config ? { allowed: true, mode: 'chat', inference: true, provider: config.provider, consentGranted, models: ['auto', ...(config.reasoning ? ['reasoning'] : [])], ...(historyEnabled() ? { history: true } : {}), ...(live ? { liveVoice: true, liveVoices: LIVE_VOICES, liveSeconds: LIVE_SECONDS } : {}), ...(voice ? { voice: true } : {}), ...(research ? { webResearch: true, deepResearch: Boolean(research.deepModel) } : {}), ...(!groq && documentsEnabled() ? { documents: true } : {}), ...(images ? { images: true, imageEditing: images.edit } : {}) } : { allowed: true, mode: 'preview', inference: false });
 }

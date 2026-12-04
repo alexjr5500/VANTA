@@ -4,7 +4,7 @@ import { getVAiAccess } from '../controllers/v-ai.controller';
 import { verificationService } from '../services/verification.service';
 import { prisma } from '../prisma';
 jest.mock('../services/verification.service', () => ({ verificationService: { checkCreatorStudioAccess: jest.fn() } }));
-jest.mock('../prisma', () => ({ prisma: { aIFeatureFlag: { findUnique: jest.fn() } } }));
+jest.mock('../prisma', () => ({ prisma: { aIFeatureFlag: { findUnique: jest.fn() }, consentRecord: { findFirst: jest.fn() } } }));
 const check = verificationService.checkCreatorStudioAccess as jest.Mock;
 const flag = prisma.aIFeatureFlag.findUnique as jest.Mock;
 const previous = process.env.VAI_ENABLED;
@@ -43,4 +43,16 @@ test('eligible preview exposes no inference and prevents cache', async () => {
   const res = await call('owner');
   expect(res.json).toHaveBeenCalledWith({allowed:true,mode:'preview',inference:false});
   expect(res.setHeader).toHaveBeenCalledWith('Cache-Control','private, no-store');
+});
+
+test('reports the active Groq provider and canonical consent before chat', async () => {
+  const env = {...process.env};
+  try {
+    Object.assign(process.env,{VAI_ENABLED:'true',VAI_PROVIDER:'groq',VAI_INFERENCE_ENABLED:'true',VAI_GROQ_SAFETY_APPROVED:'true',GROQ_API_KEY:'test',VAI_DAILY_REQUEST_CAP:'20',VAI_DAILY_BUDGET_MICROS:'1000000',VAI_MAX_INPUT_USD_PER_MILLION:'1',VAI_MAX_OUTPUT_USD_PER_MILLION:'1'});
+    const consent = prisma.consentRecord.findFirst as jest.Mock;
+    consent.mockResolvedValue(null);
+    expect((await call('owner')).json).toHaveBeenCalledWith(expect.objectContaining({provider:'groq',consentGranted:false}));
+    consent.mockResolvedValue({type:'aiFeatures',granted:true});
+    expect((await call('owner')).json).toHaveBeenCalledWith(expect.objectContaining({provider:'groq',consentGranted:true}));
+  } finally { process.env=env; }
 });
