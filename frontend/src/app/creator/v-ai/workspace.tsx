@@ -42,6 +42,12 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
   const stickToBottom = useRef(true);
   const drawer = useRef<HTMLElement>(null);
   const drawerToggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!groq || !input.current) return;
+    const el = input.current;
+    el.style.height = 'auto';
+    el.style.height = Math.min(128, Math.max(44, el.scrollHeight)) + 'px';
+  }, [groq, draft.text]);
   useEffect(() => { stickToBottom.current = true; if (messageArea.current) messageArea.current.scrollTop = messageArea.current.scrollHeight; }, [activeId]);
   useEffect(() => { if (groq && stickToBottom.current && messageArea.current) messageArea.current.scrollTop = messageArea.current.scrollHeight; }, [groq, draft.messages, notice]);
   useEffect(() => {
