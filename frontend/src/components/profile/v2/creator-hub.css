@@ -1216,3 +1216,50 @@ html.vanta-native-global-edge .profile-page .profile-tabs { top: var(--vanta-edg
   .profile-page .profile-avatar { width: 76px; height: 76px; margin-top: -38px; }
   .profile-page .profile-empty { min-height: 220px; }
 }
+
+/* Compact identity is visible only while the existing tabs are pinned. */
+.profile-page .profile-tab-anchor { height: 0; margin-top: 16px; }
+.profile-page .profile-sticky-nav {
+  --profile-sticky-top: 0px;
+  position: sticky;
+  top: calc(var(--profile-sticky-top) + 44px);
+  z-index: 25;
+  background: var(--profile-bg);
+}
+html.vanta-native-global-edge .profile-page .profile-sticky-nav {
+  --profile-sticky-top: var(--vanta-edge-safe-top, 0px);
+}
+.profile-page .profile-sticky-nav .profile-tabs,
+html.vanta-native-global-edge .profile-page .profile-sticky-nav .profile-tabs {
+  position: relative;
+  top: auto;
+  margin: 0;
+  z-index: auto;
+}
+.profile-page .profile-compact-identity {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  height: calc(44px + var(--profile-sticky-top));
+  padding: var(--profile-sticky-top) 16px 0;
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  background: var(--profile-bg);
+  color: var(--profile-text);
+  border-bottom: 1px solid var(--border);
+}
+.profile-page .is-pinned .profile-compact-identity { display: flex; }
+.profile-page .profile-compact-identity strong {
+  font-size: 15px;
+  line-height: 19px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.profile-page .profile-compact-identity span { font-size: 11px; color: var(--profile-muted); }
+.profile-page .profile-content { min-height: min(60vh, 520px); }
+.profile-page .profile-post-feed article { padding-top: 10px; padding-bottom: 6px; }
+.profile-page .profile-empty { padding-inline: 22px; }
+.profile-page .profile-empty p { max-width: 280px; }
