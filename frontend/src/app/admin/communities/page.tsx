@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect } from 'react';
+import { useAuth } from '@/context/AuthContext';
 import {
   Building2, Search, Users, MessageSquare, Lock,
   AlertTriangle, RefreshCw, Globe,
@@ -21,6 +22,7 @@ interface CommunityRow {
 }
 
 export default function CommunitiesPage() {
+  const { token } = useAuth();
   const [search, setSearch] = useState('');
   const [communities, setCommunities] = useState<CommunityRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -30,8 +32,7 @@ export default function CommunitiesPage() {
     setLoading(true);
     setError(null);
     try {
-      const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
-      if (!token) return;
+      if (!token) throw new Error('Your admin session is unavailable. Please sign in again.');
       const result: any = await getCommunities(token);
       setCommunities(result.communities || (Array.isArray(result) ? result : []));
     } catch (err: any) {
@@ -39,7 +40,7 @@ export default function CommunitiesPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => { void fetchData(); }, [fetchData]);
 
