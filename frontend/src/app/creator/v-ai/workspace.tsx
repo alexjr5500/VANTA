@@ -204,9 +204,7 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
             <textarea ref={input} rows={1} value={draft.text} maxLength={3000} aria-label="Message draft" placeholder={imageMode?'Describe your image…':'Ask V-Ai anything…'} disabled={busy||!inference} className="min-h-11 max-h-32 min-w-0 flex-1 resize-none bg-transparent px-3 py-3 text-base outline-none" onChange={e=>patch({text:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();void generate();}}}/>
             {busy ? <button type="button" aria-label="Stop response" onClick={()=>activeStream.current?.abort()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black"><Square size={18}/></button> : <button type="button" aria-label="Send message" disabled={!inference||!draft.text.trim()} onClick={()=>void generate()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black disabled:opacity-35"><ArrowUp size={22}/></button>}
           </div>
-          <p className="mt-1 text-center text-[11px] leading-4 text-[var(--text-secondary)]">Free text chat uses Groq · AI can make mistakes.</p>
-          {images&&<p className="text-center text-[11px] leading-4 text-[var(--text-secondary)]">Image prompts go to Cloudflare and safety checks use OpenAI. Save images before leaving.</p>}
-          <p className="text-center text-[11px] leading-4 text-[var(--text-secondary)]">Session only · Shared usage limits apply.</p>
+          <p className="mt-1 text-center text-[11px] leading-4 text-[var(--text-secondary)]">V-Ai can make mistakes.</p>
         </div>
       </footer>
       {showHistory&&<div className="absolute inset-0 z-30 flex"><button type="button" tabIndex={-1} aria-label="Dismiss chat history" className="absolute inset-0 bg-black/60" onClick={()=>setShowHistory(false)}/><aside ref={drawer} id="vai-history" role="dialog" aria-modal="true" aria-label="Conversation history" className="relative flex h-full w-[85%] max-w-[340px] flex-col border-r border-[var(--border)] bg-[var(--surface)] p-3" style={{paddingTop:'max(12px,var(--vanta-edge-safe-top,env(safe-area-inset-top,0px)))',paddingBottom:'max(12px,var(--vanta-visible-safe-bottom,env(safe-area-inset-bottom,0px)))'}}>
@@ -214,7 +212,12 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
         <button type="button" disabled={busy} className="mt-2 flex min-h-11 items-center gap-2 rounded-xl bg-[#c9a227]/15 px-3 text-sm text-[#c9a227] disabled:opacity-40" onClick={newChat}><Plus size={20}/>New chat</button>
         <label className="mt-3 flex items-center gap-2 rounded-xl border border-[var(--border)] px-3"><Search size={17}/><input type="search" aria-label="Search chat drafts" placeholder="Search chats" className="min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none" value={query} onChange={e=>setQuery(e.target.value)}/></label>
         <div className="mt-3 min-h-0 flex-1 overflow-y-auto">{matchingDrafts.length===0&&<p className="p-2 text-sm text-[var(--text-secondary)]">No matching chats.</p>}{matchingDrafts.map(d=><div key={d.id} className={'flex items-center rounded-xl '+(d.id===activeId?'bg-[var(--surface-secondary)]':'')}><button type="button" disabled={busy} aria-current={d.id===activeId?'true':undefined} className="min-h-12 min-w-0 flex-1 truncate px-3 text-left text-sm" onClick={()=>{setActiveId(d.id);setShowHistory(false);setNotice('');setPreview(false);}}>{title(d)}</button><button type="button" disabled={busy} aria-label={'Delete '+title(d)} className="grid min-h-11 min-w-11 place-items-center text-[var(--text-secondary)]" onClick={()=>remove(d.id)}><Trash2 size={16}/></button></div>)}</div>
-        <p className="mt-2 text-xs text-[var(--text-secondary)]">Chats are kept only in this session.</p>
+        <section aria-label="V-Ai privacy and usage" className="mt-2 space-y-1 border-t border-[var(--border)] pt-3 text-xs text-[var(--text-secondary)]">
+          <h3 className="font-medium text-[var(--text-primary)]">Privacy &amp; usage</h3>
+          <p>Text requests may be sent to Groq. Chats are kept only in this session. Shared free usage limits apply.</p>
+          {images&&<p>Image prompts go to Cloudflare and safety checks use OpenAI. Save images before leaving.</p>}
+          <Link href="/privacy-center?tab=consent" className="inline-flex min-h-11 items-center text-[#c9a227] underline">Manage AI consent</Link>
+        </section>
       </aside></div>}
     </div>
   );
