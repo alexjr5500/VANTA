@@ -124,3 +124,5 @@ test('classifies real provider rate limits separately',async()=>{
  const spy=jest.spyOn(global,'fetch').mockResolvedValueOnce(new Response('',{status:429,headers:{'Retry-After':'45'}}));
  try{await expect(moderateGroq('test','hello',new AbortController().signal)).rejects.toMatchObject({retryAfterSeconds:45});}finally{spy.mockRestore();}
 });
+
+test('conversational instructions disallow unsupported eligibility and readiness claims',()=>{expect(VAiInstructions).toContain('Start with a direct answer');expect(VAiInstructions).toContain('Do not infer eligibility');expect(VAiInstructions).toContain('without guaranteeing universal access');});
