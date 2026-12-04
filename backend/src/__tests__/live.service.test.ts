@@ -465,6 +465,8 @@ describe('LiveService', () => {
 
       const result = await liveService.joinStream('stream1', 'viewer1');
       expect(result).toBe(5);
+      expect(prisma.streamViewer.count).toHaveBeenCalledTimes(1);
+      expect(prisma.liveStream.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ viewerCount: 5, totalViewers: { increment: 1 } }) }));
     });
   });
 

@@ -2,6 +2,7 @@
  * PostgreSQL membership, gift balances and ledgers. No media or external payments. */
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import type { AddressInfo } from 'node:net';
 import jwt from 'jsonwebtoken';
 import { Server } from 'socket.io';
@@ -178,4 +179,45 @@ suite('live engagement over two Redis-connected servers and disposable PostgreSQ
     expect(await db.liveGiftEvent.count({ where: { streamId } })).toBe(1);
     expect((await stream()).gifts).toBe(10);
   }, 20000);
+
+  it('measures a bounded concurrent audience across both replicas and returns to baseline', async () => {
+    await until(async () => (await stream()).viewerCount === 1, 'baseline audience');
+    const ids = Array.from({ length: 24 }, (_, i) => 'load-' + prefix + '-' + i);
+    await db.user.createMany({ data: ids.map(id => ({ id, username: id, dateOfBirth: new Date('1990-01-01') })) });
+    const audience: Socket[] = [];
+    try {
+      const batchStarted = performance.now();
+      const joined = await Promise.all(ids.map(async (id, i) => {
+        const started = performance.now();
+        const s = await client(i % 2, id);
+        audience.push(s);
+        await join(s);
+        return performance.now() - started;
+      }));
+      const totalJoinMs = performance.now() - batchStarted;
+      expect(await stream()).toMatchObject({ viewerCount: 25 });
+      expect(await db.streamViewer.count({ where: { streamId } })).toBe(25);
+      const duplicates = await Promise.all(ids.slice(0, 4).map(async (id, i) => {
+        const s = await client(1 - i % 2, id);
+        audience.push(s);
+        await join(s);
+        return s;
+      }));
+      expect(await stream()).toMatchObject({ viewerCount: 25 });
+      duplicates.forEach(s => s.disconnect());
+      await until(async () => {
+        const peers = await servers[0].in('stream_' + streamId).fetchSockets();
+        return peers.filter(s => ids.includes(s.data.userId)).length === ids.length;
+      }, 'duplicate connections released');
+      expect(await stream()).toMatchObject({ viewerCount: 25 });
+      const sorted = [...joined].sort((a, b) => a - b);
+      const percentile = (q: number) => Math.round(sorted[Math.ceil(sorted.length * q) - 1]);
+      console.info('LIVE_AUDIENCE_PERF ' + JSON.stringify({ accounts: ids.length, replicaCount: 2, duplicateConnections: duplicates.length, totalJoinMs: Math.round(totalJoinMs), p50JoinMs: percentile(0.5), p95JoinMs: percentile(0.95), maxJoinMs: percentile(1) }));
+    } finally {
+      const started = performance.now();
+      audience.forEach(s => s.disconnect());
+      await until(async () => (await stream()).viewerCount === 1 && await db.streamViewer.count({ where: { streamId } }) === 1, 'audience returned to baseline');
+      console.info('LIVE_AUDIENCE_CLEANUP ' + JSON.stringify({ remainingViewers: 1, cleanupMs: Math.round(performance.now() - started) }));
+    }
+  }, 45000);
 });

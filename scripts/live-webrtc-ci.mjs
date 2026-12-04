@@ -52,6 +52,13 @@ for (const identity of ['host', 'guest1', 'guest2', 'guest3', 'guest4', 'observe
   token.addGrant({ room: roomPrefix + '-stage', roomJoin: true, canPublish: identity !== 'observer', canSubscribe: true });
   groupTokens[identity] = await token.toJwt();
 }
+// A bounded, independent room for simultaneous read-only audience measurements.
+const audienceTokens = {};
+for (const identity of ['host', ...Array.from({ length: 6 }, (_, i) => 'viewer' + i)]) {
+  const token = new AccessToken('vanta_qa', secret, { identity, ttl: '15m' });
+  token.addGrant({ room: roomPrefix + '-audience', roomJoin: true, canPublish: identity === 'host', canSubscribe: true });
+  audienceTokens[identity] = await token.toJwt();
+}
 const html = '<!doctype html><html><body><script src="/sdk.js"></script><script src="/quality.js"></script><script src="/stage.js"></script></body></html>';
 const server = createServer(async (req, res) => {
   if (req.url === '/stage.js') {
@@ -193,13 +200,18 @@ async function browserTest(args) {
         viewer.on(RoomEvent.TrackUnsubscribed, track => {
           if (media.getTracks().includes(track.mediaStreamTrack)) media.removeTrack(track.mediaStreamTrack);
         });
+        const joinStarted = performance.now();
         await viewer.connect(args.url, args.tokens[String(relay)].viewer, options);
+        const connectMs = Math.round(performance.now() - joinStarted);
         const viewerStats = () => mediaStats(PCs.slice(viewerStart));
+        await until(async () => (await viewerStats()).video > 0, 'first decoded frame');
+        // Polling-based upper-bound observation, not an exact presentation timestamp.
+        const firstDecodedObservedMs = Math.round(performance.now() - joinStarted);
         const first = await until(async () => {
           const s = await viewerStats();
           return s.video > 5 && s.audio > 5 && (!relay || s.relay) ? s : null;
         }, relay ? 'TURN media with selected relay candidate' : 'direct media');
-        results.push({ mode: relay ? 'forced TURN' : 'normal ICE', ...first });
+        results.push({ mode: relay ? 'forced TURN' : 'normal ICE', connectMs, firstDecodedObservedMs, usableMediaObservedMs: Math.round(performance.now() - joinStarted), ...first });
         if (!relay) {
           const sample = async () => {
             const start = performance.now();
@@ -357,6 +369,62 @@ async function browserTest(args) {
       await Promise.allSettled([observer.disconnect(), ...publishers.map(p => p.disconnect())]);
       stage.remove();
     }
+    // Six real read-only subscribers with one publisher, independent of the stage test.
+    const audienceHost = new Room({
+      ...policy.LIVE_VIDEO_ROOM_OPTIONS,
+      videoCaptureDefaults: { resolution: { width: 640, height: 360, frameRate: 15 } },
+      publishDefaults: { ...policy.LIVE_VIDEO_PUBLISH_OPTIONS, videoEncoding: policy.liveEncodingForCapture(640, 360) },
+    });
+    const audience = [];
+    async function audienceStats(entry) {
+      const video = entry.tracks.get('video'), audio = entry.tracks.get('audio');
+      if (!video || !audio) return null;
+      const [v, a] = await Promise.all([video.getRTCStatsReport(), audio.getRTCStatsReport()]);
+      const inbound = report => [...(report?.values() || [])].filter(s => s.type === 'inbound-rtp' && !s.isRemote);
+      return {
+        frames: inbound(v).reduce((sum, s) => sum + (s.framesDecoded || 0), 0),
+        videoBytes: inbound(v).reduce((sum, s) => sum + (s.bytesReceived || 0), 0),
+        audioPackets: inbound(a).reduce((sum, s) => sum + (s.packetsReceived || 0), 0),
+      };
+    }
+    try {
+      await audienceHost.connect(args.url, args.audienceTokens.host, { autoSubscribe: false });
+      await audienceHost.localParticipant.setCameraEnabled(true);
+      await audienceHost.localParticipant.setMicrophoneEnabled(true);
+      for (let i = 0; i < 6; i++) {
+        const room = new Room(policy.LIVE_VIDEO_ROOM_OPTIONS);
+        const entry = { room, identity: 'viewer' + i, tracks: new Map() };
+        room.on(RoomEvent.TrackSubscribed, track => entry.tracks.set(track.kind, track));
+        room.on(RoomEvent.TrackUnsubscribed, track => { if (entry.tracks.get(track.kind) === track) entry.tracks.delete(track.kind); });
+        audience.push(entry);
+      }
+      const batchStart = performance.now();
+      await Promise.all(audience.map(async entry => {
+        const start = performance.now();
+        await entry.room.connect(args.url, args.audienceTokens[entry.identity], { autoSubscribe: true });
+        entry.connectMs = Math.round(performance.now() - start);
+        await until(async () => {
+          const s = await audienceStats(entry);
+          return s && s.frames > 5 && s.audioPackets > 5;
+        }, 'audience usable media ' + entry.identity);
+        entry.usableMediaObservedMs = Math.round(performance.now() - start);
+      }));
+      const allReadyMs = Math.round(performance.now() - batchStart);
+      const before = await Promise.all(audience.map(audienceStats));
+      const sampleStart = performance.now();
+      await sleep(3000);
+      const after = await Promise.all(audience.map(audienceStats));
+      const durationMs = performance.now() - sampleStart;
+      const measurements = audience.map((entry, i) => ({
+        identity: entry.identity, connectMs: entry.connectMs, usableMediaObservedMs: entry.usableMediaObservedMs,
+        frames: after[i].frames - before[i].frames, audioPackets: after[i].audioPackets - before[i].audioPackets,
+        videoKbps: Math.round((after[i].videoBytes - before[i].videoBytes) * 8 / durationMs),
+      }));
+      if (measurements.some(v => v.frames <= 3 || v.audioPackets <= 5 || v.videoKbps <= 0)) throw new Error('Concurrent audience media stalled');
+      results.push({ mode: 'six simultaneous audience viewers', allReadyMs, durationMs: Math.round(durationMs), aggregateVideoKbps: measurements.reduce((sum, v) => sum + v.videoKbps, 0), viewers: measurements });
+    } finally {
+      await Promise.allSettled([...audience.map(entry => entry.room.disconnect()), audienceHost.disconnect()]);
+    }
     return results;
   } finally { window.RTCPeerConnection = NativePC; }
 }
@@ -428,13 +496,13 @@ try {
   }
   await cdp('Emulation.clearDeviceMetricsOverride', {});
   console.log(JSON.stringify(geometry, null, 2));
-  const result = await cdp('Runtime.evaluate', { expression: '(' + browserTest.toString() + ')(' + JSON.stringify({ url: lkUrl, tokens, groupTokens }) + ')', awaitPromise: true, returnByValue: true });
+  const result = await cdp('Runtime.evaluate', { expression: '(' + browserTest.toString() + ')(' + JSON.stringify({ url: lkUrl, tokens, groupTokens, audienceTokens }) + ')', awaitPromise: true, returnByValue: true });
   if (result.exceptionDetails) {
     // Do not emit raw browser errors or token-bearing signaling URLs.
     const message = result.exceptionDetails.exception?.description?.split('\n')[0] || '';
     throw new Error(message.includes('Timed out:') ? message : 'Browser WebRTC integration failed (see test stage)');
   }
-  if (!Array.isArray(result.result.value) || result.result.value.length !== 16) throw new Error('Incomplete transport results');
+  if (!Array.isArray(result.result.value) || result.result.value.length !== 17) throw new Error('Incomplete transport results');
   console.log(JSON.stringify(result.result.value, null, 2));
 } finally {
   await shapeNetwork(false).catch(() => {});
