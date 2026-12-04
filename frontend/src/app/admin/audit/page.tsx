@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useCallback, useEffect, Fragment } from 'react';
+import { useState, useCallback, useEffect, useRef, Fragment } from 'react';
+import { useAuth } from '@/context/AuthContext';
 import {
   ScrollText, Search, Shield, ChevronDown, ChevronRight,
   Clock, RefreshCw, AlertTriangle, ChevronLeft,
@@ -10,6 +11,7 @@ import Button from '@/components/ui/Button';
 import { getAuditLogs, type AuditLog } from '@/lib/adminApi';
 
 export default function AuditPage() {
+  const { token } = useAuth();
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [actionFilter, setActionFilter] = useState<string>('all');
@@ -21,11 +23,15 @@ export default function AuditPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const requestId = useRef(0);
+  const inFlight = useRef(false);
   const fetchData = useCallback(async (silent = false) => {
+    if (silent && (inFlight.current || document.visibilityState !== 'visible')) return;
+    const id = ++requestId.current;
+    inFlight.current = true;
     if (!silent) setLoading(true);
     setError(null);
     try {
-      const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
       if (!token) {
         setError('Your admin session is unavailable. Please sign in again.');
         setLogs([]);
@@ -39,15 +45,16 @@ export default function AuditPage() {
         page,
         limit: 40,
       });
+      if (id !== requestId.current) return;
       setLogs(data.logs || []);
       setTotal(data.total || 0);
       setPages(Math.max(1, Math.ceil((data.total || 0) / 40)));
     } catch (err: any) {
-      setError(err?.message || 'Failed to load audit logs.');
+      if (id === requestId.current) setError(err?.message || 'Failed to load audit logs.');
     } finally {
-      if (!silent) setLoading(false);
+      if (id === requestId.current) { inFlight.current = false; setLoading(false); }
     }
-  }, [actionFilter, page, debouncedSearch]);
+  }, [actionFilter, page, debouncedSearch, token]);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
@@ -62,7 +69,7 @@ export default function AuditPage() {
   useEffect(() => {
     void fetchData();
     const interval = window.setInterval(() => { void fetchData(true); }, 5000);
-    return () => window.clearInterval(interval);
+    return () => { window.clearInterval(interval); requestId.current += 1; inFlight.current = false; };
   }, [fetchData]);
 
   const actions = [...new Set(logs.map((l) => l.action))];
@@ -129,7 +136,7 @@ export default function AuditPage() {
             <Button variant="primary" size="sm" className="mt-3" onClick={() => void fetchData()}>Retry</Button>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div role="region" aria-label="Audit log entries (scroll horizontally for more columns)" tabIndex={0} className="vc-focus max-w-full min-w-0 overflow-x-auto overscroll-x-contain">
             <table className="w-full min-w-[720px] text-sm">
               <thead>
                 <tr className="text-gray-500 text-[11px] uppercase tracking-wider border-b border-white/[0.06]">
