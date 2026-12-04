@@ -117,7 +117,7 @@ export default function GiftsPage() {
 
       {error ? <ConsoleErrorState title="Gift catalog unavailable" message={error} onRetry={() => void fetchData()} /> : loading ? <ConsoleLoading label="Loading gift catalog…" /> : gifts.length === 0 ? <ConsoleEmptyState icon={<Gift size={19} />} title="No gifts in the catalog" description="No gift records were returned by the admin catalog endpoint." /> : <>
       {/* Category Filter */}
-      <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
+      <div className="flex flex-wrap gap-2 pb-2">
         {categories.map(cat => (
           <button key={cat} onClick={() => setCategoryFilter(cat)}
             className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium transition-all whitespace-nowrap ${
