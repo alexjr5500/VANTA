@@ -88,6 +88,18 @@ describe('Direct messaging in-flow layout contract', () => {
     expect(css).toContain('@media (forced-colors: active)');
   });
 
+  it('standardizes direct message runs and displays a single timestamp outside every live bubble', () => {
+    expect(chat).toContain('sharesChatMessageRun(previousMessage, msg)');
+    expect(chat).toContain('!sharesChatMessageRun(msg, nextMessage)');
+    expect(chat).toContain("const showMessageTime = activeConv.type !== 'direct' &&");
+    expect(chat).toContain('className="vanta-message-time vanta-direct-message-meta"');
+    expect(chat).toContain('chatCallKind(callLabel) === \'video\' ? Video : Phone');
+    expect(chat).toContain('<CallRecordIcon size={16}');
+    expect(chat).toContain('formatChatMessageTime(currentDate)');
+    expect(css).toContain('.vanta-direct-chat .vanta-direct-message-item { margin-top: 8px; }');
+    expect(css).toContain('.vanta-direct-chat .vanta-direct-message-run { margin-top: 3px; }');
+  });
+
   it('keeps direct selection row geometry stable and excludes pending messages', () => {
     expect(chat).toContain("activeConv.type === 'direct' ? 'vanta-direct-selectable'");
     expect(chat).toContain("activeConv.type === 'direct' ? 'vanta-direct-selection-indicator' : 'left-2.5'");
