@@ -53,3 +53,5 @@ it('renders Markdown tables with accessible headers and escaped content',()=>{
 it('does not render malformed table rows as a table',()=>{
  const html=renderToStaticMarkup(<VAiFormattedText text={'| A | B |\n|---|---|---|\n| x | y |'}/>);expect(html).not.toContain('<table');
 });
+
+it('shows attachment and voice controls only when enabled',()=>{const off=renderToStaticMarkup(<VAiWorkspace token="test" inference provider="groq"/>);expect(off).not.toContain('aria-label="Attach documents"');expect(off).not.toContain('aria-label="Voice input"');const on=renderToStaticMarkup(<VAiWorkspace token="test" inference provider="groq" voice documents/>);expect(on).toContain('aria-label="Attach documents"');expect(on).toContain('aria-label="Voice input"');expect(on).toContain('aria-label="Voice conversation"');expect(on).toContain('V-Ai can make mistakes.');});
