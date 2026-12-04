@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useAuth } from '@/context/AuthContext';
+import { useVAiAccess } from '@/lib/useVAiAccess';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { bottomNavScrollDecision, rememberRouteOffset, takeRouteOffset } from '@/lib/navigationInteraction';
 import { cn } from '@/lib/utils';
@@ -70,6 +71,7 @@ const mainNavItems = [
   { href: '/live', icon: Video, label: 'Live', group: 'Explore' },
   { href: '/homes', icon: Home, label: 'Homes', group: 'Explore' },
   { href: '/bookmarks', icon: Bookmark, label: 'Bookmarks', group: 'Explore' },
+  { href: '/creator/v-ai', icon: Sparkles, label: 'V-Ai', group: 'Explore' },
   { href: '/creator', icon: Sparkles, label: 'Creator Studio', group: 'Creator & Shop' },
   { href: '/balance', icon: WalletCards, label: 'VANTA Shop', group: 'Creator & Shop' },
   { href: '/gifts', icon: Gift, label: 'Gifts', group: 'Creator & Shop' },
@@ -96,6 +98,11 @@ const MobileMenu = memo(function MobileMenu({
   onLogout: () => void;
   user?: any;
 }) {
+  const { token } = useAuth();
+  // Fetch capability only when Discover's drawer is open. Preserve the existing
+  // backend entitlement and feature gate; never advertise a disabled workspace.
+  const vaiAccess = useVAiAccess(open ? token : null);
+  const visibleNavItems = mainNavItems.filter(item => item.href !== '/creator/v-ai' || (vaiAccess.state === 'allowed' && vaiAccess.inference));
   const { unreadCount: notificationUnread } = useNotifications();
   const { chatUnreadCount: chatUnread } = useChatUnread();
   const tr = useLocalizedUiText();
@@ -190,12 +197,12 @@ const MobileMenu = memo(function MobileMenu({
 
             <nav className="flex-1 overflow-y-auto scrollbar-hide px-3 py-3" role="navigation" aria-label="More VANTA destinations">
               <div className="flex flex-col gap-1">
-                {mainNavItems.map((item, index) => {
+                {visibleNavItems.map((item, index) => {
                   const isActive = pathname === item.href || pathname?.startsWith(item.href + '/');
                   const Icon = item.icon;
                   return (
                     <React.Fragment key={item.href}>
-                    {(index === 0 || mainNavItems[index - 1].group !== item.group) && <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">{tr(item.group)}</p>}
+                    {(index === 0 || visibleNavItems[index - 1].group !== item.group) && <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">{tr(item.group)}</p>}
                     <Link
                       href={item.href}
                       onClick={onClose}
