@@ -4,8 +4,10 @@ import Link from 'next/link';
 import { ArrowLeft, ArrowUp, AudioLines, Copy, FileText, Globe, Image, Menu, Paperclip, Pencil, Plus, RotateCcw, Search, Sparkles, Square, Trash2, X } from 'lucide-react';
 import { VAiFormattedText } from './format';
 import { streamVAi, VAiRetryError } from '@/lib/vAiStream';
+import { API_BASE_URL, authHeaders } from '@/lib/api';
+import { imagePromptFromMessage, requestVAiImage } from '@/lib/vAiImage';
 
-type PreviewMessage = { id: number; text: string; attachmentNames: string[]; role?: 'user' | 'assistant'; status?: 'streaming' | 'complete' | 'interrupted' };
+type PreviewMessage = { id: number; text: string; attachmentNames: string[]; imageUrl?: string; imageTurn?: boolean; role?: 'user' | 'assistant'; status?: 'streaming' | 'complete' | 'interrupted' };
 type Draft = { id: number; text: string; files: File[]; messages: PreviewMessage[]; editId: number | null };
 const emptyDraft = (id: number): Draft => ({ id, text: '', files: [], messages: [], editId: null });
 const initialDraft = (): Draft => emptyDraft(1);
@@ -20,7 +22,7 @@ const tools = [
 ];
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_FILES = 5;
-export default function VAiWorkspace({ token = '', inference = false, models = [], provider }: { token?: string; inference?: boolean; models?: string[]; provider?: 'groq' | 'openai' }) {
+export default function VAiWorkspace({ token = '', inference = false, models = [], provider, images = false }: { token?: string; inference?: boolean; models?: string[]; provider?: 'groq' | 'openai'; images?: boolean }) {
   const groq = provider === 'groq';
   const [drafts, setDrafts] = useState<Draft[]>(() => [initialDraft()]);
   const [activeId, setActiveId] = useState(1);
@@ -43,6 +45,13 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
     setCooldownSeconds(seconds);
     setCooldownUntil(Date.now()+seconds*1000);
   };
+  const [imageMode,setImageMode]=useState(false);
+  const imageUrls=useRef(new Set<string>());
+  useEffect(()=>{
+    const visible=new Set(drafts.flatMap(d=>d.messages.flatMap(m=>m.imageUrl?[m.imageUrl]:[])));
+    for(const url of imageUrls.current)if(!visible.has(url)){URL.revokeObjectURL(url);imageUrls.current.delete(url);}
+  },[drafts]);
+  useEffect(()=>()=>{for(const url of imageUrls.current)URL.revokeObjectURL(url);imageUrls.current.clear();},[]);
   const activeStream = useRef<AbortController | null>(null);
   useEffect(() => () => activeStream.current?.abort(), []);
   const nextId = useRef(2);
@@ -85,7 +94,7 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
     if (drafts.length >= 30) { setNotice('Remove a draft before creating another.'); return; }
     const id = nextId.current++;
     setDrafts(old => [emptyDraft(id), ...old]);
-    setActiveId(id); setPreview(false); setShowHistory(false); setNotice('');
+    setActiveId(id); setImageMode(false); setPreview(false); setShowHistory(false); setNotice('');
   };
   const remove = (id: number) => {
     if (activeStream.current) return;
@@ -113,8 +122,35 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
     setPreview(false);
     setNotice('Updated local preview only. Nothing was sent to an AI provider.');
   };
+  const generateImageTurn=async(prompt:string,regenerate=false)=>{
+    if(!images||!token||activeStream.current)return;
+    if(!prompt.trim()||prompt.length>2000){setNotice('Describe your image using up to 2,000 characters.');return;}
+    let history=[...draft.messages];
+    if(regenerate)history=history.slice(0,-2);
+    else if(editId!==null){const index=history.findIndex(m=>m.id===editId);if(index<0)return;history=history.slice(0,index);}
+    if(history.length>=30){setNotice('Start a new chat to create another image.');return;}
+    const chatId=draft.id,assistantId=nextMessageId.current++,controller=new AbortController();
+    activeStream.current=controller;stickToBottom.current=true;setBusy(true);setNotice('');setImageMode(false);
+    patch({messages:[...history,{id:nextMessageId.current++,role:'user',text:prompt,attachmentNames:[],imageTurn:true},{id:assistantId,role:'assistant',text:'',attachmentNames:[],imageTurn:true,status:'streaming'}],text:'',editId:null});
+    const update=(change:Partial<PreviewMessage>)=>setDrafts(old=>old.map(d=>d.id===chatId?{...d,messages:d.messages.map(m=>m.id===assistantId?{...m,...change}:m)}:d));
+    try{
+      const blob=await requestVAiImage(API_BASE_URL,authHeaders(token),prompt,controller.signal);
+      if(controller.signal.aborted)throw new Error('Request stopped');
+      const url=URL.createObjectURL(blob);imageUrls.current.add(url);
+      update({imageUrl:url,status:'complete',text:'Image generated'});
+    }catch(error){update({status:'interrupted'});if(!controller.signal.aborted)setNotice(error instanceof Error?error.message:'Image unavailable');}
+    finally{if(activeStream.current===controller){activeStream.current=null;setBusy(false);}}
+  };
   const generate = async (regenerate = false) => {
-    if (!inference || activeStream.current || !token || draft.files.length || (groq && Date.now()<cooldownUntil)) return;
+    if (!inference || activeStream.current || !token || draft.files.length) return;
+    if(groq){
+      const imagePrompt=regenerate&&draft.messages.at(-1)?.imageTurn ? draft.messages.at(-2)?.text : !regenerate ? (imageMode?draft.text.trim():imagePromptFromMessage(draft.text)) : undefined;
+      if(imagePrompt!==undefined){
+        if(!images){setNotice('Image generation is not enabled yet.');return;}
+        await generateImageTurn(imagePrompt,regenerate);return;
+      }
+    }
+    if (groq && Date.now()<cooldownUntil) return;
     let history = [...draft.messages];
     if (regenerate) {
       if (draft.text || editId !== null || history.at(-1)?.role !== 'assistant') return;
@@ -128,7 +164,7 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
       }
       history.push({ id: nextMessageId.current++, text: draft.text, role: 'user', attachmentNames: [] });
     }
-    if (groq && new TextEncoder().encode(JSON.stringify(history.filter(m => m.text.trim() && m.status !== 'interrupted').map(m => ({role:m.role ?? 'user',content:m.text})))).length > 3000) { setNotice('Free chat context limit reached. Start a new chat.'); return; }
+    if (groq && new TextEncoder().encode(JSON.stringify(history.filter(m => !m.imageTurn && m.text.trim() && m.status !== 'interrupted').map(m => ({role:m.role ?? 'user',content:m.text})))).length > 3000) { setNotice('Free chat context limit reached. Start a new chat.'); return; }
     if (history.some(m => m.text.length > 20000) || history.length > 31 || history.reduce((sum,m) => sum + m.text.length,0) > 32000) { setNotice('Chat context limit reached. Start a new chat.'); return; }
     stickToBottom.current = true;
     const chatId = draft.id;
@@ -139,14 +175,12 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
     patch({ messages: [...history, { id: assistantId, text: '', role: 'assistant', status: 'streaming', attachmentNames: [] }], text: '', editId: null });
     const update = (change: (m: PreviewMessage) => PreviewMessage) => setDrafts(old => old.map(d => d.id === chatId ? { ...d, messages: d.messages.map(m => m.id === assistantId ? change(m) : m) } : d));
     try {
-      const result = await streamVAi(token, model, history.filter(m => m.text.trim() && m.status !== 'interrupted').map(m => ({ role: m.role ?? 'user', content: m.text })), controller.signal, text => update(m => ({...m, text: m.text + text})));
+      const result = await streamVAi(token, model, history.filter(m => !m.imageTurn && m.text.trim() && m.status !== 'interrupted').map(m => ({ role: m.role ?? 'user', content: m.text })), controller.signal, text => update(m => ({...m, text: m.text + text})));
       update(m => ({...m, status:'complete'}));
       if (groq && result.retryAfterSeconds) beginCooldown(result.retryAfterSeconds);
     } catch (error) {
       if (groq && error instanceof VAiRetryError) {
         beginCooldown(error.retryAfterSeconds);
-        // A rejected reservation sent nothing to the provider; restore the
-        // exact draft and remove the optimistic messages for that attempt.
         setDrafts(old=>old.map(d=>d.id===chatId ? {...d,messages:draft.messages,text:draft.text,editId:draft.editId} : d));
         setNotice(''); return;
       }
@@ -171,22 +205,24 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
             <div className="mt-6 grid w-full max-w-sm grid-cols-1 gap-2 sm:grid-cols-2">{[{label:'Write a caption',prompt:'Help me write a caption for '},{label:'Explain something',prompt:'Explain '},{label:'Brainstorm ideas',prompt:'Give me ideas for '},{label:'Learn something new',prompt:'Teach me about '}].map(item=><button type="button" key={item.label} className="min-h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left text-sm hover:bg-[var(--surface-hover)]" onClick={()=>{patch({text:item.prompt});input.current?.focus();}}>{item.label}</button>)}</div>
           </div> : <ol aria-label="V-Ai conversation" className="flex flex-col gap-6">{draft.messages.map(message=><li key={message.id} className={message.role==='assistant'?'min-w-0 break-words':'ml-auto max-w-[86%] min-w-0 break-words rounded-2xl bg-[var(--surface-secondary)] px-4 py-3'}>
             {message.role==='assistant' && <div className="mb-2 flex items-center gap-2 text-sm font-medium"><Sparkles size={17} className="text-[#c9a227]"/>V-Ai</div>}
-            {message.text ? <VAiFormattedText text={message.text}/> : message.status==='streaming' ? <p role="status" className="text-sm text-[var(--text-secondary)]">Thinking…</p> : null}
-            {message.status==='interrupted' && <p className="text-sm text-[var(--text-secondary)]">Response interrupted. {message.id===draft.messages.at(-1)?.id && !busy && <button type="button" disabled={cooldownSeconds>0} className="text-[#c9a227] underline" onClick={()=>void generate(true)}>Retry</button>}</p>}
-            {message.text && <div className="mt-1 flex gap-1"><button type="button" aria-label="Copy message" className="grid min-h-10 min-w-10 place-items-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]" onClick={()=>void copy(message.text)}><Copy size={16}/></button>{message.role!=='assistant'&&<button type="button" aria-label="Edit message" disabled={busy||Boolean(draft.text)} className="grid min-h-10 min-w-10 place-items-center rounded-lg text-[var(--text-secondary)] disabled:opacity-40" onClick={()=>{patch({text:message.text,editId:message.id});input.current?.focus();}}><Pencil size={16}/></button>}</div>}
+            {message.imageUrl ? <div className="max-w-md space-y-2"><a href={message.imageUrl} target="_blank" rel="noopener noreferrer" aria-label="View generated image full size"><img src={message.imageUrl} alt="V-Ai generated image" className="w-full rounded-2xl object-contain"/></a><a href={message.imageUrl} download="v-ai-image.png" className="inline-flex min-h-11 items-center text-sm text-[#c9a227]">Save image</a></div> : message.text ? <VAiFormattedText text={message.text}/> : message.status==='streaming' ? <p role="status" className="text-sm text-[var(--text-secondary)]">{message.imageTurn?'Creating image…':'Thinking…'}</p> : null}
+            {message.status==='interrupted' && <p className="text-sm text-[var(--text-secondary)]">Response interrupted. {message.id===draft.messages.at(-1)?.id && !busy && <button type="button" disabled={!message.imageTurn && cooldownSeconds>0} className="text-[#c9a227] underline" onClick={()=>void generate(true)}>Retry</button>}</p>}
+            {message.text && !message.imageTurn && <div className="mt-1 flex gap-1"><button type="button" aria-label="Copy message" className="grid min-h-10 min-w-10 place-items-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]" onClick={()=>void copy(message.text)}><Copy size={16}/></button>{message.role!=='assistant'&&<button type="button" aria-label="Edit message" disabled={busy||Boolean(draft.text)} className="grid min-h-10 min-w-10 place-items-center rounded-lg text-[var(--text-secondary)] disabled:opacity-40" onClick={()=>{patch({text:message.text,editId:message.id});input.current?.focus();}}><Pencil size={16}/></button>}</div>}
           </li>)}</ol>}
         </div>
       </div>
       <footer data-vai-composer className="shrink-0 border-t border-[var(--border)] bg-[var(--background)] px-3 pt-2 pb-2">
         <div className="mx-auto w-full max-w-[820px]">
-          {cooldownSeconds>0 && <p role="status" className="mb-2 text-sm text-[var(--text-secondary)]">Free chat is available again in {cooldownSeconds}s. You can type your next message now.</p>}
+          {cooldownSeconds>0 && <p role="status" className="mb-2 text-sm text-[var(--text-secondary)]">Text chat available again in {cooldownSeconds}s. You can type your next message now.</p>}
           {notice && <div role="status" className="mb-2 text-sm text-[var(--text-secondary)]">{notice}{notice.includes('Privacy Center')&&<Link href="/privacy-center?tab=consent" className="ml-2 text-[#c9a227] underline">Open Privacy Center</Link>}</div>}
           {editId!==null&&<div className="mb-1 flex items-center justify-between text-xs text-[var(--text-secondary)]">Editing message<button type="button" className="min-h-10 text-[#c9a227]" onClick={()=>patch({text:'',editId:null})}>Cancel</button></div>}
+          {images&&<div className="mb-1 flex items-center gap-2"><button type="button" disabled={busy} aria-pressed={imageMode} onClick={()=>{setImageMode(v=>!v);input.current?.focus();}} className={'flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm '+(imageMode?'bg-[#c9a227]/15 text-[#c9a227]':'text-[var(--text-secondary)]')}><Image size={18}/>{imageMode?'Image mode on':'Create image'}</button></div>}
           <div className="flex items-end gap-2 rounded-[24px] border border-[var(--border)] bg-[var(--surface-secondary)] p-2">
-            <textarea ref={input} rows={1} value={draft.text} maxLength={3000} aria-label="Message draft" placeholder="Ask V-Ai anything…" disabled={busy||!inference} className="min-h-11 max-h-32 min-w-0 flex-1 resize-none bg-transparent px-3 py-3 text-base outline-none" onChange={e=>patch({text:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();void generate();}}}/>
-            {busy ? <button type="button" aria-label="Stop response" onClick={()=>activeStream.current?.abort()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black"><Square size={18}/></button> : <button type="button" aria-label="Send message" disabled={!inference||!draft.text.trim()||cooldownSeconds>0} onClick={()=>void generate()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black disabled:opacity-35"><ArrowUp size={22}/></button>}
+            <textarea ref={input} rows={1} value={draft.text} maxLength={3000} aria-label="Message draft" placeholder={imageMode?'Describe your image…':'Ask V-Ai anything…'} disabled={busy||!inference} className="min-h-11 max-h-32 min-w-0 flex-1 resize-none bg-transparent px-3 py-3 text-base outline-none" onChange={e=>patch({text:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();void generate();}}}/>
+            {busy ? <button type="button" aria-label="Stop response" onClick={()=>activeStream.current?.abort()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black"><Square size={18}/></button> : <button type="button" aria-label="Send message" disabled={!inference||!draft.text.trim()||(cooldownSeconds>0 && !(images&&(imageMode||imagePromptFromMessage(draft.text)!==undefined)))} onClick={()=>void generate()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black disabled:opacity-35"><ArrowUp size={22}/></button>}
           </div>
           <p className="mt-1 text-center text-[11px] leading-4 text-[var(--text-secondary)]">Free text chat uses Groq · AI can make mistakes.</p>
+          {images&&<p className="text-center text-[11px] leading-4 text-[var(--text-secondary)]">Image prompts go to Cloudflare and safety checks use OpenAI. Save images before leaving.</p>}
           <p className="text-center text-[11px] leading-4 text-[var(--text-secondary)]">Session only · Shared usage limits apply.</p>
         </div>
       </footer>
