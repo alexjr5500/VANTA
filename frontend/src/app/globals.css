@@ -3883,7 +3883,7 @@ html.light .vanta-direct-chat .vanta-bubble-own :is([class~="text-white"],[class
 }
 /* Search results must scroll inside their own budget, not crowd out the
    history or push the composer beyond the keyboard-adjusted viewport. */
-.vanta-direct-chat .vanta-message-search-results {
+.vanta-messaging-theme .vanta-message-search-results {
   max-height: min(160px, calc(var(--chat-viewport-height, 100dvh) * .22));
 }
 /* Compact search chrome and a single neutral focus surface for text entry. */
@@ -3938,7 +3938,7 @@ html.light .vanta-direct-chat .vanta-bubble-own :is([class~="text-white"],[class
 }
 html.high-contrast .vanta-messaging-theme .vanta-chat-search-input:focus-visible,
 html.high-contrast .vanta-messaging-theme .vanta-direct-input-row textarea:focus-visible {
-  outline: 2px solid currentColor;
+  outline: 2px solid var(--chat-ink);
   outline-offset: -2px;
 }
 @media (forced-colors: active) {
