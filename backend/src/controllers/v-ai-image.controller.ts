@@ -12,6 +12,7 @@ export async function createVAiImage(req:AuthRequest,res:Response):Promise<void>
   if(!config){res.status(503).json({error:'V-Ai images are not enabled'});return;}
   const input=validateImageRequest(req.body);
   if(!input){res.status(400).json({error:'Invalid image request'});return;}
+  if(config.provider==='cloudflare'&&(input.image||input.size!=='1024x1024')){res.status(400).json({error:'Free images support square text-to-image generation only'});return;}
   if(input.image&&!config.edit){res.status(403).json({error:'Image editing is not enabled'});return;}
   if(active>=2){res.status(429).json({error:'Image workspace busy'});return;}
   active++;

@@ -5,12 +5,25 @@ import { prisma } from '../prisma';
 export const MAX_INPUT = 4*1024*1024;
 export const MAX_OUTPUT = 10*1024*1024;
 const supported = ['gpt-image-2.5-flare','gpt-image-2.5-sunburst','gpt-image-2.6-flare','gpt-image-2.6-sunburst'];
+export const FLUX_MODEL='@cf/black-forest-labs/flux-1-schnell';
 export function imageConfig() {
+  const provider=process.env.VAI_IMAGE_PROVIDER || 'openai';
+  if(provider!=='openai'&&provider!=='cloudflare')return null;
   const key=process.env.OPENAI_API_KEY?.trim(),model=process.env.VAI_OPENAI_IMAGE_MODEL?.trim();
   const cap=Number(process.env.VAI_IMAGE_DAILY_REQUEST_CAP),budget=Number(process.env.VAI_IMAGE_DAILY_BUDGET_MICROS),reserve=Number(process.env.VAI_IMAGE_RESERVATION_MICROS);
+  if(provider==='cloudflare'){
+    const accountId=process.env.CLOUDFLARE_ACCOUNT_ID?.trim(),token=process.env.CLOUDFLARE_API_TOKEN?.trim();
+    const safetyKey=process.env.VAI_IMAGE_SAFETY_API_KEY?.trim();
+    // Free plan is an operator-confirmed requirement. Never fall back to a paid model.
+    if(process.env.VAI_IMAGE_ENABLED!=='true'||process.env.VAI_IMAGE_SAFETY_APPROVED!=='true'||
+       process.env.VAI_CLOUDFLARE_FREE_PLAN_CONFIRMED!=='true'||!accountId||!/^[a-f0-9]{32}$/i.test(accountId)||!token||!safetyKey||
+       !Number.isSafeInteger(cap)||cap<1||cap>10||!Number.isSafeInteger(budget)||budget<1||budget>1000000000||
+       !Number.isSafeInteger(reserve)||reserve<1||reserve>budget)return null;
+    return {provider:'cloudflare' as const,key:safetyKey,accountId,token,model:FLUX_MODEL,cap,budget,reserve,edit:false};
+  }
   if(process.env.VAI_IMAGE_ENABLED!=='true'||process.env.VAI_IMAGE_SAFETY_APPROVED!=='true'||!key||!model||!supported.includes(model)||
     !Number.isSafeInteger(cap)||cap<1||cap>1000||!Number.isSafeInteger(budget)||budget<1||budget>1000000000||!Number.isSafeInteger(reserve)||reserve<1||reserve>budget)return null;
-  return {key,model,cap,budget,reserve,edit:process.env.VAI_IMAGE_EDIT_ENABLED==='true'};
+  return {provider:'openai' as const,key,model,cap,budget,reserve,edit:process.env.VAI_IMAGE_EDIT_ENABLED==='true'};
 }
 export function validateImageRequest(body:unknown) {
   if(!body||typeof body!=='object')return null;
@@ -74,6 +87,19 @@ export async function checkImageSafety(key:string,image:Buffer,signal:AbortSigna
   return true;
 }
 export async function generateImage(config:Config,input:NonNullable<ReturnType<typeof validateImageRequest>>,userId:string,signal:AbortSignal,image?:Buffer){
+  if(config.provider==='cloudflare'){
+    if(image||input.image||input.size!=='1024x1024')throw new Error('Unsupported free image mode');
+    const response=await fetch('https://api.cloudflare.com/client/v4/accounts/'+config.accountId+'/ai/run/'+FLUX_MODEL,{
+      method:'POST',signal,redirect:'error',
+      headers:{Authorization:'Bearer '+config.token,'Content-Type':'application/json'},
+      body:JSON.stringify({prompt:input.prompt,steps:4})
+    });
+    const data=await boundedJson(response,15*1024*1024);
+    const b64=data?.result?.image;
+    if(data?.success!==true||typeof b64!=='string'||!b64.length||b64.length>Math.ceil(MAX_OUTPUT/3)*4||
+       b64.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(b64))throw new Error('Invalid Cloudflare image');
+    return normalizeImage(Buffer.from(b64,'base64'),true);
+  }
   const fields={model:config.model,prompt:input.prompt,size:input.size,quality:'medium',output_format:'png',moderation:'auto',n:1,safety_identifier:createHash('sha256').update('vanta-v-ai:'+userId).digest('hex')};
   const headers:Record<string,string>={Authorization:'Bearer '+config.key};let body:string|FormData;
   if(image){const form=new FormData();for(const [k,v] of Object.entries(fields))form.append(k,String(v));form.append('image',new Blob([new Uint8Array(image)],{type:'image/png'}),'reference.png');body=form;}
