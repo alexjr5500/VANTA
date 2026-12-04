@@ -1,9 +1,9 @@
 FROM node:22-trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openssl libatomic1 python3 make g++ && rm -rf /var/lib/apt/lists/*
 WORKDIR /app/backend
-COPY backend/package.json backend/package-lock.json backend/tsconfig.json backend/tsconfig.test.json backend/jest.config.js ./
+COPY backend/package.json backend/tsconfig.json backend/tsconfig.test.json backend/jest.config.js ./
 COPY backend/prisma ./prisma
-RUN npm ci --include=dev --no-audit --no-fund && DATABASE_URL=postgresql://test:test@127.0.0.1:1/no_database npx prisma generate
+RUN npm install --include=dev --no-audit --no-fund && DATABASE_URL=postgresql://test:test@127.0.0.1:1/no_database npx prisma generate
 COPY backend/src ./src
 # No server, migration, worker, database connection, or credentials in the image.
 CMD ["sh","-c","set -eu; export CI=true; export VANTA_RUN_PRIVACY_CLOUD_QA=1; export DATABASE_URL=postgresql://test:test@127.0.0.1:1/no_database; export VANTA_DURABLE_QUEUE_MEDIA_PRODUCER=false; export VANTA_PRIVACY_DELETION_ENABLED=false; export VANTA_PRIVACY_RETENTION_ENABLED=false; export VANTA_PRIVACY_MEDIA_ERASURE_ENABLED=false; if npm run test -- --runInBand src/__tests__/privacy-cloudinary-live.integration.test.ts >/tmp/privacy-result 2>&1; then grep -E 'PASS |Test Suites:|Tests:|✓' /tmp/privacy-result || true; rm -f /tmp/privacy-result; else grep -E 'FAIL |Test Suites:|Tests:|Synthetic fixture requires manual review:|Synthetic fixture ownership not confirmed|Unexpected synthetic ID collision|Explicit isolated or synthetic-only shared cloud approval' /tmp/privacy-result || true; rm -f /tmp/privacy-result; exit 1; fi"]
