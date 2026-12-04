@@ -298,6 +298,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }, [pathname]);
   const persistentSettingsNav = isSettingsPage(pathname || '');
   const isCreatorStudio = pathname === '/creator' || Boolean(pathname?.startsWith('/creator/'));
+  const isVAiPage = pathname === '/creator/v-ai';
   const persistentBottomNav = persistentSettingsNav || isCreatorStudio;
   // Settings must not inherit the previous feed's hidden navigation state.
   const hideBottomNav = !persistentBottomNav && bottomNavHidden;
@@ -578,7 +579,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const isProfilePage = pathname === '/profile' || (pathname?.startsWith('/profile/') && pathname !== '/profile/settings');
   const isImmersiveSurface = isCreatorStudio || isHomesTaskPage || isChatPage || isHomePage || isDiscoverPage || isStoryPage || isReelsFeed || isReelViewerPage || isGoLivePage || isProfilePage || isPostReplyPage;
   const isScrollPage = !isImmersiveSurface;
-  const showBottomNav = !isAdminConsole && !isCommunityInvite && !isHomesTaskPage && !isEditProfilePage && !isPostDetailPage &&
+  const showBottomNav = !isVAiPage && !isAdminConsole && !isCommunityInvite && !isHomesTaskPage && !isEditProfilePage && !isPostDetailPage &&
     (!isReelsPage || isReelsFeed) && !isLiveViewer && !isStoryPage && !isGoLivePage &&
     !isChatConversation && !createHubOpen && !activeFlow && !isFloatingCreateOpen;
 
@@ -592,12 +593,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div data-vanta-edge-surface={isReelsPage || isStoryPage || isGoLivePage || isLiveViewer ? 'media' : isChatPage && pathname === '/chat' ? 'chat' : isHomePage || isDiscoverPage || (isProfilePage && !isEditProfilePage && !persistentSettingsNav) ? 'feed' : 'standard'} data-vanta-edge-nav={showBottomNav ? 'visible' : 'hidden'} className={cn(
+    <div data-vanta-edge-surface={isVAiPage ? 'vai' : isReelsPage || isStoryPage || isGoLivePage || isLiveViewer ? 'media' : isChatPage && pathname === '/chat' ? 'chat' : isHomePage || isDiscoverPage || (isProfilePage && !isEditProfilePage && !persistentSettingsNav) ? 'feed' : 'standard'} data-vanta-edge-nav={showBottomNav ? 'visible' : 'hidden'} className={cn(
       // TRUE FULL-SCREEN shell: the shell IS the browser/device viewport at every
       // breakpoint. No phone-frame max-width, no desktop letterboxing. All pages
       // scroll inside the shell's [data-vanta-scroll] region; immersive surfaces
       // (chat, home, discover, reels, stories, go-live) own their own scrolling.
-      'vanta-app-shell relative h-[100dvh] w-full max-w-none overflow-hidden bg-[var(--background)] text-[var(--text-primary)]',
+      'vanta-app-shell relative w-full max-w-none overflow-hidden bg-[var(--background)] text-[var(--text-primary)]',
+      isVAiPage ? 'h-[var(--vanta-vh,100dvh)]' : 'h-[100dvh]',
       persistentSettingsNav && 'vanta-settings-viewport'
     )}>
       {!isChatPage && <BackgroundEffects />}
