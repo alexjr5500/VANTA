@@ -310,6 +310,7 @@ export default function GoLivePage() {
   // Guest stage (host side)
   const [guestStage, setGuestStage] = useState<GuestStage>({ guests: [], pending: [], guestCount: 0, guestLimit: 4, allowGuests: true });
   const [guestRequest, setGuestRequest] = useState<GuestUser | null>(null);
+  const [inviteCandidates, setInviteCandidates] = useState<GuestUser[]>([]);
 
   const phaseRef = useRef<Phase>('IDLE');
   const streamIdRef = useRef<string | null>(null);
@@ -697,6 +698,12 @@ export default function GoLivePage() {
     });
 
     // ---- Guest stage (host side): requests → premium modal; roster → sheet ----
+    sock.on('guest_invite_candidates', (d: any) => {
+      if (alive && d?.streamId === rid && Array.isArray(d.viewers)) setInviteCandidates(d.viewers);
+    });
+    sock.on('guest_invite_declined', (d: any) => {
+      if (alive && d?.streamId === rid) toast.info('Invitation declined', 'The viewer chose to continue watching.');
+    });
     sock.on('guest_request', (d: any) => {
       if (!alive || d?.streamId !== rid || !d?.user) return;
       setGuestRequest({ id: d.user.id, username: d.user.username, fullName: d.user.fullName, avatar: d.user.avatar, verified: !!d.user.verified });
@@ -825,21 +832,30 @@ export default function GoLivePage() {
     setChatInput('');
   }, [chatInput, chatPaused, toast]);
 
+  useEffect(() => {
+    if (sheet !== 'guests' || phase !== 'LIVE' || !streamData?.id) return;
+    hostSocketRef.current?.emit('guest_invite_candidates', { streamId: streamData.id });
+  }, [sheet, phase, streamData?.id]);
+  const inviteGuest = useCallback(async (viewerId: string) => {
+    const sid = streamIdRef.current;
+    const socket = hostSocketRef.current;
+    if (!sid || !socket?.connected) { toast.error('Invitation', 'Live chat is reconnecting.'); return; }
+    try {
+      const result = await socket.timeout(5000).emitWithAck('guest_invite', { streamId: sid, viewerId });
+      if (!result?.ok) throw new Error(result?.error || 'Invitation failed');
+      toast.info('Invitation sent', 'The viewer can accept or decline.');
+    } catch (error: any) { toast.error('Invitation', error?.message || 'Try again.'); }
+  }, [toast]);
+
   // ---- Host guest-stage actions (backed by the real guest socket flow) ----
   const respondGuest = useCallback((viewerId: string, accept: boolean) => {
     const sid = streamIdRef.current;
     if (!sid || !hostSocketRef.current) return;
     hostSocketRef.current.emit('guest_respond', { streamId: sid, viewerId, accept });
     setGuestRequest(null);
-    if (accept) {
-      setGuestStage((prev) => ({
-        ...prev,
-        pending: prev.pending.filter((g) => g.id !== viewerId),
-        guests: prev.guests.some((g) => g.id === viewerId) ? prev.guests : [...prev.guests, { id: viewerId, username: 'You', avatar: null }],
-      }));
-      toast.success('Guest added', 'They can now join your live with their camera & mic.');
-    }
-    // The authoritative roster arrives via `guest_state` right after.
+    // Do not optimistically add a ghost tile or report a successful join.
+    // The authoritative roster and actual media publications drive the stage.
+    if (accept) toast.info('Guest approval sent', 'The guest must connect their media before appearing on stage.');
   }, [toast]);
 
   const removeGuest = useCallback((guestId: string) => {
@@ -997,11 +1013,17 @@ export default function GoLivePage() {
     room.on('trackUnsubscribed', bump as any);
     room.on('participantConnected', bump);
     room.on('participantDisconnected', bump);
+    room.on('trackMuted', bump);
+    room.on('trackUnmuted', bump);
+    room.on('reconnected', bump);
     return () => {
       room.off('trackSubscribed', bump as any);
       room.off('trackUnsubscribed', bump as any);
       room.off('participantConnected', bump);
       room.off('participantDisconnected', bump);
+      room.off('trackMuted', bump);
+      room.off('trackUnmuted', bump);
+      room.off('reconnected', bump);
     };
   }, [phase, lk.room]);
 
@@ -1017,9 +1039,10 @@ export default function GoLivePage() {
       // audio-only guest still needs their mic routed to the host (Task 5).
       const vids: MediaStreamTrack[] = [];
       const auds: MediaStreamTrack[] = [];
-      p.videoTrackPublications?.forEach((pub: any) => { if (pub?.track?.mediaStreamTrack) vids.push(pub.track.mediaStreamTrack); });
-      p.audioTrackPublications?.forEach((pub: any) => { if (pub?.track?.mediaStreamTrack) auds.push(pub.track.mediaStreamTrack); });
-      const hasAudio = auds.length > 0 || p.audioTrackPublications?.size > 0;
+      p.videoTrackPublications?.forEach((pub: any) => { if (!pub?.isMuted && pub?.track?.mediaStreamTrack?.readyState === 'live') vids.push(pub.track.mediaStreamTrack); });
+      p.audioTrackPublications?.forEach((pub: any) => { if (!pub?.isMuted && pub?.track?.mediaStreamTrack?.readyState === 'live') auds.push(pub.track.mediaStreamTrack); });
+      if (!vids.length && !auds.length && !p.videoTrackPublications?.size && !p.audioTrackPublications?.size) return;
+      const hasAudio = auds.length > 0;
       const guest = byId.get(p.identity);
       tiles.push({
         id: p.identity,
@@ -1732,7 +1755,7 @@ export default function GoLivePage() {
                   </button>
                   <div>
                     <p className="mb-1.5 flex items-center justify-between px-1 text-[10px] font-bold uppercase tracking-[0.14em] text-white/40">
-                      <span>On stage</span>
+                      <span>Guest slots</span>
                       <span>{guestStage.guestCount}/{guestStage.guestLimit}</span>
                     </p>
                     {guestStage.guests.length === 0 ? (
@@ -1787,6 +1810,19 @@ export default function GoLivePage() {
                     </div>
                   )}
 
+                  {allowGuests && guestStage.guestCount < guestStage.guestLimit && (
+                    <div>
+                      <p className="mb-1.5 px-1 text-[10px] font-bold uppercase tracking-[0.14em] text-white/40">Invite viewers</p>
+                      <button type="button" className="mb-2 text-xs font-semibold text-[#F2C75C]" onClick={() => hostSocketRef.current?.emit('guest_invite_candidates', { streamId: streamIdRef.current })}>Refresh viewers</button>
+                      {inviteCandidates.filter(g => !guestStage.guests.some(p => p.id === g.id)).map(g => (
+                        <div key={g.id} className="mb-1.5 flex items-center gap-3 rounded-2xl bg-white/[0.04] px-3 py-2">
+                          <Avatar src={g.avatar} alt={g.username} size="sm" />
+                          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-white/90">@{g.username}</span>
+                          <button type="button" onClick={() => void inviteGuest(g.id)} className="rounded-full bg-[#D6A83F] px-3 py-1 text-xs font-bold text-black">Invite</button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   {!allowGuests && (
                     <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-[11px] text-amber-300">Guests are currently turned off for this live.</p>
                   )}

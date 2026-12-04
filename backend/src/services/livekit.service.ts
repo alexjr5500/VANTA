@@ -111,7 +111,7 @@ export class LiveKitService {
       identity: userId,
       name: username,
       metadata: JSON.stringify({ username, role: 'guest' }),
-      ttl: '6h',
+      ttl: '2m',
     });
 
     at.addGrant({
@@ -140,6 +140,10 @@ export class LiveKitService {
   /**
    * List participants in a room
    */
+  async listParticipantsStrict(roomName: string) {
+    return getRoomService().listParticipants(roomName);
+  }
+
   async listParticipants(roomName: string): Promise<any[]> {
     try {
       return await getRoomService().listParticipants(roomName);

@@ -19,6 +19,9 @@ const bundle = await readFile(join(dirname(require.resolve('livekit-client')), '
 const qualitySource = await readFile(new URL('../frontend/src/lib/liveVideoQuality.ts', import.meta.url), 'utf8');
 const qualityBundle = ts.transpileModule(qualitySource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const qualityJs = '(function(){ const exports={}; const require=()=>window.LivekitClient; ' + qualityBundle + '; window.VantaLiveQuality=exports; })();';
+const stageSource = await readFile(new URL('../frontend/src/components/live/liveStageLayout.ts', import.meta.url), 'utf8');
+const stageBundle = ts.transpileModule(stageSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+const stageJs = '(function(){ const exports={}; ' + stageBundle + '; window.VantaStageLayout=exports; })();';
 const run = promisify(execFile);
 let shaped = false;
 async function shapeNetwork(enabled) {
@@ -42,9 +45,17 @@ for (const relay of [false, true]) {
   }
   tokens[String(relay)] = pair;
 }
-const html = '<!doctype html><html><body><script src="/sdk.js"></script><script src="/quality.js"></script></body></html>';
+const groupTokens = {};
+for (const identity of ['host', 'guest1', 'guest2', 'guest3', 'guest4', 'observer']) {
+  const token = new AccessToken('vanta_qa', secret, { identity, ttl: '15m' });
+  token.addGrant({ room: roomPrefix + '-stage', roomJoin: true, canPublish: identity !== 'observer', canSubscribe: true });
+  groupTokens[identity] = await token.toJwt();
+}
+const html = '<!doctype html><html><body><script src="/sdk.js"></script><script src="/quality.js"></script><script src="/stage.js"></script></body></html>';
 const server = createServer(async (req, res) => {
-  if (req.url === '/quality.js') {
+  if (req.url === '/stage.js') {
+    res.writeHead(200, { 'Content-Type': 'application/javascript' }); res.end(stageJs);
+  } else if (req.url === '/quality.js') {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
     res.end(qualityJs);
   } else if (req.method === 'POST' && (req.url === '/qa/limit' || req.url === '/qa/restore')) {
@@ -214,6 +225,99 @@ async function browserTest(args) {
         document.querySelectorAll('audio,video').forEach(el => el.remove());
       }
     }
+    // Five real publishing participants and a separate read-only viewer.
+    // Validate actual decoded frames and audio packets per track, not just
+    // participant counts, while adding guests one at a time.
+    const layout = window.VantaStageLayout;
+    if (!layout) throw new Error('Stage geometry unavailable');
+    const publishers = [];
+    const observer = new Room(policy.LIVE_VIDEO_ROOM_OPTIONS);
+    const identities = ['host', 'guest1', 'guest2', 'guest3', 'guest4'];
+    const stage = document.createElement('div');
+    stage.style.cssText = 'display:grid;gap:4px;position:relative;';
+    document.body.appendChild(stage);
+    const elements = new Map();
+    const tracks = new Map();
+    observer.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
+      const key = participant.identity;
+      if (!elements.has(key)) {
+        const el = document.createElement('video');
+        el.autoplay = true; el.muted = true; el.playsInline = true;
+        el.style.cssText = 'width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;';
+        el.srcObject = new MediaStream();
+        elements.set(key, el); stage.appendChild(el);
+      }
+      const el = elements.get(key);
+      if (!el.srcObject.getTracks().includes(track.mediaStreamTrack)) el.srcObject.addTrack(track.mediaStreamTrack);
+      tracks.set(key + ':' + track.kind, track);
+      void el.play().catch(() => {});
+    });
+    async function perTrack(identity) {
+      const pair = {};
+      for (const kind of ['video', 'audio']) {
+        const track = tracks.get(identity + ':' + kind);
+        if (!track) return null;
+        const report = await track.getRTCStatsReport();
+        const inbound = [...(report?.values() || [])].filter(s => s.type === 'inbound-rtp' && !s.isRemote);
+        pair[kind] = inbound.reduce((sum, s) => sum + (kind === 'video' ? (s.framesDecoded || 0) : (s.packetsReceived || 0)), 0);
+      }
+      return pair;
+    }
+    function verifyGeometry(count, width, height) {
+      const spec = layout.stageLayoutFor(count);
+      stage.style.width = width + 'px'; stage.style.height = height + 'px';
+      // The real grid renderer stacks two tiles below the sm breakpoint.
+      const mobileSplit = count === 2 && width < 640;
+      stage.style.gridTemplateColumns = mobileSplit ? 'minmax(0,1fr)' : spec.columns;
+      stage.style.gridTemplateRows = mobileSplit ? 'repeat(2,minmax(0,1fr))' : spec.rows;
+      stage.style.gridTemplateAreas = mobileSplit ? '"host" "g1"' : spec.areas.join(' ');
+      const rect = stage.getBoundingClientRect();
+      const boxes = [];
+      for (let i = 0; i < count; i++) {
+        const el = elements.get(identities[i]);
+        el.style.gridArea = i === 0 ? spec.hostArea : spec.guestAreas[i - 1];
+        const b = el.getBoundingClientRect();
+        if (b.width <= 0 || b.height <= 0 || b.left < rect.left - 1 || b.top < rect.top - 1 || b.right > rect.right + 1 || b.bottom > rect.bottom + 1) throw new Error('Invalid stage tile geometry');
+        if (boxes.some(o => Math.min(o.right,b.right) - Math.max(o.left,b.left) > 1 && Math.min(o.bottom,b.bottom) - Math.max(o.top,b.top) > 1)) throw new Error('Stage tiles overlap');
+        boxes.push(b);
+      }
+    }
+    try {
+      await observer.connect(args.url, args.groupTokens.observer, { autoSubscribe: true });
+      for (const identity of identities) {
+        const publisher = new Room({
+          ...policy.LIVE_VIDEO_ROOM_OPTIONS,
+          videoCaptureDefaults: { resolution: { width: 640, height: 360, frameRate: 15 } },
+          publishDefaults: { ...policy.LIVE_VIDEO_PUBLISH_OPTIONS, videoEncoding: policy.liveEncodingForCapture(640, 360) },
+        });
+        publishers.push(publisher);
+        await publisher.connect(args.url, args.groupTokens[identity], { autoSubscribe: false });
+        await publisher.localParticipant.setCameraEnabled(true);
+        await publisher.localParticipant.setMicrophoneEnabled(true);
+        const expected = identities.slice(0, publishers.length);
+        await until(async () => {
+          const values = await Promise.all(expected.map(perTrack));
+          return values.every(v => v && v.video > 3 && v.audio > 5) && expected.every(id => elements.get(id)?.videoWidth > 0);
+        }, 'simultaneous guest media ' + publishers.length);
+        verifyGeometry(publishers.length, 360, 640);
+        verifyGeometry(publishers.length, 960, 540);
+        results.push({ mode: 'stage layout and media', participants: publishers.length, portrait: true, landscape: true });
+      }
+      const before = await Promise.all(identities.map(perTrack));
+      await sleep(3000);
+      const after = await Promise.all(identities.map(perTrack));
+      const deltas = identities.map((identity, i) => ({ identity, videoFrames: after[i].video - before[i].video, audioPackets: after[i].audio - before[i].audio }));
+      if (deltas.some(d => d.videoFrames <= 3 || d.audioPackets <= 5)) throw new Error('Concurrent stage media stalled');
+      results.push({ mode: 'five-person simultaneous media', tracks: deltas });
+      await publishers[publishers.length - 1].disconnect();
+      await until(() => !observer.remoteParticipants.has('guest4'), 'guest leave');
+      elements.get('guest4')?.remove(); elements.delete('guest4');
+      verifyGeometry(4, 360, 640);
+      results.push({ mode: 'guest left and stage shrank', participants: 4 });
+    } finally {
+      await Promise.allSettled([observer.disconnect(), ...publishers.map(p => p.disconnect())]);
+      stage.remove();
+    }
     return results;
   } finally { window.RTCPeerConnection = NativePC; }
 }
@@ -250,7 +354,7 @@ try {
   function cdp(method, params) {
     const requestId = ++id;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { ws.removeEventListener('message', onMessage); reject(new Error('Browser command timeout')); }, 240000);
+      const timer = setTimeout(() => { ws.removeEventListener('message', onMessage); reject(new Error('Browser command timeout')); }, 420000);
       function onMessage(event) {
         const msg = JSON.parse(event.data);
         if (msg.id !== requestId) return;
@@ -270,13 +374,13 @@ try {
     await sleep(200);
   }
   if (!ready) throw new Error('Browser SDK did not load');
-  const result = await cdp('Runtime.evaluate', { expression: '(' + browserTest.toString() + ')(' + JSON.stringify({ url: lkUrl, tokens }) + ')', awaitPromise: true, returnByValue: true });
+  const result = await cdp('Runtime.evaluate', { expression: '(' + browserTest.toString() + ')(' + JSON.stringify({ url: lkUrl, tokens, groupTokens }) + ')', awaitPromise: true, returnByValue: true });
   if (result.exceptionDetails) {
     // Do not emit raw browser errors or token-bearing signaling URLs.
     const message = result.exceptionDetails.exception?.description?.split('\n')[0] || '';
     throw new Error(message.includes('Timed out:') ? message : 'Browser WebRTC integration failed (see test stage)');
   }
-  if (!Array.isArray(result.result.value) || result.result.value.length !== 9) throw new Error('Incomplete transport results');
+  if (!Array.isArray(result.result.value) || result.result.value.length !== 16) throw new Error('Incomplete transport results');
   console.log(JSON.stringify(result.result.value, null, 2));
 } finally {
   await shapeNetwork(false).catch(() => {});

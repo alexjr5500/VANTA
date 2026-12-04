@@ -229,6 +229,8 @@ export default function LiveViewerPage() {
 
   // Guest stage (kept functional — opened via the More sheet).
   const [guestStatus, setGuestStatus] = useState<'idle' | 'pending' | 'live' | 'denied'>('idle');
+  const [guestInvitation, setGuestInvitation] = useState<{ id: string; streamId: string; expiresAt: number; host?: { username?: string } } | null>(null);
+  const [inviteBusy, setInviteBusy] = useState(false);
   const [guestRoster, setGuestRoster] = useState<{ id: string; username: string; avatar?: string | null }[]>([]);
   const [guestCapacity, setGuestCapacity] = useState({ count: 0, limit: 4 });
 
@@ -248,6 +250,7 @@ export default function LiveViewerPage() {
   // Guards against a duplicate `guest_accepted` event racing into a second
   // connect/publish while the first stage-join is still in flight.
   const joiningStageRef = useRef(false);
+  const stageGenerationRef = useRef(0);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatStickRef = useRef(true);
   const [chatStuck, setChatStuck] = useState(true);
@@ -365,6 +368,11 @@ export default function LiveViewerPage() {
   }, []);
 
   const handleStreamEnded = useCallback(() => {
+    ++stageGenerationRef.current;
+    phaseRef.current = 'ENDED';
+    guestStatusRef.current = 'idle';
+    setGuestStatus('idle');
+    camStopRef.current();
     ++loadGenerationRef.current;
     cleanupRef.current?.();
     cleanupRef.current = () => undefined;
@@ -421,19 +429,30 @@ export default function LiveViewerPage() {
     return { media, micLive, micDeviceId };
   }, [cam]);
 
+  const releaseGuestSlot = useCallback(async (rid: string) => {
+    const socket = socketRef.current;
+    if (!socket?.connected) return;
+    try { await socket.timeout(5000).emitWithAck('guest_leave', { streamId: rid }); } catch { /* restore playback even if acknowledgement is lost */ }
+  }, []);
+
   const joinStage = useCallback(async (token: string, roomName: string, signalingUrl?: string) => {
     // Duplicate acceptance (double-tap or a re-sent event) must never trigger a
     // second connect/publish — one participant, one media stream, one room.
-    if (joiningStageRef.current) return;
+    if (joiningStageRef.current || guestStatusRef.current === 'live' || phaseRef.current !== 'LIVE') return;
     joiningStageRef.current = true;
+    const rid = streamIdRef.current;
+    const generation = ++stageGenerationRef.current;
+    const current = () => generation === stageGenerationRef.current && rid === streamIdRef.current && phaseRef.current === 'LIVE';
     setGuestStatus('pending');
     try {
-      await disconnect();
       // 1. Media lifecycle: camera must exist and be LIVE. The mic joins when
       //    its permission was granted; a denied/absent mic degrades gracefully
       //    to a camera-only stage join instead of blocking the guest.
       const { media, micLive, micDeviceId } = await ensureGuestMedia();
       const previewDeviceId = media.getVideoTracks()[0]?.getSettings?.().deviceId;
+      if (!current()) { cam.stopAll(); return; }
+      await disconnect();
+      if (!current()) { cam.stopAll(); return; }
 
       // 2. Connect/join the stage AND publish: the verified preview stream is
       //    handed to the existing LiveKit pipeline, which stops the preview and
@@ -452,31 +471,44 @@ export default function LiveViewerPage() {
       // 3. Confirmed live → update the joined-stage UI. The preview stream is
       //    already consumed by the publish path; the self-tile now shows the
       //    LiveKit-published track (see stageTiles).
+      if (!current()) { cam.stopAll(); return; }
+      const socket = socketRef.current;
+      if (!socket?.connected) throw new Error('Guest signaling disconnected');
+      const ready = await socket.timeout(5000).emitWithAck('guest_ready', { streamId: rid });
+      if (!ready?.ok) throw new Error(ready?.error || 'Guest media is not ready');
+      if (!current()) { cam.stopAll(); return; }
       cam.stopAll();
+      guestStatusRef.current = 'live';
       setGuestStatus('live');
       toast.success('You are on stage!');
       if (!micLive) toast.info('Camera only', 'Enable your microphone in More if you want to talk.');
     } catch (err: any) {
+      if (!current()) return;
       console.error('Failed to join the stage:', err);
+      guestStatusRef.current = 'idle';
       setGuestStatus('idle');
       // Tear down a half-connected room / acquired media so no broken
       // participant or lingering camera stays behind after a genuine failure.
       try { await disconnect(); } catch { /* noop */ }
       cam.stopAll();
+      await releaseGuestSlot(rid);
+      if (current()) void loadStreamRef.current();
       toast.error('Could not join the stage', err?.message || 'Please try again.');
     } finally {
       joiningStageRef.current = false;
     }
-  }, [cam, connect, disconnect, ensureGuestMedia, toast]);
+  }, [cam, connect, disconnect, ensureGuestMedia, releaseGuestSlot, toast]);
 
-  const leaveStage = useCallback(() => {
-    socketRef.current?.emit('guest_leave', { streamId: streamIdRef.current });
+  const leaveStage = useCallback(async () => {
+    const rid = streamIdRef.current;
+    const generation = ++stageGenerationRef.current;
+    guestStatusRef.current = 'idle';
     setGuestStatus('idle');
-    if (guestStatusRef.current === 'live') disconnect();
-    // Release any preview camera/mic the lifecycle acquired.
+    await disconnect();
     cam.stopAll();
-    void loadStreamRef.current?.();
-  }, [cam, disconnect]);
+    await releaseGuestSlot(rid);
+    if (generation === stageGenerationRef.current && rid === streamIdRef.current && phaseRef.current === 'LIVE') void loadStreamRef.current();
+  }, [cam, disconnect, releaseGuestSlot]);
 
   const joinStageRef = useRef(joinStage);
   useEffect(() => { joinStageRef.current = joinStage; }, [joinStage]);
@@ -540,7 +572,7 @@ export default function LiveViewerPage() {
       });
       socket.on('guest_request_sent', () => setGuestStatus('pending'));
       socket.on('guest_error', (d: any) => {
-        setGuestStatus('idle');
+        if (guestStatusRef.current !== 'live' && !joiningStageRef.current) setGuestStatus('idle');
         if (d?.error) toast.error('Request to join', d.error);
       });
       socket.on('guest_rejected', (d: any) => {
@@ -554,16 +586,22 @@ socket.on('guest_state', (d: any) => {
         setGuestRoster((Array.isArray(d.guests) ? d.guests : []).map((g: any) => ({ id: g.id, username: g.username, avatar: g.avatar })));
         setGuestCapacity({ count: Number(d.guestCount) || 0, limit: Number(d.guestLimit) || 4 });
       });
+      socket.on('guest_invited', (d: any) => {
+        if (d?.streamId === rid && typeof d.id === 'string' && d.expiresAt > Date.now() && guestStatusRef.current !== 'live' && !joiningStageRef.current) setGuestInvitation(d);
+      });
       socket.on('guest_accepted', (d: any) => {
         if (d?.streamId !== rid || !d?.token || !d?.roomName) return;
+        setGuestInvitation(null);
         void joinStageRef.current(d.token, d.roomName, d.signalingUrl);
       });
       socket.on('guest_removed', (d: any) => {
         if (d?.streamId === rid && guestStatusRef.current !== 'idle') {
+          ++stageGenerationRef.current;
+          guestStatusRef.current = 'idle';
           setGuestStatus('idle');
-          toast.info('Removed from stage', 'You are back to watching.');
-          disconnect();
+          toast.info('Removed from stage', 'You are returning to watching.');
           camStopRef.current();
+          void loadStreamRef.current();
         }
       });
       socket.on('viewer_joined', (d: any) => {
@@ -681,6 +719,7 @@ socket.on('guest_state', (d: any) => {
     streamIdRef.current = streamId;
     void loadStreamRef.current();
     return () => {
+      ++stageGenerationRef.current;
       ++loadGenerationRef.current;
       cleanupRef.current?.();
       cleanupRef.current = () => undefined;
@@ -861,11 +900,21 @@ const sendComment = useCallback(() => {
     lkRoom.on('trackUnsubscribed', bump);
     lkRoom.on('participantConnected', bump);
     lkRoom.on('participantDisconnected', bump);
+    lkRoom.on('trackMuted', bump);
+    lkRoom.on('trackUnmuted', bump);
+    lkRoom.on('localTrackPublished', bump);
+    lkRoom.on('localTrackUnpublished', bump);
+    lkRoom.on('reconnected', bump);
     return () => {
       lkRoom.off('trackSubscribed', bump);
       lkRoom.off('trackUnsubscribed', bump);
       lkRoom.off('participantConnected', bump);
       lkRoom.off('participantDisconnected', bump);
+      lkRoom.off('trackMuted', bump);
+      lkRoom.off('trackUnmuted', bump);
+      lkRoom.off('localTrackPublished', bump);
+      lkRoom.off('localTrackUnpublished', bump);
+      lkRoom.off('reconnected', bump);
     };
   }, [room, phase]);
 
@@ -875,17 +924,17 @@ const sendComment = useCallback(() => {
       const vids: MediaStreamTrack[] = [];
       const auds: MediaStreamTrack[] = [];
       (p.videoTrackPublications || new Set())?.forEach((pub: any) => {
-        if (pub?.track?.mediaStreamTrack) vids.push(pub.track.mediaStreamTrack);
+        if (!pub?.isMuted && pub?.track?.mediaStreamTrack?.readyState === 'live') vids.push(pub.track.mediaStreamTrack);
       });
       (p.audioTrackPublications || new Set())?.forEach((pub: any) => {
-        if (pub?.track?.mediaStreamTrack) auds.push(pub.track.mediaStreamTrack);
+        if (!pub?.isMuted && pub?.track?.mediaStreamTrack?.readyState === 'live') auds.push(pub.track.mediaStreamTrack);
       });
       const isHost = p.identity === stream?.host?.id;
       const isKnownGuest = guestRoster.some((g) => g.id === p.identity);
       // Only host + approved guests (or anyone publishing media) become tiles.
       // Anonymous view-only participants publish nothing and must never render
       // as a second/third grid tile.
-      if (!isHost && !isKnownGuest && vids.length === 0 && auds.length === 0) return;
+      if (!isHost && (!isKnownGuest || (vids.length === 0 && auds.length === 0 && !p.videoTrackPublications?.size && !p.audioTrackPublications?.size))) return;
       const rosterGuest = guestRoster.find((g) => g.id === p.identity);
       items.push({
         id: p.identity,
@@ -895,7 +944,7 @@ const sendComment = useCallback(() => {
         isHost,
         stream: vids.length || auds.length ? new MediaStream([...vids, ...auds]) : null,
         cameraOn: vids.length > 0,
-        micOn: auds.length > 0 || (p.audioTrackPublications?.size || 0) > 0,
+        micOn: auds.length > 0,
         speaking: activeSpeakers.includes(p.identity),
       });
     });
@@ -908,10 +957,10 @@ const sendComment = useCallback(() => {
       const vids: MediaStreamTrack[] = [];
       const auds: MediaStreamTrack[] = [];
       (localPart?.videoTrackPublications || new Set())?.forEach((pub: any) => {
-        if (pub?.track?.mediaStreamTrack) vids.push(pub.track.mediaStreamTrack);
+        if (!pub?.isMuted && pub?.track?.mediaStreamTrack?.readyState === 'live') vids.push(pub.track.mediaStreamTrack);
       });
       (localPart?.audioTrackPublications || new Set())?.forEach((pub: any) => {
-        if (pub?.track?.mediaStreamTrack) auds.push(pub.track.mediaStreamTrack);
+        if (!pub?.isMuted && pub?.track?.mediaStreamTrack?.readyState === 'live') auds.push(pub.track.mediaStreamTrack);
       });
       items.push({
         id: (user as any)?.id || 'me',
@@ -920,7 +969,7 @@ const sendComment = useCallback(() => {
         verified: false,
         stream: vids.length || auds.length ? new MediaStream([...vids, ...auds]) : null,
         cameraOn: vids.length > 0,
-        micOn: auds.length > 0 || (localPart?.audioTrackPublications?.size || 0) > 0,
+        micOn: auds.length > 0,
         speaking: activeSpeakers.includes(String((user as any)?.id)),
         muted: true,
       });
@@ -932,6 +981,22 @@ const sendComment = useCallback(() => {
   }, [room, stream, guestRoster, guestStatus, stageTick, activeSpeakers]);
 
   const stageActive = guestStatus === 'live' || stageTiles.length > 1;
+
+  useEffect(() => {
+    if (!guestInvitation) return;
+    const timer = window.setTimeout(() => setGuestInvitation(null), Math.max(0, guestInvitation.expiresAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [guestInvitation]);
+  useEffect(() => { setGuestInvitation(null); }, [streamId, phase]);
+  const answerGuestInvitation = async (accept: boolean) => {
+    if (!guestInvitation || inviteBusy || !socketRef.current?.connected) return;
+    setInviteBusy(true);
+    try {
+      const result = await socketRef.current.timeout(5000).emitWithAck('guest_invite_response', { streamId: guestInvitation.streamId, invitationId: guestInvitation.id, accept });
+      if (!result?.ok) throw new Error(result?.error || 'Invitation unavailable');
+    } catch (error: any) { toast.error('Guest invitation', error?.message || 'Try again.'); }
+    finally { setInviteBusy(false); setGuestInvitation(null); }
+  };
 
   if (!token) {
     return (
@@ -1095,6 +1160,17 @@ const sendComment = useCallback(() => {
           ))}
         </AnimatePresence>
       </div>
+
+      {guestInvitation && (
+        <div role="dialog" aria-label="Guest invitation" className="absolute inset-x-4 top-1/3 z-[90] rounded-2xl border border-[#D6A83F]/30 bg-black/95 p-4 text-white">
+          <p className="text-base font-semibold">Join the live stage?</p>
+          <p className="mt-2 text-sm text-white/70">@{guestInvitation.host?.username || 'Host'} invited you to share your camera and microphone. You can decline and keep watching.</p>
+          <div className="mt-4 flex gap-2">
+            <button type="button" disabled={inviteBusy} onClick={() => void answerGuestInvitation(false)} className="flex-1 rounded-xl border border-white/20 py-2 text-sm">Decline</button>
+            <button type="button" disabled={inviteBusy} onClick={() => void answerGuestInvitation(true)} className="flex-1 rounded-xl bg-[#D6A83F] py-2 text-sm font-bold text-black">Accept</button>
+          </div>
+        </div>
+      )}
 
       {/* Gift animations from any viewer */}
       <GiftAnimationOverlay events={giftAnimations} live />

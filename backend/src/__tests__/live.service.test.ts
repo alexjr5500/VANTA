@@ -1,4 +1,5 @@
 import { LiveService } from '../services/live.service';
+import { GuestInvitations } from '../services/live-guest-invitations';
 import { TrackSource } from '@livekit/protocol';
 import { liveKitService } from '../services/livekit.service';
 import { prisma } from '../prisma';
@@ -69,7 +70,10 @@ jest.mock('../services/livekit.service', () => ({
     generateRoomName: jest.fn().mockReturnValue('vanta_host1_test'),
     createRoom: jest.fn().mockResolvedValue({ roomName: 'vanta_host1_test' }),
     generateHostToken: jest.fn().mockReturnValue('host-token'),
+    generateGuestToken: jest.fn().mockResolvedValue('guest-token'),
+    removeParticipant: jest.fn().mockResolvedValue(undefined),
     listParticipants: jest.fn().mockResolvedValue([]),
+    listParticipantsStrict: jest.fn().mockResolvedValue([]),
     closeRoom: jest.fn().mockResolvedValue(undefined),
   },
 }));
@@ -190,6 +194,116 @@ describe('LiveService', () => {
       (prisma.liveStream.update as jest.Mock).mockResolvedValue({ ...pending, status: 'ENDED' });
       await expect(liveService.endStaleStream('stream1')).resolves.toBeNull();
       await expect(liveService.endStaleStream('stream1')).resolves.toMatchObject({ status: 'ENDED' });
+    });
+  });
+
+  describe('host invitation consent', () => {
+    test('only the intended viewer can accept a single-use invitation', () => {
+      const offers = new GuestInvitations();
+      const offer = offers.issue('stream1', 'host1', 'viewer1', 1000);
+      expect(() => offers.consume(offer.id, 'stream1', 'other', 2000)).toThrow('Invitation expired');
+      expect(() => offers.consume(offer.id, 'different', 'viewer1', 2000)).toThrow('Invitation expired');
+      expect(offers.consume(offer.id, 'stream1', 'viewer1', 2000)).toEqual(offer);
+      expect(() => offers.consume(offer.id, 'stream1', 'viewer1', 2000)).toThrow('Invitation expired');
+    });
+    test('invites expire and repeated invites do not create extra offers', () => {
+      const offers = new GuestInvitations();
+      const offer = offers.issue('stream1', 'host1', 'viewer1', 1000);
+      expect(offers.issue('stream1', 'host1', 'viewer1', 2000)).toEqual(offer);
+      expect(() => offers.consume(offer.id, 'stream1', 'viewer1', 61_000)).toThrow('Invitation expired');
+    });
+    test('requires host ownership and a current viewer membership', async () => {
+      const stage = { ...mockStream, allowGuests: true, approvedGuests: '[]', guests: '[]' };
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(stage);
+      (prisma.streamViewer.findUnique as jest.Mock).mockResolvedValueOnce(null);
+      await expect(liveService.validateGuestInvitation('stream1', 'viewer1', 'viewer2')).rejects.toThrow('Unauthorized');
+      await expect(liveService.validateGuestInvitation('stream1', 'host1', 'viewer1')).rejects.toThrow('no longer watching');
+      expect(liveKitService.generateGuestToken).not.toHaveBeenCalled();
+      (prisma.streamViewer.findUnique as jest.Mock).mockResolvedValueOnce({ userId: 'viewer1' });
+      await expect(liveService.validateGuestInvitation('stream1', 'host1', 'viewer1')).resolves.toBeUndefined();
+    });
+    test('reserves an invited guest only after consent handler invokes acceptance', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, allowGuests: true, approvedGuests: '[]', guests: '[]' });
+      (prisma.streamViewer.findUnique as jest.Mock).mockResolvedValueOnce({ userId: 'viewer1' });
+      (prisma.liveStream.updateMany as jest.Mock).mockResolvedValueOnce({ count: 1 });
+      (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce({ id: 'viewer1', username: 'guest' });
+      await expect(liveService.acceptGuestRequest('stream1', 'host1', 'viewer1', true)).resolves.toMatchObject({ token: 'guest-token' });
+      expect(prisma.liveStream.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { guests: '[]', approvedGuests: '["viewer1"]' } }));
+    });
+  });
+  describe('abandoned guest recovery', () => {
+    const stage = { ...mockStream, approvedGuests: '["viewer1"]', guests: '[]' };
+    beforeEach(() => {
+      (prisma.liveStream.findMany as jest.Mock).mockResolvedValue([stage]);
+      (prisma.liveStream.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+      (liveKitService.listParticipantsStrict as jest.Mock).mockResolvedValue([]);
+    });
+    test('reclaims a disconnected guest only after the full grace period', async () => {
+      const service = new LiveService();
+      expect(await service.sweepAbandonedGuestSlots(1000)).toEqual([]);
+      expect(await service.sweepAbandonedGuestSlots(120999)).toEqual([]);
+      expect(await service.sweepAbandonedGuestSlots(121000)).toEqual([{ streamId: 'stream1', guestIds: ['viewer1'] }]);
+      expect(prisma.liveStream.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ approvedGuests: stage.approvedGuests }), data: { approvedGuests: '[]' } }));
+    });
+    test('does not reclaim during a media-provider outage or after recovery', async () => {
+      const service = new LiveService();
+      await service.sweepAbandonedGuestSlots(1000);
+      (liveKitService.listParticipantsStrict as jest.Mock).mockRejectedValueOnce(new Error('Provider unavailable'));
+      expect(await service.sweepAbandonedGuestSlots(121000)).toEqual([]);
+      (liveKitService.listParticipantsStrict as jest.Mock).mockResolvedValue([{ identity: 'viewer1', permission: { canPublish: true }, tracks: [] }]);
+      expect(await service.sweepAbandonedGuestSlots(250000)).toEqual([]);
+      expect(prisma.liveStream.updateMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('guest-stage lifecycle', () => {
+    const stage = { ...mockStream, allowGuests: true, guests: JSON.stringify(['viewer1']), approvedGuests: '[]' };
+    beforeEach(() => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(stage);
+      (prisma.liveStream.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue({ id: 'viewer1', username: 'guest' });
+    });
+    test('does not reserve a guest slot if token generation fails', async () => {
+      (liveKitService.generateGuestToken as jest.Mock).mockRejectedValueOnce(new Error('token unavailable'));
+      await expect(liveService.acceptGuestRequest('stream1', 'host1', 'viewer1')).rejects.toThrow('token unavailable');
+      expect(prisma.liveStream.updateMany).not.toHaveBeenCalled();
+    });
+    test('atomically reserves a slot against the observed guest roster', async () => {
+      await expect(liveService.acceptGuestRequest('stream1', 'host1', 'viewer1')).resolves.toEqual({ token: 'guest-token', roomName: mockStream.liveKitRoom });
+      expect(prisma.liveStream.updateMany).toHaveBeenCalledWith({
+        where: expect.objectContaining({ active: true, status: 'LIVE', guests: stage.guests, approvedGuests: stage.approvedGuests }),
+        data: { guests: '[]', approvedGuests: '["viewer1"]' },
+      });
+    });
+    test('rechecks capacity after a concurrent acceptance wins the write', async () => {
+      (prisma.liveStream.updateMany as jest.Mock).mockResolvedValueOnce({ count: 0 });
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValueOnce(stage).mockResolvedValueOnce({ ...stage, approvedGuests: '["a","b","c","d"]' });
+      await expect(liveService.acceptGuestRequest('stream1', 'host1', 'viewer1')).rejects.toThrow('stage is full');
+      expect(prisma.liveStream.updateMany).toHaveBeenCalledTimes(1);
+    });
+    test('rejects acceptance on an ended or guest-disabled stream', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValueOnce({ ...stage, active: false, status: 'ENDED' }).mockResolvedValueOnce({ ...stage, allowGuests: false });
+      await expect(liveService.acceptGuestRequest('stream1', 'host1', 'viewer1')).rejects.toThrow('not live');
+      await expect(liveService.acceptGuestRequest('stream1', 'host1', 'viewer1')).rejects.toThrow('Guests are not allowed');
+      expect(liveKitService.generateGuestToken).not.toHaveBeenCalled();
+    });
+    test('requires real unmuted media before confirming an approved guest', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...stage, approvedGuests: '["viewer1"]' });
+      (liveKitService.listParticipants as jest.Mock).mockResolvedValueOnce([{ identity: 'viewer1', tracks: [{ source: TrackSource.CAMERA, muted: true }] }]).mockResolvedValueOnce([{ identity: 'viewer1', tracks: [{ source: TrackSource.CAMERA, muted: false }] }]);
+      await expect(liveService.confirmGuestReady('stream1', 'viewer1')).rejects.toThrow('Guest media is not ready');
+      await expect(liveService.confirmGuestReady('stream1', 'viewer1')).resolves.toBe(true);
+    });
+    test('prevents a guest-leave request from removing the host or another user', async () => {
+      await expect(liveService.removeGuest('stream1', 'host1', 'host1', false)).rejects.toThrow('Unauthorized');
+      await expect(liveService.removeGuest('stream1', 'viewer1', 'viewer2', false)).rejects.toThrow('Unauthorized');
+      expect(prisma.liveStream.updateMany).not.toHaveBeenCalled();
+      expect(liveKitService.removeParticipant).not.toHaveBeenCalled();
+    });
+    test('releases an approved guest slot and awaits participant removal', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...stage, guests: '[]', approvedGuests: '["viewer1"]' });
+      await expect(liveService.removeGuest('stream1', 'viewer1', 'viewer1', false)).resolves.toEqual({ removed: 'viewer1' });
+      expect(prisma.liveStream.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { guests: '[]', approvedGuests: '[]' } }));
+      expect(liveKitService.removeParticipant).toHaveBeenCalledWith(mockStream.liveKitRoom, 'viewer1');
     });
   });
 
