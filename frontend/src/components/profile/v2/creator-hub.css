@@ -1207,7 +1207,6 @@ html.light .tile-type { background: rgba(5, 5, 5, 0.78); }
 .profile-page .profile-actions :is(.profile-pill,.profile-icon):hover { background: var(--profile-raised); }
 .profile-page .profile-tabs { top: 0; margin-top: 16px; background: var(--profile-bg); backdrop-filter: none; }
 html.vanta-native-global-edge .profile-page .profile-tabs { top: var(--vanta-edge-safe-top, 0px); }
-html.vanta-native-global-edge .profile-page .profile-tabs::before { content: ''; position: absolute; bottom: 100%; left: 0; right: 0; height: var(--vanta-edge-safe-top, 0px); background: var(--profile-bg); pointer-events: none; }
 .profile-page .profile-tabs button { min-height: 48px; gap: 5px; }
 .profile-page .profile-tabs button svg { flex: none; width: 19px; height: 19px; }
 @media (max-width: 759px) {
