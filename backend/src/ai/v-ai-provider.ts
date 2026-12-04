@@ -35,6 +35,16 @@ export function validateChat(body: unknown): { messages: ChatMessage[]; model: '
   if (total > 32000 || messages[0].role !== 'user' || messages[messages.length - 1].role !== 'user') return null;
   return { messages: messages.map(m => ({ role: m.role, content: m.content })), model };
 }
+// Free (Groq) chat is bounded so a single request cannot balloon provider
+// cost. Keep in sync with VAI_GROQ_CONTEXT_BYTES in the frontend
+// (frontend/src/lib/vAiContext.ts), which sends only a recent window.
+export const GROQ_CHAT_CONTEXT_BYTES = 24000;
+export function groqContextBytes(messages: ChatMessage[]) {
+  return Buffer.byteLength(JSON.stringify(messages), 'utf8');
+}
+export function withinGroqContext(messages: ChatMessage[]) {
+  return groqContextBytes(messages) <= GROQ_CHAT_CONTEXT_BYTES;
+}
 // Reserve before any provider call. One PostgreSQL transaction lock serializes
 // reservations across backend replicas; failures are never refunded automatically.
 export const MAX_OUTPUT_TOKENS = 2048;

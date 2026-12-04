@@ -1,4 +1,4 @@
-import { inferenceConfig, validateChat, providerEvents, reserveChat, permittedChat, estimateReservation, moderateVAi, moderateGroq, generateGroq, VAiCooldownError, VAiProviderRateLimitError, GROQ_CHAT_COOLDOWN_SECONDS, VAiInstructions } from '../ai/v-ai-provider';
+import { inferenceConfig, validateChat, providerEvents, reserveChat, permittedChat, estimateReservation, moderateVAi, moderateGroq, generateGroq, VAiCooldownError, VAiProviderRateLimitError, GROQ_CHAT_COOLDOWN_SECONDS, VAiInstructions, GROQ_CHAT_CONTEXT_BYTES, groqContextBytes, withinGroqContext } from '../ai/v-ai-provider';
 import { prisma } from '../prisma';
 jest.mock('../prisma', () => ({ prisma: {
   $transaction: jest.fn(),
@@ -119,6 +119,29 @@ test('distinguishes temporary Groq cooldown from daily caps without reserving an
 });
 
 test('uses five seconds for shared admission, not ninety',()=>expect(GROQ_CHAT_COOLDOWN_SECONDS).toBe(5));
+test('free chat accepts a normal multi-exchange conversation well past the old 3,000-byte cap',()=>{
+  const answer = 'Open Settings, then Privacy Center, and toggle the AI features switch. Creator Studio lives under the creator menu, and your saved chats stay in V-Ai history only when you enable it. '.repeat(12);
+  const messages = [
+    {role:'user' as const,content:'hi, can you walk me through privacy and creator tools?'},
+    {role:'assistant' as const,content:answer},
+    {role:'user' as const,content:'where do I change my privacy settings?'},
+    {role:'assistant' as const,content:answer},
+    {role:'user' as const,content:'thanks, and where is Creator Studio?'},
+  ];
+  expect(groqContextBytes(messages)).toBeGreaterThan(3000);
+  expect(withinGroqContext(messages)).toBe(true);
+  expect(validateChat({model:'auto',messages})).not.toBeNull();
+});
+test('free chat still rejects an oversized conversation payload',()=>{
+  const messages = [
+    {role:'user' as const,content:'x'.repeat(20000)},
+    {role:'assistant' as const,content:'y'.repeat(20000)},
+    {role:'user' as const,content:'more'},
+  ];
+  expect(GROQ_CHAT_CONTEXT_BYTES).toBeLessThanOrEqual(32000);
+  expect(groqContextBytes(messages)).toBeGreaterThan(GROQ_CHAT_CONTEXT_BYTES);
+  expect(withinGroqContext(messages)).toBe(false);
+});
 test('includes source-grounded VANTA identity and navigation',()=>{expect(VAiInstructions).toContain('Discover');expect(VAiInstructions).toContain('VANTA coins');expect(VAiInstructions).toContain('Privacy Center');});
 test('classifies real provider rate limits separately',async()=>{
  const spy=jest.spyOn(global,'fetch').mockResolvedValueOnce(new Response('',{status:429,headers:{'Retry-After':'45'}}));

@@ -1,7 +1,7 @@
 import type { Response } from 'express';
 import type { AuthRequest } from '../middleware/auth.middleware';
 import { authorizeVAi } from './v-ai.controller';
-import { inferenceConfig, permittedChat, providerEvents, reserveChat, validateChat, estimateReservation, moderateVAi, moderateGroq, generateGroq, VAiCooldownError, VAiProviderRateLimitError, MAX_OUTPUT_TOKENS, VAiInstructions } from '../ai/v-ai-provider';
+import { inferenceConfig, permittedChat, providerEvents, reserveChat, validateChat, estimateReservation, moderateVAi, moderateGroq, generateGroq, VAiCooldownError, VAiProviderRateLimitError, MAX_OUTPUT_TOKENS, VAiInstructions, withinGroqContext } from '../ai/v-ai-provider';
 import { prisma } from '../prisma';
 import { vantaHelpAnswer } from '../ai/vanta-product-knowledge';
 import { documentsEnabled, validateDocument, DOCUMENT_INSTRUCTIONS } from '../ai/v-ai-document';
@@ -23,7 +23,7 @@ async function runVAi(req:AuthRequest,res:Response,documentMode:boolean):Promise
   if (groq && documentMode) { res.status(404).json({error:'Document analysis is not enabled for this provider'}); return; }
   const input = documentMode ? validateDocument(req.body) : validateChat(req.body);
   if (!input || (input.model === 'reasoning' && !config.reasoning)) { res.status(400).json({ error: 'Invalid chat request' }); return; }
-  if (groq && Buffer.byteLength(JSON.stringify(input.messages),'utf8') > 3000) { res.status(400).json({error:'Free V-Ai chat requires shorter conversation context'}); return; }
+  if (groq && !withinGroqContext(input.messages)) { res.status(400).json({error:'Free V-Ai chat requires shorter conversation context'}); return; }
   const userId = req.user!.userId;
   const abort = new AbortController();
   const close = () => abort.abort();
