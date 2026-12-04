@@ -44,19 +44,31 @@ export function estimateReservation(messages: ChatMessage[], inputRate: number, 
   const estimatedInput = Buffer.byteLength(JSON.stringify(messages) + instructions, 'utf8') + 4096;
   return Math.ceil(estimatedInput * inputRate + MAX_OUTPUT_TOKENS * outputRate);
 }
+export const GROQ_CHAT_COOLDOWN_SECONDS = 90;
+export class VAiCooldownError extends Error {
+  constructor(public readonly retryAfterSeconds:number) {
+    super('V-Ai free chat is temporarily rate limited');
+  }
+}
 export async function reserveChat(userId: string, cap: number, budgetMicros: number, reservedMicros: number, groq = false) {
   if (!Number.isSafeInteger(reservedMicros) || reservedMicros <= 0 || !Number.isSafeInteger(budgetMicros) || budgetMicros <= 0 || reservedMicros > budgetMicros) return null;
-  const now = new Date();
-  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   return prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(148294765, 301)::text`;
+    const now = new Date();
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     const where = { featureName: 'v_ai_chat', actionType: 'reserved', createdAt: { gte: start } };
     const global = await tx.featureUsage.count({ where });
     const personal = await tx.featureUsage.count({ where: { ...where, userId } });
     if (global >= cap || personal >= 10) return null;
     // Free moderation allows only a few requests per minute. Reserve at most
     // one chat per rolling 90 seconds across replicas, including failed calls.
-    if (groq && await tx.featureUsage.count({where: {...where, createdAt: {gte: new Date(now.getTime()-90000)}}}) > 0) return null;
+    if (groq) {
+      const recent = await tx.featureUsage.findFirst({
+        where: {...where, createdAt:{gt:new Date(now.getTime()-GROQ_CHAT_COOLDOWN_SECONDS*1000)}},
+        orderBy:{createdAt:'desc'}, select:{createdAt:true}
+      });
+      if (recent) throw new VAiCooldownError(Math.max(1,Math.min(GROQ_CHAT_COOLDOWN_SECONDS,Math.ceil((recent.createdAt.getTime()+GROQ_CHAT_COOLDOWN_SECONDS*1000-now.getTime())/1000))));
+    }
     const reservations = await tx.featureUsage.findMany({ where, select: { metadata: true }, take: cap });
     if (reservations.length !== global) throw new Error('Inconsistent AI reservations');
     let used = 0;

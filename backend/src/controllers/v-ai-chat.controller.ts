@@ -1,7 +1,7 @@
 import type { Response } from 'express';
 import type { AuthRequest } from '../middleware/auth.middleware';
 import { authorizeVAi } from './v-ai.controller';
-import { inferenceConfig, permittedChat, providerEvents, reserveChat, validateChat, estimateReservation, moderateVAi, moderateGroq, generateGroq, MAX_OUTPUT_TOKENS, VAiInstructions } from '../ai/v-ai-provider';
+import { inferenceConfig, permittedChat, providerEvents, reserveChat, validateChat, estimateReservation, moderateVAi, moderateGroq, generateGroq, VAiCooldownError, GROQ_CHAT_COOLDOWN_SECONDS, MAX_OUTPUT_TOKENS, VAiInstructions } from '../ai/v-ai-provider';
 import { prisma } from '../prisma';
 import { documentsEnabled, validateDocument, DOCUMENT_INSTRUCTIONS } from '../ai/v-ai-document';
 import { memoryContext } from '../ai/v-ai-history';
@@ -55,7 +55,7 @@ async function runVAi(req:AuthRequest,res:Response,documentMode:boolean):Promise
       res.setHeader('Cache-Control','private, no-store, no-transform');
       res.setHeader('X-Accel-Buffering','no');
       emit({type:'delta',text:result.text});
-      emit({type:'done'});
+      emit({type:'done',retryAfterSeconds:GROQ_CHAT_COOLDOWN_SECONDS});
       res.end();
       return;
     }
@@ -109,8 +109,12 @@ async function runVAi(req:AuthRequest,res:Response,documentMode:boolean):Promise
     }
     if (!completed) emit({ type: 'error', message: 'Response interrupted or incomplete' });
     res.end();
-  } catch {
+  } catch (error) {
     if (res.destroyed || res.writableEnded) return;
+    if (!res.headersSent && error instanceof VAiCooldownError) {
+      res.setHeader('Retry-After',String(error.retryAfterSeconds));
+      res.status(429).json({code:'VAI_COOLDOWN',error:'Free V-Ai is temporarily rate limited. Your message can be sent again when the cooldown ends.',retryAfterSeconds:error.retryAfterSeconds}); return;
+    }
     if (!res.headersSent) res.status(503).json({ error: 'V-Ai could not complete the request' });
     else { emit({ type: 'error', message: 'Response interrupted or incomplete' }); res.end(); }
   } finally {
