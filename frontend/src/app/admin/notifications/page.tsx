@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect } from 'react';
+import { useAuth } from '@/context/AuthContext';
 import {
   Bell, RefreshCw, Clock, AlertTriangle, ChevronLeft, ChevronRight,
   MailOpen, Mail, Send,
@@ -11,6 +12,7 @@ import { getNotificationCenter } from '@/lib/adminApi';
 import { cn } from '@/lib/utils';
 
 export default function NotificationsPage() {
+  const { token } = useAuth();
   const [stats, setStats] = useState<any>(null);
   const [byType, setByType] = useState<{ type: string; count: number }[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -24,8 +26,7 @@ export default function NotificationsPage() {
     setLoading(true);
     setError(null);
     try {
-      const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
-      if (!token) return;
+      if (!token) throw new Error('Your admin session is unavailable. Please sign in again.');
       const data = await getNotificationCenter(token, { page, limit: 40 });
       setStats(data.stats || {});
       setByType(data.byType || []);
@@ -37,7 +38,7 @@ export default function NotificationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page]);
+  }, [page, token]);
 
   useEffect(() => { void fetchData(); }, [fetchData]);
 
