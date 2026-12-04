@@ -18,6 +18,7 @@ import { provisionDatabaseSchema } from './provision-db';
 import { initializeSecurity, config, rateLimiter, botProtection, auditLog } from './security';
 import { sendError, AppError } from './utils/api-error';
 import { authenticateSocket, handleConnect, handleDisconnect } from './security';
+import { registerVAiLive } from './ai/v-ai-live.socket';
 import { registerSessionNamespace } from './security/socketSessionLifecycle';
 import { buildAllowedOrigins, isOriginAllowed } from './security/cors';
 import authRoutes from './routes/auth.routes';
@@ -586,6 +587,7 @@ const io = new Server(httpServer, {
 
 // Authenticate WebSocket connections using enterprise security
 io.use(authenticateSocket);
+registerVAiLive(io);
 
 // Initialize Socket.io handlers
 handleChatSocket(io, realtimeConfig ? { ready: () => realtimeAdapter.ready } : undefined);
@@ -804,6 +806,12 @@ async function startServer() {
       } catch (error) { console.warn('[ChatMediaExpiry] Sweep failed; will retry:', error); }
     };
     backgroundDrain.schedule(expireChatMedia, 5 * 60_000);
+    // Retention stays active after rollout is turned off; expired content is
+    // hidden on reads even if the bounded cleanup is temporarily unavailable.
+    backgroundDrain.schedule(async () => {
+      try { const { sweepVAiRetention } = await import('./ai/v-ai-history'); await sweepVAiRetention(); }
+      catch { console.warn('[VAiRetention] Sweep failed; will retry'); }
+    }, 15 * 60_000);
 
     // Gold Verified Follower Rewards: expire due campaigns (refund unused
     // reservation to the creator's available balance). Runs at startup and on

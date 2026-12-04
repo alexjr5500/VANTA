@@ -1,0 +1,50 @@
+import type { Response } from 'express';
+import type { AuthRequest } from '../middleware/auth.middleware';
+import { verificationService } from '../services/verification.service';
+import { prisma } from '../prisma';
+
+export async function authorizeVAi(req: AuthRequest, res: Response): Promise<boolean> {
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (!req.user?.userId) {
+    res.status(401).json({ error: 'Authentication required' });
+    return false;
+  }
+  if (process.env.VAI_ENABLED !== 'true') {
+    res.status(404).json({ error: 'V-Ai is not enabled' });
+    return false;
+  }
+  try {
+    const access = await verificationService.checkCreatorStudioAccess(req.user.userId);
+    if (!access.allowed) {
+      res.status(403).json({ error: 'Creator Studio access required' });
+      return false;
+    }
+    const globalFlag = await prisma.aIFeatureFlag.findUnique({ where: { featureKey: 'global_ai_disabled' } });
+    const workspaceFlag = await prisma.aIFeatureFlag.findUnique({ where: { featureKey: 'v_ai' } });
+    if (globalFlag?.enabled === true || workspaceFlag?.enabled === false) {
+      res.status(404).json({ error: 'V-Ai is not enabled' });
+      return false;
+    }
+    return true;
+  } catch {
+    res.status(503).json({ error: 'V-Ai access could not be verified' });
+    return false;
+  }
+}
+
+import { liveConfig, LIVE_VOICES, LIVE_SECONDS } from '../ai/v-ai-live';
+import { voiceConfig } from '../ai/v-ai-voice';
+import { researchConfig } from '../ai/v-ai-research';
+import { documentsEnabled } from '../ai/v-ai-document';
+import { imageConfig } from '../ai/v-ai-image';
+import { historyEnabled } from '../ai/v-ai-history';
+import { inferenceConfig } from '../ai/v-ai-provider';
+export async function getVAiAccess(req: AuthRequest, res: Response): Promise<void> {
+  if (!await authorizeVAi(req, res)) return;
+  const config = inferenceConfig();
+  const images = imageConfig();
+  const research = researchConfig();
+  const voice = voiceConfig();
+  const live = liveConfig();
+  res.json(config ? { allowed: true, mode: 'chat', inference: true, models: ['auto', ...(config.reasoning ? ['reasoning'] : [])], ...(historyEnabled() ? { history: true } : {}), ...(live ? { liveVoice: true, liveVoices: LIVE_VOICES, liveSeconds: LIVE_SECONDS } : {}), ...(voice ? { voice: true } : {}), ...(research ? { webResearch: true, deepResearch: Boolean(research.deepModel) } : {}), ...(documentsEnabled() ? { documents: true } : {}), ...(images ? { images: true, imageEditing: images.edit } : {}) } : { allowed: true, mode: 'preview', inference: false });
+}

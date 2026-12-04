@@ -1,0 +1,46 @@
+import type { Response } from 'express';
+import type { AuthRequest } from '../middleware/auth.middleware';
+import { getVAiAccess } from '../controllers/v-ai.controller';
+import { verificationService } from '../services/verification.service';
+import { prisma } from '../prisma';
+jest.mock('../services/verification.service', () => ({ verificationService: { checkCreatorStudioAccess: jest.fn() } }));
+jest.mock('../prisma', () => ({ prisma: { aIFeatureFlag: { findUnique: jest.fn() } } }));
+const check = verificationService.checkCreatorStudioAccess as jest.Mock;
+const flag = prisma.aIFeatureFlag.findUnique as jest.Mock;
+const previous = process.env.VAI_ENABLED;
+beforeEach(() => { jest.resetAllMocks(); delete process.env.VAI_ENABLED; check.mockResolvedValue({allowed:true}); flag.mockResolvedValue(null); });
+afterAll(() => { if (previous === undefined) delete process.env.VAI_ENABLED; else process.env.VAI_ENABLED = previous; });
+async function call(userId?: string) {
+  const req = { user: userId ? { userId } : undefined, query: { userId: 'other' } } as unknown as AuthRequest;
+  const res = { setHeader: jest.fn(), status: jest.fn().mockReturnThis(), json: jest.fn() };
+  await getVAiAccess(req, res as unknown as Response);
+  return res;
+}
+test('rejects unauthenticated and disabled requests without checking membership', async () => {
+  expect((await call()).status).toHaveBeenCalledWith(401);
+  expect((await call('owner')).status).toHaveBeenCalledWith(404);
+  expect(check).not.toHaveBeenCalled();
+});
+test('denies ineligible users, using only authenticated identity', async () => {
+  process.env.VAI_ENABLED = 'true'; check.mockResolvedValue({allowed:false});
+  expect((await call('owner')).status).toHaveBeenCalledWith(403);
+  expect(check).toHaveBeenCalledWith('owner');
+});
+test('honours global disable and workspace kill switch', async () => {
+  process.env.VAI_ENABLED = 'true'; flag.mockResolvedValueOnce({enabled:true}).mockResolvedValueOnce(null);
+  expect((await call('owner')).status).toHaveBeenCalledWith(404);
+  flag.mockResolvedValueOnce(null).mockResolvedValueOnce({enabled:false});
+  expect((await call('owner')).status).toHaveBeenCalledWith(404);
+});
+test('fails closed when a verification dependency fails', async () => {
+  process.env.VAI_ENABLED = 'true'; check.mockRejectedValue(new Error('offline'));
+  expect((await call('owner')).status).toHaveBeenCalledWith(503);
+  check.mockResolvedValue({allowed:true}); flag.mockRejectedValue(new Error('offline'));
+  expect((await call('owner')).status).toHaveBeenCalledWith(503);
+});
+test('eligible preview exposes no inference and prevents cache', async () => {
+  process.env.VAI_ENABLED = 'true';
+  const res = await call('owner');
+  expect(res.json).toHaveBeenCalledWith({allowed:true,mode:'preview',inference:false});
+  expect(res.setHeader).toHaveBeenCalledWith('Cache-Control','private, no-store');
+});

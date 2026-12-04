@@ -7,9 +7,10 @@ import type { LucideIcon } from 'lucide-react';
 import {
   Home, FileText, Radio, DollarSign, Crown, Users, BarChart3, Megaphone,
   MessageCircle, Wallet, Gift, Bell, Shield, BadgeCheck,
-  X, LogOut, Menu, BellRing,
+  X, LogOut, Menu, BellRing, Sparkles,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useVAiAccess } from '@/lib/useVAiAccess';
 import { checkStudioAccess } from '@/lib/verificationApi';
 import { cn } from '@/lib/utils';
 import VantaLogo from '@/components/ui/VantaLogo';
@@ -37,6 +38,7 @@ interface NavSection {
 const navSections: NavSection[] = [
   { label: 'Overview', items: [{ href: '/creator', label: 'Overview', icon: Home }] },
   { label: 'Content', items: [{ href: '/creator/content', label: 'Content Manager', icon: FileText }] },
+  { label: 'AI', items: [{ href: '/creator/v-ai', label: 'V-Ai', icon: Sparkles }] },
   { label: 'Insights', items: [{ href: '/creator/analytics', label: 'Analytics', icon: BarChart3 }, { href: '/creator/amplifier', label: 'Amplifier', icon: Megaphone }] },
   { label: 'Live', items: [{ href: '/creator/live', label: 'Live Studio', icon: Radio }] },
   {
@@ -125,6 +127,8 @@ function StudioNav({
 
 export default function CreatorLayout({ children }: { children: React.ReactNode }) {
   const { user, token, isLoading, logout } = useAuth();
+  const vaiAccess = useVAiAccess(token);
+  const visibleSections = vaiAccess.state === 'allowed' ? navSections : navSections.filter(section => section.label !== 'AI');
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -229,7 +233,7 @@ export default function CreatorLayout({ children }: { children: React.ReactNode 
               <button ref={closeRef} type="button" onClick={() => setDrawerOpen(false)} data-vanta-back-close className="vc-focus grid h-11 w-11 place-items-center rounded-lg text-console-text-2" aria-label="Close navigation"><X size={20} aria-hidden /></button>
             </div>
             <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3" aria-label="Studio sections">
-              <StudioNav sections={navSections} pathname={pathname} onNavigate={() => setDrawerOpen(false)} />
+              <StudioNav sections={visibleSections} pathname={pathname} onNavigate={() => setDrawerOpen(false)} />
             </nav>
             <button type="button" onClick={logout} className="vc-focus flex min-h-12 shrink-0 items-center gap-3 border-t border-console-border px-6 text-sm text-console-text-2 hover:text-console-danger"><LogOut size={16} aria-hidden /> Logout</button>
           </aside>
@@ -241,7 +245,7 @@ export default function CreatorLayout({ children }: { children: React.ReactNode 
           <Link href="/creator" className="vc-focus flex items-center gap-2.5 rounded"><VantaLogo size={24} /><span className="text-sm font-semibold">Creator Studio</span></Link>
         </div>
         <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3" aria-label="Creator Studio">
-          <StudioNav sections={navSections} pathname={pathname} />
+          <StudioNav sections={visibleSections} pathname={pathname} />
         </nav>
         <div className="shrink-0 border-t border-console-border px-4 py-3">
           <p className="truncate text-sm font-medium text-console-text">{user?.fullName || user?.username}</p>

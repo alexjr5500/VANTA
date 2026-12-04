@@ -281,7 +281,7 @@ class ComplianceService {
             bonusCoins: true, lockedCoins: true, isFrozen: true, frozenAt: true,
             freezeReason: true, usdtWalletAddress: true, createdAt: true, updatedAt: true,
           } },
-          userSettings: true, notificationPrefs: true,
+          userSettings: true, notificationPrefs: true, vAiMemory: true,
         },
       });
       if (!user) throw new Error('User not found');
@@ -297,7 +297,7 @@ class ComplianceService {
           coins: user.coins, earnings: user.earnings, createdAt: user.createdAt,
         },
         profile: user.profile, wallet: user.wallet,
-        settings: { userSettings: user.userSettings, notificationPrefs: user.notificationPrefs },
+        settings: { userSettings: user.userSettings, notificationPrefs: user.notificationPrefs, vAiMemory: user.vAiMemory },
       };
 
       const datasets = [
@@ -358,6 +358,8 @@ class ComplianceService {
           refreshExpiresAt: true, userAgent: true, ipAddress: true, lastActiveAt: true, createdAt: true,
         } },
         { file: 'consent_records.json', delegate: 'consentRecord', where: { userId } },
+        { file: 'v_ai_conversations.json', delegate: 'vAiConversation', where: { userId, expiresAt: { gt: new Date() } }, include: { messages: { orderBy: { position: 'asc' } } } },
+        { file: 'v_ai_memory.json', delegate: 'vAiMemoryNote', where: { userId, expiresAt: { gt: new Date() } } },
       ];
 
       const exportDir = path.resolve(__dirname, '../../exports');
@@ -591,6 +593,9 @@ For questions about your data, contact privacy@vanta.app
           await tx.userEmbedding.deleteMany({ where: { userId } });
           await tx.userInterest.deleteMany({ where: { userId } });
           await tx.interactionEvent.deleteMany({ where: { userId } });
+          await tx.vAiConversation.deleteMany({ where: { userId } });
+          await tx.vAiMemoryNote.deleteMany({ where: { userId } });
+          await tx.vAiMemoryPreference.deleteMany({ where: { userId } });
           await tx.aIContent.deleteMany({ where: { userId } });
           await tx.aIAnalytics.deleteMany({ where: { userId } });
           await tx.aISession.deleteMany({ where: { userId } });
