@@ -3886,9 +3886,65 @@ html.light .vanta-direct-chat .vanta-bubble-own :is([class~="text-white"],[class
 .vanta-direct-chat .vanta-message-search-results {
   max-height: min(160px, calc(var(--chat-viewport-height, 100dvh) * .22));
 }
-.vanta-direct-chat .vanta-message-search input { font-size: 16px; min-height: var(--chat-target); color: var(--chat-ink); }
-.vanta-direct-chat .vanta-message-search button { min-height: var(--chat-target); min-width: var(--chat-target); color: var(--chat-ink); }
-.vanta-direct-chat .vanta-message-search input::placeholder { color: var(--chat-muted); }
+/* Compact search chrome and a single neutral focus surface for text entry. */
+.vanta-messaging-theme .vanta-chat-search-form {
+  min-height: 44px;
+  padding-inline: 8px 2px;
+  border: 1px solid var(--chat-border);
+  border-radius: 22px;
+  background: var(--chat-input);
+  color: var(--chat-ink);
+}
+.vanta-messaging-theme .vanta-chat-search-input {
+  min-height: 42px;
+  padding: 0 4px;
+  font-size: 16px;
+  color: var(--chat-ink);
+}
+.vanta-messaging-theme .vanta-chat-search-input::placeholder { color: var(--chat-muted); }
+.vanta-messaging-theme .vanta-chat-search-action {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  color: var(--chat-ink);
+}
+.vanta-messaging-theme .vanta-chat-search-action:disabled { opacity: .4; }
+.vanta-messaging-theme .vanta-message-search-results { color: var(--chat-ink); background: var(--chat-chrome); }
+.vanta-messaging-theme .vanta-chat-search-status { font-size: 11px; line-height: 1.4; color: var(--chat-muted); }
+.vanta-messaging-theme .vanta-chat-search-result {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 6px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--chat-ink);
+  font-size: 12px;
+}
+.vanta-messaging-theme .vanta-chat-search-form:focus-within,
+.vanta-direct-chat .vanta-direct-input-row:has(textarea:focus) {
+  border-color: var(--chat-muted);
+}
+.vanta-messaging-theme .vanta-chat-search-input:focus,
+.vanta-messaging-theme .vanta-direct-input-row textarea:focus {
+  outline: none;
+  box-shadow: none;
+  border-color: transparent;
+}
+html.high-contrast .vanta-messaging-theme .vanta-chat-search-input:focus-visible,
+html.high-contrast .vanta-messaging-theme .vanta-direct-input-row textarea:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  .vanta-messaging-theme .vanta-chat-search-input:focus-visible,
+  .vanta-messaging-theme .vanta-direct-input-row textarea:focus-visible { outline: 2px solid Highlight; }
+}
 .vanta-direct-chat .vanta-direct-header-dropdown,
 .vanta-direct-chat .vanta-chat-attachment-sheet {
   background: var(--chat-chrome);
