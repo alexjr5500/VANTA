@@ -52,8 +52,9 @@ export const unwrap = (value: any): ProfileItem[] => {
 export const postOnly = (items: ProfileItem[]) => items.filter((item) => {
   if (!item || typeof item !== 'object' || !String(item.id || item.post?.id || '')) return false;
   const kind = String(item.type || item.kind || item.entityType || '').toLowerCase();
+  const text = String(item.content || item.caption || '').trim().toLowerCase();
   return kind !== 'gift' && kind !== 'giftbox' && kind !== 'gift_box'
-    ;
+    && !/^gift\s*box(?:\s|$)/i.test(text);
 });
 
 export const mediaUrl = (item: ProfileItem) => resolveMediaUrl(item.mediaUrl || item.media || item.imageUrl || item.image
