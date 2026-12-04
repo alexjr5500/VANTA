@@ -1188,3 +1188,32 @@ html.light .tile-type { background: rgba(5, 5, 5, 0.78); }
     pointer-events: auto;
   }
 }
+
+/* Reference layout: keep existing actions in flow and tabs out of the native status bar. */
+.profile-page .profile-overview { min-height: 0; padding-inline: clamp(12px, 3vw, 30px); }
+.profile-page .profile-identity { max-width: none; padding-inline: 0; }
+.profile-page .profile-bio { overflow-wrap: anywhere; }
+.profile-page .profile-meta { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.profile-page .profile-meta a { overflow-wrap: anywhere; }
+.profile-page .profile-header .profile-overview .profile-stats { position: static; width: 100%; margin: 14px 0 0; gap: 8px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.profile-page .profile-header .profile-overview .profile-stats > * { flex-direction: column; align-items: flex-start; justify-content: center; min-height: 34px; gap: 2px; }
+.profile-page .profile-header .profile-overview .profile-stats strong { font-size: 14px; }
+.profile-page .profile-header .profile-overview .profile-stats span { font-size: 11px; }
+.profile-page .profile-actions { position: static; display: flex; margin-top: 12px; gap: 8px; width: 100%; z-index: auto; }
+.profile-page .profile-actions .profile-pill, .profile-page .profile-actions .profile-icon { height: 44px; border: 1px solid var(--border); color: var(--profile-text); background: var(--profile-bg); box-shadow: none; font-size: 13px; }
+.profile-page .profile-actions .profile-pill { flex: 1; min-width: 0; padding-inline: 8px; }
+.profile-page .profile-actions .profile-icon { width: 44px; }
+.profile-page .profile-actions .profile-pill.primary { color: var(--profile-gold); border-color: var(--profile-gold); }
+.profile-page .profile-actions :is(.profile-pill,.profile-icon):hover { background: var(--profile-raised); }
+.profile-page .profile-tabs { top: 0; margin-top: 16px; background: var(--profile-bg); backdrop-filter: none; }
+html.vanta-native-global-edge .profile-page .profile-tabs { top: var(--vanta-edge-safe-top, 0px); }
+html.vanta-native-global-edge .profile-page .profile-tabs::before { content: ''; position: absolute; bottom: 100%; left: 0; right: 0; height: var(--vanta-edge-safe-top, 0px); background: var(--profile-bg); pointer-events: none; }
+.profile-page .profile-tabs button { min-height: 48px; gap: 5px; }
+.profile-page .profile-tabs button svg { flex: none; width: 19px; height: 19px; }
+@media (max-width: 759px) {
+  .profile-page .profile-tabs button:not(.active) .tab-label { display: none; }
+  .profile-page .profile-tabs button.active { flex-grow: 1.55; font-size: 12px; }
+  .profile-page .profile-cover { height: clamp(120px, 37vw, 208px); }
+  .profile-page .profile-avatar { width: 76px; height: 76px; margin-top: -38px; }
+  .profile-page .profile-empty { min-height: 220px; }
+}
