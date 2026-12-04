@@ -1211,7 +1211,7 @@ const sendComment = useCallback(() => {
       <div className={chrome.feedColumn}>
       {/* Pinned message (compact overlay above the live chat) */}
       <AnimatePresence>
-        {pinnedMessage && !chatEditing && sheet === 'none' && (
+        {pinnedMessage && !chatEditing && !emojiOpen && !guestInvitation && sheet === 'none' && (
           <motion.div
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
@@ -1453,7 +1453,7 @@ const sendComment = useCallback(() => {
 {/* Report message dialog */}
       <AnimatePresence>
         {actionFor && (
-          <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4" onClick={() => setActionFor(null)}>
+          <div className={cn(chrome.dialog, "bg-black/60")} onClick={() => setActionFor(null)}>
             <motion.div
               className="w-full max-w-sm rounded-2xl border border-white/[0.08] bg-[#161618] p-4"
               initial={{ opacity: 0, scale: 0.96 }}

@@ -38,3 +38,10 @@
   .feed { max-height: 70px; }
 }
 :global(.vanta-keyboard-overlap) .activity { display: none; }
+
+/* Keep header and composer reachable during very short keyboard viewports. */
+:global(.vanta-keyboard-overlap) .header > :not(:first-child) { display: none; }
+.rail { padding: 3px; }
+@media (max-height: 420px) {
+  .header > :not(:first-child) { display: none; }
+}

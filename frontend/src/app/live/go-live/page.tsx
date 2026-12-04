@@ -316,7 +316,7 @@ export default function GoLivePage() {
   const [inviteCandidates, setInviteCandidates] = useState<GuestUser[]>([]);
   const [inviteSending, setInviteSending] = useState<string[]>([]);
   useEffect(() => {
-    if (sheet !== 'none' || guestRequest) { hostChatRef.current?.blur(); setChatEditing(false); }
+    if (sheet !== 'none' || guestRequest) { hostChatRef.current?.blur(); setChatEditing(false); setChatOpen(false); }
   }, [sheet, guestRequest]);
 
   const phaseRef = useRef<Phase>('IDLE');
