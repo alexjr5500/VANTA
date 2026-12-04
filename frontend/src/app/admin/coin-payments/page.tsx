@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from 'react';
+import { useAuth } from '@/context/AuthContext';
 import { motion } from 'framer-motion';
 import {
   Coins, Shield, RefreshCcw, AlertCircle, RotateCcw, MoreHorizontal
@@ -28,6 +29,7 @@ const statusConfig: Record<string, { label: string; color: string }> = {
 };
 
 export default function CoinPaymentsPage() {
+  const { token } = useAuth();
   const [dashboard, setDashboard] = useState<CoinPaymentsDashboard | null>(null);
   const [purchases, setPurchases] = useState<CoinPurchaseRecord[]>([]);
   const [totalPurchases, setTotalPurchases] = useState(0);
@@ -42,7 +44,6 @@ export default function CoinPaymentsPage() {
     setLoading(true);
     setError(null);
     try {
-      const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
       if (!token) {
         setError('Your admin session is unavailable. Please sign in again.');
         return;
@@ -60,7 +61,7 @@ export default function CoinPaymentsPage() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [statusFilter, token]);
 
   useEffect(() => { void fetchData(); }, [fetchData]);
 
@@ -73,7 +74,6 @@ export default function CoinPaymentsPage() {
     )) return;
     setRefunding(true);
     try {
-      const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
       if (!token) {
         setError('Your admin session is unavailable. Please sign in again.');
         return;
@@ -182,7 +182,7 @@ export default function CoinPaymentsPage() {
               <h3 className="text-sm font-bold text-white">Purchases ({purchases.length}{totalPurchases > purchases.length ? ` of ${totalPurchases}` : ''})</h3>
             </div>
 
-            <div className="overflow-x-auto">
+            <div role="region" aria-label="Coin purchase records (scroll horizontally for more columns)" tabIndex={0} className="vc-focus max-w-full min-w-0 overflow-x-auto overscroll-x-contain">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-gray-500 text-[11px] uppercase tracking-wider border-b border-white/[0.06]">
