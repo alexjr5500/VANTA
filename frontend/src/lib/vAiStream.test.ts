@@ -25,3 +25,8 @@ it('returns a cooldown from explicit successful completion',async()=>{
  vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response('{"type":"done","retryAfterSeconds":90}\n',{status:200})));
  await expect(streamVAi('token','auto',[{role:'user',content:'hello'}],new AbortController().signal,vi.fn())).resolves.toEqual({retryAfterSeconds:90});
 });
+
+it('preserves a typed request error for actual provider capacity failure',async()=>{
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(JSON.stringify({code:'VAI_PROVIDER_BUSY',error:'Provider busy'}),{status:429})));
+ await expect(streamVAi('token','auto',[{role:'user',content:'hello'}],new AbortController().signal,vi.fn())).rejects.toMatchObject({status:429,message:'Provider busy'});
+});
