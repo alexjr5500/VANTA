@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths:
       - 'frontend/src/lib/hooks/useLiveKit.ts'
+      - 'frontend/src/lib/hooks/useLiveCamera.ts'
+      - 'frontend/src/lib/captureLifetime*'
+      - 'frontend/src/lib/liveMediaOperations*'
+      - 'frontend/src/lib/liveAppLifecycle*'
+      - 'android/app/src/main/java/com/vanta/app/MainActivity.kt'
       - 'frontend/src/lib/liveSignalingUrl*'
       - 'frontend/src/lib/liveVideoQuality*'
       - 'frontend/src/components/live/**'

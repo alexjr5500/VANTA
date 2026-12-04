@@ -70,6 +70,7 @@ import { API_BASE_URL, authHeaders } from '@/lib/api';
 import { createSocket, type Socket } from '@/lib/socketClient';
 import { useLiveKit, getLiveKitToken } from '@/lib/hooks/useLiveKit';
 import { LIVE_FULL_FRAME_FIT } from '@/lib/liveVideoQuality';
+import { subscribeLiveAppLifecycle } from '@/lib/liveAppLifecycle';
 import { useLiveCamera, type LiveCameraError } from '@/lib/hooks/useLiveCamera';
 import { lockVantaPortrait, unlockVantaPortrait } from '@/lib/orientationLock';
 import { useContentCreation } from '@/components/create/ContentCreationContext';
@@ -329,6 +330,7 @@ export default function GoLivePage() {
   const startingRef = useRef(false);
   const startGenerationRef = useRef(0);
   const pendingCleanupRef = useRef<string | null>(null);
+  const backgroundRef = useRef(false);
 
   useEffect(() => { phaseRef.current = phase; }, [phase]);
   // streamIdRef is assigned synchronously when a session is created/cleared.
@@ -349,8 +351,9 @@ export default function GoLivePage() {
     const request = async () => {
       setPhase('REQUESTING_PERMISSIONS');
       try {
-        await cam.startPreview(false);
-        if (mounted) setPhase('CAMERA_PREVIEW');
+        const preview = await cam.startPreview(false);
+        if (!mounted || backgroundRef.current || !preview) return;
+        setPhase('CAMERA_PREVIEW');
         // Best-effort platform portrait lock (PWA screen.orientation API on
         // devices that support it); a no-op everywhere else.
         void lockVantaPortrait();
@@ -396,6 +399,9 @@ export default function GoLivePage() {
   // heartbeat timeout always catches an abandoned session even if this misses).
   useEffect(() => {
     const onPageHide = () => {
+      ++startGenerationRef.current;
+      cam.stopAll();
+      void lk.disconnect();
       const sid = streamIdRef.current;
       if ((phaseRef.current === 'LIVE' || phaseRef.current === 'CONNECTING_TO_LIVE') && sid && !endedRef.current) {
         try { hostSocketRef.current?.emit('end_stream', { streamId: sid }); } catch { /* noop */ }
@@ -408,7 +414,6 @@ export default function GoLivePage() {
     };
     window.addEventListener('pagehide', onPageHide);
     return () => {
-      ++startGenerationRef.current;
       onPageHide();
       window.removeEventListener('pagehide', onPageHide);
       void unlockVantaPortrait();
@@ -458,7 +463,7 @@ export default function GoLivePage() {
 
   /** GO LIVE: start the real stream only after camera/mic + LiveKit verify. */
   const startLive = useCallback(async () => {
-    if (!token || startingRef.current) return;
+    if (!token || startingRef.current || backgroundRef.current) return;
     if (phaseRef.current !== 'CAMERA_PREVIEW' && phaseRef.current !== 'CONFIGURING_LIVE' && phaseRef.current !== 'ERROR') return;
     if (phaseRef.current !== 'ERROR' && !cam.getStream()) {
       toast.error('Camera not ready', 'Enable your camera before going live.');
@@ -604,6 +609,9 @@ export default function GoLivePage() {
     phaseRef.current = 'ENDING_LIVE';
     setPhase('ENDING_LIVE');
     setSheet('none');
+    // Release local capture immediately, even when the backend is unreachable.
+    cam.stopAll();
+    const closing = lk.disconnect();
     try {
       await apiPut<any>(`/api/live/${sid}/end`, {}, token);
       try { hostSocketRef.current?.emit('end_stream', { streamId: sid }); } catch { /* noop */ }
@@ -618,8 +626,7 @@ export default function GoLivePage() {
     try { giftSocketRef.current?.emit('leave:stream', sid); } catch { /* noop */ }
     try { giftSocketRef.current?.disconnect(); } catch { /* noop */ }
     try { hostSocketRef.current?.disconnect(); } catch { /* noop */ }
-    await lk.disconnect();
-    cam.stopAll();
+    await closing;
     phaseRef.current = 'LIVE_ENDED';
     setPhase('LIVE_ENDED');
     // Release the portrait screen lock — the live experience is over.
@@ -629,6 +636,26 @@ export default function GoLivePage() {
   }, [token, lk, cam, toast]);
 
   useEffect(() => { endLiveRef.current = endLive; }, [endLive]);
+  useEffect(() => subscribeLiveAppLifecycle(() => {
+    backgroundRef.current = true;
+    const current = phaseRef.current;
+    // Android has no foreground camera service. Never continue or resume
+    // publishing in the background without an explicit new host action.
+    cam.stopAll();
+    if (current === 'LIVE' || current === 'CONNECTING_TO_LIVE') {
+      if (streamIdRef.current) { endLiveRef.current(); return; }
+      ++startGenerationRef.current;
+      void lk.disconnect();
+      setBusy(false);
+    }
+    if (current !== 'LIVE_ENDED' && current !== 'ENDING_LIVE') {
+      ++startGenerationRef.current;
+      liveAttemptRef.current = false;
+      phaseRef.current = 'ERROR';
+      setConnectError({ code: 'CAMERA_INITIALIZATION_FAILED', message: 'Camera and microphone were released when VANTA went into the background. Tap Retry when you return.' });
+      setPhase('ERROR');
+    }
+  }, () => { backgroundRef.current = false; }), [cam.stopAll, lk.disconnect]);
 
   /** Load the post-live analytics summary for the ended screen. */
   const loadSummary = useCallback(async (sid: string) => {
@@ -1464,7 +1491,7 @@ export default function GoLivePage() {
                     liveAttemptRef.current = false;
                     setPhase('REQUESTING_PERMISSIONS');
                     cam.startPreview(false)
-                      .then(() => setPhase('CAMERA_PREVIEW'))
+                      .then(preview => { if (preview && !backgroundRef.current) setPhase('CAMERA_PREVIEW'); })
                       .catch((e) => { setConnectError(e as LiveCameraError); setPhase('ERROR'); });
                   }}
                   className="w-full rounded-2xl bg-[#D6A83F] py-3 text-sm font-extrabold text-black transition hover:bg-[#E4B64C]"
@@ -1502,7 +1529,7 @@ export default function GoLivePage() {
                       setConnectError(null);
                       setPhase('REQUESTING_PERMISSIONS');
                       cam.startPreview(false)
-                        .then(() => setPhase('CAMERA_PREVIEW'))
+                        .then(preview => { if (preview && !backgroundRef.current) setPhase('CAMERA_PREVIEW'); })
                         .catch((e) => { setConnectError(e as LiveCameraError); setPhase('ERROR'); });
                     }}
                     className="w-full rounded-2xl bg-[#D6A83F] py-3 text-sm font-extrabold text-black transition hover:bg-[#E4B64C]"

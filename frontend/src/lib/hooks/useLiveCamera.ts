@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getUserMediaWithFallback } from '@/lib/captureWithFallback';
+import { CaptureLifetime } from '@/lib/captureLifetime';
 import {
   applyContinuousAutofocus,
   describeCapture,
@@ -103,6 +104,9 @@ export function useLiveCamera() {
 
   const streamRef = useRef<MediaStream | null>(null);
   const loadingRef = useRef(false);
+  const lifetime = useRef(new CaptureLifetime()).current;
+  const videoRevision = useRef(0);
+  const audioRevision = useRef(0);
 
   // -------------------------------------------------------------------------
   // Helpers
@@ -147,6 +151,7 @@ export function useLiveCamera() {
   // Request camera (and optionally microphone) for the pre-live preview
   // -------------------------------------------------------------------------
   const requestCamera = useCallback(async (): Promise<MediaStream> => {
+    const epoch = lifetime.snapshot();
     const guard = requireSecure();
     if (guard) {
       setError(guard);
@@ -162,7 +167,9 @@ export function useLiveCamera() {
       const input = pickPrimaryCamera(videoInputs);
       const constraints = pickVideoConstraints(input, { deviceId: input?.deviceId, preferFront: true });
 
+      lifetime.assertCurrent(epoch);
       const videoStream = await getUserMediaWithFallback({ video: constraints });
+      lifetime.accept(epoch, videoStream);
       const videoTrack = videoStream.getVideoTracks()[0];
       if (!videoTrack || videoTrack.readyState !== 'live') {
         videoStream.getTracks().forEach((t) => t.stop());
@@ -173,20 +180,23 @@ export function useLiveCamera() {
       // Enable REAL continuous autofocus/exposure/white-balance where the
       // browser exposes them (not CSS sharpening).
       await applyContinuousAutofocus(videoTrack);
+      lifetime.accept(epoch, videoStream);
       setCameraPerm('granted');
       setError(null);
       setCaptureInfo(describeCapture(videoTrack));
       return videoStream;
     } catch (err) {
+      if (!lifetime.isCurrent(epoch)) throw err;
       const mapped = mapError(err, 'camera');
       setError(mapped);
       if (mapped.code === 'CAMERA_PERMISSION_DENIED') setCameraPerm('denied');
       else if (mapped.code === 'CAMERA_NOT_FOUND' || mapped.code === 'NOT_SUPPORTED') setCameraPerm('unavailable');
       throw mapped;
     }
-  }, []);
+  }, [lifetime]);
 
   const requestMicrophone = useCallback(async (): Promise<MediaStream> => {
+    const epoch = lifetime.snapshot();
     const guard = requireSecure();
     if (guard) {
       setError(guard);
@@ -195,6 +205,7 @@ export function useLiveCamera() {
     }
     try {
       const audioStream = await getUserMediaWithFallback({ audio: AUDIO_CONSTRAINTS });
+      lifetime.accept(epoch, audioStream);
       const audioTrack = audioStream.getAudioTracks()[0];
       if (!audioTrack || audioTrack.readyState !== 'live') {
         audioStream.getTracks().forEach((t) => t.stop());
@@ -206,43 +217,65 @@ export function useLiveCamera() {
       setError(null);
       return audioStream;
     } catch (err) {
+      if (!lifetime.isCurrent(epoch)) throw err;
       const mapped = mapError(err, 'mic');
       setError(mapped);
       if (mapped.code === 'MIC_PERMISSION_DENIED') setMicPerm('denied');
       else if (mapped.code === 'MIC_NOT_FOUND' || mapped.code === 'NOT_SUPPORTED') setMicPerm('unavailable');
       throw mapped;
     }
-  }, []);
+  }, [lifetime]);
 
   /** Acquire the preview stream: camera always; microphone only when asked. */
   const startPreview = useCallback(async (withAudio: boolean) => {
     if (loadingRef.current) return streamRef.current;
     loadingRef.current = true;
+    const epoch = lifetime.snapshot();
     setLoading(true);
+    let pending: MediaStream | undefined;
     try {
       // Camera first so the preview appears immediately.
       const videoStream = await requestCamera();
+      pending = videoStream;
+      lifetime.accept(epoch, videoStream);
       // Microphone is optional for preview; its error is surfaced via state and
       // the GO LIVE validation can re-request it inside the user gesture.
       if (withAudio && !streamRef.current?.getAudioTracks().length) {
         try {
           const audioStream = await requestMicrophone();
+          lifetime.accept(epoch, audioStream);
           videoStream.addTrack(audioStream.getAudioTracks()[0]);
+          lifetime.release(audioStream);
         } catch {
           /* mic stays off — caller sees micPerm/error */
         }
       }
+      lifetime.accept(epoch, videoStream);
       commitStream(videoStream);
+      lifetime.release(videoStream);
+      pending = undefined;
       return streamRef.current;
+    } catch (error) {
+      if (!lifetime.isCurrent(epoch)) return null;
+      throw error;
     } finally {
-      loadingRef.current = false;
-      setLoading(false);
+      if (pending) { pending.getTracks().forEach(t => t.stop()); lifetime.release(pending); }
+      if (lifetime.isCurrent(epoch)) { loadingRef.current = false; setLoading(false); }
     }
-  }, [commitStream, requestCamera, requestMicrophone]);
+  }, [commitStream, requestCamera, requestMicrophone, lifetime]);
 
   /** Add/refresh the microphone track after the user invokes it in a gesture. */
   const addMicrophone = useCallback(async (): Promise<boolean> => {
+    const target = streamRef.current;
+    if (!target) return false;
+    const epoch = lifetime.snapshot();
+    const revision = ++audioRevision.current;
     const audioStream = await requestMicrophone();
+    lifetime.release(audioStream);
+    if (!lifetime.isCurrent(epoch) || target !== streamRef.current || revision !== audioRevision.current) {
+      audioStream.getTracks().forEach(t => t.stop());
+      return false;
+    }
     const track = audioStream.getAudioTracks()[0];
     if (!track) {
       audioStream.getTracks().forEach((t) => t.stop());
@@ -261,14 +294,19 @@ export function useLiveCamera() {
     setMicPerm('granted');
     setError(null);
     return true;
-  }, [requestMicrophone]);
+  }, [requestMicrophone, lifetime]);
 // -------------------------------------------------------------------------
   // Flip / mute / stop
   // -------------------------------------------------------------------------
   const flipCamera = useCallback(async (): Promise<boolean> => {
-    if (!streamRef.current) return false;
+    const target = streamRef.current;
+    if (!target) return false;
+    const epoch = lifetime.snapshot();
+    const revision = ++videoRevision.current;
+    const current = () => lifetime.isCurrent(epoch) && target === streamRef.current && revision === videoRevision.current;
     await fetchCameras();
-    const currentTrack = streamRef.current.getVideoTracks()[0];
+    if (!current()) return false;
+    const currentTrack = target.getVideoTracks()[0];
     const currentDeviceId = currentTrack?.getSettings?.().deviceId;
     const list = cameras.length ? cameras : (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.kind === 'videoinput');
     if (list.length < 2) return false;
@@ -279,18 +317,23 @@ export function useLiveCamera() {
         video: constraints,
         audio: false,
       });
+      if (!current()) { replacement.getTracks().forEach(t => t.stop()); return false; }
+      lifetime.accept(epoch, replacement);
       const newTrack = replacement.getVideoTracks()[0];
       if (!newTrack || newTrack.readyState !== 'live') {
         replacement.getTracks().forEach((t) => t.stop());
+        lifetime.release(replacement);
         return false;
       }
       await applyContinuousAutofocus(newTrack);
+      lifetime.release(replacement);
+      if (!current()) { replacement.getTracks().forEach(t => t.stop()); return false; }
       if (currentTrack) {
-        streamRef.current.removeTrack(currentTrack);
+        target.removeTrack(currentTrack);
         currentTrack.stop();
       }
-      streamRef.current.addTrack(newTrack);
-      setStream(new MediaStream(streamRef.current.getTracks()));
+      target.addTrack(newTrack);
+      setStream(new MediaStream(target.getTracks()));
       const facing = newTrack.getSettings?.().facingMode;
       setIsFrontCamera(facing === 'user' || facing === 'front');
       setCaptureInfo(describeCapture(newTrack));
@@ -298,7 +341,7 @@ export function useLiveCamera() {
     } catch {
       return false;
     }
-  }, [cameras, fetchCameras]);
+  }, [cameras, fetchCameras, lifetime]);
 
   /**
    * Change the capture quality (re-acquires the video track at the chosen
@@ -307,27 +350,37 @@ export function useLiveCamera() {
    * stream) carries the chosen quality into the broadcast.
    */
   const setVideoQuality = useCallback(async (quality: 'auto' | '480p' | '720p' | '1080p'): Promise<boolean> => {
-    if (!streamRef.current) return false;
+    const target = streamRef.current;
+    if (!target) return false;
+    const epoch = lifetime.snapshot();
+    const revision = ++videoRevision.current;
+    const current = () => lifetime.isCurrent(epoch) && target === streamRef.current && revision === videoRevision.current;
     await fetchCameras();
-    const currentTrack = streamRef.current.getVideoTracks()[0];
+    if (!current()) return false;
+    const currentTrack = target.getVideoTracks()[0];
     const currentDeviceId = currentTrack?.getSettings?.().deviceId;
     const list = cameras.length ? cameras : (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.kind === 'videoinput');
     const input = list.find((d) => d.deviceId && d.deviceId === currentDeviceId) || pickPrimaryCamera(list);
     try {
       const constraints = pickVideoConstraints(input, { deviceId: input?.deviceId, quality, forceFacingMode: null });
       const replacement = await getUserMediaWithFallback({ video: constraints });
+      if (!current()) { replacement.getTracks().forEach(t => t.stop()); return false; }
+      lifetime.accept(epoch, replacement);
       const newTrack = replacement.getVideoTracks()[0];
       if (!newTrack || newTrack.readyState !== 'live') {
         replacement.getTracks().forEach((t) => t.stop());
+        lifetime.release(replacement);
         return false;
       }
       await applyContinuousAutofocus(newTrack);
+      lifetime.release(replacement);
+      if (!current()) { replacement.getTracks().forEach(t => t.stop()); return false; }
       if (currentTrack) {
-        streamRef.current.removeTrack(currentTrack);
+        target.removeTrack(currentTrack);
         currentTrack.stop();
       }
-      streamRef.current.addTrack(newTrack);
-      setStream(new MediaStream(streamRef.current.getTracks()));
+      target.addTrack(newTrack);
+      setStream(new MediaStream(target.getTracks()));
       const facing = newTrack.getSettings?.().facingMode;
       if (facing === 'environment' || facing === 'back') setIsFrontCamera(false);
       else if (facing === 'user' || facing === 'front') setIsFrontCamera(true);
@@ -337,7 +390,7 @@ export function useLiveCamera() {
     } catch {
       return false;
     }
-  }, [cameras, fetchCameras]);
+  }, [cameras, fetchCameras, lifetime]);
 
   const toggleVideo = useCallback(() => {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -357,12 +410,17 @@ export function useLiveCamera() {
   }, [addMicrophone]);
 
   const stopAll = useCallback(() => {
+    lifetime.invalidate();
+    ++videoRevision.current;
+    ++audioRevision.current;
+    loadingRef.current = false;
+    setLoading(false);
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     setStream(null);
     setIsVideoOn(false);
     setIsAudioOn(false);
-  }, []);
+  }, [lifetime]);
 
   const getStream = useCallback((): MediaStream | null => streamRef.current, []);
 

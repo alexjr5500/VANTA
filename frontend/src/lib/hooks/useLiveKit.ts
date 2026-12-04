@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Room, RoomEvent, RemoteParticipant, LocalParticipant, ConnectionState, VideoPresets, Track, type AudioCaptureOptions, type VideoCaptureOptions, type TrackPublishOptions } from 'livekit-client';
 import { apiGet } from '@/lib/apiClient';
 import { applyContinuousAutofocus } from '@/lib/cameraCapture';
+import { settleMediaPair, stopRoomTracks } from '@/lib/liveMediaOperations';
 import { resolveLiveKitUrl } from '@/lib/liveSignalingUrl';
 import { LIVE_VIDEO_ROOM_OPTIONS, LIVE_VIDEO_PUBLISH_OPTIONS, liveEncodingForCapture } from '@/lib/liveVideoQuality';
 
@@ -65,12 +66,13 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
   // room can claim the same participant identity or camera/microphone.
   const closeRoom = useCallback((oldRoom: Room | null): Promise<void> => {
     if (oldRoom) {
+      stopRoomTracks(oldRoom);
       closingRef.current = closingRef.current.then(async () => {
         try {
           await oldRoom.disconnect();
         } catch (err) {
           console.warn('LiveKit room teardown failed:', err);
-        }
+        } finally { stopRoomTracks(oldRoom); }
       });
     }
     return closingRef.current;
@@ -360,14 +362,14 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
         // LiveKit acquires the same selected hardware after the verified preview
         // tracks are released. This avoids two simultaneous captures of one camera.
         publish.mediaStream?.getTracks().forEach(track => track.stop());
-        const [cameraPub, micPub] = await Promise.all([
+        const [cameraPub, micPub] = await settleMediaPair(
           publish.camera
             ? activeRoom.localParticipant.setCameraEnabled(true, cameraCaptureOptions, publishOptions)
             : Promise.resolve(undefined),
           publish.microphone
             ? activeRoom.localParticipant.setMicrophoneEnabled(true, microphoneCaptureOptions)
             : Promise.resolve(undefined),
-        ]);
+        );
 
         assertCurrent();
         if (publish.camera) {
@@ -415,8 +417,10 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
         setLiveKitToken(null);
         setError(err.message || 'Failed to connect to the stream');
         setIsConnecting(false);
-        await closeRoom(currentRoom);
       }
+      // A cancelled room may finish connecting/publishing after its initial
+      // disconnect. Always tear down that captured room again, never roomRef.
+      await closeRoom(currentRoom);
       throw err;
     }
   }, [closeRoom, resetRoomState, updateParticipants]);
@@ -432,43 +436,37 @@ export function useLiveKit(options: UseLiveKitOptions = {}): UseLiveKitReturn {
     return closeRoom(oldRoom);
   }, [closeRoom, resetRoomState]);
 
-  const toggleCamera = useCallback(async () => {
-    if (!roomRef.current?.localParticipant) return;
+  const mediaControls = useRef(new WeakMap<Room, Set<string>>());
+  const runMediaControl = useCallback(async (kind: string, action: (target: Room) => Promise<unknown>) => {
+    const target = roomRef.current;
+    if (!target || target.state !== ConnectionState.Connected) return;
+    const generation = generationRef.current;
+    const busy = mediaControls.current.get(target) ?? new Set<string>();
+    mediaControls.current.set(target, busy);
+    if (busy.has(kind)) return;
+    busy.add(kind);
+    const current = () => roomRef.current === target && generationRef.current === generation;
     try {
-      // Reuse the last published capture options so re-enabling the camera keeps
-      // the preview's native resolution/orientation (natural head/shoulders
-      // framing) instead of re-acquiring a cropped 16:9 default.
-      await roomRef.current.localParticipant.setCameraEnabled(!isCameraOn, lastCameraOptionsRef.current);
-      setIsCameraOn(roomRef.current.localParticipant.isCameraEnabled);
-    } catch (err) {
-      console.error('Error toggling camera:', err);
-    }
-  }, [isCameraOn]);
-
-  const toggleMicrophone = useCallback(async () => {
-    if (!roomRef.current?.localParticipant) return;
-    try {
-      await roomRef.current.localParticipant.setMicrophoneEnabled(!isMicrophoneOn);
-      setIsMicrophoneOn(roomRef.current.localParticipant.isMicrophoneEnabled);
-    } catch (err) {
-      console.error('Error toggling microphone:', err);
-    }
-  }, [isMicrophoneOn]);
-
-  const screenShare = useCallback(async () => {
-    if (!roomRef.current?.localParticipant) return;
-    try {
-      if (isScreenSharing) {
-        await roomRef.current.localParticipant.setScreenShareEnabled(false);
-        setIsScreenSharing(false);
-      } else {
-        await roomRef.current.localParticipant.setScreenShareEnabled(true);
-        setIsScreenSharing(true);
+      await action(target);
+      if (current()) {
+        setIsCameraOn(target.localParticipant.isCameraEnabled);
+        setIsMicrophoneOn(target.localParticipant.isMicrophoneEnabled);
+        setIsScreenSharing(target.localParticipant.isScreenShareEnabled);
       }
-    } catch (err) {
-      console.error('Error toggling screen share:', err);
+    } catch (error) {
+      if (current()) console.error('Error changing live media:', error);
+    } finally {
+      busy.delete(kind);
+      if (!current()) await closeRoom(target);
     }
-  }, [isScreenSharing]);
+  }, [closeRoom]);
+
+  const toggleCamera = useCallback(() => runMediaControl('camera', target =>
+    target.localParticipant.setCameraEnabled(!target.localParticipant.isCameraEnabled, lastCameraOptionsRef.current)), [runMediaControl]);
+  const toggleMicrophone = useCallback(() => runMediaControl('microphone', target =>
+    target.localParticipant.setMicrophoneEnabled(!target.localParticipant.isMicrophoneEnabled)), [runMediaControl]);
+  const screenShare = useCallback(() => runMediaControl('screen', target =>
+    target.localParticipant.setScreenShareEnabled(!target.localParticipant.isScreenShareEnabled)), [runMediaControl]);
 
   // Cleanup on unmount
   useEffect(() => {
