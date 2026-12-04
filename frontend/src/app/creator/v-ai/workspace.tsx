@@ -4,8 +4,8 @@ import { ArrowUp, AudioLines, Copy, FileText, Globe, Image, Menu, Paperclip, Pen
 import { VAiFormattedText } from './format';
 
 type PreviewMessage = { id: number; text: string; attachmentNames: string[] };
-type Draft = { id: number; text: string; files: File[]; messages: PreviewMessage[] };
-const emptyDraft = (id: number): Draft => ({ id, text: '', files: [], messages: [] });
+type Draft = { id: number; text: string; files: File[]; messages: PreviewMessage[]; editId: number | null };
+const emptyDraft = (id: number): Draft => ({ id, text: '', files: [], messages: [], editId: null });
 const initialDraft = (): Draft => emptyDraft(1);
 const iconButton = 'vc-focus inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-console-text-2 hover:bg-console-bg2 disabled:cursor-not-allowed disabled:opacity-40';
 const tools = [
@@ -24,7 +24,6 @@ export default function VAiWorkspace() {
   const [query, setQuery] = useState('');
   const [showHistory, setShowHistory] = useState(false);
   const [preview, setPreview] = useState(false);
-  const [editId, setEditId] = useState<number | null>(null);
   const [notice, setNotice] = useState('');
   const [model, setModel] = useState('auto');
   const nextId = useRef(2);
@@ -32,12 +31,13 @@ export default function VAiWorkspace() {
   const input = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const draft = drafts.find(d => d.id === activeId) ?? drafts[0];
+  const editId = draft.editId;
   const patch = (change: Partial<Draft>) => setDrafts(old => old.map(d => d.id === draft.id ? { ...d, ...change } : d));
   const newChat = () => {
     if (drafts.length >= 30) { setNotice('Remove a draft before creating another.'); return; }
     const id = nextId.current++;
     setDrafts(old => [emptyDraft(id), ...old]);
-    setActiveId(id); setPreview(false); setEditId(null); setShowHistory(false); setNotice('');
+    setActiveId(id); setPreview(false); setShowHistory(false); setNotice('');
   };
   const remove = (id: number) => {
     const remaining = drafts.filter(d => d.id !== id);
@@ -45,7 +45,7 @@ export default function VAiWorkspace() {
       const replacement = emptyDraft(nextId.current++);
       setDrafts([replacement]); setActiveId(replacement.id);
     } else { setDrafts(remaining); if (activeId === id) setActiveId(remaining[0].id); }
-    if (activeId === id) { setPreview(false); setEditId(null); }
+    if (activeId === id) { setPreview(false); }
   };
   const title = (d: Draft) => (d.messages[0]?.text || d.text).trim().split('\n')[0].slice(0, 64) || 'New chat draft';
   const copy = async (text = draft.text) => {
@@ -60,8 +60,8 @@ export default function VAiWorkspace() {
     const messages = editId === null
       ? [...draft.messages, { id: nextMessageId.current++, text: draft.text, attachmentNames }]
       : draft.messages.map(message => message.id === editId ? { ...message, text: draft.text } : message);
-    patch({messages, text: '', files: []});
-    setEditId(null); setPreview(false);
+    patch({messages, text: '', files: [], editId: null});
+    setPreview(false);
     setNotice('Updated local preview only. Nothing was sent to an AI provider.');
   };
   return <div className="grid min-w-0 gap-3 min-[1200px]:grid-cols-[230px_minmax(0,1fr)]">
@@ -73,7 +73,7 @@ export default function VAiWorkspace() {
       <div className="max-h-[50vh] space-y-1 overflow-y-auto">
         {matchingDrafts.length === 0 && <p className="p-2 text-xs text-console-text-3">No matching chats.</p>}
         {matchingDrafts.map(d => <div key={d.id} className={`flex min-w-0 items-center rounded-lg ${d.id === draft.id ? 'bg-console-gold-soft' : ''}`}>
-          <button className="vc-focus min-h-11 min-w-0 flex-1 truncate px-2 text-left text-sm" aria-current={d.id === draft.id ? 'true' : undefined} onClick={() => {setActiveId(d.id); setPreview(false); setEditId(null); setShowHistory(false); setNotice('');}}>{title(d)}</button>
+          <button className="vc-focus min-h-11 min-w-0 flex-1 truncate px-2 text-left text-sm" aria-current={d.id === draft.id ? 'true' : undefined} onClick={() => {setActiveId(d.id); setPreview(false); setShowHistory(false); setNotice('');}}>{title(d)}</button>
           <button className={iconButton} aria-label={'Delete ' + title(d)} onClick={() => remove(d.id)}><Trash2 size={15}/></button>
         </div>)}
       </div>
@@ -91,13 +91,13 @@ export default function VAiWorkspace() {
         {draft.messages.length === 0 && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {tools.map(({name,icon:Icon,prompt}) => <button key={name} className="vc-focus flex min-h-16 flex-col items-start gap-2 rounded-lg border border-console-border p-3 text-left text-sm disabled:opacity-50" disabled={!prompt} onClick={() => {patch({text: draft.text ? draft.text + '\n' + prompt : prompt}); setPreview(false); input.current?.focus();}}><Icon size={19} className="text-console-gold"/><span>{name}</span>{!prompt && <span className="text-xs text-console-text-3">Coming later</span>}</button>)}
         </div>}
-        {draft.messages.length > 0 && <ol aria-label="Local conversation preview" className="space-y-4">{draft.messages.map(message => <li key={message.id} className="ml-auto max-w-[95%] rounded-2xl border border-console-border bg-console-bg2 p-3 sm:max-w-[85%]"><p className="mb-2 text-xs text-console-text-3">You · Local preview</p><VAiFormattedText text={message.text}/>{message.attachmentNames.length > 0 && <p className="mt-2 break-all text-xs text-console-text-3">Selected files: {message.attachmentNames.join(", ")}</p>}<div className="mt-1 flex justify-end gap-1"><button className={iconButton} aria-label="Copy preview message" onClick={() => void copy(message.text)}><Copy size={16}/></button><button className={iconButton} disabled={Boolean(draft.text || draft.files.length)} aria-label="Edit preview message" onClick={() => {setEditId(message.id); patch({text:message.text}); input.current?.focus();}}><Pencil size={16}/></button></div></li>)}</ol>}
+        {draft.messages.length > 0 && <ol aria-label="Local conversation preview" className="space-y-4">{draft.messages.map(message => <li key={message.id} className="ml-auto max-w-[95%] rounded-2xl border border-console-border bg-console-bg2 p-3 sm:max-w-[85%]"><p className="mb-2 text-xs text-console-text-3">You · Local preview</p><VAiFormattedText text={message.text}/>{message.attachmentNames.length > 0 && <p className="mt-2 break-all text-xs text-console-text-3">Selected files: {message.attachmentNames.join(", ")}</p>}<div className="mt-1 flex justify-end gap-1"><button className={iconButton} aria-label="Copy preview message" onClick={() => void copy(message.text)}><Copy size={16}/></button><button className={iconButton} disabled={Boolean(draft.text || draft.files.length)} aria-label="Edit preview message" onClick={() => {patch({text:message.text, editId:message.id}); input.current?.focus();}}><Pencil size={16}/></button></div></li>)}</ol>}
         {preview && draft.text && <div className="rounded-xl border border-console-border p-4"><div className="mb-3 flex items-center justify-between"><span className="text-xs text-console-text-3">Your draft preview</span><button className={iconButton} aria-label="Edit draft" onClick={() => {setPreview(false); input.current?.focus();}}><Pencil size={16}/></button></div><VAiFormattedText text={draft.text}/></div>}
       </div>
       <div className="mx-auto w-full max-w-3xl px-3 pb-4 sm:px-6">
         <div className="rounded-2xl border border-console-border bg-console-bg2 p-3">
           {draft.files.length > 0 && <ul className="mb-2 flex flex-wrap gap-2">{draft.files.map((f,i) => <li key={i} className="flex max-w-full items-center gap-1 rounded-lg border border-console-border px-2 text-xs"><span className="max-w-[150px] truncate">{f.name}</span><button className={iconButton} aria-label={'Remove ' + f.name} onClick={() => patch({files:draft.files.filter((_,j)=>j!==i)})}><X size={14}/></button></li>)}</ul>}
-          {editId !== null && <p className="mb-2 text-xs text-console-text-2">Editing local preview message <button className="vc-focus underline" onClick={() => {setEditId(null); patch({text:"", files:[]});}}>Cancel edit</button></p>}
+          {editId !== null && <p className="mb-2 text-xs text-console-text-2">Editing local preview message <button className="vc-focus underline" onClick={() => {patch({text:"", files:[], editId:null});}}>Cancel edit</button></p>}
           <textarea ref={input} value={draft.text} maxLength={20000} onChange={e => patch({text:e.target.value})} placeholder="Ask V-Ai anything…" aria-label="Message draft" rows={3} className="w-full resize-y bg-transparent px-1 py-2 text-sm outline-none"/>
           <input ref={fileInput} type="file" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.avif,.heic,.heif,.bmp,.pdf,.txt,.csv,.docx,.xlsx" className="hidden" onChange={e => {
             const selected = Array.from(e.target.files ?? []);

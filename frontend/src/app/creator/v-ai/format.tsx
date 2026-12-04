@@ -24,7 +24,7 @@ function inline(source: string): ReactNode[] {
 }
 export function VAiFormattedText({ text }: { text: string }) {
   return <div className="space-y-2 break-words text-sm leading-relaxed">{text.split(/(```[^\n]*\n[\s\S]*?```|\$\$[\s\S]+?\$\$)/g).map((block, i) => {
-    if (block.startsWith('$') && block.endsWith('$') && block.length > 4) return <div key={i} className="overflow-x-auto py-2">{equation(block.slice(2, -2).trim(), i, true)}</div>;
+    if (block.startsWith('$$') && block.endsWith('$$') && block.length > 4) return <div key={i} className="overflow-x-auto py-2">{equation(block.slice(2, -2).trim(), i, true)}</div>;
     if (block.startsWith('```') && block.endsWith('```')) {
       const end = block.indexOf('\n');
       const language = block.slice(3, end).trim();
