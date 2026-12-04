@@ -59,6 +59,7 @@ import { normalizeGiftCatalog, type GiftCatalogItem } from '@/lib/giftCatalog';
 import GiftAnimationOverlay from '@/components/gifts/GiftAnimationOverlay';
 import { useLiveGiftAnimationQueue } from '@/components/gifts/useGiftAnimationQueue';
 import { clearAcknowledgedDraft, applyLiveViewerChange, liveGiftTransactionId } from '@/lib/liveEngagement';
+import { useLiveTransientItems } from '@/lib/hooks/useLiveTransientItems';
 import LiveParticipantGrid, { type StageParticipant } from '@/components/live/LiveParticipantGrid';
 import { reconcileLiveMedia } from '@/lib/liveMediaIdentity';
 import { reconcileLiveChat, type ChatLineLike } from '@/lib/liveChatDedupe';
@@ -210,7 +211,7 @@ export default function LiveViewerPage() {
   const [stream, setStream] = useState<StreamDetail | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
   const [remoteVideo, setRemoteVideo] = useState<MediaStream | null>(null);
-  const [viewers, setViewers] = useState(0);
+  const [viewers, setViewers] = useState<number | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [comment, setComment] = useState('');
   const [chatEditing, setChatEditing] = useState(false);
@@ -240,10 +241,11 @@ export default function LiveViewerPage() {
 
   // Reactions + viewer roster + join notices + pin + report.
   // dx/rot are decorative per-burst motion characteristics (never fake state).
-  const [reactions, setReactions] = useState<{ id: string; emoji: string; dx: number; rot: number }[]>([]);
+  const [reactions, addReaction] = useLiveTransientItems<{ id: string; emoji: string; dx: number; rot: number }>(streamId, 12, 2600);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [viewersList, setViewersList] = useState<{ id: string; username: string; avatar?: string | null }[]>([]);
-  const [joinNotice, setJoinNotice] = useState<{ id: string; username: string; joined: boolean } | null>(null);
+  const [joinNotices, addJoinNotice] = useLiveTransientItems<{ id: string; username: string; joined: boolean }>(streamId, 1, 2600);
+  const joinNotice = joinNotices[0] ?? null;
   const [pinnedMessage, setPinnedMessage] = useState<{ id: string; username: string | null; message: string } | null>(null);
   const [actionFor, setActionFor] = useState<ChatMessage | null>(null);
   useEffect(() => {
@@ -336,9 +338,8 @@ export default function LiveViewerPage() {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const dx = Math.round((Math.random() - 0.5) * 44);
     const rot = Math.round((Math.random() - 0.5) * 24);
-    setReactions((prev) => [...prev.slice(-11), { id, emoji, dx, rot }]);
-    window.setTimeout(() => setReactions((prev) => prev.filter((r) => r.id !== id)), 2600);
-  }, []);
+    addReaction({ id, emoji, dx, rot });
+  }, [addReaction]);
 
   const sendReaction = useCallback((emoji: string) => {
     if (!socketRef.current?.connected) return;
@@ -350,7 +351,7 @@ export default function LiveViewerPage() {
   // the existing heart reaction (optimistic local burst + socket emit) and
   // spawns a heart at the tap point.
   const lastStageTapRef = useRef(0);
-  const [tapHearts, setTapHearts] = useState<{ id: string; x: number; y: number; rot: number }[]>([]);
+  const [tapHearts, addTapHeart] = useLiveTransientItems<{ id: string; x: number; y: number; rot: number }>(streamId, 8, 900);
   const handleStageTap = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     const now = Date.now();
     if (now - lastStageTapRef.current > 300) {
@@ -361,16 +362,14 @@ export default function LiveViewerPage() {
     const rect = e.currentTarget.getBoundingClientRect();
     const id = `${now}-${Math.random().toString(36).slice(2, 7)}`;
     const rot = Math.round((Math.random() - 0.5) * 36);
-    setTapHearts((prev) => [...prev.slice(-7), { id, x: e.clientX - rect.left, y: e.clientY - rect.top, rot }]);
-    window.setTimeout(() => setTapHearts((prev) => prev.filter((h) => h.id !== id)), 900);
+    addTapHeart({ id, x: e.clientX - rect.left, y: e.clientY - rect.top, rot });
     sendReaction('❤️');
-  }, [sendReaction]);
+  }, [addTapHeart, sendReaction]);
 
   const noticeJoin = useCallback((username: string, joined: boolean) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setJoinNotice({ id, username, joined });
-    window.setTimeout(() => setJoinNotice((n) => (n && n.id === id ? null : n)), 2600);
-  }, []);
+    addJoinNotice({ id, username, joined });
+  }, [addJoinNotice]);
 
   const appendMessage = useCallback((raw: any) => {
     const line = toChatMessage(raw);
@@ -694,7 +693,7 @@ socket.on('guest_state', (d: any) => {
         setPhase('ENDED');
         return;
       }
-      setViewers(data.viewerCount ?? 0);
+      setViewers(data.viewerCount ?? data._count?.viewers ?? 0);
 
       const viewerConnection = await getLiveKitToken(rid, token, 'viewer');
       if (!current()) return;
@@ -1136,7 +1135,7 @@ const sendComment = useCallback(async () => {
     );
   }
 
-  const viewerCount = viewers || stream?.viewerCount || stream?._count?.viewers || 0;
+  const viewerCount = viewers ?? stream?.viewerCount ?? stream?._count?.viewers ?? 0;
   const isOwn = user?.id === stream.host.id;
   const isConnecting = connectionState === ConnectionState.Reconnecting;
   const eSecs = elapsed % 60;

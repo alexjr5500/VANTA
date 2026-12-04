@@ -19,7 +19,7 @@ describe('Creator Studio responsive layout contract', () => {
     expect(layout).not.toContain('pt-[calc(env(safe-area-inset-top)+3.5rem)]');
   });
   it('resets content scroll across routes without remounting the shell and supports drawer back and keyboard navigation', () => {
-    expect(shell).toContain("key={isCreatorStudio ? '/creator' : pathname}");
+    expect(shell).toContain("key={isCreatorStudio ? '/creator' : isAdminConsole ? '/admin' : pathname}");
     expect(layout).toContain("scrollRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' })");
     expect(layout).toContain('aria-modal="true"');
     expect(layout).toContain('data-vanta-back-close');

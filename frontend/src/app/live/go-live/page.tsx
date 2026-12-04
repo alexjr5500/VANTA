@@ -81,6 +81,7 @@ import { cn, formatNumber } from '@/lib/utils';
 import GiftAnimationOverlay from '@/components/gifts/GiftAnimationOverlay';
 import { useLiveGiftAnimationQueue } from '@/components/gifts/useGiftAnimationQueue';
 import { clearAcknowledgedDraft, liveGiftTransactionId } from '@/lib/liveEngagement';
+import { useLiveTransientItems } from '@/lib/hooks/useLiveTransientItems';
 import LiveParticipantGrid, { type StageParticipant } from '@/components/live/LiveParticipantGrid';
 import { reconcileLiveMedia } from '@/lib/liveMediaIdentity';
 import { reconcileLiveChat } from '@/lib/liveChatDedupe';
@@ -302,7 +303,7 @@ export default function GoLivePage() {
   const hostChatRef = useRef<HTMLTextAreaElement>(null);
   const hostMentions = useMentionSuggestions({ value: chatInput, onChange: setChatInput, token, inputRef: hostChatRef });
   const [chatPaused, setChatPaused] = useState(false);
-  const [reactions, setReactions] = useState<{ id: string; emoji: string }[]>([]);
+  const [reactions, addReaction] = useLiveTransientItems<{ id: string; emoji: string }>(streamData?.id ?? '', 15, 2600);
   const [liveGiftCount, setLiveGiftCount] = useState(0);
   const [endedSummary, setEndedSummary] = useState<LiveSummary | null>(null);
   const [connectError, setConnectError] = useState<LiveCameraError | null>(null);
@@ -431,9 +432,8 @@ export default function GoLivePage() {
   // ---------------------------------------------------------------------------
   const burstReaction = useCallback((emoji: string) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setReactions((prev) => [...prev.slice(-14), { id, emoji }]);
-    window.setTimeout(() => setReactions((prev) => prev.filter((r) => r.id !== id)), 2600);
-  }, []);
+    addReaction({ id, emoji });
+  }, [addReaction]);
 
   const sendReaction = useCallback(async (emoji: string) => {
     const sid = streamIdRef.current;

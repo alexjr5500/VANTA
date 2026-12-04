@@ -9,6 +9,7 @@ import {captureEncryptedArtifact} from './backup-bounded-capture.mjs';
 import {openBackupJournal,measureR2Inventory,measureScratchFreeBytes} from './backup-operational-adapters.mjs';
 import {backupPrefix,uploadEncryptedArtifact} from './backup-r2-multipart.mjs';
 import {alertConfig,sendBackupAlert,productionIdentity} from './backup-operations.mjs';
+import {mediaRevisionMode,authorizeMediaRevision} from './backup-media-release-approval.mjs';
 const check=(v,m='Media backup guard failed')=>{if(!v)throw Error(m)};
 const hex=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 const root='/data/uploads',markerLimit=65536,reserve=256*1024**2;
@@ -51,7 +52,7 @@ export async function captureStableMedia({directory,scratch,limit,recipient,prod
 }
 export function mediaConfig(env){
   check(productionIdentity(env)&&env.VANTA_MEDIA_BACKUP_ENABLED==='yes'&&env.VANTA_MEDIA_BACKUP_OWNER_APPROVED==='yes'&&env.UPLOAD_STORAGE_DIR===root);
-  check(/^[a-f0-9]{40}$/.test(env.VANTA_MEDIA_BACKUP_EXPECTED_SHA||'')&&env.RAILWAY_GIT_COMMIT_SHA===env.VANTA_MEDIA_BACKUP_EXPECTED_SHA);
+  mediaRevisionMode(env);
   check(env.VANTA_BACKUP_R2_BUCKET==='vanta-backups'&&/^https:\/\/[a-f0-9]{32}\.r2\.cloudflarestorage\.com\/?$/i.test(env.VANTA_BACKUP_R2_ENDPOINT||'')&&env.VANTA_MEDIA_BACKUP_R2_ACCESS_KEY_ID&&env.VANTA_MEDIA_BACKUP_R2_SECRET_ACCESS_KEY);
   check(/^age1[0-9a-z]{58}$/.test(env.VANTA_BACKUP_AGE_RECIPIENT||'')&&hex(env.VANTA_MEDIA_BACKUP_SIGNER_FINGERPRINT)&&env.VANTA_MEDIA_BACKUP_SIGNER_PRIVATE_KEY);
   const limit=Number(env.VANTA_MEDIA_BACKUP_LIMIT_BYTES),budget=Number(env.VANTA_MEDIA_BACKUP_BUDGET_BYTES);
@@ -89,6 +90,10 @@ export async function runMediaDay({now,limit,budget,adapters}){
 }
 async function main(env){
   const {limit,budget}=mediaConfig(env),notification=alertConfig(env);check(notification);
+  try {
+    const approval=await authorizeMediaRevision(env);
+    console.log('[VANTA MEDIA ONLY] revision_approved '+JSON.stringify(approval));
+  } catch { console.error('[VANTA MEDIA ONLY] revision_approval_failed');throw Error('Media release approval refused'); }
   check((await readFile('/proc/self/mountinfo','utf8')).split('\n').some(x=>x.split(' ')[4]==='/data')&&await realpath(root)===root);
   const key=createPrivateKey(env.VANTA_MEDIA_BACKUP_SIGNER_PRIVATE_KEY);check(key.asymmetricKeyType==='ed25519'&&fp(createPublicKey(key))===env.VANTA_MEDIA_BACKUP_SIGNER_FINGERPRINT);
   const control='/data/.vanta-media-backup-control';await mkdir(control,{mode:0o700,recursive:true});check(await realpath(control)===control);

@@ -143,7 +143,8 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
           socket.data.streamId = null;
           socket.data.liveViewer = false;
           await socket.leave(`stream_${current}`);
-          const peers = await io.in(`stream_${current}`).fetchSockets();
+          // Query only this authenticated account's sockets, not the entire broadcast.
+          const peers = await io.in(`user_${userId}`).fetchSockets();
           if (hasOtherViewer(peers, socket.id, userId, current)) return null;
           return liveService.leaveStream(current, userId, tx);
         });
@@ -168,7 +169,11 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
             if (!socket.connected) return;
             const joined = await withLivePresenceLock(prisma, streamId, async tx => {
             if (!socket.connected) return null;
-            const peers = await io.in(`stream_${streamId}`).fetchSockets();
+            // Every counted socket enters its account room before its stream room.
+            // The predicate still checks stream identity and counted viewer status.
+            await socket.join(`user_${userId}`);
+            if (!socket.connected) return null;
+            const peers = await io.in(`user_${userId}`).fetchSockets();
             const alreadyPresent = hasOtherViewer(peers, socket.id, userId, streamId);
             const count = await liveService.joinStream(streamId, userId, tx);
             const owner = await tx.liveStream.findUniqueOrThrow({ where: { id: streamId }, select: { hostId: true, approvedGuests: true } });

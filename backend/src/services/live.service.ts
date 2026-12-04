@@ -544,6 +544,10 @@ export class LiveService {
           peakViewers: Math.max(count, target.peakViewers),
         },
       });
+      cacheService.del(CACHE_KEYS.LIVE_STREAM(streamId)).catch(() => undefined);
+      // The count was read under the same transaction-scoped presence lock.
+      // Recounting here only extends the lock and duplicates a database scan.
+      return count;
     }
 
     cacheService.del(CACHE_KEYS.LIVE_STREAM(streamId)).catch(() => undefined);

@@ -13,6 +13,15 @@ import type {
   CoinPurchaseRecord,
 } from '@/types/admin';
 
+/** Omit unset filters rather than sending the literal string "undefined". */
+export function adminQuery(params?: Record<string, string | number | boolean | null | undefined>): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value !== undefined && value !== null && value !== '') query.set(key, String(value));
+  }
+  return query.toString();
+}
+
 // ============================================================================
 // DASHBOARD
 // ============================================================================
@@ -64,7 +73,7 @@ export const getUsers = async (token: string, params?: {
   page?: number;
   limit?: number;
 }): Promise<UserPage> => {
-  const query = new URLSearchParams((params || {}) as any).toString();
+  const query = adminQuery(params);
   const response = await apiGet<any>(`/api/admin/users/manage?${query}`, token);
   // Accept the direct API shape and common proxy/envelope shapes. This avoids
   // rendering a false empty state when the backend response is wrapped.
@@ -209,7 +218,7 @@ export const getAppeals = (token: string, params?: {
   page?: number;
   limit?: number;
 }): Promise<AppealPage> => {
-  const query = new URLSearchParams((params || {}) as any).toString();
+  const query = adminQuery(params);
   return apiGet<AppealPage>(`/api/admin/appeals?${query}`, token);
 };
 
@@ -244,7 +253,7 @@ export const getCreators = async (token: string, params?: {
   page?: number;
   limit?: number;
 }): Promise<{ creators: CreatorRecord[]; total: number }> => {
-  const query = new URLSearchParams((params || {}) as any).toString();
+  const query = adminQuery(params);
   return apiGet<{ creators: CreatorRecord[]; total: number }>(`/api/admin/creators?${query}`, token);
 };
 
@@ -360,7 +369,7 @@ export const getLiveStreams = (token: string, params?: {
   status?: string;
   limit?: number;
 }): Promise<LiveStreamMonitor[]> => {
-  const query = new URLSearchParams((params || {}) as any).toString();
+  const query = adminQuery(params);
   return apiGet<LiveStreamMonitor[]>(`/api/admin/live?${query}`, token);
 };
 
@@ -390,7 +399,7 @@ export const getWalletTransactions = (token: string, params?: {
   type?: string;
   status?: string;
 }): Promise<{ transactions: any[]; total: number }> => {
-  const query = new URLSearchParams((params || {}) as any).toString();
+  const query = adminQuery(params);
   return apiGet<any>(`/api/admin/wallet/transactions?${query}`, token);
 };
 
@@ -402,7 +411,7 @@ export const getTransactions = (token: string, params?: {
   status?: string;
   search?: string;
 }): Promise<{ transactions: FinancialTransaction[]; total: number; summary: any }> => {
-  const query = new URLSearchParams((params || {}) as any).toString();
+  const query = adminQuery(params);
   return apiGet<any>(`/api/admin/finance/transactions?${query}`, token);
 };
 
@@ -488,7 +497,7 @@ export const listCoinPurchases = (token: string, params?: {
   limit?: number;
   offset?: number;
 }): Promise<{ purchases: CoinPurchaseRecord[]; total: number }> => {
-  const query = new URLSearchParams((params || {}) as any).toString();
+  const query = adminQuery(params);
   return apiGet<any>(`/api/admin/coin-payments/list?${query}`, token);
 };
 
@@ -507,7 +516,7 @@ export const getAuditLogs = (token: string, params?: {
   page?: number;
   limit?: number;
 }): Promise<{ logs: AuditLog[]; total: number }> => {
-  const query = new URLSearchParams((params || {}) as any).toString();
+  const query = adminQuery(params);
   return apiGet<any>(`/api/admin/audit?${query}`, token);
 };
 
@@ -527,7 +536,7 @@ export const getNotificationCenter = (token: string, params?: {
   page?: number;
   limit?: number;
 }): Promise<any> => {
-  const query = new URLSearchParams((params || {}) as any).toString();
+  const query = adminQuery(params);
   return apiGet<any>(`/api/admin/notifications?${query}`, token);
 };
 /** One-time migration of previously public Cloudinary message attachments. */

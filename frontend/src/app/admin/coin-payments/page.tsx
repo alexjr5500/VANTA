@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useAuth } from '@/context/AuthContext';
 import { motion } from 'framer-motion';
 import {
   Coins, Shield, RefreshCcw, AlertCircle, RotateCcw, MoreHorizontal
@@ -28,41 +29,45 @@ const statusConfig: Record<string, { label: string; color: string }> = {
 };
 
 export default function CoinPaymentsPage() {
+  const { token } = useAuth();
   const [dashboard, setDashboard] = useState<CoinPaymentsDashboard | null>(null);
   const [purchases, setPurchases] = useState<CoinPurchaseRecord[]>([]);
   const [totalPurchases, setTotalPurchases] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const pageSize = 50;
+  const latestRequest = useRef(0);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selected, setSelected] = useState<CoinPurchaseRecord | null>(null);
   const [refunding, setRefunding] = useState(false);
   const [refundReason, setRefundReason] = useState('');
 
   const fetchData = useCallback(async () => {
+    const id = ++latestRequest.current;
     setLoading(true);
     setError(null);
     try {
-      const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
       if (!token) {
         setError('Your admin session is unavailable. Please sign in again.');
         return;
       }
-      const data = await getCoinPaymentsDashboard(token);
+      const [data, list] = await Promise.all([
+        getCoinPaymentsDashboard(token),
+        listCoinPurchases(token, { limit: pageSize, offset: (page - 1) * pageSize, status: statusFilter === 'all' ? undefined : statusFilter }),
+      ]);
+      if (id !== latestRequest.current) return;
       setDashboard(data);
-      const list = await listCoinPurchases(token, {
-        limit: 100,
-        status: statusFilter === 'all' ? undefined : statusFilter,
-      });
       setPurchases(list.purchases || []);
       setTotalPurchases(list.total || 0);
     } catch (err: any) {
-      setError(err?.message || 'Failed to load coin payments.');
+      if (id === latestRequest.current) setError(err?.message || 'Failed to load coin payments.');
     } finally {
-      setLoading(false);
+      if (id === latestRequest.current) setLoading(false);
     }
-  }, [statusFilter]);
+  }, [statusFilter, token, page]);
 
-  useEffect(() => { void fetchData(); }, [fetchData]);
+  useEffect(() => { void fetchData(); return () => { latestRequest.current += 1; }; }, [fetchData]);
 
   const stats = dashboard?.stats;
 
@@ -73,7 +78,6 @@ export default function CoinPaymentsPage() {
     )) return;
     setRefunding(true);
     try {
-      const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
       if (!token) {
         setError('Your admin session is unavailable. Please sign in again.');
         return;
@@ -168,7 +172,7 @@ export default function CoinPaymentsPage() {
           {/* Filters */}
           <GlassCard>
             <div className="flex flex-wrap items-center gap-3">
-              <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
+              <select value={statusFilter} aria-label="Purchase status" disabled={refunding} onChange={e => { setStatusFilter(e.target.value); setPage(1); setSelected(null); setRefundReason(''); }}
                 className="glass rounded-2xl px-3 py-1.5 text-sm text-white border border-white/[0.06] outline-none bg-transparent">
                 <option value="all">All Statuses</option>
                 {Object.keys(statusConfig).map(s => <option key={s} value={s}>{statusConfig[s].label}</option>)}
@@ -182,7 +186,7 @@ export default function CoinPaymentsPage() {
               <h3 className="text-sm font-bold text-white">Purchases ({purchases.length}{totalPurchases > purchases.length ? ` of ${totalPurchases}` : ''})</h3>
             </div>
 
-            <div className="overflow-x-auto">
+            <div role="region" aria-label="Coin purchase records (scroll horizontally for more columns)" tabIndex={0} className="vc-focus max-w-full min-w-0 overflow-x-auto overscroll-x-contain">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-gray-500 text-[11px] uppercase tracking-wider border-b border-white/[0.06]">
@@ -204,10 +208,10 @@ export default function CoinPaymentsPage() {
                       animate={{ opacity: 1 }}
                       transition={{ delay: i * 0.03 }}
                       className="border-b border-white/[0.04] hover:bg-white/[0.02] transition-colors cursor-pointer"
-                      onClick={() => setSelected(selected?.id === p.id ? null : p)}
+                      onClick={() => { if (!refunding) { setRefundReason(''); setSelected(selected?.id === p.id ? null : p); } }}
                     >
                       <td className="py-3 px-2 text-white font-medium">{p.user?.username || p.userId}</td>
-                      <td className="py-3 px-2 text-gray-400 text-xs max-w-[140px] truncate">{p.packageName || p.packageId || 'â€”'}</td>
+                      <td className="py-3 px-2 text-gray-400 text-xs max-w-[140px] truncate">{p.packageName || p.packageId || '—'}</td>
                       <td className="py-3 px-2 text-right text-white font-bold">{p.coins.toLocaleString()}</td>
                       <td className="py-3 px-2 text-right text-white font-bold">${p.amount.toFixed(2)}</td>
                       <td className="py-3 px-2 text-center">
@@ -227,7 +231,7 @@ export default function CoinPaymentsPage() {
                           aria-label={selected?.id === p.id ? 'Close purchase details' : 'View purchase details'}
                           onClick={(event) => {
                             event.stopPropagation();
-                            setSelected(selected?.id === p.id ? null : p);
+                            { if (!refunding) { setRefundReason(''); setSelected(selected?.id === p.id ? null : p); } };
                           }}
                           className="p-1 rounded-lg hover:bg-white/10 transition-colors"
                         >
@@ -244,6 +248,11 @@ export default function CoinPaymentsPage() {
               <div className="text-center py-12 text-gray-500 text-sm">No purchases found.</div>
             )}
 
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <Button variant="ghost" size="sm" disabled={loading || refunding || page <= 1} onClick={() => { setSelected(null); setRefundReason(''); setPage(p => p - 1); }}>Previous</Button>
+              <span className="text-xs text-gray-400">Page {page} of {Math.max(1, Math.ceil(totalPurchases / pageSize))}</span>
+              <Button variant="ghost" size="sm" disabled={loading || refunding || page * pageSize >= totalPurchases} onClick={() => { setSelected(null); setRefundReason(''); setPage(p => p + 1); }}>Next</Button>
+            </div>
             {/* Detail + refund */}
             {selected && (
               <motion.div
@@ -254,7 +263,7 @@ export default function CoinPaymentsPage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <p className="text-[10px] text-gray-500 uppercase tracking-wider">Order ID</p>
-                    <p className="text-sm text-white font-mono mt-1">{selected.id}</p>
+                    <p className="break-all text-sm text-white font-mono mt-1">{selected.id}</p>
                   </div>
                   <div>
                     <p className="text-[10px] text-gray-500 uppercase tracking-wider">Provider Reference</p>
