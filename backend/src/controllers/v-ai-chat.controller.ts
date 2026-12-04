@@ -18,10 +18,10 @@ export async function streamVAi(req: AuthRequest, res: Response): Promise<void> 
   const emit = (event: object) => { if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify(event) + '\n'); };
   try {
     if (!await permittedChat(userId)) { res.status(403).json({ error: 'Enable AI features in Privacy Center before using V-Ai chat' }); return; }
-    if (abort.signal.aborted) return;
+    if (abort.signal.aborted) { if (!res.destroyed) res.status(504).json({error:'V-Ai request timed out'}); return; }
     const reservation = await reserveChat(userId, config.cap);
     if (!reservation) { res.status(429).json({ error: 'Daily V-Ai request limit reached' }); return; }
-    if (abort.signal.aborted) return;
+    if (abort.signal.aborted) { if (!res.destroyed) res.status(504).json({error:'V-Ai request timed out'}); return; }
     const model = input.model === 'reasoning' ? config.reasoning! : config.model;
     const upstream = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST', signal: abort.signal, redirect: 'error',
