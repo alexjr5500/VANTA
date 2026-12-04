@@ -20,7 +20,7 @@ import ProfileContent from './ProfileContent';
 import ProfileHeader from './ProfileHeader';
 import FollowerRewardGiftBox from '@/components/rewards/FollowerRewardGiftBox';
 import type { ProfileData, ProfileItem, ProfileTab } from './profileTypes';
-import { cleanPostId, finite, isVideoPost, postOnly, unwrap } from './profileTypes';
+import { cleanPostId, finite, formatCount, postOnly, unwrap } from './profileTypes';
 
 const TABS: Array<{ id: ProfileTab; label: string; icon: typeof Film; ownOnly?: boolean }> = [
   { id: 'posts', label: 'Posts', icon: MessageCircle },
@@ -57,7 +57,7 @@ export default function CreatorHubPage({ username }: { username?: string }) {
   const own = !normalized || (!!user?.username && normalized.toLowerCase() === user.username.toLowerCase());
   const [profile, setProfile] = useState<ProfileData | null>(null); const [tab, setTab] = useState<ProfileTab>('posts');
   const [content, setContent] = useState(emptyContent); const [nextCursor, setNextCursor] = useState<Partial<Record<ProfileTab, string>>>({}); const [loadingMore, setLoadingMore] = useState(false); const [loading, setLoading] = useState(true); const [contentLoading, setContentLoading] = useState(true);
-  const [contentError, setContentError] = useState(''); const [contentRetry, setContentRetry] = useState(0);
+  const [contentError, setContentError] = useState(''); const [loadedEndpoint, setLoadedEndpoint] = useState(''); const [contentRetry, setContentRetry] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [unfollowOpen, setUnfollowOpen] = useState(false);
   const [deletePostFor, setDeletePostFor] = useState<ProfileItem>();
@@ -66,6 +66,9 @@ export default function CreatorHubPage({ username }: { username?: string }) {
   const [repostFor, setRepostFor] = useState<ProfileItem>(); const [moreFor, setMoreFor] = useState<ProfileItem>();
   const [giftFor, setGiftFor] = useState<ProfileItem>(); const [gifts, setGifts] = useState<GiftCatalogItem[]>([]); const [balance, setBalance] = useState(0);
   const profileRequest = useRef(0);
+  const scrollRef = useRef<HTMLElement | null>(null);
+  const tabAnchor = useRef<HTMLDivElement>(null);
+  const [tabsPinned, setTabsPinned] = useState(false);
   const paginationRequest = useRef(0);
   const contentRequest = useRef(0);
   const paginationInFlight = useRef(false);
@@ -74,18 +77,21 @@ export default function CreatorHubPage({ username }: { username?: string }) {
   const deleteInFlightRef = useRef(false);
   const giftRequestRef = useRef(0);
 
-  const loadProfile = useCallback(async () => {
+  const loadProfile = useCallback(async (quiet = false) => {
     if (authLoading) return;
     if (own && !token && refreshToken) return;
     if (own && !token) { setLoading(false); router.replace('/login?next=/profile'); return; }
     const requestId = ++profileRequest.current;
-    setLoading(true); setError(null);
+    if (!quiet) setLoading(true);
+    setError(null);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
     try {
-      const nextProfile = await apiGet<ProfileData>(own ? '/api/profiles/me' : `/api/profiles/public/${encodeURIComponent(normalized)}`, token || undefined, { skipCache: true });
+      const nextProfile = await apiGet<ProfileData>(own ? '/api/profiles/me' : `/api/profiles/public/${encodeURIComponent(normalized)}`, token || undefined, { skipCache: true, signal: controller.signal });
       if (requestId === profileRequest.current) setProfile(nextProfile);
     }
     catch (reason: any) {
-      if (requestId !== profileRequest.current || reason?.statusCode === 499) return;
+      if (requestId !== profileRequest.current) return;
       const status = errorStatus(reason);
       // Restricted accounts carry their own machine-readable code - they must
       // never collapse into the generic private-profile state.
@@ -101,10 +107,13 @@ export default function CreatorHubPage({ username }: { username?: string }) {
               : reason?.message || 'This profile could not be loaded.';
       setError(kind);
     }
-    finally { if (requestId === profileRequest.current) setLoading(false); }
+    finally { window.clearTimeout(timeout); if (requestId === profileRequest.current) setLoading(false); }
   }, [authLoading, normalized, own, refreshToken, router, token]);
 
-  useEffect(() => { void loadProfile(); }, [loadProfile]);
+  useEffect(() => { void loadProfile(); return () => { profileRequest.current += 1; }; }, [loadProfile]);
+  useEffect(() => {
+    setTab('posts'); setContent(emptyContent()); setNextCursor({}); setLoadedEndpoint(''); setContentError(''); setTabsPinned(false);
+  }, [normalized, user?.id]);
 
   const endpoint = useMemo(() => {
     const prefix = own ? '/api/profiles/me' : `/api/profiles/public/${encodeURIComponent(normalized)}`;
@@ -114,12 +123,14 @@ export default function CreatorHubPage({ username }: { username?: string }) {
     return '';
   }, [normalized, own, tab]);
 
+  const profileId = profile?.id;
+  const profileUsername = profile?.username;
   useEffect(() => {
     paginationRequest.current += 1;
     const requestId = ++contentRequest.current;
-    if (!profile || (own ? profile.id !== user?.id && Boolean(user?.id) : profile.username.toLowerCase() !== normalized.toLowerCase())) return;
+    if (!profileId || (own ? profileId !== user?.id && Boolean(user?.id) : profileUsername?.toLowerCase() !== normalized.toLowerCase())) return;
     if (!endpoint) { setContent(current => ({ ...current, [tab]: [] })); setNextCursor(current => ({ ...current, [tab]: undefined })); setContentLoading(false); setContentError(''); return; }
-    let active = true; setContentLoading(true); setContentError('');
+    let active = true; setContentLoading(true); setContentError(''); setLoadedEndpoint(endpoint);
     const controller = new AbortController();
     const timeout = window.setTimeout(() => {
       if (!active || requestId !== contentRequest.current) return;
@@ -142,18 +153,20 @@ export default function CreatorHubPage({ username }: { username?: string }) {
       })
       .finally(() => { window.clearTimeout(timeout); if (active && requestId === contentRequest.current) setContentLoading(false); });
     return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
-  }, [contentRetry, endpoint, normalized, own, profile, tab, token, user?.id]);
+  }, [contentRetry, endpoint, normalized, own, profileId, profileUsername, tab, token, user?.id]);
 
   const refreshProfile = useCallback(async () => {
-    await Promise.all([loadProfile(), new Promise<void>(resolve => {
+    await Promise.all([loadProfile(true), new Promise<void>(resolve => {
       if (!profile || !endpoint) { resolve(); return; }
       const requestId = ++contentRequest.current;
       paginationRequest.current += 1;
       let settled = false;
-      const finish = () => { if (!settled) { settled = true; resolve(); } };
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => { controller.abort(); if (requestId === contentRequest.current) { setContentError(`Unable to refresh ${tab}. Please try again.`); setContentLoading(false); } finish(); }, 15000);
+      const finish = () => { if (!settled) { settled = true; window.clearTimeout(timeout); resolve(); } };
       setContentLoading(true);
       setContentError('');
-      apiGet<any>(`${endpoint}?limit=24`, token || undefined, { skipCache: true })
+      apiGet<any>(`${endpoint}?limit=24`, token || undefined, { skipCache: true, signal: controller.signal })
         .then(result => {
           if (requestId !== contentRequest.current) return;
           const rows = postOnly(unwrap(result)).map(item => normalizeProfileItem(item, tab === 'likes'));
@@ -174,18 +187,22 @@ export default function CreatorHubPage({ username }: { username?: string }) {
     const requestId = paginationRequest.current;
     paginationInFlight.current = true;
     setLoadingMore(true);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
     try {
-      const result = await apiGet<any>(`${endpoint}?limit=24&cursor=${encodeURIComponent(cursor)}`, token || undefined, { skipCache: true });
+      const result = await apiGet<any>(`${endpoint}?limit=24&cursor=${encodeURIComponent(cursor)}`, token || undefined, { skipCache: true, signal: controller.signal });
       if (paginationRequest.current !== requestId) return;
       const rows = postOnly(unwrap(result)).map(item => normalizeProfileItem(item, requestedTab === 'likes'));
       setContent(current => {
-        const existingIds = new Set(current[requestedTab].map(cleanPostId));
-        return { ...current, [requestedTab]: [...current[requestedTab], ...rows.filter(item => !existingIds.has(cleanPostId(item)))] };
+        const rowKey = (item: ProfileItem) => String(item.repostId || `${item.source || item.repostKind || ''}:${item.id}`);
+        const existingIds = new Set(current[requestedTab].map(rowKey));
+        return { ...current, [requestedTab]: [...current[requestedTab], ...rows.filter(item => { const key = rowKey(item); if (existingIds.has(key)) return false; existingIds.add(key); return true; })] };
       });
       setNextCursor(current => ({ ...current, [requestedTab]: nextCursorFrom(result) }));
     } catch (reason: any) {
-      if (paginationRequest.current === requestId && reason?.statusCode !== 499) toast.error(`Unable to load more ${requestedTab}`, reason?.message);
+      if (paginationRequest.current === requestId) toast.error(`Unable to load more ${requestedTab}`, reason?.message);
     } finally {
+      window.clearTimeout(timeout);
       paginationInFlight.current = false;
       setLoadingMore(false);
     }
@@ -359,20 +376,42 @@ export default function CreatorHubPage({ username }: { username?: string }) {
   };
   const quotePost = (target: ProfileItem) => { const kind = target.repostKind === 'reel' ? 'reel' : 'post'; const path = `/${kind === 'reel' ? 'reels' : 'post'}/${cleanPostId(target)}`; setRepostFor(undefined); openQuotePost({ kind, id: cleanPostId(target), url: `${location.origin}${path}`, path }); };
 
+  useEffect(() => {
+    const root = scrollRef.current;
+    const anchor = tabAnchor.current;
+    if (!root || !anchor || loading || authLoading || error) return;
+    const update = () => {
+      const safe = parseFloat(getComputedStyle(anchor).getPropertyValue('--profile-sticky-top')) || 0;
+      // Resolve env()/var() via the computed sticky top, which is expressed in px.
+      const nav = anchor.nextElementSibling;
+      const top = nav ? parseFloat(getComputedStyle(nav).top) || safe : safe;
+      setTabsPinned(anchor.getBoundingClientRect().top <= root.getBoundingClientRect().top + top + 1);
+    };
+    root.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    if (anchor.parentElement) resize?.observe(anchor.parentElement);
+    update();
+    return () => { root.removeEventListener('scroll', update); window.removeEventListener('resize', update); resize?.disconnect(); };
+  }, [authLoading, loading, error, profileId]);
+
   if (authLoading || loading) return <ProfileSkeleton />;
   if (error || !profile) return <ProfileFailure kind={error || 'error'} retry={() => void loadProfile()} />;
   const avatar = profile.avatarUrl || profile.profile?.avatarUrl || profile.avatar || '';
 
-  return <PullToRefresh onRefresh={refreshProfile} ariaLabel="Profile feed" className="profile-pull-refresh">
+  return <PullToRefresh onRefresh={refreshProfile} ariaLabel="Profile feed" className="profile-pull-refresh" scrollRef={scrollRef}>
     <main data-vanta-page="profile" className="profile-page">
     <ProfileHeader profile={profile} own={own} onFollow={() => { void follow(); }} onMessage={() => { void messageProfile(); }} onGift={() => { void openGift(profile); }} onCopy={() => { void copyProfile(); }} onPeople={setPeople} followPending={followPending} />
     {!own && <FollowerRewardGiftBox creatorUsername={profile.username} token={token} />}
-    <nav className="profile-tabs" aria-label="Profile content">{TABS.filter(item => !item.ownOnly || own).map(({ id, label, icon: Icon }) => <button key={id} className={tab === id ? 'active' : ''} aria-label={label} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}><Icon size={16} strokeWidth={tab === id ? 2.4 : 1.9} /><span className="tab-label">{label}</span></button>)}</nav>
-    <section className="profile-content" aria-live="polite">{contentLoading ? <ContentSkeleton /> : contentError ? <ContentError message={contentError} retry={() => setContentRetry(value => value + 1)} /> : <><ProfileContent tab={tab} rows={content[tab]} profile={profile} own={own} router={router} currentUserId={user?.id} onLike={item => void togglePost(item, 'like')} onSave={item => void togglePost(item, 'save')} onComment={item => router.push(tab === 'reels' || (tab === 'reposts' && item.repostKind === 'reel') ? `/reels/${encodeURIComponent(cleanPostId(item))}` : `/post/${encodeURIComponent(cleanPostId(item))}/reply`)} onGift={item => void openGift(item)} onDelete={item => void deletePost(item)} onShare={setRepostFor} onShareLink={item => { void navigator.clipboard?.writeText(`${location.origin}/${item.repostKind === 'reel' ? 'reels' : 'post'}/${cleanPostId(item)}`).then(() => toast.success('Link copied')).catch(() => toast.error('Could not copy link')); }} onFollow={() => { void follow(); }} onMore={setMoreFor} onCreate={own ? openPostModal : undefined} />{nextCursor[tab] && <div className="profile-load-more"><button className="profile-button" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Load more'}</button></div>}</>}</section>
-    <AnimatePresence>{giftFor && token && <GiftPicker gifts={gifts} balance={balance} recipient={{ id: profile.id, username: profile.username, fullName: profile.fullName || profile.displayName || profile.username, avatar }} token={token} videoId={giftFor.id !== profile.id && (tab === 'reels' || tab === 'reposts' || isVideoPost(giftFor)) ? cleanPostId(giftFor) : undefined} initialGift={null} onClose={() => { giftRequestRef.current += 1; setGiftFor(undefined); }} onSent={(remaining, _amount, _gift, quantity = 1) => { setBalance(remaining); const sent = giftFor; if (sent && sent.id !== profile.id) patchRow(cleanPostId(sent), { isGifted: true, tips: Number(sent.tips ?? sent.tipCount ?? sent.giftsReceived ?? sent.gifts ?? 0) + quantity, gifts: Number(sent.gifts ?? 0) + quantity }); }} />}{repostFor && token && <FeedPostRepostSheet close={() => setRepostFor(undefined)} repost={() => void repostPost(repostFor)} quote={() => quotePost(repostFor)} />}{moreFor && token && <FeedPostMoreSheet item={moreFor} download={canDownloadPostVideo(moreFor) ? () => void downloadPost(moreFor) : undefined} downloading={downloadingId === moreFor.id} share={destination => void sharePost(destination, moreFor)} isOwn={creatorOf(moreFor).id === user?.id} close={() => setMoreFor(undefined)} openProfile={() => { const creator = creatorOf(moreFor); setMoreFor(undefined); router.push(creator.username ? `/profile/${creator.username}` : '/profile'); }} save={() => { void togglePost(moreFor, 'save'); setMoreFor(undefined); }} remove={() => deletePost(moreFor)} />}</AnimatePresence>
+    <div ref={tabAnchor} className="profile-tab-anchor" aria-hidden="true" />
+    <div className={`profile-sticky-nav ${tabsPinned ? 'is-pinned' : ''}`}>
+    <div className="profile-compact-identity" aria-hidden={!tabsPinned}><strong>{profile.fullName || profile.displayName || profile.username}</strong><span>{formatCount(profile.stats?.posts ?? profile.stats?.totalPosts ?? profile.counts?.posts ?? profile._count?.posts)} posts</span></div>
+    <nav className="profile-tabs" aria-label="Profile content">{TABS.filter(item => !item.ownOnly || own).map(({ id, label, icon: Icon }) => <button key={id} className={tab === id ? 'active' : ''} aria-label={label} aria-current={tab === id ? 'page' : undefined} onClick={() => { if (id !== tab) { setContentLoading(true); setContentError(''); setTab(id); } }}><Icon size={16} strokeWidth={tab === id ? 2.4 : 1.9} /><span className="tab-label">{label}</span></button>)}</nav></div>
+    <section className="profile-content" aria-live="polite">{contentLoading || loadedEndpoint !== endpoint ? <ContentSkeleton /> : contentError ? <ContentError message={contentError} retry={() => setContentRetry(value => value + 1)} /> : <><ProfileContent tab={tab} rows={content[tab]} profile={profile} own={own} router={router} currentUserId={user?.id} onLike={item => void togglePost(item, 'like')} onSave={item => void togglePost(item, 'save')} onComment={item => router.push(tab === 'reels' || (tab === 'reposts' && item.repostKind === 'reel') ? `/reels/${encodeURIComponent(cleanPostId(item))}` : `/post/${encodeURIComponent(cleanPostId(item))}/reply`)} onGift={item => void openGift(item)} onDelete={item => void deletePost(item)} onShare={setRepostFor} onShareLink={item => { void navigator.clipboard?.writeText(`${location.origin}/${item.repostKind === 'reel' ? 'reels' : 'post'}/${cleanPostId(item)}`).then(() => toast.success('Link copied')).catch(() => toast.error('Could not copy link')); }} onFollow={() => { void follow(); }} onMore={setMoreFor} onCreate={own ? openPostModal : undefined} />{nextCursor[tab] && <div className="profile-load-more"><button className="profile-button" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Load more'}</button></div>}</>}</section>
+    <AnimatePresence>{giftFor && token && <GiftPicker gifts={gifts} balance={balance} recipient={{ id: profile.id, username: profile.username, fullName: profile.fullName || profile.displayName || profile.username, avatar }} token={token} videoId={giftFor.id !== profile.id && (tab === 'reels' || giftFor.repostKind === 'reel') ? cleanPostId(giftFor) : undefined} initialGift={null} onClose={() => { giftRequestRef.current += 1; setGiftFor(undefined); }} onSent={(remaining, _amount, _gift, quantity = 1) => { setBalance(remaining); const sent = giftFor; if (sent && sent.id !== profile.id) patchRow(cleanPostId(sent), { isGifted: true, tips: Number(sent.tips ?? sent.tipCount ?? sent.giftsReceived ?? sent.gifts ?? 0) + quantity, gifts: Number(sent.gifts ?? 0) + quantity }); }} />}{repostFor && token && <FeedPostRepostSheet close={() => setRepostFor(undefined)} repost={() => void repostPost(repostFor)} quote={() => quotePost(repostFor)} />}{moreFor && token && <FeedPostMoreSheet item={moreFor} download={canDownloadPostVideo(moreFor) ? () => void downloadPost(moreFor) : undefined} downloading={downloadingId === moreFor.id} share={destination => void sharePost(destination, moreFor)} isOwn={creatorOf(moreFor).id === user?.id} close={() => setMoreFor(undefined)} openProfile={() => { const creator = creatorOf(moreFor); setMoreFor(undefined); router.push(creator.username ? `/profile/${creator.username}` : '/profile'); }} save={() => { void togglePost(moreFor, 'save'); setMoreFor(undefined); }} remove={() => deletePost(moreFor)} />}</AnimatePresence>
     {people && <PeopleDialog kind={people} own={own} username={profile.username} token={token || undefined} currentUserId={user?.id} close={() => setPeople(null)} />}
     {unfollowOpen && <ConfirmDialog username={profile.username} onCancel={() => setUnfollowOpen(false)} onConfirm={() => { void follow(); }} />}
-    {deletePostFor && <DeleteDialog label={tab === 'reels' ? 'Reel' : 'Post'} onCancel={() => setDeletePostFor(undefined)} onConfirm={() => { void confirmDeletePost(); }} />}
+    {deletePostFor && <DeleteDialog label={tab === 'reels' || deletePostFor.repostKind === 'reel' ? 'Reel' : 'Post'} onCancel={() => setDeletePostFor(undefined)} onConfirm={() => { void confirmDeletePost(); }} />}
     </main>
   </PullToRefresh>;
 }
