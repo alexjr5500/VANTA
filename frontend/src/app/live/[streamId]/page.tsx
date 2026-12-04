@@ -15,6 +15,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import chrome from '@/components/live/liveRoomChrome.module.css';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { useParams, useRouter } from 'next/navigation';
 import {
@@ -242,6 +243,13 @@ export default function LiveViewerPage() {
   const [joinNotice, setJoinNotice] = useState<{ id: string; username: string; joined: boolean } | null>(null);
   const [pinnedMessage, setPinnedMessage] = useState<{ id: string; username: string | null; message: string } | null>(null);
   const [actionFor, setActionFor] = useState<ChatMessage | null>(null);
+  useEffect(() => {
+    if (sheet !== 'none' || guestInvitation || actionFor) {
+      if (document.activeElement instanceof HTMLTextAreaElement || document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+      setChatEditing(false);
+      setEmojiOpen(false);
+    }
+  }, [sheet, guestInvitation, actionFor]);
   const [reportBusy, setReportBusy] = useState(false);
 
   const socketRef = useRef<Socket | null>(null);
@@ -1162,7 +1170,9 @@ const sendComment = useCallback(() => {
       </div>
 
       {guestInvitation && (
-        <div role="dialog" aria-label="Guest invitation" className="absolute inset-x-4 top-1/3 z-[90] rounded-2xl border border-[#D6A83F]/30 bg-black/95 p-4 text-white">
+        <div className={chrome.dialog}>
+        <div className="absolute inset-0 bg-black/60" aria-hidden="true" />
+        <div role="dialog" aria-modal="true" aria-label="Guest invitation" className={cn(chrome.dialogPanel, "relative w-full max-w-[360px] rounded-2xl border border-[#D6A83F]/30 bg-black/95 p-4 text-white")}>
           <p className="text-base font-semibold">Join the live stage?</p>
           <p className="mt-2 text-sm text-white/70">@{guestInvitation.host?.username || 'Host'} invited you to share your camera and microphone. You can decline and keep watching.</p>
           <div className="mt-4 flex gap-2">
@@ -1170,12 +1180,14 @@ const sendComment = useCallback(() => {
             <button type="button" disabled={inviteBusy} onClick={() => void answerGuestInvitation(true)} className="flex-1 rounded-xl bg-[#D6A83F] py-2 text-sm font-bold text-black">Accept</button>
           </div>
         </div>
+        </div>
       )}
 
       {/* Gift animations from any viewer */}
       <GiftAnimationOverlay events={giftAnimations} live />
 
-      <header className="absolute inset-x-0 top-0 z-30 px-3 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+8px)]">
+      <div className={chrome.chrome} aria-label="Live room controls">
+      <header className={chrome.header}>
         <div className="flex min-w-0 items-center gap-2">
           <button type="button" onClick={() => router.push(`/profile/${stream.host.username}`)} aria-label={`View ${stream.host.username}'s profile`} className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-white/10 bg-black/65 p-1.5 text-left focus-visible:outline focus-visible:outline-[#D6A83F]">
             <span className="shrink-0"><Avatar userId={stream.host.id} src={stream.host.avatar} alt={stream.host.username} size="sm" /></span>
@@ -1194,28 +1206,32 @@ const sendComment = useCallback(() => {
         {isConnecting && <div role="status" aria-live="polite" className="mt-2 flex justify-center"><span className="inline-flex items-center gap-2 rounded-full border border-[#D6A83F]/30 bg-black/80 px-3 py-1.5 text-xs font-semibold text-[#F2C75C]"><Loader2 size={13} className="motion-safe:animate-spin" /> Reconnecting…</span></div>}
       </header>
 
+      <div className={chrome.dock}>
+      <div className={chrome.activity}>
+      <div className={chrome.feedColumn}>
       {/* Pinned message (compact overlay above the live chat) */}
       <AnimatePresence>
-        {pinnedMessage && !chatEditing && sheet === 'none' && (
+        {pinnedMessage && !chatEditing && !emojiOpen && !guestInvitation && sheet === 'none' && (
           <motion.div
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            className="pointer-events-none absolute bottom-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+var(--vanta-kb,0px)+min(24dvh,176px)+80px)] left-3 right-[68px] z-20 max-w-[400px] rounded-xl border border-[#D6A83F]/25 bg-black/75 px-3 py-1.5"
+            className="pointer-events-none shrink-0 min-w-0 rounded-xl border border-[#D6A83F]/25 bg-black/75 px-3 py-1.5 [overflow-wrap:anywhere]"
           >
             <span className="flex items-start gap-1.5 text-[11px] leading-snug">
               <Pin size={11} className="mt-0.5 shrink-0 text-[#D6A83F]" />
-              <span><b className="text-[#F2C75C]">{pinnedMessage.username || 'host'}</b> <span className="text-white/90">{renderTextWithLinks(pinnedMessage.message, 'linkify', { mentions: true, hashtags: true })}</span></span>
+              <span className="min-w-0 line-clamp-2"><b className="text-[#F2C75C]">{pinnedMessage.username || 'host'}</b> <span className="text-white/90">{renderTextWithLinks(pinnedMessage.message, 'linkify', { mentions: true, hashtags: true })}</span></span>
             </span>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Floating live chat feed — real messages with an enter/stay/fade lifecycle */}
-      <LiveChatFeed key={streamId} messages={messages} hostId={stream.host.id} hidden={chatEditing || sheet !== 'none'} />
+      <LiveChatFeed key={streamId} messages={messages} hostId={stream.host.id} hidden={chatEditing || sheet !== 'none' || emojiOpen || !!guestInvitation} />
+      </div>
 
       {/* Bottom-right: floating glass action cluster */}
-      <div className={cn("absolute bottom-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+var(--vanta-kb,0px)+72px)] right-3 z-20 flex flex-col items-center gap-2", (chatEditing || sheet !== "none") && "hidden")}>
+      <div className={cn(chrome.rail, (chatEditing || sheet !== "none" || emojiOpen || !!guestInvitation) && "!hidden")}>
         <RailButton onPress={() => sendReaction('❤️')} label="Like">
           <Heart size={20} />
         </RailButton>
@@ -1230,8 +1246,9 @@ const sendComment = useCallback(() => {
         </RailButton>
       </div>
 
+      </div>
       {/* Bottom composer — always available, keyboard-aware */}
-      {sheet === 'none' && <div className="absolute inset-x-2.5 bottom-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+var(--vanta-kb,0px)+8px)] z-30">
+      {sheet === 'none' && !guestInvitation && <div className={chrome.composer}>
         <AnimatePresence>
           {emojiOpen && (
             <motion.div
@@ -1239,11 +1256,11 @@ const sendComment = useCallback(() => {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 8, scale: 0.98 }}
               transition={{ duration: 0.16 }}
-              className="live-glass-strong absolute bottom-[calc(100%+8px)] left-1/2 w-fit max-w-full -translate-x-1/2 rounded-2xl p-2"
+              className="live-glass-strong absolute bottom-[calc(100%+8px)] left-1/2 w-full max-w-[304px] -translate-x-1/2 rounded-2xl p-2"
               role="toolbar"
               aria-label="Emoji picker"
             >
-              <div className="grid grid-cols-8 gap-1">
+              <div className={chrome.emojiGrid}>
                 {EMOJI_PALETTE.map((e) => (
                   <button key={e} type="button" disabled={chatPaused} onClick={() => setComment((c) => (c + e).slice(0, 500))} aria-label={`Add ${e} to message`} className="grid h-9 w-9 place-items-center rounded-lg text-lg transition hover:bg-white/10 active:scale-90">
                     {e}
@@ -1296,17 +1313,19 @@ const sendComment = useCallback(() => {
         </div>
         </div>
       </div>}
+      </div>
+      </div>
       {/* Viewers sheet */}
       <AnimatePresence>
         {sheet === 'viewers' && (
-          <div className="absolute inset-0 z-[80] flex items-end" onClick={() => setSheet('none')}>
+          <div className={chrome.sheet} onClick={() => setSheet('none')}>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-black/60" />
             <motion.div
               initial={{ y: 40, opacity: 0.6 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 40, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative mx-auto max-h-[min(55dvh,var(--vanta-vh,100dvh))] w-full max-w-lg rounded-t-3xl border-t border-white/10 bg-[#101013] pb-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+12px)] text-white"
+              role="dialog" aria-modal="true" aria-label="Viewers" className={cn(chrome.sheetPanel, "relative mx-auto w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/10 bg-[#101013] pb-[calc(var(--vanta-visible-safe-bottom,env(safe-area-inset-bottom))+12px)] text-white")}
             >
               <div className="mx-auto mb-1 mt-2 h-1 w-10 rounded-full bg-white/20" />
               <div className="flex items-center justify-between px-4 py-2">
@@ -1333,7 +1352,7 @@ const sendComment = useCallback(() => {
 {/* Chat sheet */}
       <AnimatePresence>
         {sheet === 'chat' && (
-          <div className="absolute inset-0 z-[80] flex items-end" onClick={() => setSheet('none')}>
+          <div className={chrome.sheet} onClick={() => setSheet('none')}>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-black/60" />
             <motion.div
               initial={{ y: 60, opacity: 0.6 }}
@@ -1341,7 +1360,7 @@ const sendComment = useCallback(() => {
               exit={{ y: 60, opacity: 0 }}
               transition={{ type: 'spring', damping: 28, stiffness: 320 }}
               onClick={(e) => e.stopPropagation()}
-              role="dialog" aria-modal="true" aria-label="Live chat" className="relative mx-auto mb-[var(--vanta-kb,0px)] flex h-[min(64dvh,calc(var(--vanta-vh,100dvh)-12px))] min-h-0 w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-[#0d0d0f] pb-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+8px)] text-white"
+              role="dialog" aria-modal="true" aria-label="Live chat" className={cn(chrome.sheetPanel, "relative mx-auto flex h-[min(70dvh,var(--vanta-vh,100dvh))] min-h-0 w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-[#0d0d0f] pb-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+8px)] text-white")}
             >
               <div className="mx-auto mb-1 mt-2 h-1 w-10 rounded-full bg-white/20" />
               <div className="flex items-center justify-between px-4 pb-2">
@@ -1403,14 +1422,14 @@ const sendComment = useCallback(() => {
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0 }}
-                    className="absolute bottom-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+76px)] right-4 z-20 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/60 px-3 py-1.5 text-[11px] font-semibold text-white shadow-lg"
+                    className="mr-3 mt-1 inline-flex min-h-8 shrink-0 self-end items-center gap-1 rounded-full border border-white/15 bg-black/60 px-3 py-1.5 text-[11px] font-semibold text-white"
                   >
                     New messages <ArrowDown size={13} />
                   </motion.button>
                 )}
               </AnimatePresence>
 
-              <div className="mt-2 flex items-center gap-2 px-3 pt-1">
+              <div className="mt-2 flex shrink-0 items-center gap-2 px-3 pt-1">
                 <button type="button" onClick={() => sendReaction('❤️')} aria-label="Send heart" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/12 bg-black/55 text-lg shadow-md transition active:scale-110">❤️</button>
                 <input
                   value={comment}
@@ -1434,7 +1453,7 @@ const sendComment = useCallback(() => {
 {/* Report message dialog */}
       <AnimatePresence>
         {actionFor && (
-          <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4" onClick={() => setActionFor(null)}>
+          <div className={cn(chrome.dialog, "bg-black/60")} onClick={() => setActionFor(null)}>
             <motion.div
               className="w-full max-w-sm rounded-2xl border border-white/[0.08] bg-[#161618] p-4"
               initial={{ opacity: 0, scale: 0.96 }}
@@ -1461,7 +1480,7 @@ const sendComment = useCallback(() => {
       {/* More sheet */}
       <AnimatePresence>
         {sheet === 'more' && (
-          <div className="absolute inset-0 z-[80] flex items-end" onClick={() => setSheet('none')}>
+          <div className={chrome.sheet} onClick={() => setSheet('none')}>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-black/55" />
             <motion.div
               initial={{ y: 60, opacity: 0.6 }}
@@ -1469,7 +1488,7 @@ const sendComment = useCallback(() => {
               exit={{ y: 60, opacity: 0 }}
               transition={{ type: 'spring', damping: 28, stiffness: 320 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative mx-auto max-h-[calc(var(--vanta-vh,100dvh)-12px)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/10 bg-[#101013] px-4 pb-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+12px)] pt-2 text-white shadow-2xl"
+              role="dialog" aria-modal="true" aria-label="More options" className={cn(chrome.sheetPanel, "relative mx-auto w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/10 bg-[#101013] px-4 pb-[calc(var(--vanta-visible-safe-bottom,env(safe-area-inset-bottom))+12px)] pt-2 text-white shadow-2xl")}
             >
               <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20" />
               <div className="flex items-center justify-between">
@@ -1604,7 +1623,7 @@ function LiveChatFeed({ messages, hostId, hidden }: { messages: ChatMessage[]; h
   if (hidden || !visible.length) return null;
   return (
     <div
-      className="pointer-events-none absolute bottom-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+var(--vanta-kb,0px)+72px)] left-3 right-[68px] z-20 flex max-h-[min(24dvh,176px)] max-w-[400px] flex-col justify-end gap-1.5 overflow-hidden"
+      className={chrome.feed}
       aria-live="polite"
       aria-label="Live chat feed"
     >

@@ -16,6 +16,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import chrome from '@/components/live/liveRoomChrome.module.css';
+import HostLiveChatHistory from '@/components/live/HostLiveChatHistory';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import {
@@ -103,6 +105,7 @@ type SheetId =
   | 'category'
   | 'guests'
   | 'guest-settings'
+  | 'chat'
   | 'goal'
   | 'more'
   | 'end';
@@ -311,6 +314,10 @@ export default function GoLivePage() {
   const [guestStage, setGuestStage] = useState<GuestStage>({ guests: [], pending: [], guestCount: 0, guestLimit: 4, allowGuests: true });
   const [guestRequest, setGuestRequest] = useState<GuestUser | null>(null);
   const [inviteCandidates, setInviteCandidates] = useState<GuestUser[]>([]);
+  const [inviteSending, setInviteSending] = useState<string[]>([]);
+  useEffect(() => {
+    if (sheet !== 'none' || guestRequest) { hostChatRef.current?.blur(); setChatEditing(false); setChatOpen(false); }
+  }, [sheet, guestRequest]);
 
   const phaseRef = useRef<Phase>('IDLE');
   const streamIdRef = useRef<string | null>(null);
@@ -840,11 +847,13 @@ export default function GoLivePage() {
     const sid = streamIdRef.current;
     const socket = hostSocketRef.current;
     if (!sid || !socket?.connected) { toast.error('Invitation', 'Live chat is reconnecting.'); return; }
+    setInviteSending(prev => [...prev, viewerId]);
     try {
       const result = await socket.timeout(5000).emitWithAck('guest_invite', { streamId: sid, viewerId });
       if (!result?.ok) throw new Error(result?.error || 'Invitation failed');
       toast.info('Invitation sent', 'The viewer can accept or decline.');
     } catch (error: any) { toast.error('Invitation', error?.message || 'Try again.'); }
+    finally { setInviteSending(prev => prev.filter(id => id !== viewerId)); }
   }, [toast]);
 
   // ---- Host guest-stage actions (backed by the real guest socket flow) ----
@@ -1251,8 +1260,8 @@ export default function GoLivePage() {
         </section>
       )}
       {isLiveRoom && (
-        <div className="absolute inset-0 z-20 flex flex-col" aria-label="Live room">
-          <header className="shrink-0 px-3 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+8px)]">
+        <div className={chrome.chrome} aria-label="Live room">
+          <header className={chrome.header}>
             <div className="flex min-w-0 items-center gap-2">
               <button type="button" onClick={() => router.replace(`/profile/${user?.username || ''}`)} aria-label="Your profile" className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-white/10 bg-black/65 p-1.5 text-left focus-visible:outline focus-visible:outline-[#D6A83F]">
                 <span className="shrink-0"><Avatar src={avatar} alt={displayName} size="sm" /></span>
@@ -1277,15 +1286,15 @@ export default function GoLivePage() {
             {lkReconnecting && <div role="status" className="mt-2 flex justify-center"><span className="inline-flex items-center gap-1.5 rounded-full border border-[#D6A83F]/30 bg-black/80 px-3 py-1.5 text-xs font-semibold text-[#F2C75C]"><Loader2 size={13} className="motion-safe:animate-spin" /> Reconnecting…</span></div>}
           </header>
 
-          {/* Bottom-left: host chat layer (over the video) */}
-          <div className="pointer-events-none absolute inset-x-3 bottom-[calc(var(--vanta-kb,0px)+var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+8px)] z-10">
-            {chatLines.length > 0 && !chatEditing && (
-              <div className="mb-2 mr-16 max-h-[min(22dvh,132px)] space-y-1 overflow-hidden">
+          <div className={chrome.dock}>
+            <div className={chrome.activity}>
+              <div className={chrome.feedColumn}>            {chatLines.length > 0 && !chatEditing && sheet === 'none' && (
+              <div className={chrome.feed} aria-label="Recent live chat">
                 {chatLines.slice(-4).map((line) =>
                   line.kind === 'system' ? (
                     <p key={line.id} className="text-[11px] font-medium text-white/60 drop-shadow">{line.message}</p>
                   ) : (
-                    <p key={line.id} className="truncate text-[12px] leading-snug text-white/95 drop-shadow-md">
+                    <p key={line.id} className="line-clamp-2 break-words rounded-xl bg-black/65 px-2.5 py-1.5 text-[13px] leading-snug text-white/95 [overflow-wrap:anywhere]">
                       <span className="font-bold text-[#F2C75C]">{line.user?.username || 'Viewer'}: </span>
                       <span className="text-white/90">{renderTextWithLinks(line.message, 'linkify', { mentions: true, hashtags: true })}</span>
                     </p>
@@ -1293,7 +1302,21 @@ export default function GoLivePage() {
                 )}
               </div>
             )}
-            {chatOpen ? (
+</div>
+          <div className={cn(chrome.rail, (chatEditing || sheet !== 'none') && '!hidden')}>
+            <LiveAction onPress={() => setSheet('chat')} label="Chat" badge={chatLines.length}>
+              <MessageCircle size={20} />
+            </LiveAction>
+            <LiveAction onPress={() => setSheet('guests')} label="Guests" badge={guestStage.guestCount + guestStage.pending.length}>
+              <Users size={20} />
+            </LiveAction>
+            <LiveAction onPress={() => setSheet('more')} label="More">
+              <EllipsisH />
+            </LiveAction>
+          </div>
+            </div>
+            <div className={chrome.composer}>
+            {sheet === 'none' && (chatOpen ? (
               <div className="pointer-events-auto relative flex min-h-12 items-center gap-2 rounded-2xl border border-white/15 bg-black/80 py-1 pl-3 pr-1">
                 <div className="absolute bottom-full left-0 right-0 mb-2 z-[90]"><MentionSuggestions mention={hostMentions} className="rounded-2xl" /></div>
                 <MentionTextarea
@@ -1337,21 +1360,8 @@ export default function GoLivePage() {
                 <MessageSquare size={15} />
                 {chatPaused ? 'Chat paused' : 'Chat with your viewers…'}
               </button>
-            )}
-          </div>
-
-          {/* Bottom-right: circular control rail — Share lives in “More”; the rail is
-              docked above the composer so the bottom chat composer is never covered */}
-          <div className={cn("absolute bottom-[calc(var(--vanta-kb,0px)+var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+68px)] right-3 z-10 flex flex-col items-center gap-2", (chatEditing || sheet !== "none") && "hidden")}>
-            <LiveAction onPress={() => { if (chatOpen) { hostChatRef.current?.blur(); setChatEditing(false); } setChatOpen((v) => !v); }} label="Chat" badge={chatLines.length} active={chatOpen}>
-              <MessageCircle size={20} />
-            </LiveAction>
-            <LiveAction onPress={() => setSheet('guests')} label="Guests" badge={guestStage.guestCount + guestStage.pending.length}>
-              <Users size={20} />
-            </LiveAction>
-            <LiveAction onPress={() => setSheet('more')} label="More">
-              <EllipsisH />
-            </LiveAction>
+            ))}
+            </div>
           </div>
         </div>
       )}
@@ -1520,7 +1530,7 @@ export default function GoLivePage() {
       {/* Guest request — premium accept/decline modal (real socket flow) */}
       <AnimatePresence>
         {guestRequest && (
-          <div className="absolute inset-0 z-[90] flex items-center justify-center px-6" onClick={() => setGuestRequest(null)}>
+          <div className={chrome.dialog} onClick={() => setGuestRequest(null)}>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-black/70" />
             <motion.div
               initial={{ opacity: 0, scale: 0.92, y: 12 }}
@@ -1528,7 +1538,7 @@ export default function GoLivePage() {
               exit={{ opacity: 0, scale: 0.95, y: 8 }}
               transition={{ type: 'spring', damping: 26, stiffness: 340 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-[320px] overflow-hidden rounded-3xl border border-white/10 bg-[#121216]/97 p-5 text-center shadow-2xl"
+              role="dialog" aria-modal="true" aria-label="Guest request" className={cn(chrome.dialogPanel, "relative w-full max-w-[360px] rounded-3xl border border-white/10 bg-[#121216]/97 p-5 text-center shadow-2xl")}
             >
               <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#D6A83F]/15 to-transparent" />
               <div className="relative flex flex-col items-center">
@@ -1571,7 +1581,7 @@ export default function GoLivePage() {
           ********************************************************************* */}
       <AnimatePresence>
         {sheet !== 'none' && (
-          <div className="absolute inset-0 z-[80] flex items-end" onClick={() => setSheet('none')}>
+          <div className={chrome.sheet} onClick={() => setSheet('none')}>
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -1584,7 +1594,7 @@ export default function GoLivePage() {
               exit={{ y: 60, opacity: 0 }}
               transition={{ type: 'spring', damping: 28, stiffness: 320 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative mx-auto max-h-[calc(var(--vanta-vh,100dvh)-24px)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/10 bg-[#101013] px-4 pb-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+12px)] pt-3 text-white shadow-xl"
+              role="dialog" aria-modal="true" aria-label={sheetTitle(sheet)} className={cn(chrome.sheetPanel, "relative mx-auto w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/10 bg-[#101013] px-4 pb-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+12px)] pt-3 text-white shadow-xl")}
             >
               <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20" />
               <div className="flex items-center justify-between">
@@ -1594,6 +1604,11 @@ export default function GoLivePage() {
                 </button>
               </div>
 
+              {sheet === 'chat' && (
+                <HostLiveChatHistory lines={chatLines.map(line => ({ id: line.id, body: line.kind === 'system'
+                  ? <span className="text-white/60">{line.message}</span>
+                  : <><b className="text-[#F2C75C]">{line.user?.username || 'Viewer'}: </b><span className="text-white/90">{renderTextWithLinks(line.message, 'linkify', { mentions: true, hashtags: true })}</span></> }))} />
+              )}
               {sheet === 'settings' && (
                 <div className="mt-3 space-y-1.5">
                   <SettingRow
@@ -1747,7 +1762,7 @@ export default function GoLivePage() {
               )}
 
               {sheet === 'guests' && (
-                <div className="mt-3 max-h-[52vh] space-y-3 overflow-y-auto pb-2">
+                <div className="mt-3 space-y-3 pb-2">
                   <button type="button" onClick={() => setSheet('guest-settings')} className="flex w-full items-center gap-3 rounded-2xl border border-[#D6A83F]/25 bg-[#D6A83F]/[0.08] px-3 py-3 text-left transition hover:bg-[#D6A83F]/[0.12]">
                     <span className="grid h-9 w-9 place-items-center rounded-full bg-[#D6A83F]/15 text-[#F2C75C]"><Settings size={16} /></span>
                     <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-white">Guest settings</span><span className="block text-[11px] text-white/45">Control who can join your stage</span></span>
@@ -1765,7 +1780,7 @@ export default function GoLivePage() {
                         {guestStage.guests.map((g) => (
                           <div key={g.id} className="flex items-center gap-3 rounded-2xl bg-white/[0.04] px-3 py-2">
                             <Avatar src={g.avatar} alt={g.username} size="sm" />
-                            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-white/90">@{g.username}</span>
+                            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-white/90">@{g.username}</span><span className="block text-[11px] text-white/50">{stageGuests.some(p => p.id === g.id) ? "On stage" : "Connecting"}</span></span>
                             <button
                               type="button"
                               onClick={() => removeGuest(g.id)}
@@ -1818,7 +1833,7 @@ export default function GoLivePage() {
                         <div key={g.id} className="mb-1.5 flex items-center gap-3 rounded-2xl bg-white/[0.04] px-3 py-2">
                           <Avatar src={g.avatar} alt={g.username} size="sm" />
                           <span className="min-w-0 flex-1 truncate text-sm font-semibold text-white/90">@{g.username}</span>
-                          <button type="button" onClick={() => void inviteGuest(g.id)} className="rounded-full bg-[#D6A83F] px-3 py-1 text-xs font-bold text-black">Invite</button>
+                          <button type="button" disabled={inviteSending.includes(g.id)} onClick={() => void inviteGuest(g.id)} className="min-h-11 shrink-0 rounded-full bg-[#D6A83F] px-4 text-xs font-bold text-black disabled:opacity-50">{inviteSending.includes(g.id) ? "Sending…" : "Invite"}</button>
                         </div>
                       ))}
                     </div>
@@ -1894,6 +1909,7 @@ function sheetTitle(id: SheetId): string {
     case 'settings': return 'Live settings';
     case 'category': return 'Choose a category';
     case 'guests': return 'Guests';
+    case 'chat': return 'Live chat';
     case 'guest-settings': return 'Guest settings';
     case 'goal': return 'Set a LIVE goal';
     case 'more': return 'More options';
