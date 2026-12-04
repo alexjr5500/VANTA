@@ -3858,7 +3858,31 @@ html.light :is(.vanta-messaging-theme,.vanta-direct-info-shell,.vanta-call-scree
 .vanta-direct-input-row > :is(.vanta-composer-attachment,.vanta-composer-emoji) { color: var(--chat-muted); background: transparent; }
 .vanta-direct-chat .vanta-direct-primary-action { background: var(--chat-accent); color: var(--active-foreground); }
 .vanta-direct-chat .vanta-direct-primary-action:hover { background: var(--active-bright); }
-.vanta-direct-chat .chat-bubble-text { padding: 2px 3px; font-size: 15px; border-radius: var(--chat-radius); overflow-wrap: anywhere; }
+.vanta-direct-chat .vanta-direct-message-item { margin-top: 8px; }
+.vanta-direct-chat .vanta-direct-message-run { margin-top: 3px; }
+.vanta-direct-chat .vanta-direct-message-item:first-child { margin-top: 0; }
+.vanta-direct-chat .vanta-direct-date-divider { margin-block: 10px; }
+.vanta-direct-chat .chat-bubble-text {
+  padding: 2px;
+  font-size: 15px;
+  border-radius: var(--chat-radius);
+  overflow-wrap: anywhere;
+  box-shadow: none;
+}
+.vanta-direct-chat .vanta-direct-message-meta {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px 4px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  color: var(--chat-muted);
+}
+.vanta-direct-chat .vanta-bubble-own .vanta-direct-message-meta { color: rgba(255,255,255,.88); }
+.vanta-direct-chat .vanta-direct-call-record .vanta-chat-call-summary { color: inherit; }
+.vanta-direct-chat .vanta-direct-call-record .vanta-chat-call-summary svg { color: var(--chat-accent-ink); }
+.vanta-direct-chat .vanta-bubble-own.vanta-direct-call-record .vanta-chat-call-summary svg { color: #fff; }
 .vanta-direct-chat .chat-bubble-text > p { line-height: 1.45; }
 .vanta-direct-chat .vanta-bubble-peer { background: var(--chat-peer); color: var(--chat-ink); }
 .vanta-direct-chat .vanta-bubble-own { background: linear-gradient(135deg,#5c54d9,#2989de); color: #fff; }
