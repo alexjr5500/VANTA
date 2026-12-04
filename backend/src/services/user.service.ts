@@ -406,8 +406,8 @@ export class UserService {
             profile: { select: { avatarUrl: true } },
           },
         },
-        likes: { where: { userId: viewerId }, select: { id: true } },
-        saves: { where: { userId: viewerId }, select: { id: true } },
+        likes: viewerId ? { where: { userId: viewerId }, select: { id: true } } : false,
+        saves: viewerId ? { where: { userId: viewerId }, select: { id: true } } : false,
         _count: { select: { likes: true, comments: true } },
       },
     });
@@ -510,7 +510,7 @@ export class UserService {
         ...item,
         source: 'post-media',
         url: item.mediaUrl,
-        type: /\\.(mp4|webm|mov|m4v|ogv|m3u8)(?:\\?.*)?$/i.test(String(item.mediaUrl || '')) ? 'video' : 'image',
+        type: /\.(mp4|webm|mov|m4v|ogv|m3u8)(?:[?#].*)?$/i.test(String(item.mediaUrl || '')) ? 'video' : 'image',
       })),
     ].sort((a: any, b: any) => {
       const timeDifference = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
@@ -548,7 +548,7 @@ export class UserService {
 
   async getUserLikes(userId: string, cursor?: string, limit: number = 10) {
     const likes = await prisma.postLike.findMany({
-      where: { userId },
+      where: { userId, post: { moderationRemovedAt: null } },
       orderBy: { createdAt: 'desc' },
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
