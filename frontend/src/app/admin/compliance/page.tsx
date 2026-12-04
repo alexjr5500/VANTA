@@ -89,12 +89,15 @@ export default function AdminCompliancePage() {
           break;
         }
         case 'audit-logs':
+          if (user?.role === 'MODERATOR') break;
           setAuditLogs(await adminComplianceApi.getAuditLogs({ limit: 100 }));
           break;
         case 'transparency':
+          if (user?.role === 'MODERATOR') break;
           setTransparency(await adminComplianceApi.getTransparencyMetrics('MONTHLY'));
           break;
         case 'policies':
+          if (user?.role === 'MODERATOR') break;
           setPolicies(await adminComplianceApi.getPolicies());
           break;
         default:
@@ -106,7 +109,7 @@ export default function AdminCompliancePage() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [activeTab, showToast]);
+  }, [activeTab, showToast, user?.role]);
 
   useEffect(() => {
     if (!token) {
@@ -120,7 +123,7 @@ export default function AdminCompliancePage() {
     // Reports are stored in the backend database. Poll the protected admin
     // endpoint while this queue is open so new submissions and status changes
     // appear without requiring a manual refresh.
-    const interval = window.setInterval(() => { void loadTabData(true); }, 5000);
+    const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void loadTabData(true); }, 5000);
     return () => window.clearInterval(interval);
   }, [token, activeTab, loadTabData]);
 
@@ -139,10 +142,10 @@ export default function AdminCompliancePage() {
     : tabs;
 
   return (
-    <div className="min-h-screen pb-24 ">
+    <div className="min-w-0 pb-6">
       <div className="max-w-7xl mx-auto space-y-6">
         {/* Header */}
-        <div className="glass rounded-[32px] p-6 shadow-card">
+        <div className="glass rounded-[32px] p-3 sm:p-6 shadow-card">
           <div className="flex items-center gap-3 mb-2">
             <Shield size={22} className="text-[#c8c8cc]" />
             <p className="text-[11px] uppercase tracking-[0.3em] text-gray-400">Admin</p>
@@ -159,7 +162,7 @@ export default function AdminCompliancePage() {
         {success && <div role="status" className="bg-emerald-500/10 border border-emerald-500/40 text-emerald-300 text-sm p-4 rounded-2xl">{success}</div>}
 
         {/* Tab Navigation */}
-        <div className="flex overflow-x-auto gap-2 pb-2 scrollbar-hide">
+        <div className="flex flex-wrap gap-2 pb-2">
           {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             return (
@@ -182,7 +185,7 @@ export default function AdminCompliancePage() {
         </div>
 
         {/* Content */}
-        <div className="glass rounded-[28px] p-6 shadow-card">
+        <div className="glass rounded-[28px] min-w-0 p-3 sm:p-6 shadow-card">
           {loading ? (
             <div role="status" aria-label="Loading compliance data" aria-busy="true" className="flex items-center justify-center py-16">
               <div className="animate-spin rounded-full h-8 w-8 border-2 border-[#a8a8ac] border-t-transparent" />
@@ -202,9 +205,9 @@ export default function AdminCompliancePage() {
       case 'appeals': return renderAppeals();
       case 'copyright': return renderCopyright();
       case 'child-safety': return renderChildSafety();
-      case 'audit-logs': return renderAuditLogs();
-      case 'transparency': return renderTransparency();
-      case 'policies': return renderPolicies();
+      case 'audit-logs': return user?.role === 'MODERATOR' ? null : renderAuditLogs();
+      case 'transparency': return user?.role === 'MODERATOR' ? null : renderTransparency();
+      case 'policies': return user?.role === 'MODERATOR' ? null : renderPolicies();
       default: return null;
     }
   }
@@ -276,7 +279,7 @@ export default function AdminCompliancePage() {
               <p className="text-xs text-gray-300">Copyright Claims</p>
             </button>
             <button
-              onClick={() => setActiveTab('audit-logs')}
+              onClick={() => { if (user?.role !== 'MODERATOR') setActiveTab('audit-logs'); }} disabled={user?.role === 'MODERATOR'}
               className="p-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-left"
             >
               <Activity size={18} className="text-[#c8c8cc] mb-1" />
