@@ -76,6 +76,18 @@ describe('Direct messaging in-flow layout contract', () => {
     expect(css).toMatch(/\.vanta-direct-latest-button\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;[^}]*box-shadow:\s*none;/);
   });
 
+  it('uses compact chat search and clears pending requests when returning to compose', () => {
+    expect(chat).toContain('role="search" aria-label="Search conversation"');
+    expect(chat).toContain('messageSearchAbortRef.current?.abort()');
+    expect(chat).toContain('messageSearchAbortRef.current === controller && activeConversationRef.current === conversationId');
+    expect(chat).toContain("messageSearchOpen && (searchingMessages || messageSearchOutcome !== 'idle')");
+    expect(chat).toContain('if (messageSearchOpen) closeMessageSearch();');
+    expect(chat).toContain('No matching messages');
+    expect(css).toContain('.vanta-messaging-theme .vanta-chat-search-form:focus-within');
+    expect(css).toMatch(/\.vanta-messaging-theme \.vanta-direct-input-row textarea:focus\s*\{[^}]*outline:\s*none;[^}]*box-shadow:\s*none;/);
+    expect(css).toContain('@media (forced-colors: active)');
+  });
+
   it('keeps direct selection row geometry stable and excludes pending messages', () => {
     expect(chat).toContain("activeConv.type === 'direct' ? 'vanta-direct-selectable'");
     expect(chat).toContain("activeConv.type === 'direct' ? 'vanta-direct-selection-indicator' : 'left-2.5'");
