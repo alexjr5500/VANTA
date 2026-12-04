@@ -577,10 +577,10 @@ function PlanManager({
                 {p.isActive ? 'Active' : 'Inactive'}
               </span>
             </div>
-            <div className="flex items-center gap-3 text-xs text-gray-400">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400">
               <span>${Number(p.price || 0).toFixed(2)} {p.currency || 'USD'}</span>
               <span>{p.durationMonths} mo</span>
-              <span className="text-[#d9a83f]">{p.badgeType || 'GOLD'}</span>
+              <span className="text-[#d9a83f]">{p.badgeType === 'BLUE' || p.badgeType === 'GOLD' ? p.badgeType : 'Unspecified'}</span>
             </div>
             {p.description && <p className="text-[11px] text-gray-500 mt-2">{p.description}</p>}
           </div>
@@ -595,7 +595,7 @@ function PlanManager({
         <h3 className="text-sm font-bold text-white mb-3">Create Plan</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input label="Plan name" value={name} onChange={setName} placeholder="e.g. Gold Badge — 12 months" />
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2">
             <LabeledInput label="Months" type="number" value={durationMonths} onChange={(v) => setDurationMonths(Number(v) || 1)} />
             <LabeledInput label="Price (USD)" type="number" value={price} onChange={(v) => setPrice(Number(v) || 0)} />
             <div>
