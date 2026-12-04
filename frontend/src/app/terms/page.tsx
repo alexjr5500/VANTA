@@ -53,15 +53,15 @@ export default function TermsPage() {
       <PageHeader sticky bleed title="Terms of Service" back />
       <main className="w-full px-4 pb-16 pt-5 sm:px-6 lg:px-8">
         <div className="w-full border-b border-white/[0.08] pb-6">
-          <p className="text-sm leading-relaxed text-white/55">The rules that keep VANTA safe</p>
-          <p className="mt-3 text-xs text-white/35">Last updated: November 29, 2026</p>
+          <p className="text-sm leading-relaxed text-white/80">The rules that keep VANTA safe</p>
+          <p className="mt-3 text-xs text-white/60">Policy version: December 2, 2026</p>
         </div>
 
         <article className="w-full divide-y divide-white/[0.07]">
           {sections.map((section, index) => (
             <section key={section.title} className="grid w-full gap-2 py-6 sm:grid-cols-[minmax(150px,0.32fr)_minmax(0,1fr)] sm:gap-8">
               <h2 className="text-base font-semibold leading-snug text-white">{index + 1}. {section.title}</h2>
-              <p className="text-sm leading-7 text-white/60">{section.body}</p>
+              <p className="text-sm leading-7 text-white/80">{section.body}</p>
             </section>
           ))}
           <section className="grid w-full gap-2 py-6 sm:grid-cols-[minmax(150px,0.32fr)_minmax(0,1fr)] sm:gap-8">
@@ -72,6 +72,10 @@ export default function TermsPage() {
                 vantapp74@gmail.com
               </a>.
             </p>
+          </section>
+          <section className="grid w-full gap-2 py-6 sm:grid-cols-[minmax(150px,0.32fr)_minmax(0,1fr)] sm:gap-8">
+            <h2 className="text-base font-semibold text-white">10. Related policies and purchases</h2>
+            <p className="text-sm leading-7 text-white/80">See the <a className="underline underline-offset-4 text-white" href="/refund-policy">Refund Policy</a> for purchase support and refund requests, and the <a className="underline underline-offset-4 text-white" href="/cookie-policy">Cookie Policy</a> for storage and consent choices. Nothing in these terms excludes mandatory consumer rights.</p>
           </section>
         </article>
       </main>

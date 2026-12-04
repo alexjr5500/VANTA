@@ -5,6 +5,18 @@ import { Permission, Role } from '../security/rbac';
 
 const router = Router();
 
+// Signed, purpose-bound links work without an account session. GET never changes consent.
+router.post('/marketing/unsubscribe', async (req: Request, res: Response) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const { unsubscribeMarketingEmail } = await import('../services/marketing-consent.service');
+    await unsubscribeMarketingEmail(req.body?.token);
+    res.status(200).json({ success: true });
+  } catch {
+    res.status(400).json({ error: 'Unable to process this unsubscribe link. Use Privacy Center or contact support.' });
+  }
+});
+
 // ============================================================================
 // PRIVACY SETTINGS
 // ============================================================================

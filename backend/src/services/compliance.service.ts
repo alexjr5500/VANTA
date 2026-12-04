@@ -104,6 +104,7 @@ class ComplianceService {
     'analytics',
     'personalization',
     'marketing',
+    'marketingEmail',
     'aiFeatures',
     'notifications',
     'cookies',
@@ -467,26 +468,40 @@ For questions about your data, contact privacy@vanta.app
 
   async deactivateAccount(userId: string, reason?: string, reasonDetail?: string) {
     const existing = await prisma.accountDeactivation.findUnique({ where: { userId } });
+    if (existing?.status === 'DELETED') throw new Error('Account has already been deleted.');
     if (existing?.status === 'DEACTIVATED') throw new Error('Account is already deactivated.');
     if (existing?.status === 'SCHEDULED_FOR_DELETION') throw new Error('Account is already scheduled for deletion.');
     const now = new Date(); const recoveryPeriodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000); const recoveryToken = uuidv4();
     const deactivation = await prisma.$transaction(async (tx) => {
-      const record = await tx.accountDeactivation.upsert({ where: { userId }, update: { deactivationType: 'TEMPORARY', reason, reasonDetail, status: 'DEACTIVATED', deactivatedAt: now, scheduledFor: null, recoveryPeriodEnd, recoveryToken, recoveredAt: null }, create: { userId, deactivationType: 'TEMPORARY', reason, reasonDetail, status: 'DEACTIVATED', deactivatedAt: now, recoveryPeriodEnd, recoveryToken } });
-      await tx.user.update({ where: { id: userId }, data: { status: 'DEACTIVATED' } }); return record;
+      // Never overwrite a concurrent recovery or permanent deletion. An
+      // absent record is created with a unique userId; a racing insert fails.
+      const data = { deactivationType: 'TEMPORARY', reason, reasonDetail, status: 'DEACTIVATED', deactivatedAt: now, scheduledFor: null, recoveryPeriodEnd, recoveryToken, recoveredAt: null };
+      const record = existing
+        ? await tx.accountDeactivation.update({ where: { userId, status: existing.status, updatedAt: existing.updatedAt, recoveryToken: existing.recoveryToken }, data })
+        : await tx.accountDeactivation.create({ data: { userId, ...data } });
+      await tx.user.update({ where: { id: userId, status: { not: 'DELETED' } }, data: { status: 'DEACTIVATED' } }); return record;
     });
     await this.logComplianceAction(userId, 'ACCOUNT_DEACTIVATED', 'USER', userId, { deactivationId: deactivation.id, reason }); return deactivation;
   }
 
   async scheduleAccountDeletion(userId: string, reason?: string, scheduledDate?: Date) {
     const deleteDate = scheduledDate || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    if (deleteDate <= new Date()) throw new Error('The scheduled deletion date must be in the future.');
+    if (!Number.isFinite(deleteDate.getTime()) || deleteDate <= new Date()) throw new Error('The scheduled deletion date must be in the future.');
     const existing = await prisma.accountDeactivation.findUnique({ where: { userId } });
     if (existing?.status === 'DELETED') throw new Error('Account has already been deleted.');
     if (existing?.status === 'SCHEDULED_FOR_DELETION') throw new Error('Account is already scheduled for deletion.');
-    const now = new Date(); const recoveryToken = existing?.recoveryToken || uuidv4();
+    const now = new Date();
+    if (existing?.status === 'DEACTIVATED' && existing.recoveryPeriodEnd && existing.recoveryPeriodEnd <= now) throw new Error('The account recovery period has expired.');
+    const recoveryToken = existing?.recoveryToken || uuidv4();
     const deactivation = await prisma.$transaction(async (tx) => {
-      const record = await tx.accountDeactivation.upsert({ where: { userId }, update: { deactivationType: 'SCHEDULED', reason, status: 'SCHEDULED_FOR_DELETION', deactivatedAt: existing?.deactivatedAt || now, scheduledFor: deleteDate, recoveryPeriodEnd: deleteDate, recoveryToken, recoveredAt: null }, create: { userId, deactivationType: 'SCHEDULED', reason, status: 'SCHEDULED_FOR_DELETION', deactivatedAt: now, scheduledFor: deleteDate, recoveryPeriodEnd: deleteDate, recoveryToken } });
-      await tx.user.update({ where: { id: userId }, data: { status: 'SCHEDULED_FOR_DELETION' } }); return record;
+      const data = { deactivationType: 'SCHEDULED', reason, status: 'SCHEDULED_FOR_DELETION', deactivatedAt: existing?.deactivatedAt || now, scheduledFor: deleteDate, recoveryPeriodEnd: deleteDate, recoveryToken, recoveredAt: null };
+      const record = existing
+        ? await tx.accountDeactivation.update({ where: {
+            userId, status: existing.status, updatedAt: existing.updatedAt, recoveryToken: existing.recoveryToken,
+            ...(existing.status === 'DEACTIVATED' ? { OR: [{ recoveryPeriodEnd: null }, { recoveryPeriodEnd: { gt: new Date() } }] } : {}),
+          }, data })
+        : await tx.accountDeactivation.create({ data: { userId, ...data } });
+      await tx.user.update({ where: { id: userId, status: { not: 'DELETED' } }, data: { status: 'SCHEDULED_FOR_DELETION' } }); return record;
     });
     await this.logComplianceAction(userId, 'ACCOUNT_DELETION_SCHEDULED', 'USER', userId, { deactivationId: deactivation.id, scheduledFor: deleteDate, reason }); return deactivation;
   }
@@ -502,7 +517,7 @@ For questions about your data, contact privacy@vanta.app
       throw new Error('The account recovery period has expired.');
     }
     const updated = await prisma.$transaction(async (tx) => {
-      const record = await tx.accountDeactivation.update({ where: { userId }, data: { status: 'RECOVERED', recoveredAt: new Date(), scheduledFor: null, recoveryPeriodEnd: null, recoveryToken: null } });
+      const record = await tx.accountDeactivation.update({ where: { userId, status: deactivation.status, recoveryToken: deactivation.recoveryToken, OR: [{ recoveryPeriodEnd: null }, { recoveryPeriodEnd: { gt: new Date() } }] }, data: { status: 'RECOVERED', recoveredAt: new Date(), scheduledFor: null, recoveryPeriodEnd: null, recoveryToken: null } });
       await tx.user.update({ where: { id: userId }, data: { status: 'ACTIVE' } });
       await tx.accountDeletionRequest.updateMany({ where: { userId, status: 'PENDING' }, data: { status: 'CANCELLED', processedAt: new Date() } });
       return record;
@@ -519,7 +534,7 @@ For questions about your data, contact privacy@vanta.app
     if (deactivation.recoveryToken !== recoveryToken) throw new Error('Invalid recovery token.');
     if (deactivation.recoveryPeriodEnd && deactivation.recoveryPeriodEnd <= new Date()) throw new Error('Recovery period has expired. Account has been permanently deleted.');
     const updated = await prisma.$transaction(async (tx) => {
-      const record = await tx.accountDeactivation.update({ where: { userId }, data: { status: 'RECOVERED', recoveredAt: new Date(), scheduledFor: null, recoveryPeriodEnd: null, recoveryToken: null } });
+      const record = await tx.accountDeactivation.update({ where: { userId, status: deactivation.status, recoveryToken: deactivation.recoveryToken, OR: [{ recoveryPeriodEnd: null }, { recoveryPeriodEnd: { gt: new Date() } }] }, data: { status: 'RECOVERED', recoveredAt: new Date(), scheduledFor: null, recoveryPeriodEnd: null, recoveryToken: null } });
       await tx.user.update({ where: { id: userId }, data: { status: 'ACTIVE' } });
       await tx.accountDeletionRequest.updateMany({ where: { userId, status: 'PENDING' }, data: { status: 'CANCELLED', processedAt: new Date() } });
       return record;
@@ -532,13 +547,13 @@ For questions about your data, contact privacy@vanta.app
   async permanentlyDeleteExpiredAccounts() {
     const now = new Date();
     const [scheduled, unrecovered] = await Promise.all([
-      prisma.accountDeactivation.findMany({ where: { status: 'SCHEDULED_FOR_DELETION', scheduledFor: { lte: now } } }),
-      prisma.accountDeactivation.findMany({ where: { status: 'DEACTIVATED', recoveryPeriodEnd: { lte: now } } }),
+      prisma.accountDeactivation.findMany({ where: { status: 'SCHEDULED_FOR_DELETION', scheduledFor: { lte: now } }, orderBy: [{ updatedAt: 'asc' }, { userId: 'asc' }], take: 10 }),
+      prisma.accountDeactivation.findMany({ where: { status: 'DEACTIVATED', recoveryPeriodEnd: { lte: now } }, orderBy: [{ updatedAt: 'asc' }, { userId: 'asc' }], take: 10 }),
     ]);
-    const [scheduledResults, unrecoveredResults] = await Promise.all([
-      Promise.all(scheduled.map((record) => this.permanentlyDeleteUser(record.userId))),
-      Promise.all(unrecovered.map((record) => this.permanentlyDeleteUser(record.userId))),
-    ]);
+    const scheduledResults: boolean[] = [];
+    const unrecoveredResults: boolean[] = [];
+    for (const record of scheduled) scheduledResults.push(await this.permanentlyDeleteUser(record.userId));
+    for (const record of unrecovered) unrecoveredResults.push(await this.permanentlyDeleteUser(record.userId));
     return {
       deleted: scheduledResults.filter(Boolean).length,
       unrecovered: unrecoveredResults.filter(Boolean).length,
@@ -555,6 +570,44 @@ For questions about your data, contact privacy@vanta.app
         const scheduledExpired = record.status === 'SCHEDULED_FOR_DELETION' && !!record.scheduledFor && record.scheduledFor <= now;
         const deactivationExpired = record.status === 'DEACTIVATED' && !!record.recoveryPeriodEnd && record.recoveryPeriodEnd <= now;
         if (!scheduledExpired && !deactivationExpired) return false;
+        // Fail closed on identified legal/evidence or identity-document holds.
+        // No generic TTL or release rule is assumed for these categories.
+        const [hold] = await tx.$queryRaw<Array<{ held: boolean }>>`
+          WITH owned AS (
+            SELECT ${userId}::text AS id
+            UNION SELECT id FROM "Post" WHERE "authorId"=${userId}
+            UNION SELECT id FROM "Video" WHERE "creatorId"=${userId}
+            UNION SELECT id FROM "Story" WHERE "userId"=${userId}
+            UNION SELECT id FROM "Message" WHERE "senderId"=${userId}
+            UNION SELECT id FROM "CommunityPost" WHERE "authorId"=${userId}
+            UNION SELECT id FROM "UploadedFile" WHERE "userId"=${userId}
+            UNION SELECT id FROM "LiveStream" WHERE "hostId"=${userId}
+          )
+          SELECT (
+            EXISTS (SELECT 1 FROM "ModerationQueue" WHERE "targetUserId"=${userId} OR "reportedBy"=${userId} OR "targetId" IN (SELECT id FROM owned))
+            OR EXISTS (SELECT 1 FROM "ModerationRemoval" WHERE "targetId" IN (SELECT id FROM owned))
+            OR EXISTS (SELECT 1 FROM "CopyrightClaim" WHERE "infringingUserId"=${userId} OR "claimantUserId"=${userId} OR "infringingContentId" IN (SELECT id FROM owned))
+            OR EXISTS (SELECT 1 FROM "ChildSafetyFlag" WHERE "userId"=${userId})
+            OR EXISTS (SELECT 1 FROM "Report" WHERE "targetId"=${userId} OR "reporterId"=${userId})
+            OR EXISTS (SELECT 1 FROM "VerificationRequest" WHERE "userId"=${userId})
+            OR EXISTS (SELECT 1 FROM "PropertyVerification" WHERE "userId"=${userId})
+          ) AS held
+        `;
+        if (hold?.held !== false) {
+          // Preserve pending status and rotate the candidate so held accounts
+          // cannot indefinitely starve other expired requests.
+          await tx.accountDeactivation.updateMany({
+            where: { userId, status: record.status, updatedAt: record.updatedAt },
+            data: { updatedAt: now },
+          });
+          return false;
+        }
+        // Claim the exact expired state before touching user data.
+        const claim = await tx.accountDeactivation.updateMany({
+          where: { userId, status: record.status, ...(scheduledExpired ? { scheduledFor: { lte: now } } : { recoveryPeriodEnd: { lte: now } }) },
+          data: { status: 'DELETED', permanentlyDeletedAt: now, recoveryToken: null },
+        });
+        if (claim.count !== 1) return false;
         const user = await tx.user.findUnique({ where: { id: userId } });
         if (user) {
           // Retain financial/audit records, but remove account credentials and non-essential social content atomically.
@@ -591,6 +644,8 @@ For questions about your data, contact privacy@vanta.app
           await tx.userEmbedding.deleteMany({ where: { userId } });
           await tx.userInterest.deleteMany({ where: { userId } });
           await tx.interactionEvent.deleteMany({ where: { userId } });
+          // Raw account-linked analytics are not the canonical financial ledger.
+          await tx.analyticsEvent.deleteMany({ where: { userId } });
           await tx.aIContent.deleteMany({ where: { userId } });
           await tx.aIAnalytics.deleteMany({ where: { userId } });
           await tx.aISession.deleteMany({ where: { userId } });
@@ -692,39 +747,12 @@ For questions about your data, contact privacy@vanta.app
             },
           });
         }
-        await tx.accountDeactivation.update({ where: { userId }, data: { status: 'DELETED', permanentlyDeletedAt: now, recoveryToken: null } });
         await tx.accountDeletionRequest.updateMany({ where: { userId, status: 'PENDING' }, data: { status: 'PROCESSED', processedAt: now } });
         return true;
-      });
+      }, { timeout: 60_000 });
       if (deleted) {
-        // UploadedFile is intentionally not FK-cascaded from User. Remove the
-        // actual private/public media after the database transaction commits;
-        // cleanup failures are logged and do not undo the completed deletion.
-        try {
-          // Only delete categories that are known disposable profile/content
-          // media. Unknown, generic, property, message and verification uploads
-          // may contain evidence or records subject to a separate retention
-          // policy, so preserve them until their retention rules are explicit.
-          const disposableMediaCategories = [
-            'avatar', 'banner', 'profile-media', 'thumbnail',
-            'group-avatar', 'channel-avatar', 'community-avatar',
-            'community-banner', 'reel', 'post-media', 'story',
-          ];
-          const files = await prisma.uploadedFile.findMany({
-            where: { userId, deletedAt: null, category: { in: disposableMediaCategories } },
-            select: { id: true, filename: true },
-          });
-          const { uploadService } = require('./upload.service');
-          for (const file of files) {
-            try {
-              await uploadService.deleteFile(file.filename, file.id);
-            } catch (cleanupError) {
-              console.error('[Compliance] Uploaded media cleanup failed:', file.id, cleanupError);
-            }
-          }
-        } catch (cleanupError) {
-          console.error('[Compliance] Could not enumerate uploaded media for cleanup:', cleanupError);
-        }
+        // Physical erasure is performed by the independently retryable privacy
+        // media worker. Never tombstone or destroy media here without reference/hold checks.
         await this.logComplianceAction(userId, 'ACCOUNT_PERMANENTLY_DELETED', 'USER', userId, {});
       }
       return deleted;

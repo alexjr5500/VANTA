@@ -2,10 +2,15 @@ name: VANTA pull request checks
 
 on:
   push:
-    branches: [fix/moderation-removal-propagation-2026-11-15-compliance-base, fix/privacy-analytics-consent-enforcement]
+    branches: [fix/moderation-removal-propagation-2026-11-15-compliance-base, fix/privacy-analytics-consent-enforcement, fix/prelaunch-compliance-phase-1]
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      run_privacy_cloud_qa:
+        description: 'Use separately approved isolated Cloudinary QA credentials'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -101,6 +106,11 @@ jobs:
           src/__tests__/security.admin-rbac.test.ts
           src/__tests__/security.analytics-routes.test.ts
           src/__tests__/security.analytics-identity.test.ts
+          src/__tests__/gomine-consent.test.ts
+          src/__tests__/privacy-retention.test.ts
+          src/__tests__/marketing-consent.test.ts
+          src/__tests__/privacy-media-erasure.test.ts
+          src/__tests__/privacy-cloudinary-erasure.test.ts
           src/__tests__/security.verification-admin-routes.test.ts
           src/__tests__/security.audit-log-hash.test.ts
           src/__tests__/wallet.service.test.ts
@@ -246,6 +256,74 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
         run: node backend/scripts/verify-reference-gift-migration.cjs
+
+  privacy-cloud-live:
+    name: Live synthetic Cloudinary erasure acceptance
+    if: github.event_name == 'workflow_dispatch' && inputs.run_privacy_cloud_qa && github.ref == 'refs/heads/fix/prelaunch-compliance-phase-1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: privacy-cloud-qa
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies before providing credentials
+        run: npm --prefix backend install
+      - name: Generate active Prisma client without cloud credentials
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_privacy_test?schema=public
+        run: npx prisma generate
+      - name: Test only newly minted synthetic images
+        env:
+          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_privacy_test?schema=public
+          VANTA_RUN_PRIVACY_CLOUD_QA: '1'
+          VANTA_PRIVACY_QA_ISOLATED: ${{ vars.VANTA_PRIVACY_QA_ISOLATED }}
+          VANTA_PRIVACY_QA_CLOUD_NAME: ${{ vars.VANTA_PRIVACY_QA_CLOUD_NAME }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.PRIVACY_QA_CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.PRIVACY_QA_CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.PRIVACY_QA_CLOUDINARY_API_SECRET }}
+        run: npm --prefix backend run test -- --runInBand src/__tests__/privacy-cloudinary-live.integration.test.ts
+
+  privacy-postgres:
+    name: Privacy erasure and retention on disposable PostgreSQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: vanta_privacy_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d vanta_privacy_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_privacy_test?schema=public
+      JWT_SECRET: test-jwt-secret-long-enough-for-tests
+      JWT_REFRESH_SECRET: test-jwt-refresh-secret-long-enough-for-tests
+      ENCRYPTION_KEY: test-encryption-key-for-ci-only-32-bytes
+      ENCRYPTION_SALT: a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0fedcba9876543210
+      VANTA_RUN_PRIVACY_INTEGRATION: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install backend dependencies
+        run: npm --prefix backend install
+      - name: Create fresh active schema and generate Prisma client
+        working-directory: backend
+        run: npx prisma db push
+      - name: Test actual storage erasure and retention
+        run: npm --prefix backend run test -- --runInBand src/__tests__/privacy-enforcement.postgres.integration.test.ts
 
   durable-media:
     name: Durable media handlers and real FFmpeg integration

@@ -871,7 +871,7 @@ const normalizeUsername = (value: unknown): string => {
  * the `@@unique([provider, providerAccountId])` constraint is the final gate.
  */
 export const completeOAuthRegistration = async (
-  payload: { ticket: string; username: unknown; fullName?: unknown; dateOfBirth?: unknown },
+  payload: { ticket: string; username: unknown; fullName?: unknown; dateOfBirth?: unknown; termsAccepted?: unknown; policyVersion?: unknown },
   req: Request
 ) => {
   if (!payload || typeof payload.ticket !== 'string' || !payload.ticket) {
@@ -912,6 +912,10 @@ export const completeOAuthRegistration = async (
   }
   if (ageEligibility(dateOfBirth) !== 'adult') throw new OAuthError('invalid-date-of-birth', 'You must be at least 18 years old to create a VANTA account.');
 
+  if (payload.termsAccepted !== true || payload.policyVersion !== '2026-12-02') {
+    throw new OAuthError('policy-acceptance-required', 'Accept the current Terms of Service and acknowledge the Privacy Policy before registering.');
+  }
+
   let user: any;
   try {
     user = await prisma.$transaction(async (tx) => {
@@ -925,6 +929,10 @@ export const completeOAuthRegistration = async (
           wallet: { create: {} },
           userSettings: { create: {} },
           notificationPrefs: { create: {} },
+          policyAcceptances: { create: [
+            { policyType: 'TERMS_OF_SERVICE', policyVersion: '2026-12-02' },
+            { policyType: 'PRIVACY_POLICY', policyVersion: '2026-12-02' },
+          ] },
         },
       });
       await tx.providerAccount.create({

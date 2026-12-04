@@ -653,7 +653,7 @@ describe('completeOAuthRegistration', () => {
     test('creates a full VANTA account, links the provider, and issues a session', async () => {
       const { completeOAuthRegistration } = await import('../services/oauth.service');
       (prisma.user.create as jest.Mock).mockResolvedValue(mockUser());
-      const result = await completeOAuthRegistration({ ticket: makeTicket(), username: '@GoogleUser', dateOfBirth: '1995-06-15' }, requestLike() as any);
+      const result = await completeOAuthRegistration({ ticket: makeTicket(), username: '@GoogleUser', dateOfBirth: '1995-06-15', termsAccepted: true, policyVersion: '2026-12-02' }, requestLike() as any);
       expect(result.user.username).toBe('googleuser');
       expect(prisma.user.create).toHaveBeenCalledWith(expect.objectContaining({
         data: expect.objectContaining({
@@ -677,6 +677,18 @@ describe('completeOAuthRegistration', () => {
         .rejects.toMatchObject({ code: 'invalid-date-of-birth' });
       expect(prisma.user.create).not.toHaveBeenCalled();
       expect(prisma.providerAccount.create).not.toHaveBeenCalled();
+    });
+
+    test.each([undefined, false, 'true'])('rejects registration without explicit acceptance: %s', async (termsAccepted) => {
+      const { completeOAuthRegistration } = await import('../services/oauth.service');
+      await expect(completeOAuthRegistration({ ticket: makeTicket(), username: 'newuser', dateOfBirth: '1995-06-15', termsAccepted, policyVersion: '2026-12-02' }, requestLike() as any)).rejects.toMatchObject({ code: 'policy-acceptance-required' });
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    });
+
+    test('rejects stale policy version', async () => {
+      const { completeOAuthRegistration } = await import('../services/oauth.service');
+      await expect(completeOAuthRegistration({ ticket: makeTicket(), username: 'newuser', dateOfBirth: '1995-06-15', termsAccepted: true, policyVersion: '2026-11-29' }, requestLike() as any)).rejects.toMatchObject({ code: 'policy-acceptance-required' });
+      expect(prisma.user.create).not.toHaveBeenCalled();
     });
 
     test('rejects an invalid/expired ticket', async () => {
@@ -711,11 +723,11 @@ describe('completeOAuthRegistration', () => {
     test('does not create incomplete users: wallet/settings/prefs/profile are always created', async () => {
       const { completeOAuthRegistration } = await import('../services/oauth.service');
       (prisma.user.create as jest.Mock).mockResolvedValue(mockUser());
-      const result = await completeOAuthRegistration({ ticket: makeTicket(), username: 'completeuser', dateOfBirth: '1995-06-15' }, requestLike() as any);
+      const result = await completeOAuthRegistration({ ticket: makeTicket(), username: 'completeuser', dateOfBirth: '1995-06-15', termsAccepted: true, policyVersion: '2026-12-02' }, requestLike() as any);
       expect(result.user).toBeTruthy();
       const calls = (prisma.user.create as jest.Mock).mock.calls;
       const createdData = calls[0][0]?.data ?? {};
-      for (const relation of ['profile', 'wallet', 'userSettings', 'notificationPrefs']) {
+      for (const relation of ['profile', 'wallet', 'userSettings', 'notificationPrefs', 'policyAcceptances']) {
         expect(createdData[relation]).toBeTruthy();
       }
     });

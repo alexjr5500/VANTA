@@ -79,7 +79,7 @@ const nextConfig = {
           { key: 'X-DNS-Prefetch-Control', value: 'on' },
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
-          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
           // VANTA Live needs camera + microphone. An empty allowlist `()` disables
           // getUserMedia for the site's OWN origin, blocking Go Live at the
           // Permissions-Policy layer before the browser permission prompt appears.

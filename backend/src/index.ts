@@ -209,7 +209,9 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 
 // Request logging
-app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+// Never log raw URLs, query strings, referrers, IP addresses or user agents here.
+// OAuth callbacks and other request URLs may contain credentials or personal data.
+app.use(morgan(':method :status :response-time ms'));
 
 // API Latency tracking (performance monitoring)
 app.use(apiLatencyMiddleware);
@@ -840,6 +842,34 @@ async function startServer() {
       }
     };
     backgroundDrain.schedule(coordinated('verificationExpiry', sweepVerificationBadges), 60 * 60 * 1000);
+
+    // Irreversible privacy jobs require explicit activation and a dedicated
+    // writable-primary coordination connection on every replica.
+    if (process.env.VANTA_PRIVACY_DELETION_ENABLED === 'true') {
+      if (!maintenanceConnectionUrl(process.env)) {
+        console.error('[Privacy] Deletion worker disabled: distributed maintenance is required');
+      } else {
+        backgroundDrain.schedule(coordinated('privacyDeletion', async () => {
+          const { complianceService } = await import('./services/compliance.service');
+          const result = await complianceService.permanentlyDeleteExpiredAccounts();
+          console.info('[Privacy] Account deletion sweep', result);
+          if (process.env.VANTA_PRIVACY_MEDIA_ERASURE_ENABLED === 'true') {
+            const { sweepDeletedAccountImages } = await import('./services/privacy-media-erasure.service');
+            console.info('[Privacy] Media erasure sweep', await sweepDeletedAccountImages());
+          }
+        }), 15 * 60_000);
+      }
+    }
+    if (process.env.VANTA_PRIVACY_RETENTION_ENABLED === 'true') {
+      if (!maintenanceConnectionUrl(process.env)) {
+        console.error('[Privacy] Retention worker disabled: distributed maintenance is required');
+      } else {
+        backgroundDrain.schedule(coordinated('privacyRetention', async () => {
+          const { sweepPrivacyRetention } = await import('./services/privacy-retention.service');
+          console.info('[Privacy] Retention sweep', await sweepPrivacyRetention());
+        }), 60 * 60_000);
+      }
+    }
 
     // CEO/Admin initial allocation: grants the canonical CEO account exactly
     // 1,000,000 VANTA Coins ONCE through the real wallet/ledger system. The

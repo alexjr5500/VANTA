@@ -779,6 +779,50 @@ export class UploadService {
     }
   }
 
+  /** Strict, retryable erasure of a verified ordinary image. Caller owns metadata lock.
+   * Complex video derivatives and private/evidence assets require a separate policy. */
+  async purgeDeletedAccountImage(file: { filename: string; path: string | null; category: string }): Promise<void> {
+    if (!file.path || !file.filename || path.basename(file.filename) !== file.filename ||
+        !['avatar', 'banner', 'profile-media', 'post-image', 'story'].includes(file.category)) throw new Error("Unsafe privacy media reference");
+    const cloud = /^cloudinary:image:(vanta\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+)$/.exec(file.path);
+    if (cloud) {
+      if (!useCloudinary || !cloud[1].startsWith("vanta/" + file.category + "/")) throw new Error("Unverified Cloudinary asset");
+      // Reject ambiguous authenticated copies BEFORE any destructive call.
+      // Only a provider 404 proves the authenticated asset is absent.
+      let authenticatedExists = true;
+      try {
+        await cloudinary.api.resource(cloud[1], { resource_type: "image", type: "authenticated", timeout: 10000 });
+      } catch (error: any) {
+        if (error?.http_code === 404 || error?.error?.http_code === 404) authenticatedExists = false;
+        else throw error;
+      }
+      if (authenticatedExists) throw new Error("Authenticated asset requires separate review");
+      const result = await cloudinary.uploader.destroy(cloud[1], { resource_type: "image", type: "upload", invalidate: true, timeout: 10000 });
+      if (result.result !== "ok" && result.result !== "not found") throw new Error("Provider did not confirm erasure");
+      // Verify origin absence separately: a destroy acknowledgement alone
+      // does not establish that the public asset is no longer retrievable.
+      try {
+        await cloudinary.api.resource(cloud[1], { resource_type: "image", type: "upload", timeout: 10000 });
+      } catch (error: any) {
+        if (error?.http_code === 404 || error?.error?.http_code === 404) return;
+        throw error;
+      }
+      throw new Error("Public asset still present after erasure");
+    }
+    if (process.env.VANTA_PRIVACY_MEDIA_SHARED_STORAGE !== "true") throw new Error("Shared media storage not verified");
+    const root = path.resolve(uploadDir);
+    if (path.resolve(file.path) !== path.join(root, file.filename) || await fs.promises.realpath(root) !== root) throw new Error("Unsafe local media path");
+    const optimized = path.join(root, "optimized");
+    try {
+      if (await fs.promises.realpath(optimized) !== optimized) throw new Error("Unsafe optimized media directory");
+    } catch (error: any) { if (error?.code !== "ENOENT") throw error; }
+    const base = path.parse(file.filename).name;
+    const names = [base+".webp", base+".avif", ...["AVATAR","THUMBNAIL","SMALL","MEDIUM","LARGE","BANNER"].map(suffix=>base+"_"+suffix+".webp")];
+    for (const target of [path.join(root,file.filename), ...names.map(name=>path.join(optimized,name))]) {
+      try { await fs.promises.unlink(target); } catch (error: any) { if (error?.code !== "ENOENT") throw error; }
+    }
+  }
+
   private async deleteStorageAsset(filename: string, storagePath?: string | null): Promise<boolean> {
     if (storagePath?.startsWith("cloudinary:")) {
       const [, resourceType, ...publicIdParts] = storagePath.split(":");

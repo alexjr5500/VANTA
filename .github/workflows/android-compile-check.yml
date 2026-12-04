@@ -82,6 +82,30 @@ jobs:
             echo "ERROR: wrong version code was accepted"
             exit 1
           fi
+      - name: Verify packaged release privacy permission contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK"
+          APKANALYZER="$(find /usr/local/lib/android/sdk/cmdline-tools -type f -name apkanalyzer | head -n 1)"
+          test -n "$APKANALYZER"
+          "$APKANALYZER" manifest print "$APK" > "$RUNNER_TEMP/vanta-release-manifest.xml"
+          python3 - "$RUNNER_TEMP/vanta-release-manifest.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          a = '{http://schemas.android.com/apk/res/android}'
+          metadata = {node.get(a+'name'): node.get(a+'value') for node in root.findall('./application/meta-data')}
+          for name in ('firebase_messaging_auto_init_enabled', 'firebase_analytics_collection_enabled'):
+              assert metadata.get(name) == 'false', 'Unexpected packaged privacy setting: ' + name
+          permissions = {node.get(a+'name'): node for node in root.findall('uses-permission')}
+          assert 'android.permission.POST_NOTIFICATIONS' in permissions
+          assert 'android.permission.MANAGE_EXTERNAL_STORAGE' not in permissions
+          assert 'android.permission.ACCESS_BACKGROUND_LOCATION' not in permissions
+          assert permissions['android.permission.READ_EXTERNAL_STORAGE'].get(a+'maxSdkVersion') == '32'
+          print('Packaged release privacy permission contract passed')
+          PY
+          rm -f "$RUNNER_TEMP/vanta-release-manifest.xml"
       - name: Destroy disposable signing key and local artifacts
         if: always()
         shell: bash

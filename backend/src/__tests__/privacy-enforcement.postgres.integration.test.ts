@@ -1,0 +1,146 @@
+/** Destructive integration tests: only a fresh loopback CI database and scratch files. */
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { randomUUID } from 'crypto';
+
+const suite = process.env.VANTA_RUN_PRIVACY_INTEGRATION === '1' ? describe : describe.skip;
+suite('Privacy enforcement with actual PostgreSQL and local storage', () => {
+  jest.setTimeout(60000);
+  let db: typeof import('../prisma').prisma;
+  let sweep: typeof import('../services/privacy-media-erasure.service').sweepDeletedAccountImages;
+  let retention: typeof import('../services/privacy-retention.service').sweepPrivacyRetention;
+  let root: string;
+  const now = new Date('2026-12-02T12:00:00Z');
+  const past = new Date('2023-01-01T00:00:00Z');
+  const future = new Date('2027-01-01T00:00:00Z');
+  const original = { ...process.env };
+  beforeAll(async () => {
+    if (process.env.CI !== 'true' || process.env.DATABASE_URL !== 'postgresql://test:test@127.0.0.1:5432/vanta_privacy_test?schema=public' ||
+      ['CLOUDINARY_CLOUD_NAME','CLOUDINARY_API_KEY','CLOUDINARY_API_SECRET','CLOUDINARY_URL'].some(key => !!process.env[key])) {
+      throw new Error('Refusing privacy integration against non-disposable infrastructure');
+    }
+    root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'vanta-privacy-ci-')));
+    fs.mkdirSync(path.join(root, 'optimized'));
+    process.env.UPLOAD_STORAGE_DIR = root;
+    process.env.VANTA_PRIVACY_MEDIA_SHARED_STORAGE = 'true';
+    process.env.DATA_RETENTION_DAYS = '730';
+    delete process.env.VANTA_PRIVACY_EXPORT_SHARED_STORAGE;
+    db = (await import('../prisma')).prisma;
+    sweep = (await import('../services/privacy-media-erasure.service')).sweepDeletedAccountImages;
+    retention = (await import('../services/privacy-retention.service')).sweepPrivacyRetention;
+    if (await db.user.count() !== 0 || await db.uploadedFile.count() !== 0 || await db.analyticsEvent.count() !== 0) throw new Error('Expected empty disposable schema');
+  });
+  afterAll(async () => {
+    if (db) await db.$disconnect();
+    if (root) fs.rmSync(root, { recursive: true, force: true });
+    for (const key of ['UPLOAD_STORAGE_DIR','VANTA_PRIVACY_MEDIA_SHARED_STORAGE','DATA_RETENTION_DAYS','VANTA_PRIVACY_EXPORT_SHARED_STORAGE']) {
+      if (original[key] === undefined) delete process.env[key]; else process.env[key] = original[key];
+    }
+  });
+  async function user(deleted: boolean) {
+    const id = randomUUID();
+    await db.user.create({ data: { id, username: 'privacy_' + id, status: deleted ? 'DELETED' : 'ACTIVE' } });
+    if (deleted) await db.accountDeactivation.create({ data: { userId: id, deactivationType: 'SCHEDULED', status: 'DELETED', permanentlyDeletedAt: past } });
+    return id;
+  }
+  async function image(userId: string, category = 'avatar') {
+    const id = randomUUID();
+    const filename = id + '.png';
+    const filePath = path.join(root, filename);
+    const derivative = path.join(root, 'optimized', id + '.webp');
+    fs.writeFileSync(filePath, 'synthetic image bytes');
+    fs.writeFileSync(derivative, 'synthetic derivative bytes');
+    const url = 'https://example.invalid/' + filename;
+    await db.uploadedFile.create({ data: { id, userId, filename, originalName: filename, url, path: filePath, fileType: 'IMAGE', mimeType: 'image/png', size: 21, category } });
+    return { id, filePath, derivative, url };
+  }
+  test('removes originals and derivatives only for unshared unheld erased accounts', async () => {
+    const eligible = await image(await user(true));
+    const active = await image(await user(false));
+    const shared = await image(await user(true));
+    await db.photo.create({ data: { userId: await user(false), url: shared.url } });
+    const heldUser = await user(true);
+    const held = await image(heldUser);
+    await db.report.create({ data: { reporterId: await user(false), targetId: heldUser, type: 'USER', reason: 'synthetic evidence hold' } });
+    const privateMedia = await image(await user(true), 'message');
+    const result = await sweep(now);
+    expect(result).toEqual({ erased: 1, failed: 0 });
+    expect(fs.existsSync(eligible.filePath)).toBe(false);
+    expect(fs.existsSync(eligible.derivative)).toBe(false);
+    expect((await db.uploadedFile.findUniqueOrThrow({ where: { id: eligible.id } })).deletedAt).toEqual(now);
+    for (const file of [active, shared, held, privateMedia]) {
+      expect(fs.existsSync(file.filePath)).toBe(true);
+      expect(fs.existsSync(file.derivative)).toBe(true);
+      expect((await db.uploadedFile.findUniqueOrThrow({ where: { id: file.id } })).deletedAt).toBeNull();
+    }
+  });
+  test('invalid storage references cannot erase unrelated files and remain retryable', async () => {
+    const file = await image(await user(true));
+    const outside = path.join(root, 'unrelated.txt');
+    fs.writeFileSync(outside, 'retain');
+    await db.uploadedFile.update({ where: { id: file.id }, data: { path: outside } });
+    expect(await sweep(now)).toEqual({ erased: 0, failed: 1 });
+    expect(fs.existsSync(outside)).toBe(true);
+    expect(fs.existsSync(file.filePath)).toBe(true);
+    expect((await db.uploadedFile.findUniqueOrThrow({ where: { id: file.id } })).deletedAt).toBeNull();
+    await db.uploadedFile.update({ where: { id: file.id }, data: { path: file.filePath } });
+    expect(await sweep(now)).toEqual({ erased: 1, failed: 0 });
+    expect(fs.existsSync(outside)).toBe(true);
+    expect(fs.existsSync(file.filePath)).toBe(false);
+  });
+  test('account erasure preserves held evidence and rotates held candidates instead of starving other requests', async () => {
+    const { complianceService } = await import('../services/compliance.service');
+    const held: Array<{ userId: string; postId: string }> = [];
+    async function schedule(offset: number) {
+      const userId = await user(false);
+      await db.user.update({ where: { id: userId }, data: { status: 'SCHEDULED_FOR_DELETION', bio: 'synthetic private data' } });
+      await db.accountDeactivation.create({ data: {
+        userId, deactivationType: 'SCHEDULED', status: 'SCHEDULED_FOR_DELETION',
+        scheduledFor: past, recoveryPeriodEnd: past, updatedAt: new Date(past.getTime() + offset),
+      } });
+      await db.accountDeletionRequest.create({ data: { userId, scheduledFor: past } });
+      const post = await db.post.create({ data: { authorId: userId, content: 'synthetic evidence' } });
+      return { userId, postId: post.id };
+    }
+    for (let i = 0; i < 10; i++) {
+      const fixture = await schedule(i);
+      await db.moderationQueue.create({ data: { targetType: 'POST', targetId: fixture.postId, status: 'PENDING' } });
+      held.push(fixture);
+    }
+    const eligible = await schedule(100);
+    await db.session.create({ data: { userId: eligible.userId, token: randomUUID(), expiresAt: future } });
+    expect(await complianceService.permanentlyDeleteExpiredAccounts()).toMatchObject({ deleted: 0, failed: 10 });
+    const second = await complianceService.permanentlyDeleteExpiredAccounts();
+    expect(second).toMatchObject({ deleted: 1, failed: 9 });
+    for (const fixture of held) {
+      expect((await db.accountDeactivation.findUniqueOrThrow({ where: { userId: fixture.userId } })).status).toBe('SCHEDULED_FOR_DELETION');
+      expect((await db.accountDeletionRequest.findUniqueOrThrow({ where: { userId: fixture.userId } })).status).toBe('PENDING');
+      expect(await db.post.findUnique({ where: { id: fixture.postId } })).not.toBeNull();
+    }
+    expect(await db.post.findUnique({ where: { id: eligible.postId } })).toBeNull();
+    expect(await db.session.count({ where: { userId: eligible.userId } })).toBe(0);
+    expect(await db.user.findUnique({ where: { id: eligible.userId } })).toMatchObject({ status: 'DELETED', bio: null });
+    expect((await db.accountDeletionRequest.findUniqueOrThrow({ where: { userId: eligible.userId } })).status).toBe('PROCESSED');
+  });
+  test('retention removes expired optional events and credentials but preserves current and financial evidence', async () => {
+    const userId = await user(false);
+    const old = await db.analyticsEvent.create({ data: { userId, eventType: 'page_view', createdAt: past } });
+    const fresh = await db.analyticsEvent.create({ data: { userId, eventType: 'page_view', createdAt: now } });
+    const financial = await db.analyticsEvent.create({ data: { userId, eventType: 'GIFT_SENT', createdAt: past } });
+    const expiredReset = await db.passwordResetToken.create({ data: { userId, tokenHash: randomUUID(), expiresAt: past } });
+    const currentReset = await db.passwordResetToken.create({ data: { userId, tokenHash: randomUUID(), expiresAt: future } });
+    const expiredLogin = await db.twoFactorLoginChallenge.create({ data: { userId, tokenHash: randomUUID(), expiresAt: past } });
+    const currentLogin = await db.twoFactorLoginChallenge.create({ data: { userId, tokenHash: randomUUID(), expiresAt: future } });
+    const consent = await db.consentRecord.create({ data: { userId, type: 'analytics', granted: false, createdAt: past } });
+    expect(await retention(now)).toMatchObject({ analytics: 1, passwordResets: 1, loginChallenges: 1, failed: 0 });
+    expect(await db.analyticsEvent.findUnique({ where: { id: old.id } })).toBeNull();
+    expect(await db.analyticsEvent.findUnique({ where: { id: fresh.id } })).not.toBeNull();
+    expect(await db.analyticsEvent.findUnique({ where: { id: financial.id } })).not.toBeNull();
+    expect(await db.passwordResetToken.findUnique({ where: { id: expiredReset.id } })).toBeNull();
+    expect(await db.passwordResetToken.findUnique({ where: { id: currentReset.id } })).not.toBeNull();
+    expect(await db.twoFactorLoginChallenge.findUnique({ where: { id: expiredLogin.id } })).toBeNull();
+    expect(await db.twoFactorLoginChallenge.findUnique({ where: { id: currentLogin.id } })).not.toBeNull();
+    expect(await db.consentRecord.findUnique({ where: { id: consent.id } })).not.toBeNull();
+  });
+});

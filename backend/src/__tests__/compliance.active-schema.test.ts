@@ -189,6 +189,7 @@ describe('compliance consent storage on the active Prisma schema', () => {
       analytics: 'denied',
       personalization: 'not_set',
       marketing: 'not_set',
+      marketingEmail: 'not_set',
       aiFeatures: 'not_set',
       notifications: 'not_set',
       cookies: 'not_set',
@@ -213,6 +214,7 @@ describe('compliance consent storage on the active Prisma schema', () => {
       analytics: 'granted',
       personalization: 'not_set',
       marketing: 'denied',
+      marketingEmail: 'not_set',
       aiFeatures: 'not_set',
       notifications: 'not_set',
       cookies: 'not_set',
@@ -275,12 +277,34 @@ describe('compliance account lifecycle transactions', () => {
   beforeEach(() => { jest.clearAllMocks(); });
   test('deactivation persists its recovery window and user status atomically', async () => {
     account.findUnique.mockResolvedValue(null);
-    const tx = { accountDeactivation: { upsert: jest.fn().mockResolvedValue({ id: 'deactivation-1', userId: 'user-1', status: 'DEACTIVATED' }) }, user: { update: jest.fn().mockResolvedValue({}) } };
+    const tx = { accountDeactivation: { create: jest.fn().mockResolvedValue({ id: 'deactivation-1', userId: 'user-1', status: 'DEACTIVATED' }) }, user: { update: jest.fn().mockResolvedValue({}) } };
     transaction.mockImplementation(async (callback: any) => callback(tx));
     await expect(complianceService.deactivateAccount('user-1', 'privacy', 'details')).resolves.toMatchObject({ id: 'deactivation-1', status: 'DEACTIVATED' });
-    expect(tx.accountDeactivation.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'user-1' }, create: expect.objectContaining({ userId: 'user-1', status: 'DEACTIVATED', deactivationType: 'TEMPORARY', recoveryToken: expect.any(String) }) }));
-    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'user-1' }, data: { status: 'DEACTIVATED' } });
+    expect(tx.accountDeactivation.create).toHaveBeenCalledWith({ data: expect.objectContaining({ userId: 'user-1', status: 'DEACTIVATED', deactivationType: 'TEMPORARY', recoveryToken: expect.any(String) }) });
+    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'user-1', status: { not: 'DELETED' } }, data: { status: 'DEACTIVATED' } });
     expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user-1', action: 'ACCOUNT_DEACTIVATED' }));
+  });
+  test('a permanently erased account cannot be deactivated or rescheduled', async () => {
+    account.findUnique.mockResolvedValue({ userId: 'user-1', status: 'DELETED' });
+    await expect(complianceService.deactivateAccount('user-1')).rejects.toThrow('Account has already been deleted.');
+    await expect(complianceService.scheduleAccountDeletion('user-1')).rejects.toThrow('Account has already been deleted.');
+    expect(transaction).not.toHaveBeenCalled();
+  });
+  test('a concurrent permanent erasure prevents stale rescheduling', async () => {
+    const updatedAt = new Date();
+    account.findUnique.mockResolvedValue({ userId: 'user-1', status: 'DEACTIVATED', updatedAt, recoveryToken: 'token', recoveryPeriodEnd: new Date(Date.now()+60000) });
+    const tx = { accountDeactivation: { update: jest.fn<any>().mockRejectedValue(new Error('Record changed')) }, user: { update: jest.fn() } };
+    transaction.mockImplementation(async (callback: any) => callback(tx));
+    await expect(complianceService.scheduleAccountDeletion('user-1')).rejects.toThrow('Record changed');
+    expect(tx.accountDeactivation.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ userId: 'user-1', status: 'DEACTIVATED', updatedAt, recoveryToken: 'token' }),
+    }));
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
+  test('expired temporary deactivation cannot be extended by rescheduling', async () => {
+    account.findUnique.mockResolvedValue({ userId: 'user-1', status: 'DEACTIVATED', recoveryPeriodEnd: new Date(Date.now()-60000) });
+    await expect(complianceService.scheduleAccountDeletion('user-1')).rejects.toThrow('The account recovery period has expired.');
+    expect(transaction).not.toHaveBeenCalled();
   });
   test('reactivates a temporarily deactivated account through the cancel endpoint', async () => {
     account.findUnique.mockResolvedValue({ userId: 'user-1', status: 'DEACTIVATED', recoveryToken: 'recovery-token' });
@@ -310,11 +334,33 @@ describe('compliance account lifecycle transactions', () => {
     await expect(complianceService.scheduleAccountDeletion('user-1', 'reason', new Date(Date.now() - 1000))).rejects.toThrow('The scheduled deletion date must be in the future.');
     expect(account.findUnique).not.toHaveBeenCalled();
   });
+  test('known evidence hold defers expired account before scrubbing or claiming deletion', async () => {
+    account.findMany.mockResolvedValueOnce([{ userId: 'held-user' }]).mockResolvedValueOnce([]);
+    const updatedAt = new Date(Date.now()-120000);
+    const tx = {
+      $queryRaw: jest.fn<any>().mockResolvedValue([{ held: true }]),
+      accountDeactivation: {
+        findUnique: jest.fn<any>().mockResolvedValue({ userId: 'held-user', status: 'SCHEDULED_FOR_DELETION', scheduledFor: new Date(Date.now()-60000), updatedAt }),
+        updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
+      },
+      user: { update: jest.fn(), findUnique: jest.fn() },
+    };
+    transaction.mockImplementation(async (callback: any) => callback(tx));
+    await expect(complianceService.permanentlyDeleteExpiredAccounts()).resolves.toMatchObject({ deleted: 0, failed: 1 });
+    expect(tx.user.update).not.toHaveBeenCalled();
+    expect(tx.user.findUnique).not.toHaveBeenCalled();
+    expect(tx.accountDeactivation.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'held-user', status: 'SCHEDULED_FOR_DELETION', updatedAt },
+      data: { updatedAt: expect.any(Date) },
+    });
+  });
   test('permanent deletion anonymizes profile identifiers and revokes sessions atomically', async () => {
     account.findMany.mockResolvedValueOnce([{ userId: 'user-1' }]).mockResolvedValueOnce([]);
     const tx = {
+      $queryRaw: jest.fn<any>().mockResolvedValue([{ held: false }]),
       accountDeactivation: {
         findUnique: jest.fn().mockResolvedValue({ userId: 'user-1', status: 'SCHEDULED_FOR_DELETION', scheduledFor: new Date(Date.now() - 1000) }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         update: jest.fn().mockResolvedValue({}),
       },
       user: { findUnique: jest.fn().mockResolvedValue({ id: 'user-1' }), update: jest.fn().mockResolvedValue({}) },
@@ -334,6 +380,7 @@ describe('compliance account lifecycle transactions', () => {
       userEmbedding: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       userInterest: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       interactionEvent: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      analyticsEvent: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       aIContent: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       aIAnalytics: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       aISession: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
@@ -389,6 +436,8 @@ describe('compliance account lifecycle transactions', () => {
     transaction.mockImplementation(async (callback: any) => callback(tx));
     (prisma as any).uploadedFile.findMany.mockResolvedValue([{ id: 'file-1', filename: 'avatar.png' }]);
     await expect(complianceService.permanentlyDeleteExpiredAccounts()).resolves.toMatchObject({ deleted: 1, unrecovered: 0, failed: 0 });
+    expect(tx.accountDeactivation.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ userId: 'user-1', status: 'SCHEDULED_FOR_DELETION' }), data: expect.objectContaining({ status: 'DELETED' }) }));
+    expect(tx.analyticsEvent.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
     expect(tx.user.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'user-1' },
       data: expect.objectContaining({
@@ -415,11 +464,8 @@ describe('compliance account lifecycle transactions', () => {
       where: { ownerId: 'user-1' },
       data: expect.objectContaining({ availabilityStatus: 'ARCHIVED', contactWhatsApp: null, contactPhone: null }),
     }));
-    expect((prisma as any).uploadedFile.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { userId: 'user-1', deletedAt: null, category: { in: ['avatar', 'banner', 'profile-media', 'thumbnail', 'group-avatar', 'channel-avatar', 'community-avatar', 'community-banner', 'reel', 'post-media', 'story'] } },
-    }));
-    expect(uploadService.deleteFile).toHaveBeenCalledWith('avatar.png', 'file-1');
-    expect(tx.accountDeactivation.update).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'user-1' }, data: expect.objectContaining({ status: 'DELETED', recoveryToken: null }) }));
+    expect(uploadService.deleteFile).not.toHaveBeenCalled();
+    expect(tx.accountDeactivation.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ userId: 'user-1' }), data: expect.objectContaining({ status: 'DELETED', recoveryToken: null }) }));
   });
 });
 
