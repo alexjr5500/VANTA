@@ -34,7 +34,7 @@ export default function ProfileContent(props: Props) {
   }
   if (tab === 'reposts') {
     const label = own ? 'You reposted' : `${profile.fullName || profile.displayName || profile.username} reposted`;
-    return <div className="profile-post-feed">{rows.map(item => <FeedPostCard key={item.repostId || item.id} item={item.repostKind === 'post' ? item : { ...item, type: 'reel' }} currentUserId={currentUserId} onLike={onLike} onSave={onSave} onComment={onComment} onShare={onShare} onGift={onGift} onFollow={onFollow} onMore={onMore} onShareLink={onShareLink} repostContext={label} feedCompactMedia hideFollowButton />)}</div>;
+    return <div className="profile-post-feed">{rows.map(item => <FeedPostCard key={item.repostId || item.id} item={item.repostKind === 'reel' ? { ...item, type: 'reel' } : item} currentUserId={currentUserId} onLike={onLike} onSave={onSave} onComment={onComment} onShare={onShare} onGift={onGift} onFollow={onFollow} onMore={onMore} onShareLink={onShareLink} repostContext={label} feedCompactMedia hideFollowButton />)}</div>;
   }
   // The grid renders the reels/media/live galleries. Keep the full ProfileTab type
   // so the (unreachable-for-posts) post/like tile branches below still typecheck.
@@ -53,14 +53,15 @@ export default function ProfileContent(props: Props) {
       : image;
     const destination = isLive ? `/live/${item.id}` : gridTab === 'reels' || gridTab === 'reposts' ? `/reels/${item.id}` : `/post/${cleanPostId(item)}`;
     const isProfileMedia = gridTab === 'media';
-    return <article className={isText ? 'content-tile tile-text' : 'content-tile'} key={item.id}>
+    const uploadedProfileVideo = isProfileMedia && isVideo && item.source === 'profile-media';
+    return <article className={isText ? 'content-tile tile-text' : 'content-tile'} key={`${item.source || gridTab}:${item.id}`}>
       {isText ? (
         <button className="tile-open tile-text-open" onClick={() => router.push(destination)} aria-label={`Open ${gridTab} item`}>
           <span className="tile-text-icon"><MessageCircle size={18} /></span>
           <p className="tile-text-body">{item.content || item.title || 'Text post'}</p>
         </button>
       ) : (
-        <button className="tile-open" onClick={() => { if (isProfileMedia && !isVideo) { if (image) setPreview({ src: image, alt: item.title || `${profile.username}'s media` }); } else router.push(destination); }} aria-label={isProfileMedia ? `View ${item.title || 'profile media'}` : `Open ${gridTab} item`}>{tileImage ? <img src={tileImage} alt={item.content || item.title || `${gridTab} item`} loading="lazy" /> : isVideo && !isLive && videoSource ? <video src={videoSource} poster={mediaUrl({ thumbnailUrl: item.thumbnailUrl || item.thumbnail || item.posterUrl || item.previewImageUrl }) || undefined} aria-label={item.content || item.title || 'Reel preview'} muted playsInline preload="metadata" onLoadedMetadata={event => { const video = event.currentTarget; if (video.currentTime === 0 && Number.isFinite(video.duration) && video.duration > 0) { try { video.currentTime = Math.min(0.1, video.duration / 2); } catch { /* metadata-only preview */ } } }} /> : <div className="tile-fallback"><span>{isLive ? <Radio /> : gridTab === 'reels' ? <Film /> : <ImageIcon />}</span><small>{item.content || item.title || 'VANTA'}</small></div>}</button>
+        <button className="tile-open" onClick={() => { if (uploadedProfileVideo && videoSource) { const url = new URL(videoSource, window.location.origin); if (url.protocol === 'https:' || url.protocol === 'http:') window.open(url.href, '_blank', 'noopener,noreferrer'); } else if (isProfileMedia && !isVideo) { if (image) setPreview({ src: image, alt: item.title || `${profile.username}'s media` }); } else router.push(destination); }} aria-label={isProfileMedia ? `View ${item.title || 'profile media'}` : `Open ${gridTab} item`}>{tileImage ? <img src={tileImage} alt={item.content || item.title || `${gridTab} item`} loading="lazy" /> : isVideo && !isLive && videoSource ? <video src={videoSource} poster={mediaUrl({ thumbnailUrl: item.thumbnailUrl || item.thumbnail || item.posterUrl || item.previewImageUrl }) || undefined} aria-label={item.content || item.title || 'Reel preview'} muted playsInline preload="metadata" onLoadedMetadata={event => { const video = event.currentTarget; if (video.currentTime === 0 && Number.isFinite(video.duration) && video.duration > 0) { try { video.currentTime = Math.min(0.1, video.duration / 2); } catch { /* metadata-only preview */ } } }} /> : <div className="tile-fallback"><span>{isLive ? <Radio /> : gridTab === 'reels' ? <Film /> : <ImageIcon />}</span><small>{item.content || item.title || 'VANTA'}</small></div>}</button>
       )}
       {isVideo && !isLive && <span className="tile-type"><Play size={11} className="tile-type-play" />{gridTab === 'reels' || gridTab === 'reposts' ? 'REEL' : 'VIDEO'}</span>}
       {isLive && <span className={`tile-type ${item.status === 'LIVE' ? 'is-live' : ''}`}>{item.status === 'LIVE' ? 'LIVE' : 'STREAM'}</span>}
@@ -72,6 +73,7 @@ export default function ProfileContent(props: Props) {
 
 function Empty({ tab, own, onCreate }: { tab: ProfileTab; own: boolean; onCreate?: () => void }) {
   const title = tab === 'likes' && !own ? 'Liked posts are private or unavailable' : `No ${tab === 'live' ? 'live streams' : tab} yet`;
-  const Icon = tab === 'live' ? Radio : tab === 'reels' ? Film : tab === 'media' ? ImageIcon : MessageCircle;
-  return <div className="profile-empty"><span><Icon /></span><h2>{title}</h2><p>{own ? 'Your published content will appear here.' : 'There is nothing public to show here.'}</p>{own && tab === 'posts' && onCreate && <button className="profile-button primary" onClick={onCreate}>Create post</button>}</div>;
+  const Icon = tab === 'live' ? Radio : tab === 'reels' ? Film : tab === 'media' ? ImageIcon : tab === 'likes' ? Heart : MessageCircle;
+  const description = tab === 'likes' ? 'Posts you like will appear here.' : tab === 'reposts' ? (own ? 'Posts and reels you repost will appear here.' : 'No public reposts to show.') : tab === 'media' ? (own ? 'Your photos and videos will appear here.' : 'No public media to show.') : tab === 'reels' ? (own ? 'Your published reels will appear here.' : 'No public reels to show.') : own ? 'Your published content will appear here.' : 'There is nothing public to show here.';
+  return <div className="profile-empty"><span><Icon /></span><h2>{title}</h2><p>{description}</p>{own && tab === 'posts' && onCreate && <button className="profile-button primary" onClick={onCreate}>Create post</button>}</div>;
 }
