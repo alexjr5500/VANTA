@@ -6,7 +6,7 @@ import {
   getCreatorAccess,
 } from '../controllers/creator.controller';
 
-import { streamVAi } from '../controllers/v-ai-chat.controller';
+import { streamVAi, streamVAiDocument } from '../controllers/v-ai-chat.controller';
 import { getVAiAccess } from '../controllers/v-ai.controller';
 
 import { listVAiChats, getVAiChat, createVAiChat, saveVAiChat, updateVAiChat, deleteVAiChat, clearVAiChats, getVAiMemory, setVAiMemory, addVAiMemory, deleteVAiMemory } from '../controllers/v-ai-history.controller';
@@ -29,6 +29,7 @@ router.get('/access', getCreatorAccess);
 // V-Ai is independently fail-closed; do not rely on the Studio UI gate.
 router.get('/v-ai/access', getVAiAccess);
 router.post('/v-ai/chat', streamVAi);
+router.post('/v-ai/documents/analyze', streamVAiDocument);
 router.post('/v-ai/images', createVAiImage);
 
 router.get('/v-ai/conversations', listVAiChats);

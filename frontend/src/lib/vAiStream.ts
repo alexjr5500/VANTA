@@ -1,8 +1,14 @@
 import { API_BASE_URL, authHeaders } from './api';
 export type VAiMessage = { role: 'user' | 'assistant'; content: string };
 export async function streamVAi(token: string, model: string, messages: VAiMessage[], signal: AbortSignal, onDelta: (text: string) => void) {
-  const res = await fetch(API_BASE_URL + '/api/creator/v-ai/chat', {
-    method: 'POST', signal, cache: 'no-store', headers: { ...authHeaders(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ model, messages }),
+  return streamRequest(token,'/api/creator/v-ai/chat',{model,messages},signal,onDelta);
+}
+export function streamVAiDocument(token:string,text:string,question:string,signal:AbortSignal,onDelta:(text:string)=>void){
+ return streamRequest(token,'/api/creator/v-ai/documents/analyze',{text,question},signal,onDelta);
+}
+async function streamRequest(token:string,path:string,body:object,signal:AbortSignal,onDelta:(text:string)=>void){
+  const res = await fetch(API_BASE_URL + path, {
+    method: 'POST', signal, cache: 'no-store', headers: { ...authHeaders(token), 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
   if (!res.ok || !res.body) {
     const data = await res.json().catch(() => ({}));
