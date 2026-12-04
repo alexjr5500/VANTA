@@ -3951,37 +3951,73 @@ html.high-contrast .vanta-messaging-theme .vanta-direct-input-row textarea:focus
   color: var(--chat-ink);
   border-color: var(--chat-border);
 }
+/* Both disclosures share the header action group's trailing edge. Their
+   triggers deliberately do not inherit the generic btn-icon hover/glow. */
+.vanta-direct-chat .vanta-direct-header-actions { position: relative; }
+.vanta-direct-chat .vanta-direct-dropdown-anchor { position: static; }
+.vanta-direct-chat .vanta-direct-dropdown-trigger {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--chat-ink);
+  box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.vanta-direct-chat .vanta-direct-dropdown-trigger:is(:hover,:active,[aria-expanded="true"]) {
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+.vanta-direct-chat .vanta-direct-dropdown-trigger:disabled { opacity: .4; }
+.vanta-direct-chat .vanta-direct-dropdown-trigger:focus-visible,
+.vanta-direct-chat .vanta-direct-header-dropdown .vanta-direct-dropdown-item:focus-visible {
+  outline: 2px solid var(--chat-ink);
+  outline-offset: -2px;
+  box-shadow: none;
+}
 .vanta-direct-chat .vanta-direct-header-dropdown {
   position: absolute;
   right: 0;
   top: calc(100% + 6px);
   z-index: 70;
   max-width: calc(100vw - 24px);
-  max-height: max(44px, calc(var(--chat-viewport-height, 100dvh) - var(--chat-safe-top, 0px) - var(--chat-safe-bottom, 0px) - 80px));
+  max-height: max(0px, calc(var(--chat-viewport-height, 100dvh) - var(--chat-safe-top, 0px) - var(--vanta-visible-safe-bottom, 0px) - 80px));
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--chat-border);
-  border-radius: 12px;
-  padding: 4px;
+  border-radius: 10px;
+  padding: 2px;
   box-shadow: none !important;
   filter: none;
   backdrop-filter: none;
+  -webkit-tap-highlight-color: transparent;
 }
+.vanta-direct-chat .vanta-direct-call-menu { width: 168px; }
+.vanta-direct-chat .vanta-direct-more-menu { width: 208px; }
 .vanta-direct-header-dropdown .vanta-direct-dropdown-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
   min-height: var(--chat-target);
-  padding: 8px 12px;
-  border-radius: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
   text-align: left;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--chat-ink);
 }
 .vanta-direct-header-dropdown .vanta-direct-dropdown-item svg { flex-shrink: 0; color: var(--chat-accent-ink); }
-.vanta-direct-header-dropdown .vanta-direct-dropdown-item:hover { background: var(--chat-input); }
+/* Touch browsers must not keep a sticky hover highlight after tapping. */
+@media (hover: hover) and (pointer: fine) {
+  .vanta-direct-header-dropdown .vanta-direct-dropdown-item:hover { background: var(--chat-input); }
+}
+.vanta-direct-chat .vanta-direct-dropdown-item { -webkit-tap-highlight-color: transparent; box-shadow: none; }
 .vanta-direct-header-dropdown .vanta-direct-dropdown-danger,
 .vanta-direct-header-dropdown .vanta-direct-dropdown-danger svg { color: var(--danger, #fca5a5); }
 .vanta-direct-chat .vanta-chat-attachment-sheet { max-height: calc(var(--chat-viewport-height, 100dvh) - var(--chat-safe-top)); }
