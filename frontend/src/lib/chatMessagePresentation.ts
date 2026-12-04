@@ -17,8 +17,8 @@ type GroupableMessage = { sender: { id: string }; timestamp: string | Date; type
 export function sharesChatMessageRun(previous: GroupableMessage | null, next: GroupableMessage | null): boolean {
   if (!previous || !next || previous.sender.id !== next.sender.id || previous.deletedAt || next.deletedAt ||
       previous.type === 'CALL' || next.type === 'CALL') return false;
-  const before = new Date(previous.timestamp);
-  const after = new Date(next.timestamp);
+  const before = previous.timestamp instanceof Date ? previous.timestamp : new Date(previous.timestamp);
+  const after = next.timestamp instanceof Date ? next.timestamp : new Date(next.timestamp);
   const delta = after.getTime() - before.getTime();
   return before.toDateString() === after.toDateString() && delta >= 0 && delta < 60_000;
 }
