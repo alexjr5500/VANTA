@@ -1,4 +1,5 @@
 import { LiveService } from '../services/live.service';
+import { LivePresenceQueue, hasOtherViewer } from '../services/live-presence';
 import { GuestInvitations } from '../services/live-guest-invitations';
 import { TrackSource } from '@livekit/protocol';
 import { liveKitService } from '../services/livekit.service';
@@ -110,7 +111,11 @@ describe('LiveService', () => {
     // standalone `liveStream.findFirst` for any test that still references it.
     const tx = (prisma as any).$transaction as jest.Mock;
     tx.mockImplementation(async (txFn: any) => txFn({
+      $queryRaw: jest.fn().mockResolvedValue([{ locked: 1 }]),
+      streamViewer: prisma.streamViewer,
       liveStream: {
+        findUnique: prisma.liveStream.findUnique,
+        updateMany: prisma.liveStream.updateMany,
         create: (prisma.liveStream.create as jest.Mock),
         findFirst: (prisma.liveStream.findFirst as jest.Mock),
         update: (prisma.liveStream.update as jest.Mock),
@@ -405,7 +410,38 @@ describe('LiveService', () => {
     });
   });
 
+  describe('socket presence', () => {
+    test('only another counted socket for the same account and stream preserves membership', () => {
+      const peer = { id: 'second', data: { userId: 'viewer1', streamId: 'stream1', liveViewer: true } };
+      expect(hasOtherViewer([peer], 'first', 'viewer1', 'stream1')).toBe(true);
+      expect(hasOtherViewer([peer], 'second', 'viewer1', 'stream1')).toBe(false);
+      expect(hasOtherViewer([{ ...peer, data: { ...peer.data, liveViewer: false } }], 'first', 'viewer1', 'stream1')).toBe(false);
+      expect(hasOtherViewer([peer], 'first', 'viewer1', 'other')).toBe(false);
+    });
+    test('serializes concurrent changes in the same stream even after a failure', async () => {
+      const queue = new LivePresenceQueue();
+      const order: string[] = [];
+      let release!: () => void;
+      const gate = new Promise<void>(resolve => { release = resolve; });
+      const first = queue.run('stream1', async () => { order.push('first'); await gate; throw new Error('failed'); }).catch(() => undefined);
+      const second = queue.run('stream1', async () => { order.push('second'); });
+      await queue.run('other', async () => { order.push('other'); });
+      expect(order).not.toContain('second');
+      release();
+      await Promise.all([first, second]);
+      expect(order.indexOf('first')).toBeLessThan(order.indexOf('second'));
+    });
+  });
+
   describe('joinStream', () => {
+    test('never counts the host as their own viewer', async () => {
+      (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(mockStream);
+      (prisma.streamViewer.count as jest.Mock).mockResolvedValue(2);
+      await expect(liveService.joinStream('stream1', 'host1')).resolves.toBe(2);
+      expect(prisma.streamViewer.create).not.toHaveBeenCalled();
+      expect(prisma.liveStream.update).not.toHaveBeenCalled();
+    });
+
     test('does not join an ended stream', async () => {
       (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, active: false, status: 'ENDED' });
       await expect(liveService.joinStream('stream1', 'viewer1')).rejects.toThrow('Stream is not live');
@@ -443,6 +479,20 @@ describe('LiveService', () => {
     });
   });
 
+  describe('chat pagination', () => {
+    test('uses the oldest delivered message as cursor rather than skipping the next one', async () => {
+      const user = { id: 'viewer1', username: 'viewer', avatar: null };
+      (prisma.liveChatMessage.findMany as jest.Mock)
+        .mockResolvedValueOnce(['c', 'b', 'a'].map(id => ({ id, message: id, user })))
+        .mockResolvedValueOnce([{ id: 'a', message: 'a', user }]);
+      const first = await liveService.getStreamChat('stream1', undefined, 2);
+      expect(first.items.map(m => m.id)).toEqual(['b', 'c']);
+      expect(first.nextCursor).toBe('b');
+      const second = await liveService.getStreamChat('stream1', first.nextCursor, 2);
+      expect(second.items.map(m => m.id)).toEqual(['a']);
+      expect(prisma.liveChatMessage.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: { id: 'b' }, skip: 1 }));
+    });
+  });
   describe('postChatMessage', () => {
     test('should post a chat message', async () => {
       const mockChatMsg = {

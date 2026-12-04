@@ -302,6 +302,19 @@ jobs:
     name: Redis cache adapter integration
     runs-on: ubuntu-latest
     services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: vanta_live_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d vanta_live_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
       redis:
         image: redis:7-alpine
         ports:
@@ -335,6 +348,17 @@ jobs:
         env:
           VANTA_CI_REDIS_URL: redis://127.0.0.1:6379
         run: npm --prefix backend run test -- --runInBand src/__tests__/realtime-redis.integration.test.ts
+      - name: Provision isolated live engagement schema
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_live_ci
+        run: npx prisma db push --skip-generate
+      - name: Verify cross-server live engagement and synthetic wallet accounting
+        env:
+          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_live_ci
+          VANTA_CI_LIVE_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_live_ci
+          VANTA_CI_REDIS_URL: redis://127.0.0.1:6379
+        run: npm --prefix backend run test -- --runInBand src/__tests__/live-engagement.integration.test.ts
 
   staging-load-harness:
     name: Staging load harness safety tests (no external traffic)

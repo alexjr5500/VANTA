@@ -22,6 +22,7 @@ const qualityJs = '(function(){ const exports={}; const require=()=>window.Livek
 const stageSource = await readFile(new URL('../frontend/src/components/live/liveStageLayout.ts', import.meta.url), 'utf8');
 const stageBundle = ts.transpileModule(stageSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const stageJs = '(function(){ const exports={}; ' + stageBundle + '; window.VantaStageLayout=exports; })();';
+const chromeCss = (await readFile(new URL('../frontend/src/components/live/liveRoomChrome.module.css', import.meta.url), 'utf8')).replace(/:global\(([^)]+)\)/g, '$1');
 const run = promisify(execFile);
 let shaped = false;
 async function shapeNetwork(enabled) {
@@ -74,6 +75,44 @@ const server = createServer(async (req, res) => {
 const profile = await mkdtemp(join(tmpdir(), 'vanta-webrtc-'));
 let browser, ws;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// Exercise the real shared CSS in disposable browser geometry fixtures. These
+// are geometry checks, not a rendered Next.js application or device IME test.
+function checkRoomChrome(css, scenario) {
+  const style = document.createElement('style');
+  style.textContent = css + '\n*{box-sizing:border-box} body{margin:0}';
+  document.head.appendChild(style);
+  const root = document.createElement('div');
+  root.className = scenario.keyboard ? 'vanta-keyboard-overlap' : '';
+  root.style.cssText = 'position:absolute;inset:0;overflow:hidden;';
+  root.style.setProperty('--vanta-kb', scenario.overlap + 'px');
+  root.style.setProperty('--vanta-vh-offset', scenario.offset + 'px');
+  root.style.setProperty('--vanta-edge-safe-top', scenario.safeTop + 'px');
+  root.style.setProperty('--vanta-visible-safe-bottom', scenario.safeBottom + 'px');
+  root.style.setProperty('--vanta-edge-safe-left', scenario.safeLeft + 'px');
+  root.style.setProperty('--vanta-edge-safe-right', scenario.safeRight + 'px');
+  root.innerHTML = '<div class="chrome"><header class="header"><div style="height:44px">Host</div><div style="height:52px">Controls</div></header><div class="dock"><div class="activity"><div class="feedColumn"><div style="height:32px;flex-shrink:0">Pinned</div><div class="feed"><div style="height:42px">Message</div><div style="height:42px">Message</div><div style="height:42px">Message</div></div></div><div class="rail"><button style="width:44px;height:58px;flex-shrink:0">Like</button><button style="width:44px;height:58px;flex-shrink:0">Chat</button><button style="width:44px;height:58px;flex-shrink:0">Gift</button><button style="width:44px;height:58px;flex-shrink:0">Share</button></div></div><div class="composer" style="height:56px"><input style="width:100%;height:100%"></div></div></div>';
+  document.body.appendChild(root);
+  const rect = selector => root.querySelector(selector).getBoundingClientRect();
+  const within = (a, b) => a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
+  const assert = (ok, why) => { if (!ok) throw new Error('Room chrome ' + scenario.name + ': ' + why); };
+  try {
+    const surface = rect('.chrome'), composer = rect('.composer'), header = rect('.header');
+    assert(within(composer, surface), 'composer outside viewport');
+    assert(header.bottom <= composer.top + 1, 'header overlaps composer');
+    assert(composer.bottom <= innerHeight - scenario.overlap - scenario.safeBottom + 1, 'composer behind IME or safe inset');
+    assert(composer.left >= scenario.safeLeft && composer.right <= innerWidth - scenario.safeRight, 'horizontal safe area');
+    if (!scenario.keyboard) {
+      const activity = rect('.activity'), rail = rect('.rail'), feed = rect('.feedColumn');
+      assert(activity.bottom <= composer.top + 1, 'activity overlaps composer');
+      assert(feed.bottom <= rail.top + 1 || feed.right <= rail.left + 1, 'feed overlaps controls');
+    }
+    root.innerHTML = '<div class="sheet"><section class="sheetPanel" style="height:900px;width:100%;overflow:auto"><div style="height:1000px">Long panel</div></section></div>';
+    assert(rect('.sheetPanel').bottom <= innerHeight - scenario.overlap + 1, 'sheet behind IME');
+    assert(rect('.sheetPanel').top >= scenario.offset + scenario.safeTop, 'sheet covers safe top');
+    return { mode: 'room chrome geometry', scenario: scenario.name, width: innerWidth, height: innerHeight, passed: true };
+  } finally { root.remove(); style.remove(); }
+}
 
 async function browserTest(args) {
   const sdk = window.LivekitClient;
@@ -374,6 +413,21 @@ try {
     await sleep(200);
   }
   if (!ready) throw new Error('Browser SDK did not load');
+  const geometry = [];
+  for (const scenario of [
+    { name: 'narrow portrait', width: 320, height: 568, keyboard: false, overlap: 0, offset: 0, safeTop: 24, safeBottom: 24, safeLeft: 0, safeRight: 0 },
+    { name: 'landscape notches', width: 844, height: 390, keyboard: false, overlap: 0, offset: 0, safeTop: 0, safeBottom: 16, safeLeft: 42, safeRight: 42 },
+    { name: 'overlay keyboard', width: 360, height: 740, keyboard: true, overlap: 310, offset: 0, safeTop: 24, safeBottom: 0, safeLeft: 0, safeRight: 0 },
+    { name: 'panned keyboard', width: 360, height: 740, keyboard: true, overlap: 250, offset: 60, safeTop: 0, safeBottom: 0, safeLeft: 0, safeRight: 0 },
+    { name: 'adjustResize keyboard', width: 360, height: 350, keyboard: false, overlap: 0, offset: 0, safeTop: 24, safeBottom: 0, safeLeft: 0, safeRight: 0 },
+  ]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: scenario.width, height: scenario.height, deviceScaleFactor: 1, mobile: false });
+    const check = await cdp('Runtime.evaluate', { expression: '(' + checkRoomChrome.toString() + ')(' + JSON.stringify(chromeCss) + ',' + JSON.stringify(scenario) + ')', returnByValue: true });
+    if (check.exceptionDetails || !check.result.value?.passed) throw new Error(check.exceptionDetails?.exception?.description?.split('\n')[0] || 'Room chrome geometry failed');
+    geometry.push(check.result.value);
+  }
+  await cdp('Emulation.clearDeviceMetricsOverride', {});
+  console.log(JSON.stringify(geometry, null, 2));
   const result = await cdp('Runtime.evaluate', { expression: '(' + browserTest.toString() + ')(' + JSON.stringify({ url: lkUrl, tokens, groupTokens }) + ')', awaitPromise: true, returnByValue: true });
   if (result.exceptionDetails) {
     // Do not emit raw browser errors or token-bearing signaling URLs.

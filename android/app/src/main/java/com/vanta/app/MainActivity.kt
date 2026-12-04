@@ -232,6 +232,26 @@ class MainActivity : Activity() {
         }
     }
 
+    private var liveAppForeground = false
+
+    private fun publishLiveAppLifecycle() {
+        if (!::webView.isInitialized || destroying || !isTrustedPage(webView.url)) return
+        val foreground = liveAppForeground
+        webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('vanta-native-app-lifecycle',{detail:{foreground:$foreground}}));", null)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        liveAppForeground = true
+        publishLiveAppLifecycle()
+    }
+
+    override fun onStop() {
+        liveAppForeground = false
+        publishLiveAppLifecycle()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         // Refresh both the permission and the latest persisted FCM token when
@@ -373,6 +393,7 @@ class MainActivity : Activity() {
                         )
                     }
                     publishNativeFcmToken()
+                    publishLiveAppLifecycle()
                 }
 
                 override fun onReceivedSslError(

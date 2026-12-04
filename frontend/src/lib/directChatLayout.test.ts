@@ -14,6 +14,15 @@ describe('Direct messaging in-flow layout contract', () => {
     expect(chat).toContain("selectedMessageIds.size > 0 ? (activeConv.type === 'direct' ? null : (");
   });
 
+  it('reserves search chrome and bounds results inside the visible conversation', () => {
+    expect(chat).toContain('vanta-message-search shrink-0');
+    expect(chat).toContain('vanta-message-search-results min-h-0 shrink-0 overflow-y-auto overscroll-contain');
+    expect(chat).toContain('relative flex min-h-0 flex-1 basis-0 flex-col');
+    expect(css).toContain('max-height: min(160px, calc(var(--chat-viewport-height, 100dvh) * .22))');
+    expect(chat).toContain('useLayoutEffect(() => {\n    // Chat owns the viewport.');
+    expect(chat).toContain("useLayoutEffect(() => {\n    const viewport = messagesViewportRef.current;\n    if (activeConv?.type !== 'direct'");
+  });
+
   it('removes the overlapping floating chat architecture', () => {
     for (const old of ['vanta-floating-chat', '--chat-header-overlap', '--chat-composer-overlap']) {
       expect(chat).not.toContain(old);
@@ -36,12 +45,59 @@ describe('Direct messaging in-flow layout contract', () => {
     expect(chat).toContain('geometry.height !== viewport.clientHeight || geometry.content !== viewport.scrollHeight');
     expect(chat).toContain('directScrollGeometryRef.current = null');
   });
+  it('keeps intentional history anchors across viewport changes without native double anchoring', () => {
+    expect(chat).toContain('shouldRecordChatScroll(geometry, viewport)');
+    expect(chat).toContain('restoreChatAnchor(viewport, previous.anchor)');
+    expect(chat).toContain('rememberDirectScroll(viewport)');
+    expect(chat).toContain('jumpToChatMessage(original)');
+    expect(css).toMatch(/\.vanta-direct-chat \.vanta-direct-wallpaper\s*\{[^}]*overflow-anchor:\s*none;/);
+  });
   it('uses a separate jump control and observes both history and viewport size', () => {
     expect(chat).toContain('aria-label="Jump to latest message"');
     expect(chat).toContain('observer.observe(messagesContentRef.current)');
     expect(chat).toContain('captureChatAnchor(currentViewport)');
     expect(chat).toContain('restoreChatAnchor(viewport, pending.anchor)');
     expect(chat).not.toContain('.scrollIntoView(');
+  });
+
+  it('places the compact latest control outside message history and hides it when not relevant', () => {
+    const jump = chat.slice(chat.indexOf('{/* In-flow jump row:'), chat.indexOf('{/* Message Input */}'));
+    expect(jump).toContain("activeConv.type === 'direct' && awayFromLatest && messages.length > 0 && !selectedMessageIds.size && !detailsOpen && !mediaViewer");
+    expect(jump).toContain('className="vanta-direct-latest-row"');
+    expect(jump).toContain('<ArrowDown size={18} aria-hidden="true"/>');
+    expect(jump).toContain('pendingNewMessage && <span');
+    expect(jump).toContain('viewport.scrollTop = viewport.scrollHeight');
+    expect(jump).toContain('rememberDirectScroll(viewport)');
+    expect(jump).toContain('setAwayFromLatest(false)');
+    expect(jump).toContain('setPendingNewMessage(false)');
+    expect(jump).not.toContain('absolute');
+    expect(chat).not.toContain("'Latest ↓'");
+    expect(css).toMatch(/\.vanta-direct-latest-row\s*\{[^}]*position:\s*relative;[^}]*flex:\s*0 0 auto;/);
+    expect(css).toMatch(/\.vanta-direct-latest-button\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;[^}]*box-shadow:\s*none;/);
+  });
+
+  it('uses compact chat search and clears pending requests when returning to compose', () => {
+    expect(chat).toContain('role="search" aria-label="Search conversation"');
+    expect(chat).toContain('messageSearchAbortRef.current?.abort()');
+    expect(chat).toContain('messageSearchAbortRef.current === controller && activeConversationRef.current === conversationId');
+    expect(chat).toContain("messageSearchOpen && (searchingMessages || messageSearchOutcome !== 'idle')");
+    expect(chat).toContain('if (messageSearchOpen) closeMessageSearch();');
+    expect(chat).toContain('No matching messages');
+    expect(css).toContain('.vanta-messaging-theme .vanta-chat-search-form:focus-within');
+    expect(css).toMatch(/\.vanta-messaging-theme \.vanta-direct-input-row textarea:focus\s*\{[^}]*outline:\s*none;[^}]*box-shadow:\s*none;/);
+    expect(css).toContain('@media (forced-colors: active)');
+  });
+
+  it('standardizes direct message runs and displays a single timestamp outside every live bubble', () => {
+    expect(chat).toContain('sharesChatMessageRun(previousMessage, msg)');
+    expect(chat).toContain('!sharesChatMessageRun(msg, nextMessage)');
+    expect(chat).toContain("const showMessageTime = activeConv.type !== 'direct' &&");
+    expect(chat).toContain('className="vanta-message-time vanta-direct-message-meta"');
+    expect(chat).toContain('chatCallKind(callLabel) === \'video\' ? Video : Phone');
+    expect(chat).toContain('<CallRecordIcon size={16}');
+    expect(chat).toContain('formatChatMessageTime(currentDate)');
+    expect(css).toContain('.vanta-direct-chat .vanta-direct-message-item { margin-top: 8px; }');
+    expect(css).toContain('.vanta-direct-chat .vanta-direct-message-run { margin-top: 3px; }');
   });
 
   it('keeps direct selection row geometry stable and excludes pending messages', () => {

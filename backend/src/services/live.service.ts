@@ -1,5 +1,7 @@
 import { getReceivedGiftMetrics, hostedLiveWhere } from './creator.service';
 import { prisma } from "../prisma";
+import type { Prisma } from "@prisma/client";
+import { withLivePresenceLock } from "./live-presence";
 import { cacheService, CACHE_KEYS, CACHE_TTL } from "./cache.service";
 import { dbPerformanceTracker } from "./monitoring.service";
 import { liveKitService } from "./livekit.service";
@@ -509,30 +511,32 @@ export class LiveService {
     return ended;
   }
 
-  async joinStream(streamId: string, userId: string) {
-    const target = await prisma.liveStream.findUnique({
+  async joinStream(streamId: string, userId: string, tx?: Prisma.TransactionClient): Promise<number> {
+    if (!tx) return withLivePresenceLock(prisma, streamId, db => this.joinStream(streamId, userId, db));
+    const target = await tx.liveStream.findUnique({
       where: { id: streamId, moderationRemovedAt: null },
-      select: { active: true, status: true, bannedUsers: true, peakViewers: true },
+      select: { active: true, status: true, bannedUsers: true, peakViewers: true, hostId: true },
     });
     if (!target || !target.active || target.status !== 'LIVE') {
       throw new Error('Stream is not live');
     }
     const bannedUsers: string[] = target.bannedUsers ? JSON.parse(target.bannedUsers) : [];
     if (bannedUsers.includes(userId)) throw new Error('You are banned from this stream');
+    if (target.hostId === userId) return this.countViewers(streamId, tx);
 
     // Check if already joined
-    const existing = await prisma.streamViewer.findUnique({
+    const existing = await tx.streamViewer.findUnique({
       where: { streamId_userId: { streamId, userId } },
     });
 
     if (!existing) {
-      await prisma.streamViewer.create({
+      await tx.streamViewer.create({
         data: { streamId, userId },
       });
 
       // Update viewer counts
-      const count = await prisma.streamViewer.count({ where: { streamId } });
-      await prisma.liveStream.update({
+      const count = await tx.streamViewer.count({ where: { streamId } });
+      await tx.liveStream.update({
         where: { id: streamId, moderationRemovedAt: null },
         data: { 
           viewerCount: count,
@@ -544,16 +548,17 @@ export class LiveService {
 
     cacheService.del(CACHE_KEYS.LIVE_STREAM(streamId)).catch(() => undefined);
 
-    return this.countViewers(streamId);
+    return this.countViewers(streamId, tx);
   }
 
-  async leaveStream(streamId: string, userId: string) {
-    await prisma.streamViewer.deleteMany({
+  async leaveStream(streamId: string, userId: string, tx?: Prisma.TransactionClient): Promise<number> {
+    if (!tx) return withLivePresenceLock(prisma, streamId, db => this.leaveStream(streamId, userId, db));
+    await tx.streamViewer.deleteMany({
       where: { streamId, userId },
     });
 
-    const count = await prisma.streamViewer.count({ where: { streamId } });
-    await prisma.liveStream.updateMany({
+    const count = await tx.streamViewer.count({ where: { streamId } });
+    await tx.liveStream.updateMany({
       where: { id: streamId, active: true },
       data: { viewerCount: count },
     });
@@ -563,8 +568,8 @@ export class LiveService {
     return count;
   }
 
-  async countViewers(streamId: string): Promise<number> {
-    return prisma.streamViewer.count({ where: { streamId } });
+  async countViewers(streamId: string, tx?: Prisma.TransactionClient): Promise<number> {
+    return (tx ?? prisma).streamViewer.count({ where: { streamId } });
   }
 
   async updateViewerCount(streamId: string, delta: number) {
@@ -581,9 +586,10 @@ export class LiveService {
   }
 
   async getStreamChat(streamId: string, cursor?: string, limit: number = 50) {
+    limit = Math.min(Math.max(Math.trunc(limit) || 50, 1), 100);
     const messages = await prisma.liveChatMessage.findMany({
       where: { streamId },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       include: {
@@ -591,8 +597,9 @@ export class LiveService {
       },
     });
 
-    const nextCursor = messages.length > limit ? messages.pop()?.id : undefined;
-    return { items: messages.reverse().map((m) => enrichItemAuthors(m)), nextCursor };
+    const page = messages.slice(0, limit);
+    const nextCursor = messages.length > limit ? page[page.length - 1]?.id : undefined;
+    return { items: page.reverse().map((m) => enrichItemAuthors(m)), nextCursor };
   }
 
   async postChatMessage(streamId: string, userId: string, message: string) {

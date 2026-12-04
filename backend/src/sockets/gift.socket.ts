@@ -113,14 +113,9 @@ export function handleGiftSocket(io: Server) {
           timestamp: new Date().toISOString(),
         };
 
-        if (giftEvent?.id) {
+        if (giftEvent?.id && !('replayed' in result && result.replayed)) {
           // Send to all users in stream
-          giftNamespace.to(`stream:${streamId}`).emit('gift:received', giftEvent);
-
-          // Also surface the animation to the sender + recipient user rooms
-          // (the global overlay host picks this up on any page).
-          giftNamespace.to(`user_${userId}`).emit('gift:received', giftEvent);
-          giftNamespace.to(`user_${receiverId}`).emit('gift:received', giftEvent);
+          giftNamespace.to([`stream:${streamId}`, `user_${userId}`, `user_${receiverId}`]).emit('gift:received', giftEvent);
 
           // Also send to the streamer specifically
           giftNamespace.to(`user_${receiverId}`).emit('gift:notification', {
