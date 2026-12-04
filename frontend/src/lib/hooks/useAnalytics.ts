@@ -18,22 +18,28 @@ interface AnalyticsState<T> {
 
 type RefreshCallback = () => Promise<void>;
 
-function useAnalyticsData<T>(fetcher: () => Promise<T>): AnalyticsState<T> & { refresh: RefreshCallback } {
+function useAnalyticsData<T>(fetcher: () => Promise<T>, enabled = true): AnalyticsState<T> & { refresh: RefreshCallback } {
   const [state, setState] = useState<AnalyticsState<T>>({ data: null, loading: true, error: null });
   const fetcherRef = useRef(fetcher);
   fetcherRef.current = fetcher;
 
+  const requestId = useRef(0);
   const fetch = useCallback(async () => {
+    if (!enabled) return;
+    const id = ++requestId.current;
     setState(prev => ({ ...prev, loading: true, error: null }));
     try {
       const data = await fetcherRef.current();
-      setState({ data, loading: false, error: null });
+      if (id === requestId.current) setState({ data, loading: false, error: null });
     } catch (err: any) {
-      setState(prev => ({ ...prev, loading: false, error: err.message }));
+      if (id === requestId.current) setState(prev => ({ ...prev, loading: false, error: err?.message || 'Unable to load analytics data.' }));
     }
-  }, []);
+  }, [enabled]);
 
-  useEffect(() => { fetch(); }, [fetch]);
+  useEffect(() => {
+    if (enabled) void fetch();
+    return () => { requestId.current += 1; };
+  }, [enabled, fetch]);
 
   return { ...state, refresh: fetch };
 }
@@ -55,7 +61,7 @@ export function useRealtimeMetrics(): AnalyticsState<any> & { subscribe: () => (
     let inFlight = false;
 
     const refresh = async () => {
-      if (!active || inFlight) return;
+      if (!active || inFlight || document.visibilityState === 'hidden') return;
       inFlight = true;
       try {
         const nextMetrics = await analyticsApi.getRealtimeMetrics();
@@ -92,59 +98,60 @@ export function useAndroidLaunchSummary() {
   return useAnalyticsData(() => analyticsApi.getAndroidLaunchSummary());
 }
 
-export function useExecutiveDashboard(): AnalyticsState<any> & { refresh: RefreshCallback } {
-  return useAnalyticsData(() => analyticsApi.getDashboardExecutive());
+export function useExecutiveDashboard(enabled = true): AnalyticsState<any> & { refresh: RefreshCallback } {
+  return useAnalyticsData(() => analyticsApi.getDashboardExecutive(), enabled);
 }
 
-export function useRevenueDashboard(): AnalyticsState<any> & { refresh: RefreshCallback } {
-  return useAnalyticsData(() => analyticsApi.getDashboardRevenue());
+export function useRevenueDashboard(enabled = true): AnalyticsState<any> & { refresh: RefreshCallback } {
+  return useAnalyticsData(() => analyticsApi.getDashboardRevenue(), enabled);
 }
 
-export function useGrowthDashboard(): AnalyticsState<any> & { refresh: RefreshCallback } {
-  return useAnalyticsData(() => analyticsApi.getDashboardGrowth());
+export function useGrowthDashboard(enabled = true): AnalyticsState<any> & { refresh: RefreshCallback } {
+  return useAnalyticsData(() => analyticsApi.getDashboardGrowth(), enabled);
 }
 
-export function useOperationsDashboard(): AnalyticsState<any> & { refresh: RefreshCallback } {
-  return useAnalyticsData(() => analyticsApi.getDashboardOperations());
+export function useOperationsDashboard(enabled = true): AnalyticsState<any> & { refresh: RefreshCallback } {
+  return useAnalyticsData(() => analyticsApi.getDashboardOperations(), enabled);
 }
 
-export function useCreatorDashboard(): AnalyticsState<any> & { refresh: RefreshCallback } {
-  return useAnalyticsData(() => analyticsApi.getDashboardCreator());
+export function useCreatorDashboard(enabled = true): AnalyticsState<any> & { refresh: RefreshCallback } {
+  return useAnalyticsData(() => analyticsApi.getDashboardCreator(), enabled);
 }
 
-export function useProductDashboard(): AnalyticsState<any> & { refresh: RefreshCallback } {
-  return useAnalyticsData(() => analyticsApi.getDashboardProduct());
+export function useProductDashboard(enabled = true): AnalyticsState<any> & { refresh: RefreshCallback } {
+  return useAnalyticsData(() => analyticsApi.getDashboardProduct(), enabled);
 }
 
-export function useFunnel(steps?: { name: string; eventPattern: string }[]): AnalyticsState<FunnelStep[]> & { refresh: RefreshCallback } {
-  return useAnalyticsData(() => analyticsApi.getFunnelSteps());
+export function useFunnel(steps?: { name: string; eventPattern: string }[], enabled = true): AnalyticsState<FunnelStep[]> & { refresh: RefreshCallback } {
+  return useAnalyticsData(() => analyticsApi.getFunnelSteps(), enabled);
 }
 
-export function useCohorts(period?: string, periodsCount?: number): AnalyticsState<CohortAnalysis[]> & { refresh: RefreshCallback } {
-  return useAnalyticsData(() => analyticsApi.getCohortAnalysis());
+export function useCohorts(period?: string, periodsCount?: number, enabled = true): AnalyticsState<CohortAnalysis[]> & { refresh: RefreshCallback } {
+  return useAnalyticsData(() => analyticsApi.getCohortAnalysis(), enabled);
 }
 
-export function useTopContent(metric?: string, period?: string, limit?: number): AnalyticsState<TopContentItem[]> & { refresh: RefreshCallback } {
-  return useAnalyticsData(() => analyticsApi.getTopContent());
+export function useTopContent(metric?: string, period?: string, limit?: number, enabled = true): AnalyticsState<TopContentItem[]> & { refresh: RefreshCallback } {
+  return useAnalyticsData(() => analyticsApi.getTopContent(), enabled);
 }
 
-export function useTrafficSources(period?: string): AnalyticsState<TrafficSources> & { refresh: RefreshCallback } {
-  return useAnalyticsData(() => analyticsApi.getTrafficSources());
+export function useTrafficSources(period?: string, enabled = true): AnalyticsState<TrafficSources> & { refresh: RefreshCallback } {
+  return useAnalyticsData(() => analyticsApi.getTrafficSources(), enabled);
 }
 
-export function usePredictions(metric: string, period?: string): AnalyticsState<PredictiveForecast> & { refresh: RefreshCallback } {
-  return useAnalyticsData(() => analyticsApi.getPredictiveForecast());
+export function usePredictions(metric: string, period?: string, enabled = true): AnalyticsState<PredictiveForecast> & { refresh: RefreshCallback } {
+  return useAnalyticsData(() => analyticsApi.getPredictiveForecast(), enabled);
 }
 
 // ============================================================================
 // AUTO-REFRESH HOOK
 // ============================================================================
 
-export function useAutoRefresh(refresh: RefreshCallback, intervalMs: number = 30000): void {
+export function useAutoRefresh(refresh: RefreshCallback, intervalMs: number = 30000, enabled = true): void {
   useEffect(() => {
-    const timer = setInterval(refresh, intervalMs);
+    if (!enabled) return;
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, intervalMs);
     return () => clearInterval(timer);
-  }, [refresh, intervalMs]);
+  }, [refresh, intervalMs, enabled]);
 }
 
 // ============================================================================
