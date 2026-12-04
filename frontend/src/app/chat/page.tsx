@@ -11,6 +11,7 @@ import ChatMediaTile from '@/components/messages/ChatMediaTile';
 import { useEffect, useLayoutEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { captureChatAnchor, restoreChatAnchor, isChatNearBottom, scrollChatMessage, shouldRecordChatScroll } from '@/lib/chatScroll';
 import { useChatSystemBars } from '@/lib/nativeSettings';
+import { chatCallKind, formatChatMessageTime, sharesChatMessageRun } from '@/lib/chatMessagePresentation';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
@@ -3685,7 +3686,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   const senderRole = activeConv.participants?.find((participant: any) => (participant.id ?? participant.userId) === msg.sender.id)?.role;
                   const senderName = msg.sender.fullName || msg.sender.username || 'Unknown user';
                   const previousMessage = index > 0 ? messages[index - 1] : null;
-                  const inSameRun = Boolean(previousMessage
+                  const inSameRun = activeConv.type === 'direct' ? sharesChatMessageRun(previousMessage, msg) : Boolean(previousMessage
                     && previousMessage.sender.id === msg.sender.id
                     && new Date(previousMessage.timestamp).toDateString() === currentDate.toDateString()
                     && currentDate.getTime() - new Date(previousMessage.timestamp).getTime() < 60_000);
@@ -3694,11 +3695,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   // timestamp beneath the final bubble in each sender/minute group.
                   const nextMessage = index < messages.length - 1 ? messages[index + 1] : null;
                   const nextDate = nextMessage ? new Date(nextMessage.timestamp) : null;
-                  const endsIncomingGroup = !nextMessage
+                  const endsIncomingGroup = activeConv.type === 'direct' ? !sharesChatMessageRun(msg, nextMessage) : !nextMessage
                     || nextMessage.sender.id !== msg.sender.id
                     || nextDate!.toDateString() !== currentDate.toDateString()
                     || nextDate!.getTime() - currentDate.getTime() >= 60_000;
-                  const showMessageTime = activeConv.type !== 'channel' && (msg.isOwn || endsIncomingGroup);
+                  const showMessageTime = activeConv.type !== 'direct' && activeConv.type !== 'channel' && (msg.isOwn || endsIncomingGroup);
+                  const directTime = formatChatMessageTime(currentDate);
+                  const callLabel = msg.type === 'CALL' ? (msg.text || msg.content || 'Call') : '';
+                  const CallRecordIcon = chatCallKind(callLabel) === 'video' ? Video : Phone;
                   const compactExpression = activeConv.type === 'direct' && msg.attachments?.length === 1 && isCompactChatExpression(msg.attachments[0]) && !presentation.text.trim() && !msg.replyTo;
                   const hasAudioAttachment = (msg.attachments ?? []).some(attachment => attachment.fileType === 'AUDIO');
                   const reactionButtons = (msg.reactions && msg.reactions.length > 0 && <div className={cn('mt-1 flex flex-wrap gap-1', activeConv.type !== 'channel' && msg.isOwn && 'justify-end')}>{Array.from(new Set(msg.reactions.map(item => item.reaction))).map(reaction => {
@@ -3712,7 +3716,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   // Group/channel conversations retain sender identity for each run.
                   const isGroupLike = activeConv?.type === 'group' || activeConv?.type === 'channel';
                   const showSenderIdentity = activeConv.type === 'channel' || (isGroupLike && !inSameRun);
-                  return <div key={msg.id} className={cn(activeConv.type === 'channel' ? 'mb-3' : inSameRun ? 'mt-[3px]' : '', activeConv.type === 'direct' && 'vanta-direct-message-item')}>{showDate && <div className="my-4 flex justify-center"><span className="vanta-chat-date rounded-full bg-[#243646]/95 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-sm">{dateLabel}</span></div>}{msg.id === firstUnreadId && <div className="vanta-unread-divider my-4 flex items-center gap-3"><span className="h-px flex-1 bg-[#d6a83f]/25"/><span className="rounded-full border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#f2c75c]">New messages</span><span className="h-px flex-1 bg-[#d6a83f]/25"/></div>}
+                  return <div key={msg.id} className={cn(activeConv.type === 'channel' ? 'mb-3' : activeConv.type === 'direct' ? cn('vanta-direct-message-item', inSameRun && 'vanta-direct-message-run') : inSameRun ? 'mt-[3px]' : '')}>{showDate && <div className={cn("my-4 flex justify-center", activeConv.type === 'direct' && 'vanta-direct-date-divider')}><span className="vanta-chat-date rounded-full bg-[#243646]/95 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-sm">{dateLabel}</span></div>}{msg.id === firstUnreadId && <div className="vanta-unread-divider my-4 flex items-center gap-3"><span className="h-px flex-1 bg-[#d6a83f]/25"/><span className="rounded-full border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#f2c75c]">New messages</span><span className="h-px flex-1 bg-[#d6a83f]/25"/></div>}
                   <div
                     id={`message-${msg.id}`}
                     data-chat-message-row=""
@@ -3751,21 +3755,22 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       <div data-chat-reaction-anchor="" className={cn(
                         'chat-bubble-text w-fit max-w-full overflow-hidden rounded-2xl px-3 py-2 text-[15px] leading-[1.45] shadow-sm',
                         activeConv.type === 'direct' && (msg.isOwn ? 'vanta-bubble-own' : 'vanta-bubble-peer'),
+                        activeConv.type === 'direct' && msg.type === 'CALL' && 'vanta-direct-call-record',
                         compactExpression && 'vanta-compact-expression',
                         activeConv.type === 'direct' && endsIncomingGroup && !msg.deletedAt && msg.type !== 'CALL' && 'vanta-bubble-tail',
                         activeConv.type === 'channel' ? 'vanta-channel-post w-full !px-3 !py-3 rounded-2xl border text-white' : activeConv.type === 'direct'
                           ? msg.isOwn
-                            ? 'rounded-br-md bg-gradient-to-br from-[#5c54d9] to-[#2989de] text-white'
-                            : 'rounded-bl-md bg-[#243444] text-white'
+                            ? 'bg-gradient-to-br from-[#5c54d9] to-[#2989de] text-white'
+                            : 'bg-[#243444] text-white'
                           : msg.isOwn
                             ? 'rounded-tr-md bg-[#303d4b] text-white'
                             : 'rounded-tl-md bg-[#202b37] text-white'
                       )}>
                         {msg.deletedAt ? <span className="block text-sm italic text-white/60">Message deleted</span> : msg.type === 'CALL' ? (
-                          <span className="flex items-center justify-center gap-1.5 whitespace-nowrap py-0.5 px-3 text-xs text-white/50">
-                            <Phone size={12} className="text-[#d6a83f]" />
-                            {renderTextWithLinks(msg.text || msg.content || '', 'linkify', { mentions: true, hashtags: true })}
-                          </span>
+                          <div className="vanta-chat-call-summary flex min-w-0 items-center gap-2 px-3 py-2 text-sm">
+                            <CallRecordIcon size={16} className="shrink-0" aria-hidden="true" />
+                            <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{callLabel}</span>
+                          </div>
                         ) : msg.type === 'LOCATION' ? (
                           <button type="button" onClick={() => { try { const loc = JSON.parse(msg.text); window.open(`https://maps.google.com/?q=${loc.lat},${loc.lng}`, '_blank'); } catch {} }} className="flex min-w-0 max-w-[min(100%,300px)] items-center gap-2.5 px-3 py-2.5 text-left">
                             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#c9a227]/15 text-[#e2bb4c]"><MapPin size={19}/></span>
@@ -3904,11 +3909,17 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                           </div>
                         )}{msg.uploading && <div className="mt-1 flex items-center gap-1.5 px-3 pb-2 text-[10px] text-[#6aa5ff]"><Loader2 size={10} className="animate-spin" /><span className="tabular-nums">Uploading {msg.uploadProgress ?? 0}%</span></div>}
                         </>)}
+                        {activeConv.type === 'direct' && !msg.deletedAt && (
+                          <div className="vanta-message-time vanta-direct-message-meta">
+                            <time dateTime={Number.isFinite(currentDate.getTime()) ? currentDate.toISOString() : undefined}>{directTime}</time>
+                            {msg.isOwn && msg.type !== 'CALL' && (msg.failed ? <button type="button" onClick={() => retryFailedMessage(msg)}>Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" aria-label="Sending" /> : outgoingReceiptState(msg) === 'read' ? <CheckCheck size={12} aria-label="Read" /> : <Check size={12} aria-label="Sent" />)}
+                          </div>
+                        )}
                         {activeConv.type === 'channel' && !msg.deletedAt && <div data-channel-engagement className="px-1 pt-1">
                           {!msg.pending && token && user?.id && selectedMessageIds.size === 0 ? <ChannelPostEngagement key={msg.id} messageId={msg.id} token={token} userId={user.id} views={channelViewCounts[msg.id] ?? msg._count?.channelViews} initialComments={msg._count?.channelComments} enabled={activeConv.channelCommentsEnabled === true} canModerate={activeConv.currentRole === 'OWNER' || activeConv.channelCanModerateDelete === true} timestamp={channelTimestamp} reactions={reactionButtons}/> : <div className="flex items-end justify-between gap-2 text-[11px] text-white/55"><div className="min-w-0">{reactionButtons}</div>{channelTimestamp}</div>}
                         </div>}
                       </div>
-                      {activeConv.type !== 'channel' && <div className={cn('flex items-center gap-1 mt-0.5', msg.isOwn ? 'justify-end mr-1' : 'justify-start ml-1')}>
+                      {activeConv.type !== 'channel' && (activeConv.type !== 'direct' || msg.pinnedAt) && <div className={cn('flex items-center gap-1 mt-0.5', msg.isOwn ? 'justify-end mr-1' : 'justify-start ml-1')}>
                         {msg.pinnedAt && <Pin size={9} className="text-white/40" />}
                       </div>}
                       {activeConv.type !== 'channel' && reactionButtons}
