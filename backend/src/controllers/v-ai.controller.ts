@@ -32,6 +32,7 @@ export async function authorizeVAi(req: AuthRequest, res: Response): Promise<boo
   }
 }
 
+import { researchConfig } from '../ai/v-ai-research';
 import { documentsEnabled } from '../ai/v-ai-document';
 import { imageConfig } from '../ai/v-ai-image';
 import { historyEnabled } from '../ai/v-ai-history';
@@ -40,5 +41,6 @@ export async function getVAiAccess(req: AuthRequest, res: Response): Promise<voi
   if (!await authorizeVAi(req, res)) return;
   const config = inferenceConfig();
   const images = imageConfig();
-  res.json(config ? { allowed: true, mode: 'chat', inference: true, models: ['auto', ...(config.reasoning ? ['reasoning'] : [])], ...(historyEnabled() ? { history: true } : {}), ...(documentsEnabled() ? { documents: true } : {}), ...(images ? { images: true, imageEditing: images.edit } : {}) } : { allowed: true, mode: 'preview', inference: false });
+  const research = researchConfig();
+  res.json(config ? { allowed: true, mode: 'chat', inference: true, models: ['auto', ...(config.reasoning ? ['reasoning'] : [])], ...(historyEnabled() ? { history: true } : {}), ...(research ? { webResearch: true, deepResearch: Boolean(research.deepModel) } : {}), ...(documentsEnabled() ? { documents: true } : {}), ...(images ? { images: true, imageEditing: images.edit } : {}) } : { allowed: true, mode: 'preview', inference: false });
 }
