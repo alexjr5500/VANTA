@@ -111,7 +111,11 @@ describe('LiveService', () => {
     // standalone `liveStream.findFirst` for any test that still references it.
     const tx = (prisma as any).$transaction as jest.Mock;
     tx.mockImplementation(async (txFn: any) => txFn({
+      $queryRaw: jest.fn().mockResolvedValue([{ locked: 1 }]),
+      streamViewer: prisma.streamViewer,
       liveStream: {
+        findUnique: prisma.liveStream.findUnique,
+        updateMany: prisma.liveStream.updateMany,
         create: (prisma.liveStream.create as jest.Mock),
         findFirst: (prisma.liveStream.findFirst as jest.Mock),
         update: (prisma.liveStream.update as jest.Mock),

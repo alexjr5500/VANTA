@@ -5,7 +5,7 @@ import { liveService, giftService } from '../services';
 import { LIVE_SESSION_SWEEP_INTERVAL_MS } from '../services/live.service';
 import { liveKitService } from '../services/livekit.service';
 import { GuestInvitations } from '../services/live-guest-invitations';
-import { LivePresenceQueue, hasOtherViewer } from '../services/live-presence';
+import { LivePresenceQueue, hasOtherViewer, withLivePresenceLock } from '../services/live-presence';
 import { liveRateLimiter, type LiveRateAction } from '../security/liveRateLimiter';
 
 // In-process stream → hostId cache (set when a host opens the control room). Used
@@ -132,14 +132,23 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
       const current = socket.data.streamId as string | null;
       if (!current) return;
       const counted = socket.data.liveViewer === true;
-      socket.data.streamId = null;
-      socket.data.liveViewer = false;
-      await socket.leave(`stream_${current}`);
-      if (!counted) return; // host control sockets never own viewer membership
+      if (!counted) {
+        socket.data.streamId = null;
+        socket.data.liveViewer = false;
+        await socket.leave(`stream_${current}`);
+        return;
+      }
       await presence.run(current, async () => {
-        const peers = await io.in(`stream_${current}`).fetchSockets();
-        if (hasOtherViewer(peers, socket.id, userId, current)) return;
-        const count = await liveService.leaveStream(current, userId);
+        const result = await withLivePresenceLock(prisma, current, async tx => {
+          socket.data.streamId = null;
+          socket.data.liveViewer = false;
+          await socket.leave(`stream_${current}`);
+          const peers = await io.in(`stream_${current}`).fetchSockets();
+          if (hasOtherViewer(peers, socket.id, userId, current)) return null;
+          return liveService.leaveStream(current, userId, tx);
+        });
+        if (result === null) return;
+        const count = result;
         io.to(`stream_${current}`).emit('viewer_count', { streamId: current, viewers: count });
         // Roster changes apply to guests too; social notices only to viewers.
         const role = await getStreamRole(current, userId);
@@ -157,17 +166,29 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
           await leaveCurrentStream();
           await presence.run(streamId, async () => {
             if (!socket.connected) return;
+            const joined = await withLivePresenceLock(prisma, streamId, async tx => {
+            if (!socket.connected) return null;
             const peers = await io.in(`stream_${streamId}`).fetchSockets();
             const alreadyPresent = hasOtherViewer(peers, socket.id, userId, streamId);
-            const count = await liveService.joinStream(streamId, userId);
+            const count = await liveService.joinStream(streamId, userId, tx);
             const role = await getStreamRole(streamId, userId);
             if (!socket.connected) {
-              if (!alreadyPresent && role !== 'host') await liveService.leaveStream(streamId, userId);
-              return;
+              if (!alreadyPresent && role !== 'host') await liveService.leaveStream(streamId, userId, tx);
+              return null;
             }
             await socket.join(`stream_${streamId}`);
             socket.data.streamId = streamId;
             socket.data.liveViewer = role !== 'host';
+            return { count, role, alreadyPresent };
+            }).catch(async error => {
+              // Roll back the local room attachment if the database commit failed.
+              socket.data.streamId = null;
+              socket.data.liveViewer = false;
+              await socket.leave(`stream_${streamId}`);
+              throw error;
+            });
+            if (!joined) return;
+            const { count, role, alreadyPresent } = joined;
             io.to(`stream_${streamId}`).emit('viewer_count', { streamId, viewers: count });
             if (!alreadyPresent && role !== 'host') {
               const user = await getUserIdentity(userId);
@@ -261,7 +282,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
         // GiftService is the single publisher for normalized room events. Do
         // not emit a second, reduced payload here or viewers animate twice.
         socket.emit('gift_sent', tx);
-        emitActivity(io, streamId, 'gift', { user: await getUserIdentity(userId), giftName: tx?.gift?.name || 'a gift', amount: tx?.amount, quantity: tx?.quantity || 1 });
+        if (!('replayed' in tx && tx.replayed)) emitActivity(io, streamId, 'gift', { user: await getUserIdentity(userId), giftName: tx?.gift?.name || 'a gift', amount: tx?.amount, quantity: tx?.quantity || 1 });
       } catch (err) {
         console.error('Error sending gift:', err);
         socket.emit('gift_error', { error: err instanceof Error ? err.message : 'Failed to send gift' });
