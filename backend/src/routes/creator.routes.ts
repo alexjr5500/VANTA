@@ -10,6 +10,7 @@ import { streamVAi } from '../controllers/v-ai-chat.controller';
 import { getVAiAccess } from '../controllers/v-ai.controller';
 
 import { listVAiChats, getVAiChat, createVAiChat, saveVAiChat, updateVAiChat, deleteVAiChat, clearVAiChats, getVAiMemory, setVAiMemory, addVAiMemory, deleteVAiMemory } from '../controllers/v-ai-history.controller';
+import { createVAiImage } from '../controllers/v-ai-image.controller';
 const router = Router();
 
 // Every Creator Studio route requires an authenticated session. The controller
@@ -28,6 +29,7 @@ router.get('/access', getCreatorAccess);
 // V-Ai is independently fail-closed; do not rely on the Studio UI gate.
 router.get('/v-ai/access', getVAiAccess);
 router.post('/v-ai/chat', streamVAi);
+router.post('/v-ai/images', createVAiImage);
 
 router.get('/v-ai/conversations', listVAiChats);
 router.post('/v-ai/conversations', createVAiChat);

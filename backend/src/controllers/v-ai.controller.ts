@@ -32,10 +32,12 @@ export async function authorizeVAi(req: AuthRequest, res: Response): Promise<boo
   }
 }
 
+import { imageConfig } from '../ai/v-ai-image';
 import { historyEnabled } from '../ai/v-ai-history';
 import { inferenceConfig } from '../ai/v-ai-provider';
 export async function getVAiAccess(req: AuthRequest, res: Response): Promise<void> {
   if (!await authorizeVAi(req, res)) return;
   const config = inferenceConfig();
-  res.json(config ? { allowed: true, mode: 'chat', inference: true, models: ['auto', ...(config.reasoning ? ['reasoning'] : [])], ...(historyEnabled() ? { history: true } : {}) } : { allowed: true, mode: 'preview', inference: false });
+  const images = imageConfig();
+  res.json(config ? { allowed: true, mode: 'chat', inference: true, models: ['auto', ...(config.reasoning ? ['reasoning'] : [])], ...(historyEnabled() ? { history: true } : {}), ...(images ? { images: true, imageEditing: images.edit } : {}) } : { allowed: true, mode: 'preview', inference: false });
 }
