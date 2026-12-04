@@ -25,47 +25,48 @@ type TabType = 'executive' | 'revenue' | 'growth' | 'product' | 'operations' | '
 
 export default function AnalyticsPage() {
   const [activeTab, setActiveTab] = useState<TabType>('executive');
-  const [exportFormat, setExportFormat] = useState<'csv' | 'json'>('csv');
+  
 
   // Real-time metrics
   const realtime = useRealtimeMetrics();
 
   // Dashboard data
-  const executive = useExecutiveDashboard();
-  const revenue = useRevenueDashboard();
-  const growth = useGrowthDashboard();
-  const operations = useOperationsDashboard();
-  const creator = useCreatorDashboard();
-  const product = useProductDashboard();
+  const executive = useExecutiveDashboard(activeTab === 'executive');
+  const revenue = useRevenueDashboard(activeTab === 'revenue');
+  const growth = useGrowthDashboard(activeTab === 'growth');
+  const operations = useOperationsDashboard(activeTab === 'operations');
+  const creator = useCreatorDashboard(activeTab === 'creator');
+  const product = useProductDashboard(activeTab === 'product' || activeTab === 'content');
   const funnel = useFunnel([
     { name: 'Visitors', eventPattern: 'page.visit' },
     { name: 'Registrations', eventPattern: 'user.register' },
     { name: 'Content Created', eventPattern: 'content.created' },
     { name: 'Engaged', eventPattern: 'reaction.like' },
-  ]);
-  const cohorts = useCohorts('month', 8);
-  const topContent = useTopContent('reaction.like', 'weekly', 10);
-  const trafficSources = useTrafficSources('weekly');
-  const dauPredictions = usePredictions('dau', 'monthly');
+  ], activeTab === 'product');
+  const cohorts = useCohorts('month', 8, activeTab === 'growth');
+  const topContent = useTopContent('reaction.like', 'weekly', 10, activeTab === 'content');
+  const trafficSources = useTrafficSources('weekly', activeTab === 'traffic');
+  const dauPredictions = usePredictions('dau', 'monthly', activeTab === 'executive');
 
   // Auto-refresh critical data
-  useAutoRefresh(executive.refresh, 60000);
+  useAutoRefresh(executive.refresh, 60000, activeTab === 'executive');
 
   const analyticsErrors = [
     ['Live metrics', realtime.error],
-    ['Executive dashboard', executive.error],
-    ['Revenue dashboard', revenue.error],
-    ['Growth dashboard', growth.error],
-    ['Operations dashboard', operations.error],
-    ['Creator dashboard', creator.error],
-    ['Product dashboard', product.error],
-    ['Funnel', funnel.error],
-    ['Cohort analysis', cohorts.error],
-    ['Top content', topContent.error],
-    ['Traffic sources', trafficSources.error],
-    ['DAU forecast', dauPredictions.error],
+    ['Executive dashboard', (activeTab === 'executive') ? executive.error : null],
+    ['Revenue dashboard', (activeTab === 'revenue') ? revenue.error : null],
+    ['Growth dashboard', (activeTab === 'growth') ? growth.error : null],
+    ['Operations dashboard', (activeTab === 'operations') ? operations.error : null],
+    ['Creator dashboard', (activeTab === 'creator') ? creator.error : null],
+    ['Product dashboard', (activeTab === 'product' || activeTab === 'content') ? product.error : null],
+    ['Funnel', (activeTab === 'product') ? funnel.error : null],
+    ['Cohort analysis', (activeTab === 'growth') ? cohorts.error : null],
+    ['Top content', (activeTab === 'content') ? topContent.error : null],
+    ['Traffic sources', (activeTab === 'traffic') ? trafficSources.error : null],
+    ['DAU forecast', (activeTab === 'executive') ? dauPredictions.error : null],
   ].filter((entry): entry is [string, string] => Boolean(entry[1]));
   
+  const activeData = { executive, revenue, growth, product, operations, creator, content: topContent, traffic: trafficSources }[activeTab];
   const tabs: { key: TabType; label: string; icon: any }[] = [
     { key: 'executive', label: 'Executive', icon: BarChart3 },
     { key: 'revenue', label: 'Revenue', icon: DollarSign },
@@ -91,15 +92,16 @@ export default function AnalyticsPage() {
         </div>
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1 text-[10px] text-gray-500">
-            <div className={`w-2 h-2 rounded-full ${realtime.metrics ? 'bg-green-400' : 'bg-gray-600'}`} />
-            {realtime.metrics ? 'Live' : 'Offline'}
+            <div className={`w-2 h-2 rounded-full ${realtime.metrics && !realtime.error ? 'bg-green-400' : 'bg-gray-600'}`} />
+            {realtime.error ? 'Unavailable' : realtime.metrics ? 'Live' : 'Connecting'}
           </div>
-          <Button variant="ghost" size="sm" icon={<Download size={14} />}
+          <Button variant="ghost" size="sm" icon={<Download size={14} />} disabled={activeData.data == null}
             onClick={() => {
-              const data = executive.data || revenue.data || growth.data;
+              const data = activeData.data;
+              if (data == null) return;
               const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
               const url = URL.createObjectURL(blob);
-              const a = document.createElement('a'); a.href = url; a.download = `analytics-${new Date().toISOString().slice(0, 10)}.json`;
+              const a = document.createElement('a'); a.href = url; a.download = `analytics-${activeTab}-${new Date().toISOString().slice(0, 10)}.json`;
               a.click(); URL.revokeObjectURL(url);
             }}>
             Export
@@ -111,10 +113,11 @@ export default function AnalyticsPage() {
         <div role="alert" className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3">
           <p className="text-sm font-medium text-amber-300">Some analytics data could not be loaded.</p>
           <ul className="mt-2 space-y-1">
-            {analyticsErrors.map(([label, message]) => (
-              <li key={label} className="text-xs text-gray-400">{label}: {message}</li>
+            {analyticsErrors.map(([label]) => (
+              <li key={label} className="text-xs text-gray-400">{label}: Unable to retrieve data.</li>
             ))}
           </ul>
+          <button type="button" className="vc-focus mt-3 min-h-10 text-xs font-semibold text-console-gold" onClick={() => { void activeData.refresh(); if (activeTab === 'executive') void dauPredictions.refresh(); if (activeTab === 'growth') void cohorts.refresh(); if (activeTab === 'product') void funnel.refresh(); }}>Retry dashboard</button>
         </div>
       )}
 
@@ -124,16 +127,16 @@ export default function AnalyticsPage() {
           <Zap size={14} className="text-yellow-400" />
           <h3 className="text-xs font-bold text-white uppercase tracking-wider">Real-Time Activity</h3>
         </div>
-        <div className="grid grid-cols-4  gap-3">
+        <div className="grid grid-cols-2 min-[480px]:grid-cols-4 gap-3">
           {[
-            { label: 'Active Users', value: formatNumber(realtime.metrics?.activeUsers || 0), icon: Users, color: 'text-[#c8c8cc]' },
-            { label: 'Active Streams', value: formatNumber(realtime.metrics?.activeStreams || 0), icon: Eye, color: 'text-[#d6a83f]' },
-            { label: 'New Today', value: formatNumber(realtime.metrics?.newRegistrationsToday || 0), icon: UserPlus, color: 'text-green-400' },
-            { label: 'Revenue Today', value: formatCurrency(realtime.metrics?.revenueToday || 0), icon: DollarSign, color: 'text-yellow-400' },
-            { label: 'Gifts Today', value: formatNumber(realtime.metrics?.giftsToday || 0), icon: Gift, color: 'text-[#c8c8cc]' },
-            { label: 'Messages/s', value: formatNumber(realtime.metrics?.messagesPerSecond || 0), icon: MessageCircle, color: 'text-[#c8c8cc]' },
-            { label: 'Reactions', value: formatNumber(realtime.metrics?.reactionsToday || 0), icon: TrendingUp, color: 'text-orange-400' },
-            { label: 'Viewers', value: formatNumber(realtime.metrics?.totalConcurrentViewers || 0), icon: Users, color: 'text-indigo-400' },
+            { label: 'Active Users', value: (realtime.metrics?.activeUsers == null ? '—' : formatNumber(realtime.metrics?.activeUsers)), icon: Users, color: 'text-[#c8c8cc]' },
+            { label: 'Active Streams', value: (realtime.metrics?.activeStreams == null ? '—' : formatNumber(realtime.metrics?.activeStreams)), icon: Eye, color: 'text-[#d6a83f]' },
+            { label: 'New Today', value: (realtime.metrics?.newRegistrationsToday == null ? '—' : formatNumber(realtime.metrics?.newRegistrationsToday)), icon: UserPlus, color: 'text-green-400' },
+            { label: 'Revenue Today', value: (realtime.metrics?.revenueToday == null ? '—' : formatCurrency(realtime.metrics?.revenueToday)), icon: DollarSign, color: 'text-yellow-400' },
+            { label: 'Gifts Today', value: (realtime.metrics?.giftsToday == null ? '—' : formatNumber(realtime.metrics?.giftsToday)), icon: Gift, color: 'text-[#c8c8cc]' },
+            { label: 'Messages/s', value: (realtime.metrics?.messagesPerSecond == null ? '—' : formatNumber(realtime.metrics?.messagesPerSecond)), icon: MessageCircle, color: 'text-[#c8c8cc]' },
+            { label: 'Reactions', value: (realtime.metrics?.reactionsToday == null ? '—' : formatNumber(realtime.metrics?.reactionsToday)), icon: TrendingUp, color: 'text-orange-400' },
+            { label: 'Viewers', value: (realtime.metrics?.totalConcurrentViewers == null ? '—' : formatNumber(realtime.metrics?.totalConcurrentViewers)), icon: Users, color: 'text-indigo-400' },
           ].map((item, i) => (
             <div key={i} className="text-center">
               <div className={`text-lg font-bold ${item.color}`}>{item.value}</div>
@@ -144,12 +147,12 @@ export default function AnalyticsPage() {
       </GlassCard>
 
       {/* Tab Navigation */}
-      <div className="flex overflow-x-auto gap-2 pb-2 scrollbar-hide">
+      <div className="flex flex-wrap gap-2 pb-2">
         {tabs.map(tab => (
-          <button key={tab.key} onClick={() => setActiveTab(tab.key)}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition-all ${
+          <button key={tab.key} onClick={() => setActiveTab(tab.key)} aria-pressed={activeTab === tab.key}
+            className={`flex min-h-11 items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition-all ${
               activeTab === tab.key
-                ? 'bg-[#151517]0/20 text-[#f2c75c] border border-[#151517]0/30'
+                ? 'bg-console-gold-soft text-console-gold border border-console-border-strong'
                 : 'bg-white/5 text-gray-400 hover:text-gray-300 border border-transparent'
             }`}>
             <tab.icon size={14} />
@@ -164,26 +167,26 @@ export default function AnalyticsPage() {
           <AndroidLaunchMetrics />
           {/* KPI Cards */}
           <div className="grid grid-cols-2  gap-3">
-            <MetricCard label="Daily Active Users" value={formatNumber(executive.data?.kpis.dau || 0)} icon={<Users size={18} className="text-white" />} color="from-[#151517]0 to-[#68686c]" loading={executive.loading} />
-            <MetricCard label="Weekly Active Users" value={formatNumber(executive.data?.kpis.wau || 0)} icon={<Users size={18} className="text-white" />} color="from-green-500 to-emerald-600" loading={executive.loading} />
-            <MetricCard label="Monthly Active Users" value={formatNumber(executive.data?.kpis.mau || 0)} icon={<Users size={18} className="text-white" />} color="from-[#151517]0 to-[#b78929]" loading={executive.loading} />
-            <MetricCard label="Platform Revenue" value={formatCurrency(executive.data?.kpis.revenue || 0)} icon={<DollarSign size={18} className="text-white" />} color="from-yellow-500 to-amber-600" loading={executive.loading} />
+            <MetricCard label="Daily Active Users" value={(executive.data?.kpis?.dau == null ? '—' : formatNumber(executive.data?.kpis?.dau))} icon={<Users size={18} className="text-white" />} color="from-[#151517]0 to-[#68686c]" loading={executive.loading} />
+            <MetricCard label="Weekly Active Users" value={(executive.data?.kpis?.wau == null ? '—' : formatNumber(executive.data?.kpis?.wau))} icon={<Users size={18} className="text-white" />} color="from-green-500 to-emerald-600" loading={executive.loading} />
+            <MetricCard label="Monthly Active Users" value={(executive.data?.kpis?.mau == null ? '—' : formatNumber(executive.data?.kpis?.mau))} icon={<Users size={18} className="text-white" />} color="from-[#151517]0 to-[#b78929]" loading={executive.loading} />
+            <MetricCard label="Platform Revenue" value={(executive.data?.kpis?.revenue == null ? '—' : formatCurrency(executive.data?.kpis?.revenue))} icon={<DollarSign size={18} className="text-white" />} color="from-yellow-500 to-amber-600" loading={executive.loading} />
           </div>
           <div className="grid grid-cols-2  gap-3">
-            <MetricCard label="New Users (Today)" value={formatNumber(executive.data?.kpis.newUsers || 0)} icon={<UserPlus size={18} className="text-white" />} color="from-teal-500 to-[#68686c]" loading={executive.loading} />
-            <MetricCard label="Retention Rate" value={formatPercentage(executive.data?.kpis.retention || 0)} icon={<Target size={18} className="text-white" />} color="from-[#8a8a8a] to-[#c8c8cc]" loading={executive.loading} />
-            <MetricCard label="Active Streams" value={formatNumber(realtime.metrics?.activeStreams || 0)} icon={<Eye size={18} className="text-white" />} color="from-[#d6a83f] to-[#b78929]" loading={realtime.loading} />
-            <MetricCard label="Concurrent Viewers" value={formatNumber(realtime.metrics?.totalConcurrentViewers || 0)} icon={<Users size={18} className="text-white" />} color="from-orange-500 to-red-600" loading={realtime.loading} />
+            <MetricCard label="New Users (Today)" value={(executive.data?.kpis?.newUsers == null ? '—' : formatNumber(executive.data?.kpis?.newUsers))} icon={<UserPlus size={18} className="text-white" />} color="from-teal-500 to-[#68686c]" loading={executive.loading} />
+            <MetricCard label="Retention Rate" value={(executive.data?.kpis?.retention == null ? '—' : formatPercentage(executive.data?.kpis?.retention))} icon={<Target size={18} className="text-white" />} color="from-[#8a8a8a] to-[#c8c8cc]" loading={executive.loading} />
+            <MetricCard label="Active Streams" value={(realtime.metrics?.activeStreams == null ? '—' : formatNumber(realtime.metrics?.activeStreams))} icon={<Eye size={18} className="text-white" />} color="from-[#d6a83f] to-[#b78929]" loading={realtime.loading} />
+            <MetricCard label="Concurrent Viewers" value={(realtime.metrics?.totalConcurrentViewers == null ? '—' : formatNumber(realtime.metrics?.totalConcurrentViewers))} icon={<Users size={18} className="text-white" />} color="from-orange-500 to-red-600" loading={realtime.loading} />
           </div>
 
           {/* Trends */}
           <div className="grid grid-cols-1  gap-6">
-            <AnalyticsChart title="DAU Trend" data={executive.data?.trends.dau || []} icon={<Activity size={16} />} gradient="from-[#151517]0 to-[#68686c]" loading={executive.loading} />
-            <AnalyticsChart title="MAU Trend" data={executive.data?.trends.mau || []} icon={<Users size={16} />} gradient="from-[#151517]0 to-[#b78929]" loading={executive.loading} />
+            <AnalyticsChart title="DAU Trend" data={executive.data?.trends?.dau || []} icon={<Activity size={16} />} gradient="from-[#151517]0 to-[#68686c]" loading={executive.loading} />
+            <AnalyticsChart title="MAU Trend" data={executive.data?.trends?.mau || []} icon={<Users size={16} />} gradient="from-[#151517]0 to-[#b78929]" loading={executive.loading} />
           </div>
           <div className="grid grid-cols-1  gap-6">
-            <AnalyticsChart title="Revenue Trend" data={executive.data?.trends.revenue || []} icon={<DollarSign size={16} />} gradient="from-green-500 to-emerald-600" loading={executive.loading} prefix="$" />
-            <AnalyticsChart title="New Users" data={executive.data?.trends.newUsers || []} icon={<UserPlus size={16} />} gradient="from-teal-500 to-[#68686c]" loading={executive.loading} />
+            <AnalyticsChart title="Revenue Trend" data={executive.data?.trends?.revenue || []} icon={<DollarSign size={16} />} gradient="from-green-500 to-emerald-600" loading={executive.loading} prefix="$" />
+            <AnalyticsChart title="New Users" data={executive.data?.trends?.newUsers || []} icon={<UserPlus size={16} />} gradient="from-teal-500 to-[#68686c]" loading={executive.loading} />
           </div>
 
           {/* Predictions */}
@@ -203,10 +206,10 @@ export default function AnalyticsPage() {
       {activeTab === 'revenue' && (
         <div className="space-y-6">
           <div className="grid grid-cols-2  gap-3">
-            <MetricCard label="Total Revenue" value={formatCurrency(revenue.data?.summary.totalRevenue || 0)} icon={<DollarSign size={18} className="text-white" />} color="from-yellow-500 to-amber-600" loading={revenue.loading} />
-            <MetricCard label="ARPU" value={formatCurrency(revenue.data?.summary.arpu || 0)} icon={<Users size={18} className="text-white" />} color="from-[#151517]0 to-[#68686c]" loading={revenue.loading} />
-            <MetricCard label="Purchases" value={formatNumber(revenue.data?.summary.coinPurchases || 0)} icon={<DollarSign size={18} className="text-white" />} color="from-green-500 to-emerald-600" loading={revenue.loading} />
-            <MetricCard label="Payment Success" value={formatPercentage(revenue.data?.summary.paymentSuccessRate || 0)} icon={<Activity size={18} className="text-white" />} color="from-[#151517]0 to-[#b78929]" loading={revenue.loading} />
+            <MetricCard label="Total Revenue" value={(revenue.data?.summary?.totalRevenue == null ? '—' : formatCurrency(revenue.data?.summary?.totalRevenue))} icon={<DollarSign size={18} className="text-white" />} color="from-yellow-500 to-amber-600" loading={revenue.loading} />
+            <MetricCard label="ARPU" value={(revenue.data?.summary?.arpu == null ? '—' : formatCurrency(revenue.data?.summary?.arpu))} icon={<Users size={18} className="text-white" />} color="from-[#151517]0 to-[#68686c]" loading={revenue.loading} />
+            <MetricCard label="Purchases" value={(revenue.data?.summary?.coinPurchases == null ? '—' : formatNumber(revenue.data?.summary?.coinPurchases))} icon={<DollarSign size={18} className="text-white" />} color="from-green-500 to-emerald-600" loading={revenue.loading} />
+            <MetricCard label="Payment Success" value={(revenue.data?.summary?.paymentSuccessRate == null ? '—' : formatPercentage(revenue.data?.summary?.paymentSuccessRate))} icon={<Activity size={18} className="text-white" />} color="from-[#151517]0 to-[#b78929]" loading={revenue.loading} />
           </div>
           <AnalyticsChart title="Revenue by Day" data={revenue.data?.revenueByDay || []} icon={<DollarSign size={16} />} gradient="from-green-500 to-emerald-600" prefix="$" loading={revenue.loading} />
           {revenue.data?.predictions && (
@@ -225,10 +228,10 @@ export default function AnalyticsPage() {
       {activeTab === 'growth' && (
         <div className="space-y-6">
           <div className="grid grid-cols-2  gap-3">
-            <MetricCard label="Growth Rate" value={formatPercentage(growth.data?.kpis.growthRate || 0)} icon={<TrendingUp size={18} className="text-white" />} color="from-green-500 to-emerald-600" loading={growth.loading} />
-            <MetricCard label="Churn Rate" value={formatPercentage(growth.data?.kpis.churnRate || 0)} icon={<TrendingDown size={18} className="text-white" />} color="from-red-500 to-[#b78929]" loading={growth.loading} />
-            <MetricCard label="Retention" value={formatPercentage(growth.data?.kpis.retentionRate || 0)} icon={<Target size={18} className="text-white" />} color="from-[#151517]0 to-[#68686c]" loading={growth.loading} />
-            <MetricCard label="Total Users" value={formatNumber(growth.data?.kpis.totalUsers || 0)} icon={<Users size={18} className="text-white" />} color="from-[#151517]0 to-[#b78929]" loading={growth.loading} />
+            <MetricCard label="Growth Rate" value={(growth.data?.kpis?.growthRate == null ? '—' : formatPercentage(growth.data?.kpis?.growthRate))} icon={<TrendingUp size={18} className="text-white" />} color="from-green-500 to-emerald-600" loading={growth.loading} />
+            <MetricCard label="Churn Rate" value={(growth.data?.kpis?.churnRate == null ? '—' : formatPercentage(growth.data?.kpis?.churnRate))} icon={<TrendingDown size={18} className="text-white" />} color="from-red-500 to-[#b78929]" loading={growth.loading} />
+            <MetricCard label="Retention" value={(growth.data?.kpis?.retentionRate == null ? '—' : formatPercentage(growth.data?.kpis?.retentionRate))} icon={<Target size={18} className="text-white" />} color="from-[#151517]0 to-[#68686c]" loading={growth.loading} />
+            <MetricCard label="Total Users" value={(growth.data?.kpis?.totalUsers == null ? '—' : formatNumber(growth.data?.kpis?.totalUsers))} icon={<Users size={18} className="text-white" />} color="from-[#151517]0 to-[#b78929]" loading={growth.loading} />
           </div>
           <div className="grid grid-cols-1  gap-6">
             <AnalyticsChart title="DAU" data={growth.data?.dau || []} icon={<Activity size={16} />} gradient="from-[#151517]0 to-[#68686c]" loading={growth.loading} />
@@ -242,10 +245,10 @@ export default function AnalyticsPage() {
       {activeTab === 'product' && (
         <div className="space-y-6">
           <div className="grid grid-cols-2  gap-3">
-            <MetricCard label="Engagement Rate" value={formatPercentage(product.data?.engagementRate || 0)} icon={<Activity size={18} className="text-white" />} color="from-[#d6a83f] to-[#b78929]" loading={product.loading} />
-            <MetricCard label="Posts" value={formatNumber(product.data?.contentBreakdown.posts || 0)} icon={<Eye size={18} className="text-white" />} color="from-[#151517]0 to-[#68686c]" loading={product.loading} />
-            <MetricCard label="Videos" value={formatNumber(product.data?.contentBreakdown.videos || 0)} icon={<Eye size={18} className="text-white" />} color="from-[#151517]0 to-[#b78929]" loading={product.loading} />
-            <MetricCard label="Live Streams" value={formatNumber(product.data?.contentBreakdown.liveStreams || 0)} icon={<Eye size={18} className="text-white" />} color="from-green-500 to-emerald-600" loading={product.loading} />
+            <MetricCard label="Engagement Rate" value={(product.data?.engagementRate == null ? '—' : formatPercentage(product.data?.engagementRate))} icon={<Activity size={18} className="text-white" />} color="from-[#d6a83f] to-[#b78929]" loading={product.loading} />
+            <MetricCard label="Posts" value={(product.data?.contentBreakdown?.posts == null ? '—' : formatNumber(product.data?.contentBreakdown?.posts))} icon={<Eye size={18} className="text-white" />} color="from-[#151517]0 to-[#68686c]" loading={product.loading} />
+            <MetricCard label="Videos" value={(product.data?.contentBreakdown?.videos == null ? '—' : formatNumber(product.data?.contentBreakdown?.videos))} icon={<Eye size={18} className="text-white" />} color="from-[#151517]0 to-[#b78929]" loading={product.loading} />
+            <MetricCard label="Live Streams" value={(product.data?.contentBreakdown?.liveStreams == null ? '—' : formatNumber(product.data?.contentBreakdown?.liveStreams))} icon={<Eye size={18} className="text-white" />} color="from-green-500 to-emerald-600" loading={product.loading} />
           </div>
           <AnalyticsChart title="Session Duration" data={product.data?.sessionDuration || []} icon={<Clock size={16} />} gradient="from-[#151517]0 to-[#68686c]" suffix=" min" loading={product.loading} />
           <FunnelChart steps={(funnel.data || []) as any} loading={funnel.loading} />
@@ -256,8 +259,8 @@ export default function AnalyticsPage() {
       {activeTab === 'operations' && (
         <div className="space-y-6">
           <div className="grid grid-cols-2  gap-3">
-            <MetricCard label="Avg API Latency" value={`${(operations.data?.averageLatency || 0).toFixed(0)}ms`} icon={<Zap size={18} className="text-white" />} color="from-yellow-500 to-amber-600" loading={operations.loading} />
-            <MetricCard label="Error Rate" value={formatPercentage(operations.data?.errorRate || 0)} icon={<Activity size={18} className="text-white" />} color="from-red-500 to-[#b78929]" loading={operations.loading} />
+            <MetricCard label="Avg API Latency" value={operations.data?.averageLatency == null ? '—' : `${operations.data.averageLatency.toFixed(0)}ms`} icon={<Zap size={18} className="text-white" />} color="from-yellow-500 to-amber-600" loading={operations.loading} />
+            <MetricCard label="Error Rate" value={(operations.data?.errorRate == null ? '—' : formatPercentage(operations.data?.errorRate))} icon={<Activity size={18} className="text-white" />} color="from-red-500 to-[#b78929]" loading={operations.loading} />
             <MetricCard label="Cache Hit Rate" value="--" icon={<Target size={18} className="text-white" />} color="from-green-500 to-emerald-600" />
           </div>
           <AnalyticsChart title="API Latency (ms)" data={operations.data?.apiLatency || []} icon={<Zap size={16} />} gradient="from-yellow-500 to-amber-600" suffix=" ms" loading={operations.loading} />
@@ -268,10 +271,10 @@ export default function AnalyticsPage() {
       {activeTab === 'creator' && (
         <div className="space-y-6">
           <div className="grid grid-cols-2  gap-3">
-            <MetricCard label="Profile Views" value={formatNumber(creator.data?.profileViews || 0)} icon={<Eye size={18} className="text-white" />} color="from-[#151517]0 to-[#68686c]" loading={creator.loading} />
-            <MetricCard label="Followers (Net)" value={formatNumber(creator.data?.followers.net || 0)} icon={<Users size={18} className="text-white" />} color="from-[#151517]0 to-[#b78929]" loading={creator.loading} />
-            <MetricCard label="Earnings" value={formatCurrency(creator.data?.earnings || 0)} icon={<DollarSign size={18} className="text-white" />} color="from-green-500 to-emerald-600" loading={creator.loading} />
-            <MetricCard label="Followers Gained" value={formatNumber(creator.data?.followers.gained || 0)} icon={<UserPlus size={18} className="text-white" />} color="from-teal-500 to-[#68686c]" loading={creator.loading} />
+            <MetricCard label="Profile Views" value={(creator.data?.profileViews == null ? '—' : formatNumber(creator.data?.profileViews))} icon={<Eye size={18} className="text-white" />} color="from-[#151517]0 to-[#68686c]" loading={creator.loading} />
+            <MetricCard label="Followers (Net)" value={(creator.data?.followers?.net == null ? '—' : formatNumber(creator.data?.followers?.net))} icon={<Users size={18} className="text-white" />} color="from-[#151517]0 to-[#b78929]" loading={creator.loading} />
+            <MetricCard label="Earnings" value={(creator.data?.earnings == null ? '—' : formatCurrency(creator.data?.earnings))} icon={<DollarSign size={18} className="text-white" />} color="from-green-500 to-emerald-600" loading={creator.loading} />
+            <MetricCard label="Followers Gained" value={(creator.data?.followers?.gained == null ? '—' : formatNumber(creator.data?.followers?.gained))} icon={<UserPlus size={18} className="text-white" />} color="from-teal-500 to-[#68686c]" loading={creator.loading} />
           </div>
           <AnalyticsChart title="Watch Time" data={creator.data?.watchTime || []} icon={<Clock size={16} />} gradient="from-[#151517]0 to-[#b78929]" suffix=" min" loading={creator.loading} />
 
@@ -287,7 +290,7 @@ export default function AnalyticsPage() {
                   <h4 className="text-xs text-gray-400 mb-2">Top Countries</h4>
                   <div className="space-y-2">
                     {(creator.data.demographics.countries || []).slice(0, 5).map(([country, count]: [string, number], i: number) => (
-                      <ProgressBar key={i} label={country} value={count} max={creator.data.demographics.countries[0]?.[1] || 1} color="from-[#151517]0 to-[#68686c]" />
+                      <ProgressBar key={i} label={country} value={count} max={creator.data.demographics.countries?.[0]?.[1] || 1} color="from-[#151517]0 to-[#68686c]" />
                     ))}
                   </div>
                 </div>
@@ -295,7 +298,7 @@ export default function AnalyticsPage() {
                   <h4 className="text-xs text-gray-400 mb-2">Devices</h4>
                   <div className="space-y-2">
                     {(creator.data.demographics.devices || []).map(([device, count]: [string, number], i: number) => (
-                      <ProgressBar key={i} label={device} value={count} max={creator.data.demographics.devices[0]?.[1] || 1} color="from-[#151517]0 to-[#b78929]" />
+                      <ProgressBar key={i} label={device} value={count} max={creator.data.demographics.devices?.[0]?.[1] || 1} color="from-[#151517]0 to-[#b78929]" />
                     ))}
                   </div>
                 </div>
@@ -309,10 +312,10 @@ export default function AnalyticsPage() {
       {activeTab === 'content' && (
         <div className="space-y-6">
           <div className="grid grid-cols-2  gap-3">
-            <MetricCard label="Posts" value={formatNumber(product.data?.contentBreakdown.posts || 0)} icon={<Eye size={18} className="text-white" />} color="from-[#151517]0 to-[#68686c]" loading={product.loading} />
-            <MetricCard label="Videos" value={formatNumber(product.data?.contentBreakdown.videos || 0)} icon={<Eye size={18} className="text-white" />} color="from-[#151517]0 to-[#b78929]" loading={product.loading} />
-            <MetricCard label="Live Streams" value={formatNumber(product.data?.contentBreakdown.liveStreams || 0)} icon={<Eye size={18} className="text-white" />} color="from-green-500 to-emerald-600" loading={product.loading} />
-            <MetricCard label="Stories" value={formatNumber(product.data?.contentBreakdown.stories || 0)} icon={<Eye size={18} className="text-white" />} color="from-orange-500 to-red-600" loading={product.loading} />
+            <MetricCard label="Posts" value={(product.data?.contentBreakdown?.posts == null ? '—' : formatNumber(product.data?.contentBreakdown?.posts))} icon={<Eye size={18} className="text-white" />} color="from-[#151517]0 to-[#68686c]" loading={product.loading} />
+            <MetricCard label="Videos" value={(product.data?.contentBreakdown?.videos == null ? '—' : formatNumber(product.data?.contentBreakdown?.videos))} icon={<Eye size={18} className="text-white" />} color="from-[#151517]0 to-[#b78929]" loading={product.loading} />
+            <MetricCard label="Live Streams" value={(product.data?.contentBreakdown?.liveStreams == null ? '—' : formatNumber(product.data?.contentBreakdown?.liveStreams))} icon={<Eye size={18} className="text-white" />} color="from-green-500 to-emerald-600" loading={product.loading} />
+            <MetricCard label="Stories" value={(product.data?.contentBreakdown?.stories == null ? '—' : formatNumber(product.data?.contentBreakdown?.stories))} icon={<Eye size={18} className="text-white" />} color="from-orange-500 to-red-600" loading={product.loading} />
           </div>
 
           {/* Top Content */}
