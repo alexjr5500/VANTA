@@ -760,6 +760,27 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [searchingMessages, setSearchingMessages] = useState(false);
   const [messageSearchOpen, setMessageSearchOpen] = useState(false);
   const [messageSearchQuery, setMessageSearchQuery] = useState('');
+  const [messageSearchOutcome, setMessageSearchOutcome] = useState<'idle' | 'done' | 'error'>('idle');
+  const messageSearchAbortRef = useRef<AbortController | null>(null);
+  const clearMessageSearch = useCallback(() => {
+    messageSearchAbortRef.current?.abort();
+    messageSearchAbortRef.current = null;
+    setSearchingMessages(false);
+    setMessageSearchResults([]);
+    setMessageSearchOutcome('idle');
+  }, []);
+  const closeMessageSearch = useCallback(() => {
+    clearMessageSearch();
+    setMessageSearchQuery('');
+    setMessageSearchOpen(false);
+  }, [clearMessageSearch]);
+  const openMessageSearch = () => {
+    clearMessageSearch();
+    setMessageSearchQuery('');
+    setComposerEmojiOpen(false);
+    setMessageSearchOpen(true);
+  };
+  useEffect(() => () => { messageSearchAbortRef.current?.abort(); }, [token]);
   const [mediaViewer, setMediaViewer] = useState<(ChannelAlbumItem & { album?: ChannelAlbumItem[]; initialIndex?: number; caption?: string }) | null>(null);
   const [leaveDialog, setLeaveDialog] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
@@ -1617,6 +1638,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
   const handleSelectConversation = (id: string) => {
     if (activeConversationRef.current === id) { setShowMobileList(false); return; }
+    closeMessageSearch();
     historyAbortRef.current?.abort();
     setPollDraft(null);
     stopOutgoingTyping();
@@ -1662,6 +1684,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const handleCloseConversation = useCallback(() => {
+    closeMessageSearch();
     historyAbortRef.current?.abort();
     setPollDraft(null);
     if (typingActiveRef.current) { typingActiveRef.current = false; socketRef.current?.emit('typing:stop', { conversationId: activeConversationRef.current }); }
@@ -1697,7 +1720,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     setDirectMenuOpen(false);
     setCallMenuOpen(false);
     router.replace('/chat', { scroll: false });
-  }, [router]);
+  }, [router, closeMessageSearch]);
 
   // Hardware Back must dismiss the visible chat sheet/subscreen rather than
   // navigating the underlying WebView history while it remains on screen.
@@ -1709,7 +1732,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       if (composerEmojiOpen) return handled(() => setComposerEmojiOpen(false));
       if (callMenuOpen) return handled(() => setCallMenuOpen(false));
       if (directMenuOpen) return handled(() => setDirectMenuOpen(false));
-      if (messageSearchOpen) return handled(() => setMessageSearchOpen(false));
+      if (messageSearchOpen) return handled(closeMessageSearch);
       if (contactPickerOpen) return handled(() => setContactPickerOpen(false));
       if (deleteConfirmMessage) return handled(() => setDeleteConfirmMessage(null));
       if (deleteSelectedConfirmOpen) return handled(() => setDeleteSelectedConfirmOpen(false));
@@ -1732,7 +1755,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     // the effect re-registers when transient chat state changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showAttachmentSheet, composerEmojiOpen, callMenuOpen, directMenuOpen,
-      messageSearchOpen, contactPickerOpen, deleteConfirmMessage, deleteSelectedConfirmOpen,
+      messageSearchOpen, closeMessageSearch, contactPickerOpen, deleteConfirmMessage, deleteSelectedConfirmOpen,
       leaveDialog, createModalOpen, createStep, createType, photoCrop, pollDraft, selectedMessageIds.size, mediaViewer,
       detailsOpen, editEntityOpen, memberBrowserOpen, activeConversation, searchParams, closeChatSubview, handleCloseConversation]);
 
@@ -1763,6 +1786,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     const requestedConversation = searchParams.get('conversation');
     if (!requestedConversation) {
       if (activeConversationRef.current) {
+        closeMessageSearch();
         historyAbortRef.current?.abort();
         setPollDraft(null);
         entityInfoRequestRef.current += 1;
@@ -2069,12 +2093,26 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     if (!token || !activeConversation) return;
     const query = messageSearchQuery.trim();
     if (!query) return;
+    clearMessageSearch();
+    const conversationId = activeConversation;
+    const controller = new AbortController();
+    messageSearchAbortRef.current = controller;
+    const current = () => !controller.signal.aborted &&
+      messageSearchAbortRef.current === controller && activeConversationRef.current === conversationId;
     setSearchingMessages(true);
     try {
-      const result = await apiGet<any>(`/api/messages/${activeConversation}/search?query=${encodeURIComponent(query.trim())}`, token);
+      const result = await apiGet<any>(`/api/messages/${conversationId}/search?query=${encodeURIComponent(query)}`, token, { skipCache: true, signal: controller.signal });
+      if (!current()) return;
       setMessageSearchResults((Array.isArray(result) ? result : result?.data ?? []).map((item: any) => normalizeMessageRecord(item, user?.id)));
-    } catch { setMessageSearchResults([]); }
-    finally { setSearchingMessages(false); }
+      setMessageSearchOutcome('done');
+    } catch {
+      if (current()) setMessageSearchOutcome('error');
+    } finally {
+      if (current()) {
+        messageSearchAbortRef.current = null;
+        setSearchingMessages(false);
+      }
+    }
   };
 
   const blockActiveUser = () => {
@@ -2384,6 +2422,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
   const toggleComposerEmoji = () => {
     if (recordingState !== 'idle') return;
+    if (messageSearchOpen) closeMessageSearch();
     if (composerEmojiOpen) { setComposerEmojiOpen(false); messageInputRef.current?.focus({ preventScroll: true }); return; }
     const input = messageInputRef.current;
     emojiCaretRef.current = { start: input?.selectionStart ?? messageInput.length, end: input?.selectionEnd ?? messageInput.length };
@@ -3079,10 +3118,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const profileMemberCount = managedEntity?._count?.members ?? activeConv?.memberCount ?? (activeConv?.type === 'group' ? activeConv?.participants?.length : undefined);
   const closeProfileToChat = () => closeChatSubview(() => setDetailsOpen(false));
   const openProfileSearch = () => {
-    setMessageSearchQuery('');
-    setMessageSearchResults([]);
     closeProfileToChat();
-    setMessageSearchOpen(true);
+    openMessageSearch();
   };
 
   const toggleMemberSelection = (member: any) => {
@@ -3562,13 +3599,13 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     </div>
                   </>
                 )}
-                <button onClick={() => setMessageSearchOpen(value => !value)} className={cn("btn-icon h-9 w-9", activeConv.type === 'direct' && 'hidden')} aria-label="Search chat"><Search size={15} /></button>
+                <button onClick={messageSearchOpen ? closeMessageSearch : openMessageSearch} className={cn("btn-icon h-9 w-9", activeConv.type === 'direct' && 'hidden')} aria-label="Search chat"><Search size={15} /></button>
                 {activeConv.type === 'direct' ? (
                   <div className="relative">
                     <button type="button" ref={directMenuTriggerRef} onClick={handleOpenConversationActions} className="btn-icon h-9 w-9" aria-label="Open conversation actions" aria-expanded={directMenuOpen} aria-controls={directMenuOpen ? "vanta-conversation-dropdown" : undefined}><MoreVertical size={17}/></button>
                     {directMenuOpen && (
                       <div id="vanta-conversation-dropdown" role="group" aria-label="Conversation actions" className="vanta-direct-more-menu vanta-direct-header-dropdown w-56">
-                        <button type="button" onClick={() => { setDirectMenuOpen(false); setMessageSearchOpen(true); }} className="vanta-direct-dropdown-item"><Search size={17}/>Search chat</button>
+                        <button type="button" onClick={() => { setDirectMenuOpen(false); openMessageSearch(); }} className="vanta-direct-dropdown-item"><Search size={17}/>Search chat</button>
                         <button type="button" onClick={() => { setDirectMenuOpen(false); void toggleMute(); }} className="vanta-direct-dropdown-item"><BellOff size={17}/>{activeConv.muted ? 'Unmute notifications' : 'Mute notifications'}</button>
                         {activeConv.username && <a href={`/profile/${encodeURIComponent(activeConv.username)}`} onClick={() => setDirectMenuOpen(false)} className="vanta-direct-dropdown-item"><User size={17}/>View profile</a>}
                         {activeConv.partnerId && <button type="button" onClick={() => { setDirectMenuOpen(false); void blockActiveUser(); }} className="vanta-direct-dropdown-item vanta-direct-dropdown-danger"><Ban size={17}/>Block account</button>}
@@ -3581,9 +3618,29 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
             </header>
 
             {activeConv.type !== 'direct' && activeCommunitySettings?.welcome && user?.id && <MemberWelcomeNotice key={activeCommunitySettings.welcome.membershipId} {...activeCommunitySettings.welcome} userId={user.id}/>}
-            {messageSearchOpen && <div className="vanta-message-search shrink-0 border-b border-white/[0.08] bg-[#101010] px-4 py-2"><form onSubmit={event => { event.preventDefault(); void searchWithinChat(); }} className="flex items-center gap-2"><Search size={14} className="shrink-0 text-white/35" /><input autoFocus value={messageSearchQuery} onChange={event => setMessageSearchQuery(event.target.value)} placeholder="Search this chat" aria-label="Search this chat" className="min-w-0 flex-1 bg-transparent text-xs text-white outline-none placeholder:text-white/30" /><button type="submit" disabled={!messageSearchQuery.trim() || searchingMessages} className="text-[11px] font-medium text-white disabled:text-white/25">Search</button><button type="button" onClick={() => { setMessageSearchOpen(false); setMessageSearchQuery(''); setMessageSearchResults([]); }} aria-label="Close chat search" className="text-white/40"><X size={14}/></button></form></div>}
+            {messageSearchOpen && (
+              <div className="vanta-message-search shrink-0 border-b border-white/[0.08] px-3 py-1">
+                <form role="search" aria-label="Search conversation" onSubmit={event => { event.preventDefault(); void searchWithinChat(); }} className="vanta-chat-search-form flex items-center gap-1">
+                  <input autoFocus value={messageSearchQuery} onChange={event => { clearMessageSearch(); setMessageSearchQuery(event.target.value); }} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); closeMessageSearch(); } }} placeholder="Search this chat" aria-label="Search this chat" enterKeyHint="search" className="vanta-chat-search-input min-w-0 flex-1 bg-transparent outline-none" />
+                  <button type="submit" aria-label="Search messages" disabled={!messageSearchQuery.trim() || searchingMessages} className="vanta-chat-search-action"><Search size={18} aria-hidden="true"/></button>
+                  <button type="button" onClick={closeMessageSearch} aria-label="Close chat search" className="vanta-chat-search-action"><X size={18} aria-hidden="true"/></button>
+                </form>
+              </div>
+            )}
 
-            {(searchingMessages || messageSearchResults.length > 0) && <div className="vanta-message-search vanta-message-search-results min-h-0 shrink-0 overflow-y-auto overscroll-contain border-b border-white/[0.08] bg-[#101010] px-4 py-2"><div className="flex items-center justify-between"><span className="text-[10px] text-white/40">{searchingMessages ? 'Searching chat...' : `${messageSearchResults.length} result${messageSearchResults.length === 1 ? '' : 's'}`}</span><button onClick={() => setMessageSearchResults([])} className="text-white/40" aria-label="Close search results"><X size={13}/></button></div>{messageSearchResults.slice(0, 5).map(result => <button key={result.id} onClick={() => jumpToChatMessage(document.getElementById(`message-${result.id}`))} className="mt-1 block w-full truncate rounded bg-white/[0.03] px-2 py-1 text-left text-[10px] text-white/60">@{result.sender.username}: {result.text}</button>)}</div>}
+            {messageSearchOpen && (searchingMessages || messageSearchOutcome !== 'idle') && (
+              <div className="vanta-message-search vanta-message-search-results min-h-0 shrink-0 overflow-y-auto overscroll-contain border-b border-white/[0.08] px-3 py-1">
+                <p role="status" className="vanta-chat-search-status">{searchingMessages ? 'Searching chat…' : messageSearchOutcome === 'error' ? 'Search failed. Try again.' : messageSearchResults.length ? `${messageSearchResults.length} result${messageSearchResults.length === 1 ? '' : 's'}` : 'No matching messages'}</p>
+                {messageSearchResults.map(result => <button key={result.id} type="button" onClick={() => {
+                  const row = document.getElementById(`message-${result.id}`);
+                  if (!row || !messagesViewportRef.current?.contains(row)) {
+                    showToast?.({ type: 'info', title: 'Older message', message: 'Load older messages to view this result.' });
+                    return;
+                  }
+                  jumpToChatMessage(row);
+                }} className="vanta-chat-search-result">@{result.sender?.username || 'user'}: {result.text || 'Attachment'}</button>)}
+              </div>
+            )}
 
             {activeConv.type === 'channel' && !messageSearchOpen && !selectedMessageIds.size && <div className="vanta-channel-feed-tools shrink-0 border-b px-3">
               <nav className="mx-auto flex max-w-[520px] gap-1" aria-label="Channel content">
@@ -4117,7 +4174,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     ref={messageInputRef}
                     rows={1}
                     value={messageInput}
-                    onFocus={() => { if (composerEmojiOpen) setComposerEmojiOpen(false); }}
+                    onFocus={() => { if (messageSearchOpen) closeMessageSearch(); if (composerEmojiOpen) setComposerEmojiOpen(false); }}
                     onClick={e => mentions.syncCaret(e.currentTarget)}
                     onKeyUp={e => mentions.syncCaret(e.currentTarget)}
                     onChange={e => {
@@ -4212,7 +4269,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               {activeConv.type === 'direct' && composerEmojiOpen && (
                 <ChatEmojiPanel key={activeConversation} onEmoji={insertComposerEmoji} onMedia={sendChatPanelMedia} preferences={expressionPreferences} onPreferencesChange={setExpressionPreferences} onClose={() => setComposerEmojiOpen(false)} onKeyboard={() => { setComposerEmojiOpen(false); messageInputRef.current?.focus({ preventScroll: true }); }} mediaDisabled={expressionSending || Boolean(editingMessage) || recordingState !== 'idle' || isUploadingAttachment || hasBusyDraft(attachmentDrafts)} />
               )}
-            </div> : <div className="shrink-0 border-t border-white/[0.06] bg-[#1F2630] px-3 pb-[max(8px,env(safe-area-inset-bottom))] pt-2"><p className="text-center text-xs text-white/55">Only channel administrators can publish posts.</p><div className="mt-1 flex justify-center gap-3"><button type="button" onClick={()=>setMessageSearchOpen(true)} className="flex min-h-11 flex-1 items-center justify-center gap-2 text-xs text-white/85"><Search size={16}/>Search</button><button type="button" onClick={()=>void toggleMute()} className="flex min-h-11 flex-1 items-center justify-center gap-2 text-xs text-white/85">{activeConv.muted?<Bell size={16}/>:<BellOff size={16}/>} {activeConv.muted?'Unmute':'Mute'}</button></div></div>}
+            </div> : <div className="shrink-0 border-t border-white/[0.06] bg-[#1F2630] px-3 pb-[max(8px,env(safe-area-inset-bottom))] pt-2"><p className="text-center text-xs text-white/55">Only channel administrators can publish posts.</p><div className="mt-1 flex justify-center gap-3"><button type="button" onClick={openMessageSearch} className="flex min-h-11 flex-1 items-center justify-center gap-2 text-xs text-white/85"><Search size={16}/>Search</button><button type="button" onClick={()=>void toggleMute()} className="flex min-h-11 flex-1 items-center justify-center gap-2 text-xs text-white/85">{activeConv.muted?<Bell size={16}/>:<BellOff size={16}/>} {activeConv.muted?'Unmute':'Mute'}</button></div></div>}
           </>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-center px-8">
