@@ -58,6 +58,7 @@ import GiftPickerBoundary from '@/components/social/GiftPickerBoundary';
 import { normalizeGiftCatalog, type GiftCatalogItem } from '@/lib/giftCatalog';
 import GiftAnimationOverlay from '@/components/gifts/GiftAnimationOverlay';
 import { useLiveGiftAnimationQueue } from '@/components/gifts/useGiftAnimationQueue';
+import { clearAcknowledgedDraft, applyLiveViewerChange, liveGiftTransactionId } from '@/lib/liveEngagement';
 import LiveParticipantGrid, { type StageParticipant } from '@/components/live/LiveParticipantGrid';
 import { reconcileLiveMedia } from '@/lib/liveMediaIdentity';
 import { reconcileLiveChat, type ChatLineLike } from '@/lib/liveChatDedupe';
@@ -216,6 +217,7 @@ export default function LiveViewerPage() {
   const liveChatRef = useRef<HTMLTextAreaElement>(null);
   const liveMentions = useMentionSuggestions({ value: comment, onChange: setComment, token, inputRef: liveChatRef });
   const [sendingComment, setSendingComment] = useState(false);
+  const sendingCommentRef = useRef(false);
   const [sheet, setSheet] = useState<SheetId>('none');
   const [chatPaused, setChatPaused] = useState(false);
   useEffect(() => { if (sheet !== 'none' || phase !== 'LIVE') setChatEditing(false); }, [sheet, phase]);
@@ -339,8 +341,9 @@ export default function LiveViewerPage() {
   }, []);
 
   const sendReaction = useCallback((emoji: string) => {
+    if (!socketRef.current?.connected) return;
     burstReaction(emoji);
-    socketRef.current?.emit('reaction', { streamId: streamIdRef.current, emoji });
+    socketRef.current.emit('reaction', { streamId: streamIdRef.current, emoji });
   }, [burstReaction]);
 
   // TikTok-style double-tap like: a second tap within 300ms on the stage sends
@@ -538,7 +541,7 @@ export default function LiveViewerPage() {
       });
       // Gifts via the REST economy publish `gift_received` here — animate it.
       socket.on('gift_received', (payload: any) => {
-        if (payload?.streamId !== rid) return;
+        if (!liveGiftTransactionId(payload, rid)) return;
         const tx = payload?.transaction || payload;
         enqueueGiftAnimation({
           ...tx, senderId: tx?.senderId || payload?.senderId, senderName: tx?.senderName || payload?.senderName,
@@ -618,10 +621,12 @@ socket.on('guest_state', (d: any) => {
       socket.on('viewer_joined', (d: any) => {
         if (d?.streamId !== rid) return;
         if (Number.isFinite(Number(d?.viewers))) setViewers(Number(d.viewers));
-        if (d?.username && d?.userId !== (user as any)?.id) noticeJoin(d.username, true);
+        setViewersList(prev => applyLiveViewerChange(prev, d, true));
+        if (d?.role !== 'guest' && d?.username && d?.userId !== (user as any)?.id) noticeJoin(d.username, true);
       });
       socket.on('viewer_left', (d: any) => {
         if (d?.streamId !== rid) return;
+        setViewersList(prev => applyLiveViewerChange(prev, d, false));
         if (Number.isFinite(Number(d?.viewers))) setViewers(Number(d.viewers));
       });
       socket.on('viewers_list', (d: any) => {
@@ -648,7 +653,7 @@ socket.on('guest_state', (d: any) => {
         giftSocket.connect();
         giftSocket.on('connect', () => giftSocket.emit('join:stream', rid));
         giftSocket.on('gift:received', (payload: any) => {
-          if (payload?.streamId || payload?.receiverId) {
+          if (liveGiftTransactionId(payload, rid)) {
             enqueueGiftAnimation({ ...payload, senderId: payload.senderId, senderName: payload.senderName, giftId: payload.giftId, giftName: payload.giftName, amount: payload.amount, quantity: payload.comboCount || 1 });
           }
         });
@@ -839,18 +844,22 @@ socket.on('guest_state', (d: any) => {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-const sendComment = useCallback(() => {
-    const text = comment.trim();
-    if (!text || sendingComment || chatPaused || !streamIdRef.current) return;
-    if (!socketRef.current?.connected) { toast.error('Chat reconnecting', 'Your message is saved. Try again when connected.'); return; }
+const sendComment = useCallback(async () => {
+    const draft = comment;
+    const text = draft.trim();
+    const rid = streamIdRef.current;
+    const socket = socketRef.current;
+    if (!text || sendingCommentRef.current || chatPaused || !rid) return;
+    if (!socket?.connected) { toast.error('Chat reconnecting', 'Your message is saved. Try again when connected.'); return; }
+    sendingCommentRef.current = true;
     setSendingComment(true);
     try {
-      socketRef.current.emit('send_comment', { streamId: streamIdRef.current, comment: text });
-      setComment('');
-    } finally {
-      setSendingComment(false);
-    }
-  }, [comment, sendingComment, chatPaused, toast]);
+      const ack = await socket.timeout(8000).emitWithAck('send_comment', { streamId: rid, comment: text });
+      if (!ack?.ok) throw new Error(ack?.error || 'Message not confirmed');
+      if (streamIdRef.current === rid) setComment(current => clearAcknowledgedDraft(current, draft));
+    } catch (error: any) { toast.error('Chat', error?.message || 'Delivery unconfirmed. Check chat before retrying.'); }
+    finally { sendingCommentRef.current = false; setSendingComment(false); }
+  }, [comment, chatPaused, toast]);
 
   const openGift = useCallback(async () => {
     if (!token || giftRequest.current) return;
@@ -921,17 +930,19 @@ const sendComment = useCallback(() => {
   }, [disconnect, router]);
 
   const shareLive = useCallback(async () => {
-    const url = `${window.location.origin}/live/${streamIdRef.current}`;
+    const rid = streamIdRef.current;
+    const url = `${window.location.origin}/live/${rid}`;
     const body = `Join ${stream?.host?.username || 'this'} live on VANTA!`;
     if (navigator.share) {
       try {
         await navigator.share({ title: 'VANTA Live', text: body, url });
-        socketRef.current?.emit('live_share', { streamId: streamIdRef.current });
+        if (socketRef.current?.connected && streamIdRef.current === rid) socketRef.current.emit('live_share', { streamId: rid });
       } catch { /* user cancelled */ }
       return;
     }
     try {
       await navigator.clipboard.writeText(url);
+      if (socketRef.current?.connected && streamIdRef.current === rid) socketRef.current.emit('live_share', { streamId: rid });
       toast.success('Link copied', 'Share it with your friends.');
     } catch {
       toast.error('Could not share');
