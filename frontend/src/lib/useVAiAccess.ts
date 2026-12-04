@@ -1,0 +1,23 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { apiGet } from './apiClient';
+
+export type VAiAccessState = 'checking' | 'allowed' | 'unavailable';
+type Access = { token: string; state: VAiAccessState };
+export function useVAiAccess(token: string | null | undefined) {
+  const [result, setResult] = useState<Access | null>(null);
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    setResult({ token, state: 'checking' });
+    void apiGet<{ allowed: boolean; mode: string; inference: boolean }>('/api/creator/v-ai/access', token, { skipCache: true, signal: controller.signal })
+      .then(data => {
+        if (!controller.signal.aborted) setResult({ token, state: data.allowed === true && data.mode === 'preview' && data.inference === false ? 'allowed' : 'unavailable' });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResult({ token, state: 'unavailable' });
+      });
+    return () => controller.abort();
+  }, [token]);
+  return { state: !token ? 'unavailable' : result?.token === token ? result.state : 'checking' } as { state: VAiAccessState };
+}

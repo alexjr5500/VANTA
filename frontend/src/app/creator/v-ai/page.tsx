@@ -1,0 +1,12 @@
+'use client';
+import { useAuth } from '@/context/AuthContext';
+import { useVAiAccess } from '@/lib/useVAiAccess';
+import VAiWorkspace from './workspace';
+
+export default function VAiPage() {
+  const { token, user } = useAuth();
+  const access = useVAiAccess(token);
+  if (access.state === 'checking') return <p role="status" className="p-6 text-console-text-2">Checking V-Ai access…</p>;
+  if (access.state !== 'allowed' || !user || !token) return <section className="vc-panel p-6"><h2 className="text-lg font-semibold">V-Ai is unavailable</h2><p className="mt-2 text-sm text-console-text-2">This workspace is not enabled for your session. Return to Creator Studio or try again later.</p><a href="/creator" className="mt-4 inline-block text-console-gold underline">Back to Creator Studio</a></section>;
+  return <VAiWorkspace key={token} />;
+}

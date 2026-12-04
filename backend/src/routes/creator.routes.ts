@@ -6,6 +6,8 @@ import {
   getCreatorAccess,
 } from '../controllers/creator.controller';
 
+import { getVAiAccess } from '../controllers/v-ai.controller';
+
 const router = Router();
 
 // Every Creator Studio route requires an authenticated session. The controller
@@ -20,5 +22,8 @@ router.get('/content', getCreatorContent);
 
 // Whether the authenticated user may access Creator Studio.
 router.get('/access', getCreatorAccess);
+
+// V-Ai is independently fail-closed; do not rely on the Studio UI gate.
+router.get('/v-ai/access', getVAiAccess);
 
 export default router;
