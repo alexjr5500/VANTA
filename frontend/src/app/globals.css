@@ -4787,3 +4787,19 @@ html.vanta-keyboard-overlap.vanta-native-global-edge:not(.vanta-native-chat-edge
   .vanta-call-banner .vanta-call-banner-row { gap: 6px; padding-inline: 8px; }
   .vanta-call-banner .vanta-call-banner-actions { gap: 4px; }
 }
+
+/* V-Ai composer: a single neutral outer pill, never an inset gold focus ring. */
+[data-vanta-page="v-ai"] [data-vai-composer] textarea,
+[data-vanta-page="v-ai"] [data-vai-composer] textarea:focus,
+[data-vanta-page="v-ai"] [data-vai-composer] textarea:focus-visible {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+[data-vanta-page="v-ai"] [data-vai-composer] > div > div:has(textarea:focus) {
+  border-color: var(--border-strong, var(--border));
+}
+@media (forced-colors: active) {
+  [data-vanta-page="v-ai"] [data-vai-composer] textarea:focus-visible { outline: 2px solid Highlight !important; }
+}
+html.high-contrast [data-vanta-page="v-ai"] [data-vai-composer] textarea:focus-visible { outline: 2px solid currentColor !important; }
