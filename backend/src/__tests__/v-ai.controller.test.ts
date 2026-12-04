@@ -56,3 +56,7 @@ test('reports the active Groq provider and canonical consent before chat', async
     expect((await call('owner')).json).toHaveBeenCalledWith(expect.objectContaining({provider:'groq',consentGranted:true}));
   } finally { process.env=env; }
 });
+
+test('Groq document and voice capabilities require separate approval flags',async()=>{
+ const env={...process.env};try{Object.assign(process.env,{VAI_ENABLED:'true',VAI_PROVIDER:'groq',VAI_INFERENCE_ENABLED:'true',VAI_GROQ_SAFETY_APPROVED:'true',GROQ_API_KEY:'test',VAI_DAILY_REQUEST_CAP:'20',VAI_DAILY_BUDGET_MICROS:'1000000',VAI_MAX_INPUT_USD_PER_MILLION:'1',VAI_MAX_OUTPUT_USD_PER_MILLION:'1',VAI_DOCUMENT_ENABLED:'true',VAI_VOICE_ENABLED:'true',VAI_VOICE_RESERVATION_MICROS:'10000',VAI_GROQ_DOCUMENT_APPROVED:'false',VAI_GROQ_VOICE_APPROVED:'false'});(prisma.consentRecord.findFirst as jest.Mock).mockResolvedValue({type:'aiFeatures',granted:true});const first=await call('owner');expect(first.json.mock.calls[0][0].documents).toBeUndefined();expect(first.json.mock.calls[0][0].voice).toBeUndefined();Object.assign(process.env,{VAI_GROQ_DOCUMENT_APPROVED:'true',VAI_GROQ_VOICE_APPROVED:'true'});expect((await call('owner')).json).toHaveBeenCalledWith(expect.objectContaining({voice:true,documents:true}));}finally{process.env=env;}
+});
