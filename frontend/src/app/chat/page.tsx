@@ -9,8 +9,9 @@ import ChannelMediaGallery, { type ChannelAlbumItem } from '@/components/message
 import ChatMediaTile from '@/components/messages/ChatMediaTile';
 
 import { useEffect, useLayoutEffect, useState, useCallback, useRef, useMemo } from 'react';
-import { captureChatAnchor, restoreChatAnchor, isChatNearBottom, scrollChatMessage } from '@/lib/chatScroll';
+import { captureChatAnchor, restoreChatAnchor, isChatNearBottom, scrollChatMessage, shouldRecordChatScroll } from '@/lib/chatScroll';
 import { useChatSystemBars } from '@/lib/nativeSettings';
+import { chatCallKind, formatChatMessageTime, sharesChatMessageRun } from '@/lib/chatMessagePresentation';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
@@ -20,7 +21,7 @@ import { cn } from '@/lib/utils';
 import {
   Bell, MessageCircle, Search, Compass, Radio, House, Clapperboard, User, Megaphone,
   Send, Paperclip, Check, CheckCheck,
-  Loader2, Users, ArrowLeft, X, UserPlus, Camera, BellOff, AtSign,
+  Loader2, Users, ArrowLeft, ArrowDown, X, UserPlus, Camera, BellOff, AtSign,
   Pin, Image as ImageIcon, FileText, Info, ChevronRight, Flag, Ban, Pencil, RefreshCw,
   Shield, Trash2, Crown, Globe2, Lock, UserMinus, Copy, Forward, Smile, Keyboard, MoreVertical, MapPin, BarChart3, Music2, Wallet as WalletIcon,
   Mic, Square, Phone, Video, Play, QrCode,
@@ -582,7 +583,7 @@ const wasNearBottomRef = useRef(true);
 const [firstUnreadId, setFirstUnreadId] = useState<string | null>(null);
 const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [awayFromLatest, setAwayFromLatest] = useState(false);
-  const directScrollGeometryRef = useRef<{ viewport: HTMLElement; height: number; content: number } | null>(null);
+  const directScrollGeometryRef = useRef<{ viewport: HTMLElement; height: number; content: number; top: number; anchor: ReturnType<typeof captureChatAnchor> } | null>(null);
   const directConversation = conversations.some(c => c.id === activeConversation && c.type === 'direct');
 
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -745,14 +746,21 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
-      (callMenuOpen ? callMenuTriggerRef : directMenuTriggerRef).current?.focus();
+      (callMenuOpen ? callMenuTriggerRef : directMenuTriggerRef).current?.focus({ preventScroll: true });
+      setCallMenuOpen(false);
+      setDirectMenuOpen(false);
+    };
+    const focusOutside = (event: FocusEvent) => {
+      if (event.target instanceof Node && directHeaderActionsRef.current?.contains(event.target)) return;
       setCallMenuOpen(false);
       setDirectMenuOpen(false);
     };
     document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('focusin', focusOutside);
     document.addEventListener('keydown', escape);
     return () => {
       document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('focusin', focusOutside);
       document.removeEventListener('keydown', escape);
     };
   }, [callMenuOpen, directMenuOpen]);
@@ -760,6 +768,27 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [searchingMessages, setSearchingMessages] = useState(false);
   const [messageSearchOpen, setMessageSearchOpen] = useState(false);
   const [messageSearchQuery, setMessageSearchQuery] = useState('');
+  const [messageSearchOutcome, setMessageSearchOutcome] = useState<'idle' | 'done' | 'error'>('idle');
+  const messageSearchAbortRef = useRef<AbortController | null>(null);
+  const clearMessageSearch = useCallback(() => {
+    messageSearchAbortRef.current?.abort();
+    messageSearchAbortRef.current = null;
+    setSearchingMessages(false);
+    setMessageSearchResults([]);
+    setMessageSearchOutcome('idle');
+  }, []);
+  const closeMessageSearch = useCallback(() => {
+    clearMessageSearch();
+    setMessageSearchQuery('');
+    setMessageSearchOpen(false);
+  }, [clearMessageSearch]);
+  const openMessageSearch = () => {
+    clearMessageSearch();
+    setMessageSearchQuery('');
+    setComposerEmojiOpen(false);
+    setMessageSearchOpen(true);
+  };
+  useEffect(() => () => { messageSearchAbortRef.current?.abort(); }, [token]);
   const [mediaViewer, setMediaViewer] = useState<(ChannelAlbumItem & { album?: ChannelAlbumItem[]; initialIndex?: number; caption?: string }) | null>(null);
   const [leaveDialog, setLeaveDialog] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
@@ -771,6 +800,26 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const conversationLongPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressedConversationRef = useRef<string | null>(null);
   const conversationLongPressStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  // Store the reader's last intentional position, not a keyboard-induced clamp.
+  const rememberDirectScroll = useCallback((viewport: HTMLElement, preservedAnchor?: NonNullable<ReturnType<typeof captureChatAnchor>>) => {
+    directScrollGeometryRef.current = {
+      viewport, height: viewport.clientHeight, content: viewport.scrollHeight,
+      top: viewport.scrollTop,
+      anchor: wasNearBottomRef.current ? null : preservedAnchor ?? captureChatAnchor(viewport),
+    };
+  }, []);
+
+  const jumpToChatMessage = (row: HTMLElement | null) => {
+    const viewport = messagesViewportRef.current;
+    if (!viewport || !scrollChatMessage(viewport, row, 'center')) return;
+    if (directConversation) {
+      wasNearBottomRef.current = isChatNearBottom(viewport);
+      rememberDirectScroll(viewport);
+      setAwayFromLatest(!wasNearBottomRef.current);
+      if (wasNearBottomRef.current) setPendingNewMessage(false);
+    }
+  };
 
   // Live auto-scroll: only follow the newest message when the user is already
   // at (or near) the bottom. When they are reading older messages, keep their
@@ -785,7 +834,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     // Initial open is owned by the dedicated one-time anchor effect below
     // (which jumps instantly to the unread area / bottom). Only follow live
     // appends once the reader already has an established position in the thread.
-    if (!previousLastMessageId) return;
+    if (!previousLastMessageId || !initialScrollDoneRef.current) return;
 
     const near = wasNearBottomRef.current && (directConversation || isChatNearBottom(viewport));
     const newest = messages[messages.length - 1];
@@ -798,6 +847,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       wasNearBottomRef.current = true;
       if (directConversation) {
         viewport.scrollTop = viewport.scrollHeight;
+        rememberDirectScroll(viewport);
         setAwayFromLatest(false);
       } else {
         const frame = window.requestAnimationFrame(() => viewport.scrollTo({ top: viewport.scrollHeight, behavior: 'smooth' }));
@@ -807,7 +857,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       // Reading older messages → never yank the user back down; show pill.
       setPendingNewMessage(true);
     }
-  }, [messages, user?.id, directConversation]);
+  }, [messages, user?.id, directConversation, rememberDirectScroll]);
 
   // Track proximity to the bottom so live auto-scroll knows when to engage and
   // so the "New messages" pill clears once the user scrolls back down.
@@ -819,14 +869,18 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       // mistake that layout-generated scroll for the reader changing intent.
       const geometry = directScrollGeometryRef.current;
       if (directConversation && geometry?.viewport === viewport && (geometry.height !== viewport.clientHeight || geometry.content !== viewport.scrollHeight)) return;
+      if (directConversation && geometry?.viewport === viewport && !shouldRecordChatScroll(geometry, viewport)) return;
       const near = isChatNearBottom(viewport);
       wasNearBottomRef.current = near;
-      if (directConversation) setAwayFromLatest(!near);
+      if (directConversation) {
+        rememberDirectScroll(viewport);
+        setAwayFromLatest(!near);
+      }
       if (near) setPendingNewMessage(false);
     };
     viewport.addEventListener('scroll', onScroll, { passive: true });
     return () => viewport.removeEventListener('scroll', onScroll);
-  }, [activeConversation, directConversation, showMobileList, loading]);
+  }, [activeConversation, directConversation, showMobileList, loading, rememberDirectScroll]);
 
   // One-time anchor when a conversation opens: land on the latest unread area
   // (with a subtle "New messages" divider) or the bottom when everything is read.
@@ -844,18 +898,24 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     if (!firstUnread || !scrollChatMessage(viewport, document.getElementById(`message-${firstUnread.id}`), 'start')) viewport.scrollTop = viewport.scrollHeight;
     initialScrollDoneRef.current = true;
     wasNearBottomRef.current = isChatNearBottom(viewport);
-    if (directConversation) setAwayFromLatest(!wasNearBottomRef.current);
-  }, [activeConversation, messages, user?.id, directConversation, showMobileList, loading]);
+    if (directConversation) {
+      rememberDirectScroll(viewport);
+      setAwayFromLatest(!wasNearBottomRef.current);
+    }
+  }, [activeConversation, messages, user?.id, directConversation, showMobileList, loading, rememberDirectScroll]);
 
   useLayoutEffect(() => {
     const pending = prependAnchorRef.current;
     if (!pending || pending.conversationId !== activeConversation) return;
     prependAnchorRef.current = null;
     const viewport = messagesViewportRef.current;
-    if (viewport) restoreChatAnchor(viewport, pending.anchor);
-  }, [messages, activeConversation]);
+    if (viewport) {
+      restoreChatAnchor(viewport, pending.anchor);
+      if (directConversation) rememberDirectScroll(viewport);
+    }
+  }, [messages, activeConversation, directConversation, rememberDirectScroll]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     // Chat owns the viewport. Lock the document even on the list screen so
     // the browser cannot scroll the app shell behind the independent panes.
     const root = document.documentElement;
@@ -1586,6 +1646,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
   const handleSelectConversation = (id: string) => {
     if (activeConversationRef.current === id) { setShowMobileList(false); return; }
+    setCallMenuOpen(false);
+    setDirectMenuOpen(false);
+    closeMessageSearch();
     historyAbortRef.current?.abort();
     setPollDraft(null);
     stopOutgoingTyping();
@@ -1631,6 +1694,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const handleCloseConversation = useCallback(() => {
+    closeMessageSearch();
     historyAbortRef.current?.abort();
     setPollDraft(null);
     if (typingActiveRef.current) { typingActiveRef.current = false; socketRef.current?.emit('typing:stop', { conversationId: activeConversationRef.current }); }
@@ -1666,7 +1730,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     setDirectMenuOpen(false);
     setCallMenuOpen(false);
     router.replace('/chat', { scroll: false });
-  }, [router]);
+  }, [router, closeMessageSearch]);
 
   // Hardware Back must dismiss the visible chat sheet/subscreen rather than
   // navigating the underlying WebView history while it remains on screen.
@@ -1678,7 +1742,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       if (composerEmojiOpen) return handled(() => setComposerEmojiOpen(false));
       if (callMenuOpen) return handled(() => setCallMenuOpen(false));
       if (directMenuOpen) return handled(() => setDirectMenuOpen(false));
-      if (messageSearchOpen) return handled(() => setMessageSearchOpen(false));
+      if (messageSearchOpen) return handled(closeMessageSearch);
       if (contactPickerOpen) return handled(() => setContactPickerOpen(false));
       if (deleteConfirmMessage) return handled(() => setDeleteConfirmMessage(null));
       if (deleteSelectedConfirmOpen) return handled(() => setDeleteSelectedConfirmOpen(false));
@@ -1701,7 +1765,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     // the effect re-registers when transient chat state changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showAttachmentSheet, composerEmojiOpen, callMenuOpen, directMenuOpen,
-      messageSearchOpen, contactPickerOpen, deleteConfirmMessage, deleteSelectedConfirmOpen,
+      messageSearchOpen, closeMessageSearch, contactPickerOpen, deleteConfirmMessage, deleteSelectedConfirmOpen,
       leaveDialog, createModalOpen, createStep, createType, photoCrop, pollDraft, selectedMessageIds.size, mediaViewer,
       detailsOpen, editEntityOpen, memberBrowserOpen, activeConversation, searchParams, closeChatSubview, handleCloseConversation]);
 
@@ -1732,6 +1796,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     const requestedConversation = searchParams.get('conversation');
     if (!requestedConversation) {
       if (activeConversationRef.current) {
+        setCallMenuOpen(false);
+        setDirectMenuOpen(false);
+        closeMessageSearch();
         historyAbortRef.current?.abort();
         setPollDraft(null);
         entityInfoRequestRef.current += 1;
@@ -2038,12 +2105,26 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     if (!token || !activeConversation) return;
     const query = messageSearchQuery.trim();
     if (!query) return;
+    clearMessageSearch();
+    const conversationId = activeConversation;
+    const controller = new AbortController();
+    messageSearchAbortRef.current = controller;
+    const current = () => !controller.signal.aborted &&
+      messageSearchAbortRef.current === controller && activeConversationRef.current === conversationId;
     setSearchingMessages(true);
     try {
-      const result = await apiGet<any>(`/api/messages/${activeConversation}/search?query=${encodeURIComponent(query.trim())}`, token);
+      const result = await apiGet<any>(`/api/messages/${conversationId}/search?query=${encodeURIComponent(query)}`, token, { skipCache: true, signal: controller.signal });
+      if (!current()) return;
       setMessageSearchResults((Array.isArray(result) ? result : result?.data ?? []).map((item: any) => normalizeMessageRecord(item, user?.id)));
-    } catch { setMessageSearchResults([]); }
-    finally { setSearchingMessages(false); }
+      setMessageSearchOutcome('done');
+    } catch {
+      if (current()) setMessageSearchOutcome('error');
+    } finally {
+      if (current()) {
+        messageSearchAbortRef.current = null;
+        setSearchingMessages(false);
+      }
+    }
   };
 
   const blockActiveUser = () => {
@@ -2353,6 +2434,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
   const toggleComposerEmoji = () => {
     if (recordingState !== 'idle') return;
+    if (messageSearchOpen) closeMessageSearch();
     if (composerEmojiOpen) { setComposerEmojiOpen(false); messageInputRef.current?.focus({ preventScroll: true }); return; }
     const input = messageInputRef.current;
     emojiCaretRef.current = { start: input?.selectionStart ?? messageInput.length, end: input?.selectionEnd ?? messageInput.length };
@@ -2864,20 +2946,26 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   // The history owns scrolling. Reflow of the reserved header/footer (keyboard,
   // selection, reply or draft) should keep a reader at the newest edge only
   // when they were already following it. Older history stays at its own offset.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const viewport = messagesViewportRef.current;
     if (activeConv?.type !== 'direct' || !viewport || showMobileList || typeof ResizeObserver === 'undefined') return;
-    let previousHeight = viewport.clientHeight;
-    let previousScrollHeight = viewport.scrollHeight;
-    directScrollGeometryRef.current = { viewport, height: previousHeight, content: previousScrollHeight };
+    if (directScrollGeometryRef.current?.viewport !== viewport) rememberDirectScroll(viewport);
     const observer = new ResizeObserver(() => {
       const height = viewport.clientHeight;
       const scrollHeight = viewport.scrollHeight;
-      if (!height || (height === previousHeight && scrollHeight === previousScrollHeight)) return;
-      previousHeight = height;
-      previousScrollHeight = scrollHeight;
-      directScrollGeometryRef.current = { viewport, height, content: scrollHeight };
+      const previous = directScrollGeometryRef.current;
+      if (!height || previous?.viewport !== viewport || (height === previous.height && scrollHeight === previous.content)) return;
+      let preservedAnchor: NonNullable<ReturnType<typeof captureChatAnchor>> | undefined;
       if (initialScrollDoneRef.current && wasNearBottomRef.current) viewport.scrollTop = viewport.scrollHeight;
+      else if (initialScrollDoneRef.current) {
+        // Restore the same visible message across IME, media and header reflow.
+        // A temporary clamp must not turn a history reader into a live follower.
+        if (previous.anchor && restoreChatAnchor(viewport, previous.anchor)) preservedAnchor = previous.anchor;
+        else viewport.scrollTop = previous.top;
+      }
+      // Keep the original anchor even if the browser temporarily clamps the
+      // restored scrollTop; a later keyboard resize can make it reachable again.
+      rememberDirectScroll(viewport, preservedAnchor);
       if (initialScrollDoneRef.current) setAwayFromLatest(!isChatNearBottom(viewport));
     });
     observer.observe(viewport);
@@ -2886,7 +2974,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       observer.disconnect();
       if (directScrollGeometryRef.current?.viewport === viewport) directScrollGeometryRef.current = null;
     };
-  }, [activeConversation, activeConv?.type, showMobileList]);
+  }, [activeConversation, activeConv?.type, showMobileList, rememberDirectScroll]);
   useEffect(()=>{
     const viewport=messagesViewportRef.current;
     if(!token||!activeConversation||activeConv?.type!=='channel'||!viewport||showMobileList||detailsOpen||typeof IntersectionObserver==='undefined')return;
@@ -2932,8 +3020,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     if (messageBounds.top < bounds.top || messageBounds.bottom > bounds.bottom) {
       wasNearBottomRef.current = false;
       scrollChatMessage(viewport, row, 'center');
+      rememberDirectScroll(viewport);
     }
-  }, [activeConv?.type, firstSelectedId]);
+  }, [activeConv?.type, firstSelectedId, rememberDirectScroll]);
   const selectedReactionMessage = selectedMessages.length === 1 && !selectedMessages[0].pending && !selectedMessages[0].deletedAt ? selectedMessages[0] : null;
   const canDeleteSelection = selectedMessages.length > 0 && selectedMessages.every(canDeleteMessage);
   const canEditSelection = selectedMessages.length === 1 && selectedMessages[0].isOwn && !selectedMessages[0].deletedAt && canPublish;
@@ -3041,10 +3130,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const profileMemberCount = managedEntity?._count?.members ?? activeConv?.memberCount ?? (activeConv?.type === 'group' ? activeConv?.participants?.length : undefined);
   const closeProfileToChat = () => closeChatSubview(() => setDetailsOpen(false));
   const openProfileSearch = () => {
-    setMessageSearchQuery('');
-    setMessageSearchResults([]);
     closeProfileToChat();
-    setMessageSearchOpen(true);
+    openMessageSearch();
   };
 
   const toggleMemberSelection = (member: any) => {
@@ -3474,15 +3561,16 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   </p>
                 </div></button>
               </div>
-              <div ref={directHeaderActionsRef} className="flex items-center gap-1">
+              <div ref={directHeaderActionsRef} className="relative flex items-center gap-1 vanta-direct-header-actions">
                 {activeConv.type === 'direct' && (
                   <>
-                    <div className="relative">
+                    <div className="vanta-direct-dropdown-anchor">
                       <button
+                        type="button"
                         ref={callMenuTriggerRef}
                         onClick={() => { setDirectMenuOpen(false); setCallMenuOpen(value => !value); }}
                         disabled={chatCalls.status !== 'idle'}
-                        className="btn-icon h-9 w-9"
+                        className="vanta-direct-dropdown-trigger"
                         aria-label="Start a call"
                         aria-controls={callMenuOpen ? "vanta-call-dropdown" : undefined}
                         aria-expanded={callMenuOpen}
@@ -3495,7 +3583,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                             id="vanta-call-dropdown"
                             role="group"
                             aria-label="Choose call type"
-                            className="vanta-direct-call-menu vanta-direct-header-dropdown w-44"
+                            className="vanta-direct-call-menu vanta-direct-header-dropdown"
                           >
                             <button
                               type="button"
@@ -3505,7 +3593,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                               }}
                               className="vanta-direct-dropdown-item"
                             >
-                              <Phone size={15} className="text-[#8b93a6]" />
+                              <Phone size={17} aria-hidden="true" />
                               Voice Call
                             </button>
                             <button
@@ -3516,7 +3604,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                               }}
                               className="vanta-direct-dropdown-item"
                             >
-                              <Video size={15} className="text-[#d6a83f]" />
+                              <Video size={17} aria-hidden="true" />
                               Video Call
                             </button>
                           </div>
@@ -3524,13 +3612,13 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     </div>
                   </>
                 )}
-                <button onClick={() => setMessageSearchOpen(value => !value)} className={cn("btn-icon h-9 w-9", activeConv.type === 'direct' && 'hidden')} aria-label="Search chat"><Search size={15} /></button>
+                <button onClick={messageSearchOpen ? closeMessageSearch : openMessageSearch} className={cn("btn-icon h-9 w-9", activeConv.type === 'direct' && 'hidden')} aria-label="Search chat"><Search size={15} /></button>
                 {activeConv.type === 'direct' ? (
-                  <div className="relative">
-                    <button type="button" ref={directMenuTriggerRef} onClick={handleOpenConversationActions} className="btn-icon h-9 w-9" aria-label="Open conversation actions" aria-expanded={directMenuOpen} aria-controls={directMenuOpen ? "vanta-conversation-dropdown" : undefined}><MoreVertical size={17}/></button>
+                  <div className="vanta-direct-dropdown-anchor">
+                    <button type="button" ref={directMenuTriggerRef} onClick={handleOpenConversationActions} className="vanta-direct-dropdown-trigger" aria-label="Open conversation actions" aria-expanded={directMenuOpen} aria-controls={directMenuOpen ? "vanta-conversation-dropdown" : undefined}><MoreVertical size={17}/></button>
                     {directMenuOpen && (
-                      <div id="vanta-conversation-dropdown" role="group" aria-label="Conversation actions" className="vanta-direct-more-menu vanta-direct-header-dropdown w-56">
-                        <button type="button" onClick={() => { setDirectMenuOpen(false); setMessageSearchOpen(true); }} className="vanta-direct-dropdown-item"><Search size={17}/>Search chat</button>
+                      <div id="vanta-conversation-dropdown" role="group" aria-label="Conversation actions" className="vanta-direct-more-menu vanta-direct-header-dropdown">
+                        <button type="button" onClick={() => { setDirectMenuOpen(false); openMessageSearch(); }} className="vanta-direct-dropdown-item"><Search size={17}/>Search chat</button>
                         <button type="button" onClick={() => { setDirectMenuOpen(false); void toggleMute(); }} className="vanta-direct-dropdown-item"><BellOff size={17}/>{activeConv.muted ? 'Unmute notifications' : 'Mute notifications'}</button>
                         {activeConv.username && <a href={`/profile/${encodeURIComponent(activeConv.username)}`} onClick={() => setDirectMenuOpen(false)} className="vanta-direct-dropdown-item"><User size={17}/>View profile</a>}
                         {activeConv.partnerId && <button type="button" onClick={() => { setDirectMenuOpen(false); void blockActiveUser(); }} className="vanta-direct-dropdown-item vanta-direct-dropdown-danger"><Ban size={17}/>Block account</button>}
@@ -3543,9 +3631,29 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
             </header>
 
             {activeConv.type !== 'direct' && activeCommunitySettings?.welcome && user?.id && <MemberWelcomeNotice key={activeCommunitySettings.welcome.membershipId} {...activeCommunitySettings.welcome} userId={user.id}/>}
-            {messageSearchOpen && <div className="vanta-message-search border-b border-white/[0.08] bg-[#101010] px-4 py-2"><form onSubmit={event => { event.preventDefault(); void searchWithinChat(); }} className="flex items-center gap-2"><Search size={14} className="shrink-0 text-white/35" /><input autoFocus value={messageSearchQuery} onChange={event => setMessageSearchQuery(event.target.value)} placeholder="Search this chat" aria-label="Search this chat" className="min-w-0 flex-1 bg-transparent text-xs text-white outline-none placeholder:text-white/30" /><button type="submit" disabled={!messageSearchQuery.trim() || searchingMessages} className="text-[11px] font-medium text-white disabled:text-white/25">Search</button><button type="button" onClick={() => { setMessageSearchOpen(false); setMessageSearchQuery(''); setMessageSearchResults([]); }} aria-label="Close chat search" className="text-white/40"><X size={14}/></button></form></div>}
+            {messageSearchOpen && (
+              <div className="vanta-message-search shrink-0 border-b border-white/[0.08] px-3 py-1">
+                <form role="search" aria-label="Search conversation" onSubmit={event => { event.preventDefault(); void searchWithinChat(); }} className="vanta-chat-search-form flex items-center gap-1">
+                  <input autoFocus value={messageSearchQuery} onChange={event => { clearMessageSearch(); setMessageSearchQuery(event.target.value); }} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); closeMessageSearch(); } }} placeholder="Search this chat" aria-label="Search this chat" enterKeyHint="search" className="vanta-chat-search-input min-w-0 flex-1 bg-transparent outline-none" />
+                  <button type="submit" aria-label="Search messages" disabled={!messageSearchQuery.trim() || searchingMessages} className="vanta-chat-search-action"><Search size={18} aria-hidden="true"/></button>
+                  <button type="button" onClick={closeMessageSearch} aria-label="Close chat search" className="vanta-chat-search-action"><X size={18} aria-hidden="true"/></button>
+                </form>
+              </div>
+            )}
 
-            {(searchingMessages || messageSearchResults.length > 0) && <div className="vanta-message-search border-b border-white/[0.08] bg-[#101010] px-4 py-2"><div className="flex items-center justify-between"><span className="text-[10px] text-white/40">{searchingMessages ? 'Searching chat...' : `${messageSearchResults.length} result${messageSearchResults.length === 1 ? '' : 's'}`}</span><button onClick={() => setMessageSearchResults([])} className="text-white/40" aria-label="Close search results"><X size={13}/></button></div>{messageSearchResults.slice(0, 5).map(result => <button key={result.id} onClick={() => scrollChatMessage(messagesViewportRef.current, document.getElementById(`message-${result.id}`), 'center')} className="mt-1 block w-full truncate rounded bg-white/[0.03] px-2 py-1 text-left text-[10px] text-white/60">@{result.sender.username}: {result.text}</button>)}</div>}
+            {messageSearchOpen && (searchingMessages || messageSearchOutcome !== 'idle') && (
+              <div className="vanta-message-search vanta-message-search-results min-h-0 shrink-0 overflow-y-auto overscroll-contain border-b border-white/[0.08] px-3 py-1">
+                <p role="status" className="vanta-chat-search-status">{searchingMessages ? 'Searching chat…' : messageSearchOutcome === 'error' ? 'Search failed. Try again.' : messageSearchResults.length ? `${messageSearchResults.length} result${messageSearchResults.length === 1 ? '' : 's'}` : 'No matching messages'}</p>
+                {messageSearchResults.map(result => <button key={result.id} type="button" onClick={() => {
+                  const row = document.getElementById(`message-${result.id}`);
+                  if (!row || !messagesViewportRef.current?.contains(row)) {
+                    showToast?.({ type: 'info', title: 'Older message', message: 'Load older messages to view this result.' });
+                    return;
+                  }
+                  jumpToChatMessage(row);
+                }} className="vanta-chat-search-result">@{result.sender?.username || 'user'}: {result.text || 'Attachment'}</button>)}
+              </div>
+            )}
 
             {activeConv.type === 'channel' && !messageSearchOpen && !selectedMessageIds.size && <div className="vanta-channel-feed-tools shrink-0 border-b px-3">
               <nav className="mx-auto flex max-w-[520px] gap-1" aria-label="Channel content">
@@ -3554,7 +3662,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               </nav>
             </div>}
             {/* Messages: the jump control is outside the scrolling content. */}
-            <div className="relative flex min-h-0 flex-1 flex-col">
+            <div className="relative flex min-h-0 flex-1 basis-0 flex-col">
             <div ref={messagesViewportRef} className={cn("relative min-h-0 flex-1 touch-pan-y overscroll-contain overflow-x-hidden overflow-y-auto scrollbar-hide bg-[var(--background)] px-3 py-4 pb-6 [overflow-anchor:none] [-webkit-overflow-scrolling:touch]", activeConv.type === 'direct' && 'vanta-direct-wallpaper', activeConv.type === 'direct' && selectedMessageIds.size > 0 && 'vanta-direct-selection-mode', activeConv.type === 'channel' && 'vanta-channel-viewport', selectedMessageIds.size > 0 && "pt-4 pb-4")}>
               <div ref={messagesContentRef} className={activeConv.type === 'direct' ? 'min-h-full' : 'contents'}>
               {messageCursor && <div className="flex justify-center"><button onClick={loadOlderMessages} disabled={loadingOlder} className="rounded-full bg-white/[0.05] px-3 py-1 text-[10px] text-white/50 disabled:opacity-50">{loadingOlder ? 'Loading…' : 'Load older messages'}</button></div>}
@@ -3578,7 +3686,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   const senderRole = activeConv.participants?.find((participant: any) => (participant.id ?? participant.userId) === msg.sender.id)?.role;
                   const senderName = msg.sender.fullName || msg.sender.username || 'Unknown user';
                   const previousMessage = index > 0 ? messages[index - 1] : null;
-                  const inSameRun = Boolean(previousMessage
+                  const inSameRun = activeConv.type === 'direct' ? sharesChatMessageRun(previousMessage, msg) : Boolean(previousMessage
                     && previousMessage.sender.id === msg.sender.id
                     && new Date(previousMessage.timestamp).toDateString() === currentDate.toDateString()
                     && currentDate.getTime() - new Date(previousMessage.timestamp).getTime() < 60_000);
@@ -3587,11 +3695,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   // timestamp beneath the final bubble in each sender/minute group.
                   const nextMessage = index < messages.length - 1 ? messages[index + 1] : null;
                   const nextDate = nextMessage ? new Date(nextMessage.timestamp) : null;
-                  const endsIncomingGroup = !nextMessage
+                  const endsIncomingGroup = activeConv.type === 'direct' ? !sharesChatMessageRun(msg, nextMessage) : !nextMessage
                     || nextMessage.sender.id !== msg.sender.id
                     || nextDate!.toDateString() !== currentDate.toDateString()
                     || nextDate!.getTime() - currentDate.getTime() >= 60_000;
-                  const showMessageTime = activeConv.type !== 'channel' && (msg.isOwn || endsIncomingGroup);
+                  const showMessageTime = activeConv.type !== 'direct' && activeConv.type !== 'channel' && (msg.isOwn || endsIncomingGroup);
+                  const directTime = formatChatMessageTime(currentDate);
+                  const callLabel = msg.type === 'CALL' ? (msg.text || msg.content || 'Call') : '';
+                  const CallRecordIcon = chatCallKind(callLabel) === 'video' ? Video : Phone;
                   const compactExpression = activeConv.type === 'direct' && msg.attachments?.length === 1 && isCompactChatExpression(msg.attachments[0]) && !presentation.text.trim() && !msg.replyTo;
                   const hasAudioAttachment = (msg.attachments ?? []).some(attachment => attachment.fileType === 'AUDIO');
                   const reactionButtons = (msg.reactions && msg.reactions.length > 0 && <div className={cn('mt-1 flex flex-wrap gap-1', activeConv.type !== 'channel' && msg.isOwn && 'justify-end')}>{Array.from(new Set(msg.reactions.map(item => item.reaction))).map(reaction => {
@@ -3605,7 +3716,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   // Group/channel conversations retain sender identity for each run.
                   const isGroupLike = activeConv?.type === 'group' || activeConv?.type === 'channel';
                   const showSenderIdentity = activeConv.type === 'channel' || (isGroupLike && !inSameRun);
-                  return <div key={msg.id} className={cn(activeConv.type === 'channel' ? 'mb-3' : inSameRun ? 'mt-[3px]' : '', activeConv.type === 'direct' && 'vanta-direct-message-item')}>{showDate && <div className="my-4 flex justify-center"><span className="vanta-chat-date rounded-full bg-[#243646]/95 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-sm">{dateLabel}</span></div>}{msg.id === firstUnreadId && <div className="vanta-unread-divider my-4 flex items-center gap-3"><span className="h-px flex-1 bg-[#d6a83f]/25"/><span className="rounded-full border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#f2c75c]">New messages</span><span className="h-px flex-1 bg-[#d6a83f]/25"/></div>}
+                  return <div key={msg.id} className={cn(activeConv.type === 'channel' ? 'mb-3' : activeConv.type === 'direct' ? cn('vanta-direct-message-item', inSameRun && 'vanta-direct-message-run') : inSameRun ? 'mt-[3px]' : '')}>{showDate && <div className={cn("my-4 flex justify-center", activeConv.type === 'direct' && 'vanta-direct-date-divider')}><span className="vanta-chat-date rounded-full bg-[#243646]/95 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-sm">{dateLabel}</span></div>}{msg.id === firstUnreadId && <div className="vanta-unread-divider my-4 flex items-center gap-3"><span className="h-px flex-1 bg-[#d6a83f]/25"/><span className="rounded-full border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#f2c75c]">New messages</span><span className="h-px flex-1 bg-[#d6a83f]/25"/></div>}
                   <div
                     id={`message-${msg.id}`}
                     data-chat-message-row=""
@@ -3644,21 +3755,22 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       <div data-chat-reaction-anchor="" className={cn(
                         'chat-bubble-text w-fit max-w-full overflow-hidden rounded-2xl px-3 py-2 text-[15px] leading-[1.45] shadow-sm',
                         activeConv.type === 'direct' && (msg.isOwn ? 'vanta-bubble-own' : 'vanta-bubble-peer'),
+                        activeConv.type === 'direct' && msg.type === 'CALL' && 'vanta-direct-call-record',
                         compactExpression && 'vanta-compact-expression',
                         activeConv.type === 'direct' && endsIncomingGroup && !msg.deletedAt && msg.type !== 'CALL' && 'vanta-bubble-tail',
                         activeConv.type === 'channel' ? 'vanta-channel-post w-full !px-3 !py-3 rounded-2xl border text-white' : activeConv.type === 'direct'
                           ? msg.isOwn
-                            ? 'rounded-br-md bg-gradient-to-br from-[#5c54d9] to-[#2989de] text-white'
-                            : 'rounded-bl-md bg-[#243444] text-white'
+                            ? 'bg-gradient-to-br from-[#5c54d9] to-[#2989de] text-white'
+                            : 'bg-[#243444] text-white'
                           : msg.isOwn
                             ? 'rounded-tr-md bg-[#303d4b] text-white'
                             : 'rounded-tl-md bg-[#202b37] text-white'
                       )}>
                         {msg.deletedAt ? <span className="block text-sm italic text-white/60">Message deleted</span> : msg.type === 'CALL' ? (
-                          <span className="flex items-center justify-center gap-1.5 whitespace-nowrap py-0.5 px-3 text-xs text-white/50">
-                            <Phone size={12} className="text-[#d6a83f]" />
-                            {renderTextWithLinks(msg.text || msg.content || '', 'linkify', { mentions: true, hashtags: true })}
-                          </span>
+                          <div className="vanta-chat-call-summary flex min-w-0 items-center gap-2 px-3 py-2 text-sm">
+                            <CallRecordIcon size={16} className="shrink-0" aria-hidden="true" />
+                            <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{callLabel}</span>
+                          </div>
                         ) : msg.type === 'LOCATION' ? (
                           <button type="button" onClick={() => { try { const loc = JSON.parse(msg.text); window.open(`https://maps.google.com/?q=${loc.lat},${loc.lng}`, '_blank'); } catch {} }} className="flex min-w-0 max-w-[min(100%,300px)] items-center gap-2.5 px-3 py-2.5 text-left">
                             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#c9a227]/15 text-[#e2bb4c]"><MapPin size={19}/></span>
@@ -3740,7 +3852,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                           </div>
                         ) : (
                           <>
-                          {msg.replyTo && <div className="mx-3 mt-2 mb-0.5 flex min-w-0 max-w-[min(100%,360px)] flex-col border-l-2 border-[#d6a83f] rounded-sm bg-black/20 pr-2 pl-2 pt-1.5 pb-1.5"><button type="button" className="min-w-0 max-w-full text-left" onClick={() => { const original = document.getElementById(`message-${msg.replyTo.id}`); scrollChatMessage(messagesViewportRef.current, original, 'center'); original?.classList.add('ring-1', 'ring-[#d6a83f]/70'); window.setTimeout(() => original?.classList.remove('ring-1', 'ring-[#d6a83f]/70'), 1200); }}><strong className="block truncate text-[9px] text-[#f2c75c]">{msg.replyTo.sender?.fullName || `@${msg.replyTo.sender?.username || 'user'}`}</strong><span className="block truncate text-[10px] text-white/55">{msg.replyTo.content || msg.replyTo.text || 'Attachment'}</span></button></div>}
+                          {msg.replyTo && <div className="mx-3 mt-2 mb-0.5 flex min-w-0 max-w-[min(100%,360px)] flex-col border-l-2 border-[#d6a83f] rounded-sm bg-black/20 pr-2 pl-2 pt-1.5 pb-1.5"><button type="button" className="min-w-0 max-w-full text-left" onClick={() => { const original = document.getElementById(`message-${msg.replyTo.id}`); jumpToChatMessage(original); original?.classList.add('ring-1', 'ring-[#d6a83f]/70'); window.setTimeout(() => original?.classList.remove('ring-1', 'ring-[#d6a83f]/70'), 1200); }}><strong className="block truncate text-[9px] text-[#f2c75c]">{msg.replyTo.sender?.fullName || `@${msg.replyTo.sender?.username || 'user'}`}</strong><span className="block truncate text-[10px] text-white/55">{msg.replyTo.content || msg.replyTo.text || 'Attachment'}</span></button></div>}
                           {(() => {
                             const allAtts: GridAttachment[] = ((msg.attachments ?? []) as any[]).map(a => ({ ...a, url: (a && (a.url || a.previewUrl)) as string, previewUrl: undefined }));
                             const mediaAtts = allAtts.filter(a => (a.fileType === 'IMAGE' || a.fileType === 'VIDEO') && (activeConv.type !== 'channel' || Boolean(a.url)));
@@ -3797,11 +3909,17 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                           </div>
                         )}{msg.uploading && <div className="mt-1 flex items-center gap-1.5 px-3 pb-2 text-[10px] text-[#6aa5ff]"><Loader2 size={10} className="animate-spin" /><span className="tabular-nums">Uploading {msg.uploadProgress ?? 0}%</span></div>}
                         </>)}
+                        {activeConv.type === 'direct' && !msg.deletedAt && (
+                          <div className="vanta-message-time vanta-direct-message-meta">
+                            <time dateTime={Number.isFinite(currentDate.getTime()) ? currentDate.toISOString() : undefined}>{directTime}</time>
+                            {msg.isOwn && msg.type !== 'CALL' && (msg.failed ? <button type="button" onClick={() => retryFailedMessage(msg)}>Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" aria-label="Sending" /> : outgoingReceiptState(msg) === 'read' ? <CheckCheck size={12} aria-label="Read" /> : <Check size={12} aria-label="Sent" />)}
+                          </div>
+                        )}
                         {activeConv.type === 'channel' && !msg.deletedAt && <div data-channel-engagement className="px-1 pt-1">
                           {!msg.pending && token && user?.id && selectedMessageIds.size === 0 ? <ChannelPostEngagement key={msg.id} messageId={msg.id} token={token} userId={user.id} views={channelViewCounts[msg.id] ?? msg._count?.channelViews} initialComments={msg._count?.channelComments} enabled={activeConv.channelCommentsEnabled === true} canModerate={activeConv.currentRole === 'OWNER' || activeConv.channelCanModerateDelete === true} timestamp={channelTimestamp} reactions={reactionButtons}/> : <div className="flex items-end justify-between gap-2 text-[11px] text-white/55"><div className="min-w-0">{reactionButtons}</div>{channelTimestamp}</div>}
                         </div>}
                       </div>
-                      {activeConv.type !== 'channel' && <div className={cn('flex items-center gap-1 mt-0.5', msg.isOwn ? 'justify-end mr-1' : 'justify-start ml-1')}>
+                      {activeConv.type !== 'channel' && (activeConv.type !== 'direct' || msg.pinnedAt) && <div className={cn('flex items-center gap-1 mt-0.5', msg.isOwn ? 'justify-end mr-1' : 'justify-start ml-1')}>
                         {msg.pinnedAt && <Pin size={9} className="text-white/40" />}
                       </div>}
                       {activeConv.type !== 'channel' && reactionButtons}
@@ -3833,16 +3951,25 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
             {activeConv.type === 'direct' && selectedReactionMessage && visibleReactions.length > 0 && !detailsOpen && (
               <ChatReactionPicker key={`${activeConversation}:${selectedReactionMessage.id}`} messageId={selectedReactionMessage.id} own={selectedReactionMessage.isOwn} reactions={visibleReactions} activeReactions={(selectedReactionMessage.reactions ?? []).filter(item => item.userId === user?.id).map(item => item.reaction)} viewportRef={messagesViewportRef} contentRef={messagesContentRef} onReact={reaction => reactToMessage(selectedReactionMessage, reaction)} onSuccess={closeMessageSelection} />
             )}
-            {activeConv.type === 'direct' && awayFromLatest && !selectedMessageIds.size && (
-              <button type="button" aria-label="Jump to latest message" className="absolute bottom-3 right-4 z-20 flex min-h-11 items-center gap-2 rounded-full border border-white/15 bg-[#262039] px-3 text-sm font-semibold text-white shadow-lg" onClick={() => {
-                const viewport = messagesViewportRef.current;
-                if (viewport) viewport.scrollTop = viewport.scrollHeight;
-                wasNearBottomRef.current = true;
-                setAwayFromLatest(false);
-                setPendingNewMessage(false);
-              }}>{pendingNewMessage ? 'New messages ↓' : 'Latest ↓'}</button>
-            )}
             </div>
+
+            {/* In-flow jump row: never cover messages, polls or call records. */}
+            {activeConv.type === 'direct' && awayFromLatest && messages.length > 0 && !selectedMessageIds.size && !detailsOpen && !mediaViewer && (
+              <div className="vanta-direct-latest-row">
+                <button type="button" aria-label="Jump to latest message" aria-describedby={pendingNewMessage ? 'vanta-latest-new-status' : undefined} className="vanta-direct-latest-button" onMouseDown={event => event.preventDefault()} onClick={() => {
+                  const viewport = messagesViewportRef.current;
+                  if (!viewport) return;
+                  wasNearBottomRef.current = true;
+                  viewport.scrollTop = viewport.scrollHeight;
+                  rememberDirectScroll(viewport);
+                  setAwayFromLatest(false);
+                  setPendingNewMessage(false);
+                }}>
+                  {pendingNewMessage && <span id="vanta-latest-new-status">New messages</span>}
+                  <ArrowDown size={18} aria-hidden="true"/>
+                </button>
+              </div>
+            )}
 
             {/* Message Input */}
             {selectedMessageIds.size > 0 ? (activeConv.type === 'direct' ? null : (
@@ -3861,7 +3988,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               </div>
             )) : canPublish ? <div className={cn("vanta-chat-composer z-30 shrink-0 bg-transparent px-2.5 pb-[max(8px,env(safe-area-inset-bottom))] pt-2", activeConv.type === 'direct' ? 'vanta-direct-composer relative' : 'sticky bottom-0', activeConv.type === 'channel' && 'vanta-channel-composer')}>
               {editingMessage && <div className="vanta-direct-compose-notice mb-2 flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-white/70"><span>Editing message</span><button onClick={() => { setEditingMessage(null); setMessageInput(''); }} aria-label="Cancel editing"><X size={14} /></button></div>}
-              {activeReply && <div className="vanta-direct-reply-strip mb-1.5 flex items-center gap-2 border-l-2 border-[#d6a83f] pr-2 pl-2 py-1"><button type="button" className="min-w-0 flex-1 truncate text-left text-[11px]" onClick={() => { const original = document.getElementById(`message-${activeReply.id}`); scrollChatMessage(messagesViewportRef.current, original, 'center'); original?.classList.add('ring-1', 'ring-[#d6a83f]/70'); window.setTimeout(() => original?.classList.remove('ring-1', 'ring-[#d6a83f]/70'), 1200); }}><span className="font-semibold text-[#f2c75c]">@{activeReply.sender?.username || 'user'}</span><span className="text-white/45"> · {activeReply.text || activeReply.content || 'Attachment'}</span></button><button className="grid h-6 w-6 shrink-0 place-items-center rounded text-white/40" onClick={() => setReplyingTo(null)} aria-label="Cancel reply"><X size={12} /></button></div>}
+              {activeReply && <div className="vanta-direct-reply-strip mb-1.5 flex items-center gap-2 border-l-2 border-[#d6a83f] pr-2 pl-2 py-1"><button type="button" className="min-w-0 flex-1 truncate text-left text-[11px]" onClick={() => { const original = document.getElementById(`message-${activeReply.id}`); jumpToChatMessage(original); original?.classList.add('ring-1', 'ring-[#d6a83f]/70'); window.setTimeout(() => original?.classList.remove('ring-1', 'ring-[#d6a83f]/70'), 1200); }}><span className="font-semibold text-[#f2c75c]">@{activeReply.sender?.username || 'user'}</span><span className="text-white/45"> · {activeReply.text || activeReply.content || 'Attachment'}</span></button><button className="grid h-6 w-6 shrink-0 place-items-center rounded text-white/40" onClick={() => setReplyingTo(null)} aria-label="Cancel reply"><X size={12} /></button></div>}
               {(recordingState === 'recording' || recordingState === 'ready' || recordingState === 'uploading') && (
                 <div className="vanta-direct-recording-strip mb-2 flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#27313d] px-3 py-3">
                   <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#c9a227]/15 text-[#f2c75c]">
@@ -4070,7 +4197,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     ref={messageInputRef}
                     rows={1}
                     value={messageInput}
-                    onFocus={() => { if (composerEmojiOpen) setComposerEmojiOpen(false); }}
+                    onFocus={() => { if (messageSearchOpen) closeMessageSearch(); if (composerEmojiOpen) setComposerEmojiOpen(false); }}
                     onClick={e => mentions.syncCaret(e.currentTarget)}
                     onKeyUp={e => mentions.syncCaret(e.currentTarget)}
                     onChange={e => {
@@ -4165,7 +4292,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               {activeConv.type === 'direct' && composerEmojiOpen && (
                 <ChatEmojiPanel key={activeConversation} onEmoji={insertComposerEmoji} onMedia={sendChatPanelMedia} preferences={expressionPreferences} onPreferencesChange={setExpressionPreferences} onClose={() => setComposerEmojiOpen(false)} onKeyboard={() => { setComposerEmojiOpen(false); messageInputRef.current?.focus({ preventScroll: true }); }} mediaDisabled={expressionSending || Boolean(editingMessage) || recordingState !== 'idle' || isUploadingAttachment || hasBusyDraft(attachmentDrafts)} />
               )}
-            </div> : <div className="shrink-0 border-t border-white/[0.06] bg-[#1F2630] px-3 pb-[max(8px,env(safe-area-inset-bottom))] pt-2"><p className="text-center text-xs text-white/55">Only channel administrators can publish posts.</p><div className="mt-1 flex justify-center gap-3"><button type="button" onClick={()=>setMessageSearchOpen(true)} className="flex min-h-11 flex-1 items-center justify-center gap-2 text-xs text-white/85"><Search size={16}/>Search</button><button type="button" onClick={()=>void toggleMute()} className="flex min-h-11 flex-1 items-center justify-center gap-2 text-xs text-white/85">{activeConv.muted?<Bell size={16}/>:<BellOff size={16}/>} {activeConv.muted?'Unmute':'Mute'}</button></div></div>}
+            </div> : <div className="shrink-0 border-t border-white/[0.06] bg-[#1F2630] px-3 pb-[max(8px,env(safe-area-inset-bottom))] pt-2"><p className="text-center text-xs text-white/55">Only channel administrators can publish posts.</p><div className="mt-1 flex justify-center gap-3"><button type="button" onClick={openMessageSearch} className="flex min-h-11 flex-1 items-center justify-center gap-2 text-xs text-white/85"><Search size={16}/>Search</button><button type="button" onClick={()=>void toggleMute()} className="flex min-h-11 flex-1 items-center justify-center gap-2 text-xs text-white/85">{activeConv.muted?<Bell size={16}/>:<BellOff size={16}/>} {activeConv.muted?'Unmute':'Mute'}</button></div></div>}
           </>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-center px-8">

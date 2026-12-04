@@ -10,6 +10,12 @@ export function isChatNearBottom(viewport: ChatScrollGeometry): boolean {
   return chatBottomDistance(viewport) < CHAT_FOLLOW_DISTANCE;
 }
 
+/** Ignore resize-induced clamps and the scroll event from our own restoration. */
+export function shouldRecordChatScroll(previous: { height: number; content: number; top: number }, viewport: ChatScrollGeometry): boolean {
+  return previous.height === viewport.clientHeight && previous.content === viewport.scrollHeight &&
+    Math.abs(previous.top - viewport.scrollTop) > 0.5;
+}
+
 export function chatMessageScrollTop(viewport: ChatScrollGeometry, relativeTop: number, messageHeight: number, align: 'start' | 'center'): number {
   const offset = align === 'center' ? (viewport.clientHeight - messageHeight) / 2 : 12;
   return Math.max(0, Math.min(Math.max(0, viewport.scrollHeight - viewport.clientHeight), viewport.scrollTop + relativeTop - offset));

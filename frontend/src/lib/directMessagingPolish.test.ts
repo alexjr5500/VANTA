@@ -38,6 +38,20 @@ describe('Direct messaging final polish contracts', () => {
     const menu = chat.slice(chat.indexOf('id="vanta-conversation-dropdown"'), chat.indexOf('id="vanta-conversation-dropdown"') + 3200);
     for (const action of ['Search chat', 'Mute notifications', 'View profile', 'Block account', 'Report account']) expect(menu).toContain(action);
   });
+  it('aligns the call and more disclosures and removes persistent touch highlights', () => {
+    expect(chat).toContain('relative flex items-center gap-1 vanta-direct-header-actions');
+    expect(chat.match(/className="vanta-direct-dropdown-trigger"/g)).toHaveLength(2);
+    expect(chat.match(/className="vanta-direct-dropdown-anchor"/g)).toHaveLength(2);
+    expect(chat).toContain("document.addEventListener('focusin', focusOutside)");
+    expect(chat).toContain("document.removeEventListener('focusin', focusOutside)");
+    expect(chat).toContain('.current?.focus({ preventScroll: true })');
+    expect(css).toContain('.vanta-direct-chat .vanta-direct-dropdown-anchor { position: static; }');
+    expect(css).toMatch(/\.vanta-direct-dropdown-trigger\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*background:\s*transparent;[^}]*box-shadow:\s*none;/);
+    expect(css).toContain('.vanta-direct-dropdown-trigger:is(:hover,:active,[aria-expanded="true"])');
+    expect(css).toMatch(/\.vanta-direct-header-dropdown\s*\{[^}]*right:\s*0;[^}]*padding:\s*2px;/);
+    expect(css).toContain('@media (hover: hover) and (pointer: fine)');
+  });
+
   it('honors reduced motion for chat, incoming calls and call overlays', () => {
     for (const component of [chat, calls, banner]) {
       expect(component).toContain('useReducedMotion()');
