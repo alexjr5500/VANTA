@@ -1,4 +1,4 @@
-import { inferenceConfig, validateChat, providerEvents, reserveChat, permittedChat, estimateReservation, moderateVAi, moderateGroq, generateGroq, VAiCooldownError } from '../ai/v-ai-provider';
+import { inferenceConfig, validateChat, providerEvents, reserveChat, permittedChat, estimateReservation, moderateVAi, moderateGroq, generateGroq, VAiCooldownError, VAiProviderRateLimitError, GROQ_CHAT_COOLDOWN_SECONDS, VAiInstructions } from '../ai/v-ai-provider';
 import { prisma } from '../prisma';
 jest.mock('../prisma', () => ({ prisma: {
   $transaction: jest.fn(),
@@ -111,9 +111,16 @@ test('Groq validates safety output and never falls back to OpenAI',async()=>{
 });
 
 test('distinguishes temporary Groq cooldown from daily caps without reserving another request', async()=>{
- const tx={ $queryRaw:jest.fn().mockResolvedValue([]),featureUsage:{count:jest.fn().mockResolvedValue(1),findFirst:jest.fn().mockResolvedValue({createdAt:new Date(Date.now()-10000)}),create:jest.fn(),findMany:jest.fn()}};
+ const tx={ $queryRaw:jest.fn().mockResolvedValue([]),featureUsage:{count:jest.fn().mockResolvedValue(1),findFirst:jest.fn().mockResolvedValue({createdAt:new Date(Date.now()-1000)}),create:jest.fn(),findMany:jest.fn()}};
  (prisma.$transaction as jest.Mock).mockImplementation(fn=>fn(tx));
  await expect(reserveChat('owner',20,1000,100,true)).rejects.toMatchObject({retryAfterSeconds:expect.any(Number)});
  expect(tx.featureUsage.create).not.toHaveBeenCalled();
  expect(tx.featureUsage.findFirst).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({createdAt:{gt:expect.any(Date)}})}));
+});
+
+test('uses five seconds for shared admission, not ninety',()=>expect(GROQ_CHAT_COOLDOWN_SECONDS).toBe(5));
+test('includes source-grounded VANTA identity and navigation',()=>{expect(VAiInstructions).toContain('Discover');expect(VAiInstructions).toContain('VANTA coins');expect(VAiInstructions).toContain('Privacy Center');});
+test('classifies real provider rate limits separately',async()=>{
+ const spy=jest.spyOn(global,'fetch').mockResolvedValueOnce(new Response('',{status:429,headers:{'Retry-After':'45'}}));
+ try{await expect(moderateGroq('test','hello',new AbortController().signal)).rejects.toMatchObject({retryAfterSeconds:45});}finally{spy.mockRestore();}
 });
