@@ -43,7 +43,8 @@ export async function getVAiAccess(req: AuthRequest, res: Response): Promise<voi
   if (!await authorizeVAi(req, res)) return;
   const config = inferenceConfig();
   const groq = config?.provider === 'groq';
-  const images = groq ? null : imageConfig();
+  const candidateImages = imageConfig();
+  const images = groq && candidateImages?.provider !== 'cloudflare' ? null : candidateImages;
   const research = groq ? null : researchConfig();
   const voice = groq ? null : voiceConfig();
   const live = groq ? null : liveConfig();
@@ -52,5 +53,5 @@ export async function getVAiAccess(req: AuthRequest, res: Response): Promise<voi
     try { consentGranted = await permittedChat(req.user!.userId); }
     catch { res.status(503).json({error:'V-Ai consent could not be verified'}); return; }
   }
-  res.json(config ? { allowed: true, mode: 'chat', inference: true, provider: config.provider, consentGranted, models: ['auto', ...(config.reasoning ? ['reasoning'] : [])], ...(historyEnabled() ? { history: true } : {}), ...(live ? { liveVoice: true, liveVoices: LIVE_VOICES, liveSeconds: LIVE_SECONDS } : {}), ...(voice ? { voice: true } : {}), ...(research ? { webResearch: true, deepResearch: Boolean(research.deepModel) } : {}), ...(!groq && documentsEnabled() ? { documents: true } : {}), ...(images ? { images: true, imageEditing: images.edit } : {}) } : { allowed: true, mode: 'preview', inference: false });
+  res.json(config ? { allowed: true, mode: 'chat', inference: true, provider: config.provider, consentGranted, models: ['auto', ...(config.reasoning ? ['reasoning'] : [])], ...(historyEnabled() ? { history: true } : {}), ...(live ? { liveVoice: true, liveVoices: LIVE_VOICES, liveSeconds: LIVE_SECONDS } : {}), ...(voice ? { voice: true } : {}), ...(research ? { webResearch: true, deepResearch: Boolean(research.deepModel) } : {}), ...(!groq && documentsEnabled() ? { documents: true } : {}), ...(images ? { images: true, imageEditing: images.edit, imageProvider: images.provider } : {}) } : { allowed: true, mode: 'preview', inference: false });
 }
