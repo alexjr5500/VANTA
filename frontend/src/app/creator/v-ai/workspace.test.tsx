@@ -31,9 +31,11 @@ describe('V-Ai Phase 2 preview', () => {
   });
 });
 
-it('shows accurate Groq disclosure and only supported tools for the free pilot', () => {
+it('shows a minimal warning and only supported tools for the free pilot', () => {
   const html = renderToStaticMarkup(<VAiWorkspace token="test" inference models={['auto']} provider="groq" />);
-  expect(html).toContain('Free text chat uses Groq');
+  expect(html).toContain('V-Ai can make mistakes.');
+  expect(html).not.toContain('Free text chat uses Groq');
+  expect(html).not.toContain('Session only · Shared usage limits apply.');
   expect(html).not.toContain('messages to OpenAI');
   expect(html).not.toContain('Create image');
   expect(html).not.toContain('AI tool selector');
@@ -42,4 +44,12 @@ it('shows accurate Groq disclosure and only supported tools for the free pilot',
   expect(html).toContain('data-vai-composer');
   expect(html).toContain('Back to Discover');
   expect(html).toContain('Open chat history');
+});
+
+it('renders Markdown tables with accessible headers and escaped content',()=>{
+ const html=renderToStaticMarkup(<VAiFormattedText text={'| Feature | Status |\n|---|---|\n| **Chat** | Available |\n| Reels | <script>alert(1)</script> |'}/>);
+ expect(html).toContain('<table');expect(html).toContain('scope="col"');expect(html).toContain('<strong>Chat</strong>');expect(html).toContain('&lt;script&gt;');expect(html).not.toContain('<script>');
+});
+it('does not render malformed table rows as a table',()=>{
+ const html=renderToStaticMarkup(<VAiFormattedText text={'| A | B |\n|---|---|---|\n| x | y |'}/>);expect(html).not.toContain('<table');
 });
