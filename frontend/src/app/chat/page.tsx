@@ -745,14 +745,21 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
-      (callMenuOpen ? callMenuTriggerRef : directMenuTriggerRef).current?.focus();
+      (callMenuOpen ? callMenuTriggerRef : directMenuTriggerRef).current?.focus({ preventScroll: true });
+      setCallMenuOpen(false);
+      setDirectMenuOpen(false);
+    };
+    const focusOutside = (event: FocusEvent) => {
+      if (event.target instanceof Node && directHeaderActionsRef.current?.contains(event.target)) return;
       setCallMenuOpen(false);
       setDirectMenuOpen(false);
     };
     document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('focusin', focusOutside);
     document.addEventListener('keydown', escape);
     return () => {
       document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('focusin', focusOutside);
       document.removeEventListener('keydown', escape);
     };
   }, [callMenuOpen, directMenuOpen]);
@@ -1638,6 +1645,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
   const handleSelectConversation = (id: string) => {
     if (activeConversationRef.current === id) { setShowMobileList(false); return; }
+    setCallMenuOpen(false);
+    setDirectMenuOpen(false);
     closeMessageSearch();
     historyAbortRef.current?.abort();
     setPollDraft(null);
@@ -1786,6 +1795,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     const requestedConversation = searchParams.get('conversation');
     if (!requestedConversation) {
       if (activeConversationRef.current) {
+        setCallMenuOpen(false);
+        setDirectMenuOpen(false);
         closeMessageSearch();
         historyAbortRef.current?.abort();
         setPollDraft(null);
@@ -3549,15 +3560,16 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   </p>
                 </div></button>
               </div>
-              <div ref={directHeaderActionsRef} className="flex items-center gap-1">
+              <div ref={directHeaderActionsRef} className="relative flex items-center gap-1 vanta-direct-header-actions">
                 {activeConv.type === 'direct' && (
                   <>
-                    <div className="relative">
+                    <div className="vanta-direct-dropdown-anchor">
                       <button
+                        type="button"
                         ref={callMenuTriggerRef}
                         onClick={() => { setDirectMenuOpen(false); setCallMenuOpen(value => !value); }}
                         disabled={chatCalls.status !== 'idle'}
-                        className="btn-icon h-9 w-9"
+                        className="vanta-direct-dropdown-trigger"
                         aria-label="Start a call"
                         aria-controls={callMenuOpen ? "vanta-call-dropdown" : undefined}
                         aria-expanded={callMenuOpen}
@@ -3570,7 +3582,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                             id="vanta-call-dropdown"
                             role="group"
                             aria-label="Choose call type"
-                            className="vanta-direct-call-menu vanta-direct-header-dropdown w-44"
+                            className="vanta-direct-call-menu vanta-direct-header-dropdown"
                           >
                             <button
                               type="button"
@@ -3580,7 +3592,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                               }}
                               className="vanta-direct-dropdown-item"
                             >
-                              <Phone size={15} className="text-[#8b93a6]" />
+                              <Phone size={17} aria-hidden="true" />
                               Voice Call
                             </button>
                             <button
@@ -3591,7 +3603,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                               }}
                               className="vanta-direct-dropdown-item"
                             >
-                              <Video size={15} className="text-[#d6a83f]" />
+                              <Video size={17} aria-hidden="true" />
                               Video Call
                             </button>
                           </div>
@@ -3601,10 +3613,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 )}
                 <button onClick={messageSearchOpen ? closeMessageSearch : openMessageSearch} className={cn("btn-icon h-9 w-9", activeConv.type === 'direct' && 'hidden')} aria-label="Search chat"><Search size={15} /></button>
                 {activeConv.type === 'direct' ? (
-                  <div className="relative">
-                    <button type="button" ref={directMenuTriggerRef} onClick={handleOpenConversationActions} className="btn-icon h-9 w-9" aria-label="Open conversation actions" aria-expanded={directMenuOpen} aria-controls={directMenuOpen ? "vanta-conversation-dropdown" : undefined}><MoreVertical size={17}/></button>
+                  <div className="vanta-direct-dropdown-anchor">
+                    <button type="button" ref={directMenuTriggerRef} onClick={handleOpenConversationActions} className="vanta-direct-dropdown-trigger" aria-label="Open conversation actions" aria-expanded={directMenuOpen} aria-controls={directMenuOpen ? "vanta-conversation-dropdown" : undefined}><MoreVertical size={17}/></button>
                     {directMenuOpen && (
-                      <div id="vanta-conversation-dropdown" role="group" aria-label="Conversation actions" className="vanta-direct-more-menu vanta-direct-header-dropdown w-56">
+                      <div id="vanta-conversation-dropdown" role="group" aria-label="Conversation actions" className="vanta-direct-more-menu vanta-direct-header-dropdown">
                         <button type="button" onClick={() => { setDirectMenuOpen(false); openMessageSearch(); }} className="vanta-direct-dropdown-item"><Search size={17}/>Search chat</button>
                         <button type="button" onClick={() => { setDirectMenuOpen(false); void toggleMute(); }} className="vanta-direct-dropdown-item"><BellOff size={17}/>{activeConv.muted ? 'Unmute notifications' : 'Mute notifications'}</button>
                         {activeConv.username && <a href={`/profile/${encodeURIComponent(activeConv.username)}`} onClick={() => setDirectMenuOpen(false)} className="vanta-direct-dropdown-item"><User size={17}/>View profile</a>}
