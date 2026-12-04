@@ -15,7 +15,7 @@ function VAiScreenState({children}:{children:React.ReactNode}) {
   return <div className="flex h-full min-h-0 flex-col bg-[var(--background)]" style={{paddingTop:'var(--vanta-edge-safe-top, env(safe-area-inset-top, 0px))',paddingBottom:'var(--vanta-visible-safe-bottom, env(safe-area-inset-bottom, 0px))'}}>
     <header className="flex min-h-14 shrink-0 items-center gap-2 border-b border-[var(--border)] px-3"><Link href="/discover" aria-label="Back to Discover" className="grid h-11 w-11 place-items-center rounded-full"><ArrowLeft size={22}/></Link><h1 className="font-semibold">V-Ai</h1></header>
     <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
-  </div></VAiScreenState>;
+  </div>;
 }
 export default function VAiPage() {
   const { token, user } = useAuth();
@@ -31,5 +31,5 @@ export default function VAiPage() {
     {access.documents && <VAiDocumentWorkspace token={token}/>}
     {access.images && <VAiImageWorkspace token={token} editing={access.imageEditing}/>}
     {access.history && access.inference ? <PersistentVAiWorkspace token={token} models={access.models}/> : <VAiWorkspace token={token} inference={access.inference} models={access.models} provider={access.provider}/>}
-  </div>;
+  </div></VAiScreenState>;
 }
