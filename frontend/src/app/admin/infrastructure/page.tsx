@@ -5,6 +5,7 @@ import {
   Server, Database, Clock, Activity, Globe, RefreshCw,
   Cpu, Network, AlertTriangle,
 } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 import { getInfrastructure } from '@/lib/adminApi';
 import type { ServerInfrastructure } from '@/types/admin';
 import ConsolePanel from '@/components/console/Panel';
@@ -12,6 +13,7 @@ import StatusBadge, { statusToneFor } from '@/components/console/StatusBadge';
 import { ConsoleErrorState, ConsoleLoading, ConsoleEmptyState } from '@/components/console/States';
 
 export default function InfrastructurePage() {
+  const { token } = useAuth();
   const [infra, setInfra] = useState<ServerInfrastructure | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +23,6 @@ export default function InfrastructurePage() {
     setLoading(true);
     setError(null);
     try {
-      const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
       if (!token) throw new Error('Your admin session is unavailable. Sign in again.');
       const data = await getInfrastructure(token);
       setInfra(data);
@@ -31,12 +32,12 @@ export default function InfrastructurePage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => { void fetchData(); }, [fetchData]);
 
-  const services = infra?.services || [];
-  const regions = infra?.regions || [];
+  const services = Array.isArray(infra?.services) ? infra.services : [];
+  const regions = Array.isArray(infra?.regions) ? infra.regions : [];
   const health = String(infra?.overallHealth || 'unknown');
 
   return (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from 'react';
+import { useAuth } from '@/context/AuthContext';
 import { motion } from 'framer-motion';
 import {
   Users, Search, Shield, XCircle, DollarSign, Check,
@@ -17,6 +18,7 @@ import { useToast } from '@/components/ui/Toast';
 import { ConsoleErrorState, ConsoleEmptyState, ConsoleLoading } from '@/components/console/States';
 
 export default function CreatorsPage() {
+  const { token } = useAuth();
   const toast = useToast();
   const [search, setSearch] = useState('');
   const [creators, setCreators] = useState<CreatorRecord[]>([]);
@@ -29,7 +31,6 @@ export default function CreatorsPage() {
     setLoading(true);
     setError(null);
     try {
-      const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
       if (!token) throw new Error('Your admin session is unavailable. Sign in again.');
       const data = await getCreators(token);
       setCreators(data.creators || (Array.isArray(data) ? data : []));
@@ -38,7 +39,7 @@ export default function CreatorsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => { void fetchData(); }, [fetchData]);
 
@@ -52,7 +53,6 @@ export default function CreatorsPage() {
     setCreators(prev => prev.map(c => c.id === id ? { ...c, ...patch } : c));
 
   const runVerify = async (creator: CreatorRecord, badgeType?: VerificationType) => {
-    const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
     if (!token || busyId) return;
     setBusyId(creator.id);
     setMenuFor(null);
@@ -69,7 +69,6 @@ export default function CreatorsPage() {
   };
 
   const toggleMonetize = async (creator: CreatorRecord) => {
-    const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
     if (!token || busyId) return;
     setBusyId(creator.id);
     setMenuFor(null);
@@ -85,7 +84,6 @@ export default function CreatorsPage() {
   };
 
   const approveSub = async (creator: CreatorRecord) => {
-    const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
     if (!token || busyId) return;
     setBusyId(creator.id);
     setMenuFor(null);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from 'react';
+import { useAuth } from '@/context/AuthContext';
 import { motion } from 'framer-motion';
 import {
   Gift, Edit3, Search, Grid3X3, List, ToggleLeft,
@@ -20,7 +21,7 @@ import { ConsoleErrorState, ConsoleEmptyState, ConsoleLoading } from '@/componen
 
 const categoryColors: Record<string, string> = {
   everyday: 'bg-white/10 text-gray-300',
-  premium: 'bg-[#151517]0/20 text-[#f2c75c]',
+  premium: 'bg-console-gold-soft text-console-gold',
   legendary: 'bg-yellow-500/20 text-yellow-300',
   seasonal: 'bg-[#c8c8cc]/20 text-[#c8c8cc]',
   limited: 'bg-red-500/20 text-red-300',
@@ -28,6 +29,7 @@ const categoryColors: Record<string, string> = {
 };
 
 export default function GiftsPage() {
+  const { token } = useAuth();
   const toast = useToast();
   const [gifts, setGifts] = useState<GiftDefinition[]>([]);
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
@@ -42,7 +44,6 @@ export default function GiftsPage() {
     setLoading(true);
     setError(null);
     try {
-      const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
       if (!token) throw new Error('Your admin session is unavailable. Sign in again.');
       const data = await getGifts(token);
       setGifts(data);
@@ -51,7 +52,7 @@ export default function GiftsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => { void fetchData(); }, [fetchData]);
 
@@ -60,7 +61,6 @@ export default function GiftsPage() {
   const categories = ['all', 'everyday', 'premium', 'legendary', 'seasonal', 'limited', 'featured'];
 
   const toggleActive = async (id: string) => {
-    const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
     if (!token || savingId) return;
     setSavingId(id);
     try {
@@ -75,7 +75,6 @@ export default function GiftsPage() {
   };
 
   const savePrice = async (id: string) => {
-    const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
     if (!token || savingId || !Number.isSafeInteger(priceValue) || priceValue < 1) {
       if (priceValue < 1) toast.error('Invalid price', 'Gift prices must be at least 1 VANTA.');
       return;
@@ -105,10 +104,10 @@ export default function GiftsPage() {
           <p className="text-sm text-gray-400 mt-1">Manage existing gift artwork, pricing, visibility and catalog order.</p>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => setViewMode('grid')} className={`p-2 rounded-xl transition-colors ${viewMode === 'grid' ? 'bg-[#151517]0/20 text-[#f2c75c]' : 'text-gray-500 hover:text-gray-300'}`}>
+          <button aria-label="Grid view" aria-pressed={viewMode === 'grid'} onClick={() => setViewMode('grid')} className={`p-2 rounded-xl transition-colors ${viewMode === 'grid' ? 'bg-console-gold-soft text-console-gold' : 'text-gray-500 hover:text-gray-300'}`}>
             <Grid3X3 size={16} />
           </button>
-          <button onClick={() => setViewMode('table')} className={`p-2 rounded-xl transition-colors ${viewMode === 'table' ? 'bg-[#151517]0/20 text-[#f2c75c]' : 'text-gray-500 hover:text-gray-300'}`}>
+          <button aria-label="Table view" aria-pressed={viewMode === 'table'} onClick={() => setViewMode('table')} className={`p-2 rounded-xl transition-colors ${viewMode === 'table' ? 'bg-console-gold-soft text-console-gold' : 'text-gray-500 hover:text-gray-300'}`}>
             <List size={16} />
           </button>
           <button type="button" onClick={() => void fetchData()} disabled={loading} className="vc-focus inline-flex min-h-9 items-center gap-2 rounded-xl border border-white/10 px-3 text-xs font-semibold text-gray-300 hover:bg-white/[.04] disabled:opacity-50"><RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Refresh</button>
@@ -117,7 +116,7 @@ export default function GiftsPage() {
 
       {error ? <ConsoleErrorState title="Gift catalog unavailable" message={error} onRetry={() => void fetchData()} /> : loading ? <ConsoleLoading label="Loading gift catalog…" /> : gifts.length === 0 ? <ConsoleEmptyState icon={<Gift size={19} />} title="No gifts in the catalog" description="No gift records were returned by the admin catalog endpoint." /> : <>
       {/* Category Filter */}
-      <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
+      <div className="flex flex-wrap gap-2 pb-2">
         {categories.map(cat => (
           <button key={cat} onClick={() => setCategoryFilter(cat)}
             className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium transition-all whitespace-nowrap ${
@@ -174,7 +173,7 @@ export default function GiftsPage() {
       {/* Table View */}
       {viewMode === 'table' && (
         <GlassCard>
-          <div className="overflow-x-auto">
+          <div role="region" aria-label="Gift catalog (scroll horizontally for more columns)" tabIndex={0} className="vc-focus max-w-full min-w-0 overflow-x-auto overscroll-x-contain">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-gray-500 text-[11px] uppercase tracking-wider border-b border-white/[0.06]">

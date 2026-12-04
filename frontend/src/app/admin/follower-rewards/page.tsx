@@ -123,7 +123,7 @@ const statsCards = [
         )}
       </div>
 
-      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 min-[1500px]:grid-cols-6">
         {statsCards.map((card) => (
           <div key={card.label} className="rounded-xl border border-white/[0.08] bg-[#0d0d0f] px-3 py-2.5">
             <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-gray-500"><card.icon size={12} /> {card.label}</p>

@@ -179,8 +179,8 @@ export default function AdminVerificationPage() {
   const normalizedSearch = searchQuery.trim().toLowerCase();
   const filteredRequests = requests.filter((r) =>
     !normalizedSearch ||
-    r.user.username.toLowerCase().includes(normalizedSearch) ||
-    r.user.email?.toLowerCase().includes(normalizedSearch)
+    r.user?.username?.toLowerCase().includes(normalizedSearch) ||
+    r.user?.email?.toLowerCase().includes(normalizedSearch)
   );
 
   const filteredPurchases = purchases.filter((p) =>
@@ -190,18 +190,18 @@ export default function AdminVerificationPage() {
   );
 
   const filteredBadges = badges.filter(b =>
-    b.user.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    b.user.email?.toLowerCase().includes(searchQuery.toLowerCase())
+    b.user?.username?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    b.user?.email?.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   const filteredMemberships = memberships.filter(m =>
-    m.user.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    m.user.email?.toLowerCase().includes(searchQuery.toLowerCase())
+    m.user?.username?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    m.user?.email?.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   return (
     <div className="min-h-screen bg-[var(--background)]">
-      <div className="max-w-6xl mx-auto px-4 py-8">
+      <div className="max-w-6xl mx-auto min-w-0 py-4 sm:py-8">
         {/* Header */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -238,11 +238,11 @@ export default function AdminVerificationPage() {
         )}
 
         {/* Tabs */}
-        <div className="flex gap-1 mb-6 p-1 rounded-2xl bg-white/[0.03] border border-white/[0.06] overflow-x-auto">
+        <div className="flex flex-wrap gap-1 mb-6 p-1 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
           {tabs.map(tab => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => setActiveTab(tab.id)} aria-pressed={activeTab === tab.id}
               className={cn(
                 'flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all whitespace-nowrap',
                 activeTab === tab.id
@@ -577,10 +577,10 @@ function PlanManager({
                 {p.isActive ? 'Active' : 'Inactive'}
               </span>
             </div>
-            <div className="flex items-center gap-3 text-xs text-gray-400">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400">
               <span>${Number(p.price || 0).toFixed(2)} {p.currency || 'USD'}</span>
               <span>{p.durationMonths} mo</span>
-              <span className="text-[#d9a83f]">{p.badgeType || 'GOLD'}</span>
+              <span className="text-[#d9a83f]">{p.badgeType === 'BLUE' || p.badgeType === 'GOLD' ? p.badgeType : 'Unspecified'}</span>
             </div>
             {p.description && <p className="text-[11px] text-gray-500 mt-2">{p.description}</p>}
           </div>
@@ -595,7 +595,7 @@ function PlanManager({
         <h3 className="text-sm font-bold text-white mb-3">Create Plan</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input label="Plan name" value={name} onChange={setName} placeholder="e.g. Gold Badge — 12 months" />
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2">
             <LabeledInput label="Months" type="number" value={durationMonths} onChange={(v) => setDurationMonths(Number(v) || 1)} />
             <LabeledInput label="Price (USD)" type="number" value={price} onChange={(v) => setPrice(Number(v) || 0)} />
             <div>

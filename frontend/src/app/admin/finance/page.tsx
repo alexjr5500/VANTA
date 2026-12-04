@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
 import {
   DollarSign, Wallet, Search, ChevronLeft, ChevronRight,
@@ -36,12 +37,14 @@ const statusConfig: Record<string, { label: string; color: string }> = {
 };
 
 export default function FinancePage() {
+  const { token } = useAuth();
   const [transactions, setTransactions] = useState<any[]>([]);
   const [summary, setSummary] = useState<any>(null);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [loading, setLoading] = useState(true);
@@ -53,7 +56,6 @@ export default function FinancePage() {
     setLoading(true);
     setError(null);
     try {
-      const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
       if (!token) {
         setError('Your admin session is unavailable. Please sign in again.');
         setTransactions([]);
@@ -66,7 +68,7 @@ export default function FinancePage() {
         limit: 50,
         status: statusFilter === 'all' ? undefined : statusFilter,
         type: typeFilter === 'all' ? undefined : typeFilter,
-        search: search || undefined,
+        search: debouncedSearch || undefined,
       });
       if (requestId !== latestRequest.current) return;
       setTransactions(result.transactions || []);
@@ -78,9 +80,13 @@ export default function FinancePage() {
     } finally {
       if (requestId === latestRequest.current) setLoading(false);
     }
-  }, [page, statusFilter, typeFilter, search]);
+  }, [page, statusFilter, typeFilter, debouncedSearch, token]);
 
-  useEffect(() => { void fetchData(); }, [fetchData]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { setDebouncedSearch(search.trim()); setPage(1); }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+  useEffect(() => { void fetchData(); return () => { latestRequest.current += 1; }; }, [fetchData]);
 const moneyIcon = (amount: number, type: string) => {
   if (type === 'REFUND') return <RotateCcw size={12} className="text-orange-400" />;
   return amount < 0
@@ -148,7 +154,7 @@ return (
           <Button variant="primary" size="sm" className="mt-3" onClick={() => void fetchData()}>Retry</Button>
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <div role="region" aria-label="Wallet transactions (scroll horizontally for more columns)" tabIndex={0} className="vc-focus max-w-full min-w-0 overflow-x-auto overscroll-x-contain">
           <table className="w-full min-w-[760px] text-sm">
             <thead>
               <tr className="text-gray-500 text-[11px] uppercase tracking-wider border-b border-white/[0.06]">

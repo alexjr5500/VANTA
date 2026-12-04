@@ -528,7 +528,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // Admin and Creator Studio are desktop-style consoles that previously relied
   // on the shell padding; keep their classic low bottom inset so their layout
   // is byte-for-byte unchanged while they gain the standard scroll container.
-  const isConsolePage = pathname?.startsWith('/admin') || pathname?.startsWith('/creator');
+  const isAdminConsole = pathname === '/admin' || Boolean(pathname?.startsWith('/admin/'));
+  const isConsolePage = isAdminConsole || pathname?.startsWith('/creator');
   // Immersive surfaces own the entire viewport and manage their own scrolling
   // (Chat is the reference implementation). Every other page is a standard
   // scroll page: the shell owns the dynamic viewport (100dvh), <main> fills it
@@ -570,7 +571,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const isProfilePage = pathname === '/profile' || (pathname?.startsWith('/profile/') && pathname !== '/profile/settings');
   const isImmersiveSurface = isCreatorStudio || isHomesTaskPage || isChatPage || isHomePage || isDiscoverPage || isStoryPage || isReelsFeed || isReelViewerPage || isGoLivePage || isProfilePage || isPostReplyPage;
   const isScrollPage = !isImmersiveSurface;
-  const showBottomNav = !isCommunityInvite && !isHomesTaskPage && !isEditProfilePage && !isPostDetailPage &&
+  const showBottomNav = !isAdminConsole && !isCommunityInvite && !isHomesTaskPage && !isEditProfilePage && !isPostDetailPage &&
     (!isReelsPage || isReelsFeed) && !isLiveViewer && !isStoryPage && !isGoLivePage &&
     !isChatConversation && !createHubOpen && !activeFlow && !isFloatingCreateOpen;
 
@@ -658,13 +659,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 !isLiveViewer &&
                 !isConsolePage &&
                 !isReelsPage && !isCommunityInvite && cn(isHomesHeaderRoute || isPostDetailPage ? 'px-0 pb-0' : persistentSettingsNav ? 'px-4' : 'px-4 pb-5', isSettingsRoute || isFlushHeaderRoute || isHomesHeaderRoute || isPostDetailPage ? 'pt-0' : 'pt-5'),
-              isScrollPage && isConsolePage && 'px-4 pt-5 pb-24',
+              isScrollPage && isConsolePage && !isAdminConsole && 'px-4 pt-5 pb-24',
+              isAdminConsole && 'px-0 py-0',
               isCommunityInvite && 'px-0 py-0',
               isCreatorStudio && 'px-0 py-0',
               persistentSettingsNav && (showBottomNav ? 'pb-4' : 'pb-[max(1rem,var(--vanta-native-safe-bottom,env(safe-area-inset-bottom,0px)))]')
             )}>
             <div
-              key={isCreatorStudio ? '/creator' : pathname}
+              key={isCreatorStudio ? '/creator' : isAdminConsole ? '/admin' : pathname}
               className={cn(isCreatorStudio && 'h-full min-h-0', isCommunityInvite && 'min-h-full flex flex-col', isSettingsRoute && 'vanta-settings-shell', persistentSettingsNav && 'vanta-settings-content', (isHomesTaskPage || isHomePage || isDiscoverPage || isStoryPage || isReelsFeed || isReelViewerPage || isGoLivePage || isChatPage || isProfilePage || isPostReplyPage) && 'h-full min-h-0')}
             >
               {children}

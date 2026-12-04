@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect } from 'react';
+import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
 import {
   FileText, Video, BookOpen, MessageSquare, RefreshCw, Shield,
@@ -29,6 +30,7 @@ interface QueueItem {
 }
 
 export default function ContentPage() {
+  const { token } = useAuth();
   const [counts, setCounts] = useState<any>(null);
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [pendingQueue, setPendingQueue] = useState(0);
@@ -42,7 +44,6 @@ export default function ContentPage() {
     setLoading(true);
     setError(null);
     try {
-      const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
       if (!token) {
         setError('Your admin session is unavailable. Please sign in again.');
         setCounts(null);
@@ -61,12 +62,11 @@ export default function ContentPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => { void fetchData(); }, [fetchData]);
 
   const review = async (item: QueueItem, action: 'APPROVED' | 'REMOVED') => {
-    const token = localStorage.getItem('vanta_token') || localStorage.getItem('token');
     if (!token) {
       setNotice('Action failed: your admin session is unavailable. Please sign in again.');
       return;
@@ -106,7 +106,6 @@ export default function ContentPage() {
   const [labelReason,setLabelReason]=useState('');
   const [labelBusy,setLabelBusy]=useState(false);
   const changeLabel=async(sensitive:boolean)=>{
-    const token=localStorage.getItem('vanta_token')||localStorage.getItem('token');
     if(!token||!labelId.trim()||!labelReason.trim()||labelBusy)return;
     if(!window.confirm(sensitive?'Label this allowed content as sensitive? Prohibited material must be removed instead.':'Remove the sensitive-content label?'))return;
     setLabelBusy(true);setNotice(null);
