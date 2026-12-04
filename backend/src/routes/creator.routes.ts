@@ -6,6 +6,7 @@ import {
   getCreatorAccess,
 } from '../controllers/creator.controller';
 
+import { streamVAi } from '../controllers/v-ai-chat.controller';
 import { getVAiAccess } from '../controllers/v-ai.controller';
 
 const router = Router();
@@ -25,5 +26,6 @@ router.get('/access', getCreatorAccess);
 
 // V-Ai is independently fail-closed; do not rely on the Studio UI gate.
 router.get('/v-ai/access', getVAiAccess);
+router.post('/v-ai/chat', streamVAi);
 
 export default router;
