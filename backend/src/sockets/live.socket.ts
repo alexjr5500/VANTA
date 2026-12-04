@@ -5,6 +5,7 @@ import { liveService, giftService } from '../services';
 import { LIVE_SESSION_SWEEP_INTERVAL_MS } from '../services/live.service';
 import { liveKitService } from '../services/livekit.service';
 import { GuestInvitations } from '../services/live-guest-invitations';
+import { LivePresenceQueue, hasOtherViewer } from '../services/live-presence';
 import { liveRateLimiter, type LiveRateAction } from '../security/liveRateLimiter';
 
 // In-process stream → hostId cache (set when a host opens the control room). Used
@@ -69,8 +70,7 @@ async function getStreamRole(streamId: string, userId: string): Promise<'host' |
 function emitActivity(io: Server, streamId: string, type: string, payload: Record<string, unknown>) {
   const hostId = streamHosts.get(streamId);
   const event = { streamId, type, ...payload, at: new Date().toISOString() };
-  io.to(`stream_${streamId}`).emit('live_event', event);
-  if (hostId) io.to(`user_${hostId}`).emit('live_event', event);
+  io.to(hostId ? [`stream_${streamId}`, `user_${hostId}`] : `stream_${streamId}`).emit('live_event', event);
 }
 
 /** Fetch a user's public identity for event payloads. */
@@ -83,6 +83,7 @@ async function getUserIdentity(userId: string) {
 
 export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promise<void>, intervalMs: number) => void) => {
   const invitations = new GuestInvitations();
+  const presence = new LivePresenceQueue();
   io.use((socket, next) => {
     const token = socket.handshake.auth.token;
     if (!token) return next(new Error('Authentication error'));
@@ -120,100 +121,106 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
       return true;
     };
 
+    // Socket transitions must be ordered even when a user joins/leaves rapidly.
+    let transition: Promise<unknown> = Promise.resolve();
+    const serialize = <T>(work: () => Promise<T>): Promise<T> => {
+      const next = transition.catch(() => undefined).then(work);
+      transition = next;
+      return next;
+    };
     const leaveCurrentStream = async () => {
       const current = socket.data.streamId as string | null;
       if (!current) return;
-      try {
+      const counted = socket.data.liveViewer === true;
+      socket.data.streamId = null;
+      socket.data.liveViewer = false;
+      await socket.leave(`stream_${current}`);
+      if (!counted) return; // host control sockets never own viewer membership
+      await presence.run(current, async () => {
+        const peers = await io.in(`stream_${current}`).fetchSockets();
+        if (hasOtherViewer(peers, socket.id, userId, current)) return;
         const count = await liveService.leaveStream(current, userId);
-        // Broadcast a social "left" ONLY for genuine viewers. The host's own
-        // control/preview socket, and stage guests switching sockets, must never
-        // announce a viewer leaving — otherwise a host opening their own stream
-        // as a viewer (preview/moderation) or a guest reconnecting would make
-        // everyone see "@host left the live" / "@guest left the live" even though
-        // nothing actually left. Guest departures are already covered by the
-        // dedicated `guest_left` event, so announcing them here is redundant.
-        const role = await getStreamRole(current, userId);
         io.to(`stream_${current}`).emit('viewer_count', { streamId: current, viewers: count });
-        if (role === 'viewer') {
-          const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, username: true, avatar: true } });
-          io.to(`stream_${current}`).emit('viewer_left', { streamId: current, userId, username: user?.username, avatar: user?.avatar });
-          emitActivity(io, current, 'left', { user: { id: userId, username: user?.username || userId, avatar: user?.avatar } });
-        }
-      } catch (err) {
-        console.error('Error leaving stream on disconnect:', err);
-      } finally {
-        socket.leave(`stream_${current}`);
-        socket.data.streamId = null;
-      }
+        // Roster changes apply to guests too; social notices only to viewers.
+        const role = await getStreamRole(current, userId);
+        io.to(`stream_${current}`).emit('viewer_left', { streamId: current, userId, viewers: count });
+        if (role === 'viewer') emitActivity(io, current, 'left', { user: await getUserIdentity(userId) });
+      });
     };
 
-    socket.on('join_stream', async (streamId: string) => {
-      try {
-        if (typeof streamId !== 'string' || streamId.length > 128) throw new Error('Invalid stream');
-        if (!rateLimit('join', 'stream_error')) return;
-        if (socket.data.streamId === streamId) return;
-        await leaveCurrentStream();
-        await liveService.joinStream(streamId, userId);
-        socket.join(`stream_${streamId}`);
-        socket.data.streamId = streamId;
-        const count = await liveService.countViewers(streamId);
-        // Announce a social "joined" ONLY for genuine viewers, mirroring the
-        // leave side. A host joining their own stream as a viewer (preview) or a
-        // stage guest reconnecting must not broadcast a fake viewer join — the
-        // host is already "live" and guests have a dedicated `guest_joined`.
-        const role = await getStreamRole(streamId, userId);
-        io.to(`stream_${streamId}`).emit('viewer_count', { streamId, viewers: count });
-        if (role === 'viewer') {
-          const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, username: true, avatar: true } });
-          io.to(`stream_${streamId}`).emit('viewer_joined', { streamId, userId, username: user?.username, avatar: user?.avatar });
-          emitActivity(io, streamId, 'joined', { user: await getUserIdentity(userId) });
+    socket.on('join_stream', (streamId: string) => {
+      void serialize(async () => {
+        try {
+          if (typeof streamId !== 'string' || streamId.length > 128) throw new Error('Invalid stream');
+          if (!rateLimit('join', 'stream_error') || !socket.connected) return;
+          if (socket.data.streamId === streamId) return;
+          await leaveCurrentStream();
+          await presence.run(streamId, async () => {
+            if (!socket.connected) return;
+            const peers = await io.in(`stream_${streamId}`).fetchSockets();
+            const alreadyPresent = hasOtherViewer(peers, socket.id, userId, streamId);
+            const count = await liveService.joinStream(streamId, userId);
+            const role = await getStreamRole(streamId, userId);
+            if (!socket.connected) {
+              if (!alreadyPresent && role !== 'host') await liveService.leaveStream(streamId, userId);
+              return;
+            }
+            await socket.join(`stream_${streamId}`);
+            socket.data.streamId = streamId;
+            socket.data.liveViewer = role !== 'host';
+            io.to(`stream_${streamId}`).emit('viewer_count', { streamId, viewers: count });
+            if (!alreadyPresent && role !== 'host') {
+              const user = await getUserIdentity(userId);
+              io.to(`stream_${streamId}`).emit('viewer_joined', { streamId, userId, username: user.username, avatar: user.avatar, viewers: count, role });
+              if (role === 'viewer') emitActivity(io, streamId, 'joined', { user });
+            }
+            const members = await prisma.streamViewer.findMany({
+              where: { streamId },
+              include: { user: { select: { id: true, username: true, avatar: true } } },
+              take: 250,
+            });
+            socket.emit('viewers_list', { streamId, viewers: members.map(m => m.user) });
+          });
+        } catch (err) {
+          console.error('Error joining stream:', err);
+          socket.emit('stream_error', { error: err instanceof Error ? err.message : 'Unable to join the stream' });
         }
-        // Send the current roster to the newly-joined viewer.
-        const members = await prisma.streamViewer.findMany({
-          where: { streamId },
-          include: { user: { select: { id: true, username: true, avatar: true } } },
-          take: 250,
-        });
-        socket.emit('viewers_list', {
-          streamId,
-          viewers: members.map((m) => ({ id: m.user.id, username: m.user.username, avatar: m.user.avatar })),
-        });
-      } catch (err) {
-        console.error('Error joining stream:', err);
-        socket.emit('stream_error', { error: err instanceof Error ? err.message : 'Unable to join the stream' });
-      }
+      });
     });
 
-    socket.on('leave_stream', async (streamId: string) => {
-      try {
+    socket.on('leave_stream', (streamId: string) => {
+      void serialize(async () => {
         if (socket.data.streamId === streamId) await leaveCurrentStream();
-      } catch (err) {
-        console.error('Error leaving stream:', err);
-      }
+      }).catch(err => console.error('Error leaving stream:', err));
     });
 
-    socket.on('send_comment', async (data) => {
-      const { streamId, comment } = data;
+    socket.on('send_comment', async (data, ack?: (result: { ok: boolean; error?: string }) => void) => {
+      const { streamId, comment } = data || {};
       try {
         if (socket.data.streamId !== streamId || typeof comment !== 'string') throw new Error('Invalid chat request');
         // Real-time flood protection: 30 comments / 30s per user max. Rejected
         // comments never reach the DB write path nor the room broadcast.
-        if (!rateLimit('comment', 'chat_error', 'Commenting too fast. Please slow down.')) return;
+        if (!rateLimit('comment', 'chat_error', 'Commenting too fast. Please slow down.')) {
+          if (typeof ack === 'function') ack({ ok: false, error: 'Commenting too fast. Please slow down.' });
+          return;
+        }
         const chatMessage = await liveService.postChatMessage(streamId, userId, comment);
         // Broadcast to the whole room (viewers + host) AND to the host's personal
         // `user_` room so comments always reach the host even if their socket
         // failed to rejoin a stream room after a reconnect.
-        io.to(`stream_${streamId}`).emit('new_comment', { streamId, message: chatMessage });
         const hostId = streamHosts.get(streamId);
-        if (hostId) io.to(`user_${hostId}`).emit('new_comment', { streamId, message: chatMessage });
+        io.to(hostId ? [`stream_${streamId}`, `user_${hostId}`] : `stream_${streamId}`).emit('new_comment', { streamId, message: chatMessage });
+        if (typeof ack === 'function') ack({ ok: true });
       } catch (err: any) {
         console.error('Error sending comment:', err);
-        socket.emit('chat_error', { error: err.message || 'Unable to send comment' });
+        const error = err.message || 'Unable to send comment';
+        if (typeof ack === 'function') ack({ ok: false, error });
+        else socket.emit('chat_error', { error });
       }
     });
 
     socket.on('reaction', async (data) => {
-      const { streamId, emoji } = data;
+      const { streamId, emoji } = data || {};
       try {
         if (socket.data.streamId !== streamId || typeof emoji !== 'string') throw new Error('Invalid reaction request');
         // Realtime flood protection: 60 taps / 10s per user. A rapid human tapper
@@ -230,16 +237,15 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
         // receives likes in realtime. No `live_event` is emitted for a like, so
         // it can never be rendered as a chat/activity line.
         const reactionEvent = { streamId, userId, emoji, totalLikes: reaction.totalLikes };
-        io.to(`stream_${streamId}`).emit('reaction', reactionEvent);
         const hostId = streamHosts.get(streamId);
-        if (hostId) io.to(`user_${hostId}`).emit('reaction', reactionEvent);
+        io.to(hostId ? [`stream_${streamId}`, `user_${hostId}`] : `stream_${streamId}`).except(socket.id).emit('reaction', reactionEvent);
       } catch (err) {
         console.error('Error sending reaction:', err);
       }
     });
 
     socket.on('send_gift', async (data) => {
-      const { streamId, giftId, quantity, requestId, expectedPrice } = data;
+      const { streamId, giftId, quantity, requestId, expectedPrice } = data || {};
       try {
         if (socket.data.streamId !== streamId || typeof giftId !== 'string') throw new Error('Invalid gift request');
         // Wallet churn protection: at most 5 live gifts per 15s per user. Gift
@@ -388,17 +394,22 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
 
     // Host joins the stream control room (no viewer-count impact) and receives
     // current chat history + moderation settings + pinned message.
-    socket.on('host_room', async (streamId: string) => {
-      try {
+    socket.on('host_room', (streamId: string) => {
+      void serialize(async () => { try {
         if (typeof streamId !== 'string' || streamId.length > 128) throw new Error('Invalid stream');
         const stream = await liveService.getStream(streamId);
-        if (!stream || stream.hostId !== userId) throw new Error('Not authorized');
-        socket.join(`stream_${streamId}`);
+        if (!stream || !stream.active || stream.status !== 'LIVE' || stream.hostId !== userId) throw new Error('Not authorized');
+        if (!socket.connected) return;
+        if (socket.data.streamId !== streamId || socket.data.liveViewer) await leaveCurrentStream();
+        if (!socket.connected) return;
+        await socket.join(`stream_${streamId}`);
         socket.data.streamId = streamId;
+        socket.data.liveViewer = false;
         streamHosts.set(streamId, userId);
         const chat = await liveService.getStreamChat(streamId, undefined, 100);
         const mod = await liveService.getStreamModeration(streamId, userId);
         const pinned = liveService.getPinnedMessage(streamId);
+        socket.emit('viewer_count', { streamId, viewers: await liveService.countViewers(streamId) });
         socket.emit('host_chat_history', { streamId, messages: chat.items });
         socket.emit('host_settings', { streamId, settings: mod, pinned });
         const guestState = await liveService.getGuestState(streamId);
@@ -406,7 +417,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
       } catch (err) {
         console.error('Error joining host room:', err);
         socket.emit('stream_error', { error: err instanceof Error ? err.message : 'Unable to open studio chat' });
-      }
+      } });
     });
 
     // Viewer shared the live — real-time system event to host + other viewers.
@@ -670,8 +681,8 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
       }
     });
 
-    socket.on('disconnect', async () => {
-      await leaveCurrentStream();
+    socket.on('disconnect', () => {
+      void serialize(leaveCurrentStream).catch(err => console.error('Error releasing viewer:', err));
     });
   });
 

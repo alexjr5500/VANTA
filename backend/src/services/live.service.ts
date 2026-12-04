@@ -512,13 +512,14 @@ export class LiveService {
   async joinStream(streamId: string, userId: string) {
     const target = await prisma.liveStream.findUnique({
       where: { id: streamId, moderationRemovedAt: null },
-      select: { active: true, status: true, bannedUsers: true, peakViewers: true },
+      select: { active: true, status: true, bannedUsers: true, peakViewers: true, hostId: true },
     });
     if (!target || !target.active || target.status !== 'LIVE') {
       throw new Error('Stream is not live');
     }
     const bannedUsers: string[] = target.bannedUsers ? JSON.parse(target.bannedUsers) : [];
     if (bannedUsers.includes(userId)) throw new Error('You are banned from this stream');
+    if (target.hostId === userId) return this.countViewers(streamId);
 
     // Check if already joined
     const existing = await prisma.streamViewer.findUnique({
@@ -581,9 +582,10 @@ export class LiveService {
   }
 
   async getStreamChat(streamId: string, cursor?: string, limit: number = 50) {
+    limit = Math.min(Math.max(Math.trunc(limit) || 50, 1), 100);
     const messages = await prisma.liveChatMessage.findMany({
       where: { streamId },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       include: {
@@ -591,8 +593,9 @@ export class LiveService {
       },
     });
 
-    const nextCursor = messages.length > limit ? messages.pop()?.id : undefined;
-    return { items: messages.reverse().map((m) => enrichItemAuthors(m)), nextCursor };
+    const page = messages.slice(0, limit);
+    const nextCursor = messages.length > limit ? page[page.length - 1]?.id : undefined;
+    return { items: page.reverse().map((m) => enrichItemAuthors(m)), nextCursor };
   }
 
   async postChatMessage(streamId: string, userId: string, message: string) {
