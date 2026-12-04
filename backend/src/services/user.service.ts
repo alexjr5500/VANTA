@@ -426,12 +426,14 @@ export class UserService {
       }));
     }
 
+    const attachments = await this.profilePostAttachments(posts.map(post => post.id));
     return {
       items: posts.map(({ author, ...post }: any) => this.serializePost(post, author, {
         viewerId,
         followsAuthor,
         liked: post.likes?.length > 0,
         saved: post.saves?.length > 0,
+        attachments: attachments.get(post.id),
       })),
       nextCursor,
     };
@@ -446,6 +448,7 @@ export class UserService {
     followsAuthor?: boolean;
     liked?: boolean;
     saved?: boolean;
+    attachments?: Array<{ id: string; url: string; type: string; mimeType: string | null }>;
   } = {}) {
     return {
       id: post.id,
@@ -453,7 +456,8 @@ export class UserService {
         ? (String(post.mediaUrl).includes('.mp4') || String(post.mediaUrl).includes('.webm') ? 'video' : 'post')
         : 'post',
       content: post.content,
-      media: post.mediaUrl,
+      media: post.mediaUrl || ctx.attachments?.[0]?.url,
+      ...(ctx.attachments?.length ? { attachments: ctx.attachments } : {}),
       author: {
         id: author?.id || post.authorId,
         username: author?.username,
@@ -470,6 +474,22 @@ export class UserService {
       saved: Boolean(ctx.saved),
       following: ctx.viewerId && ctx.viewerId !== post.authorId ? Boolean(ctx.followsAuthor) : false,
     };
+  }
+
+  private async profilePostAttachments(ids: string[]) {
+    const rows = ids.length ? await prisma.uploadedFile.findMany({
+      where: { recordType: 'Post', recordId: { in: ids }, deletedAt: null },
+      select: { id: true, recordId: true, url: true, fileType: true, mimeType: true },
+      orderBy: { createdAt: 'asc' },
+    }) : [];
+    const byPost = new Map<string, Array<{ id: string; url: string; type: string; mimeType: string | null }>>();
+    for (const file of rows) {
+      if (!file.recordId || !file.url) continue;
+      const list = byPost.get(file.recordId) ?? [];
+      list.push({ id: file.id, url: file.url, type: file.fileType, mimeType: file.mimeType });
+      byPost.set(file.recordId, list);
+    }
+    return byPost;
   }
 
   async getProfileMedia(userId: string, cursor?: string, limit: number = 12) {
@@ -577,11 +597,13 @@ export class UserService {
     if (hasMore) likes.pop();
     // Liked posts are the viewer's own likes, so every row is liked; follow state
     // of the post author is irrelevant here but serialized identically.
+    const attachments = await this.profilePostAttachments(likes.map(like => like.post.id));
     return {
       items: likes.map((like: any) => this.serializePost(like.post, like.post?.author, {
         viewerId: userId,
         liked: true,
         saved: like.post?.saves?.length > 0,
+        attachments: attachments.get(like.post.id),
       })),
       nextCursor,
     };
