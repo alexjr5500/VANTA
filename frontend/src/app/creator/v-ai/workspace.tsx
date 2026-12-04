@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowUp, AudioLines, Copy, FileText, Globe, Image, Menu, Paperclip, Pencil, Plus, RotateCcw, Search, Sparkles, Square, Trash2, X } from 'lucide-react';
 import { VAiFormattedText } from './format';
-import { streamVAi } from '@/lib/vAiStream';
+import { streamVAi, VAiRetryError } from '@/lib/vAiStream';
 
 type PreviewMessage = { id: number; text: string; attachmentNames: string[]; role?: 'user' | 'assistant'; status?: 'streaming' | 'complete' | 'interrupted' };
 type Draft = { id: number; text: string; files: File[]; messages: PreviewMessage[]; editId: number | null };
@@ -30,6 +30,19 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
   const [notice, setNotice] = useState('');
   const [model, setModel] = useState('auto');
   const [busy, setBusy] = useState(false);
+  const [cooldownUntil,setCooldownUntil] = useState(0);
+  const [cooldownSeconds,setCooldownSeconds] = useState(0);
+  useEffect(()=>{
+    if (!groq || !cooldownUntil) return;
+    const tick=()=>setCooldownSeconds(Math.max(0,Math.ceil((cooldownUntil-Date.now())/1000)));
+    tick();
+    const timer=window.setInterval(tick,1000);
+    return ()=>window.clearInterval(timer);
+  },[groq,cooldownUntil]);
+  const beginCooldown=(seconds:number)=>{
+    setCooldownSeconds(seconds);
+    setCooldownUntil(Date.now()+seconds*1000);
+  };
   const activeStream = useRef<AbortController | null>(null);
   useEffect(() => () => activeStream.current?.abort(), []);
   const nextId = useRef(2);
@@ -101,7 +114,7 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
     setNotice('Updated local preview only. Nothing was sent to an AI provider.');
   };
   const generate = async (regenerate = false) => {
-    if (!inference || activeStream.current || !token || draft.files.length) return;
+    if (!inference || activeStream.current || !token || draft.files.length || (groq && Date.now()<cooldownUntil)) return;
     let history = [...draft.messages];
     if (regenerate) {
       if (draft.text || editId !== null || history.at(-1)?.role !== 'assistant') return;
@@ -126,9 +139,17 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
     patch({ messages: [...history, { id: assistantId, text: '', role: 'assistant', status: 'streaming', attachmentNames: [] }], text: '', editId: null });
     const update = (change: (m: PreviewMessage) => PreviewMessage) => setDrafts(old => old.map(d => d.id === chatId ? { ...d, messages: d.messages.map(m => m.id === assistantId ? change(m) : m) } : d));
     try {
-      await streamVAi(token, model, history.filter(m => m.text.trim() && m.status !== 'interrupted').map(m => ({ role: m.role ?? 'user', content: m.text })), controller.signal, text => update(m => ({...m, text: m.text + text})));
+      const result = await streamVAi(token, model, history.filter(m => m.text.trim() && m.status !== 'interrupted').map(m => ({ role: m.role ?? 'user', content: m.text })), controller.signal, text => update(m => ({...m, text: m.text + text})));
       update(m => ({...m, status:'complete'}));
+      if (groq && result.retryAfterSeconds) beginCooldown(result.retryAfterSeconds);
     } catch (error) {
+      if (groq && error instanceof VAiRetryError) {
+        beginCooldown(error.retryAfterSeconds);
+        // A rejected reservation sent nothing to the provider; restore the
+        // exact draft and remove the optimistic messages for that attempt.
+        setDrafts(old=>old.map(d=>d.id===chatId ? {...d,messages:draft.messages,text:draft.text,editId:draft.editId} : d));
+        setNotice(''); return;
+      }
       update(m => ({...m, status:'interrupted'}));
       setNotice(controller.signal.aborted ? 'Response stopped.' : error instanceof Error ? error.message : 'Response interrupted.');
     } finally { if (activeStream.current === controller) { activeStream.current = null; setBusy(false); } }
@@ -151,18 +172,19 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
           </div> : <ol aria-label="V-Ai conversation" className="flex flex-col gap-6">{draft.messages.map(message=><li key={message.id} className={message.role==='assistant'?'min-w-0 break-words':'ml-auto max-w-[86%] min-w-0 break-words rounded-2xl bg-[var(--surface-secondary)] px-4 py-3'}>
             {message.role==='assistant' && <div className="mb-2 flex items-center gap-2 text-sm font-medium"><Sparkles size={17} className="text-[#c9a227]"/>V-Ai</div>}
             {message.text ? <VAiFormattedText text={message.text}/> : message.status==='streaming' ? <p role="status" className="text-sm text-[var(--text-secondary)]">Thinking…</p> : null}
-            {message.status==='interrupted' && <p className="text-sm text-[var(--text-secondary)]">Response interrupted. {message.id===draft.messages.at(-1)?.id && !busy && <button type="button" className="text-[#c9a227] underline" onClick={()=>void generate(true)}>Retry</button>}</p>}
+            {message.status==='interrupted' && <p className="text-sm text-[var(--text-secondary)]">Response interrupted. {message.id===draft.messages.at(-1)?.id && !busy && <button type="button" disabled={cooldownSeconds>0} className="text-[#c9a227] underline" onClick={()=>void generate(true)}>Retry</button>}</p>}
             {message.text && <div className="mt-1 flex gap-1"><button type="button" aria-label="Copy message" className="grid min-h-10 min-w-10 place-items-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]" onClick={()=>void copy(message.text)}><Copy size={16}/></button>{message.role!=='assistant'&&<button type="button" aria-label="Edit message" disabled={busy||Boolean(draft.text)} className="grid min-h-10 min-w-10 place-items-center rounded-lg text-[var(--text-secondary)] disabled:opacity-40" onClick={()=>{patch({text:message.text,editId:message.id});input.current?.focus();}}><Pencil size={16}/></button>}</div>}
           </li>)}</ol>}
         </div>
       </div>
       <footer data-vai-composer className="shrink-0 border-t border-[var(--border)] bg-[var(--background)] px-3 pt-2 pb-2">
         <div className="mx-auto w-full max-w-[820px]">
+          {cooldownSeconds>0 && <p role="status" className="mb-2 text-sm text-[var(--text-secondary)]">Free chat is available again in {cooldownSeconds}s. You can type your next message now.</p>}
           {notice && <div role="status" className="mb-2 text-sm text-[var(--text-secondary)]">{notice}{notice.includes('Privacy Center')&&<Link href="/privacy-center?tab=consent" className="ml-2 text-[#c9a227] underline">Open Privacy Center</Link>}</div>}
           {editId!==null&&<div className="mb-1 flex items-center justify-between text-xs text-[var(--text-secondary)]">Editing message<button type="button" className="min-h-10 text-[#c9a227]" onClick={()=>patch({text:'',editId:null})}>Cancel</button></div>}
           <div className="flex items-end gap-2 rounded-[24px] border border-[var(--border)] bg-[var(--surface-secondary)] p-2">
             <textarea ref={input} rows={1} value={draft.text} maxLength={3000} aria-label="Message draft" placeholder="Ask V-Ai anything…" disabled={busy||!inference} className="min-h-11 max-h-32 min-w-0 flex-1 resize-none bg-transparent px-3 py-3 text-base outline-none" onChange={e=>patch({text:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();void generate();}}}/>
-            {busy ? <button type="button" aria-label="Stop response" onClick={()=>activeStream.current?.abort()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black"><Square size={18}/></button> : <button type="button" aria-label="Send message" disabled={!inference||!draft.text.trim()} onClick={()=>void generate()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black disabled:opacity-35"><ArrowUp size={22}/></button>}
+            {busy ? <button type="button" aria-label="Stop response" onClick={()=>activeStream.current?.abort()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black"><Square size={18}/></button> : <button type="button" aria-label="Send message" disabled={!inference||!draft.text.trim()||cooldownSeconds>0} onClick={()=>void generate()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black disabled:opacity-35"><ArrowUp size={22}/></button>}
           </div>
           <p className="mt-1 text-center text-[11px] leading-4 text-[var(--text-secondary)]">Free text chat uses Groq · AI can make mistakes.</p>
           <p className="text-center text-[11px] leading-4 text-[var(--text-secondary)]">Session only · Shared usage limits apply.</p>
