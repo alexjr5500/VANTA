@@ -32,10 +32,10 @@ export function validateChat(body: unknown): { messages: ChatMessage[]; model: '
 // reservations across backend replicas; failures are never refunded automatically.
 export const MAX_OUTPUT_TOKENS = 2048;
 export const VAiInstructions = 'You are V-Ai, an AI assistant for VANTA creators. Be accurate and do not claim access to private VANTA data or tools.';
-export function estimateReservation(messages: ChatMessage[], inputRate: number, outputRate: number) {
+export function estimateReservation(messages: ChatMessage[], inputRate: number, outputRate: number, instructions = VAiInstructions) {
   // Conservative estimate, not a provider-guaranteed token bound. Includes
   // UTF-8 byte length of serialized input and a protocol overhead allowance.
-  const estimatedInput = Buffer.byteLength(JSON.stringify(messages) + VAiInstructions, 'utf8') + 4096;
+  const estimatedInput = Buffer.byteLength(JSON.stringify(messages) + instructions, 'utf8') + 4096;
   return Math.ceil(estimatedInput * inputRate + MAX_OUTPUT_TOKENS * outputRate);
 }
 export async function reserveChat(userId: string, cap: number, budgetMicros: number, reservedMicros: number) {

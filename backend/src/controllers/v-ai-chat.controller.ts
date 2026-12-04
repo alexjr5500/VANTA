@@ -3,6 +3,7 @@ import type { AuthRequest } from '../middleware/auth.middleware';
 import { authorizeVAi } from './v-ai.controller';
 import { inferenceConfig, permittedChat, providerEvents, reserveChat, validateChat, estimateReservation, moderateVAi, MAX_OUTPUT_TOKENS, VAiInstructions } from '../ai/v-ai-provider';
 import { prisma } from '../prisma';
+import { memoryContext } from '../ai/v-ai-history';
 
 export async function streamVAi(req: AuthRequest, res: Response): Promise<void> {
   if (!await authorizeVAi(req, res)) return;
@@ -20,11 +21,13 @@ export async function streamVAi(req: AuthRequest, res: Response): Promise<void> 
   try {
     if (!await permittedChat(userId)) { res.status(403).json({ error: 'Enable AI features in Privacy Center before using V-Ai chat' }); return; }
     if (abort.signal.aborted) { if (!res.destroyed) res.status(504).json({error:'V-Ai request timed out'}); return; }
-    const reservedMicros = estimateReservation(input.messages, config.inputRate, config.outputRate);
+    const memory = await memoryContext(userId);
+    const instructions = VAiInstructions + memory;
+    const reservedMicros = estimateReservation(input.messages, config.inputRate, config.outputRate, instructions);
     const reservation = await reserveChat(userId, config.cap, config.budgetMicros, reservedMicros);
     if (!reservation) { res.status(429).json({ error: 'Daily V-Ai request or estimated spending limit reached' }); return; }
     if (abort.signal.aborted) { if (!res.destroyed) res.status(504).json({error:'V-Ai request timed out'}); return; }
-    const combined = input.messages.map(message => message.role + ': ' + message.content).join('\n');
+    const combined = input.messages.map(message => message.role + ': ' + message.content).join('\n') + memory;
     if (!await moderateVAi(config.key, combined, abort.signal)) {
       res.status(422).json({ error: 'This request could not pass V-Ai safety checks' }); return;
     }
@@ -33,7 +36,7 @@ export async function streamVAi(req: AuthRequest, res: Response): Promise<void> 
     const upstream = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST', signal: abort.signal, redirect: 'error',
       headers: { Authorization: 'Bearer ' + config.key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, input: input.messages, instructions: VAiInstructions, stream: true, store: false, max_output_tokens: MAX_OUTPUT_TOKENS }),
+      body: JSON.stringify({ model, input: input.messages, instructions, stream: true, store: false, max_output_tokens: MAX_OUTPUT_TOKENS }),
     });
     if (!upstream.ok || !upstream.body) { await upstream.body?.cancel(); res.status(502).json({ error: 'AI provider unavailable' }); return; }
     res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');

@@ -26,7 +26,12 @@ export class GDPRCompliance {
       where: { userId },
       orderBy: { createdAt: 'asc' },
     });
-    return { exportedAt: new Date().toISOString(), user, consentRecords };
+    const [vAiConversations, vAiMemories, vAiMemory] = await Promise.all([
+      prisma.vAiConversation.findMany({where:{userId,expiresAt:{gt:new Date()}},include:{messages:{orderBy:{position:'asc'}}}}),
+      prisma.vAiMemoryNote.findMany({where:{userId,expiresAt:{gt:new Date()}}}),
+      prisma.vAiMemoryPreference.findUnique({where:{userId}}),
+    ]);
+    return { exportedAt: new Date().toISOString(), user, consentRecords, vAiConversations, vAiMemories, vAiMemory };
   }
 
   async requestAccountDeletion(userId: string, reason?: string): Promise<void> {

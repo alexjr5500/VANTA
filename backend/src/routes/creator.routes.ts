@@ -9,6 +9,7 @@ import {
 import { streamVAi } from '../controllers/v-ai-chat.controller';
 import { getVAiAccess } from '../controllers/v-ai.controller';
 
+import { listVAiChats, getVAiChat, createVAiChat, saveVAiChat, updateVAiChat, deleteVAiChat, clearVAiChats, getVAiMemory, setVAiMemory, addVAiMemory, deleteVAiMemory } from '../controllers/v-ai-history.controller';
 const router = Router();
 
 // Every Creator Studio route requires an authenticated session. The controller
@@ -28,4 +29,15 @@ router.get('/access', getCreatorAccess);
 router.get('/v-ai/access', getVAiAccess);
 router.post('/v-ai/chat', streamVAi);
 
+router.get('/v-ai/conversations', listVAiChats);
+router.post('/v-ai/conversations', createVAiChat);
+router.delete('/v-ai/conversations', clearVAiChats);
+router.get('/v-ai/conversations/:id', getVAiChat);
+router.put('/v-ai/conversations/:id', saveVAiChat);
+router.patch('/v-ai/conversations/:id', updateVAiChat);
+router.delete('/v-ai/conversations/:id', deleteVAiChat);
+router.get('/v-ai/memory', getVAiMemory);
+router.put('/v-ai/memory', setVAiMemory);
+router.post('/v-ai/memory', addVAiMemory);
+router.delete('/v-ai/memory/:id', deleteVAiMemory);
 export default router;

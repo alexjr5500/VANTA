@@ -804,6 +804,12 @@ async function startServer() {
       } catch (error) { console.warn('[ChatMediaExpiry] Sweep failed; will retry:', error); }
     };
     backgroundDrain.schedule(expireChatMedia, 5 * 60_000);
+    // Retention stays active after rollout is turned off; expired content is
+    // hidden on reads even if the bounded cleanup is temporarily unavailable.
+    backgroundDrain.schedule(async () => {
+      try { const { sweepVAiRetention } = await import('./ai/v-ai-history'); await sweepVAiRetention(); }
+      catch { console.warn('[VAiRetention] Sweep failed; will retry'); }
+    }, 15 * 60_000);
 
     // Gold Verified Follower Rewards: expire due campaigns (refund unused
     // reservation to the creator's available balance). Runs at startup and on
