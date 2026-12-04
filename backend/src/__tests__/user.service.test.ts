@@ -61,6 +61,7 @@ jest.mock('../prisma', () => ({
       aggregate: jest.fn(),
       count: jest.fn(),
     },
+    uploadedFile: { findMany: jest.fn().mockResolvedValue([]) },
     profileMedia: {
       findMany: jest.fn(),
       create: jest.fn(),
@@ -568,5 +569,38 @@ describe('UserService', () => {
         'Profile privacy must be public or private'
       );
     });
+  });
+});
+describe('existing profile tab regressions', () => {
+  beforeEach(() => jest.clearAllMocks());
+  it('classifies video attachments in the profile media tab', async () => {
+    (prisma.profile.findUnique as jest.Mock).mockResolvedValue(null);
+    (prisma.post.findMany as jest.Mock).mockResolvedValue([
+      { id: 'p1', mediaUrl: 'https://example.test/media.mp4?version=2', createdAt: new Date() },
+      { id: 'p2', mediaUrl: 'https://example.test/photo.jpg', createdAt: new Date() },
+    ]);
+    const result = await userService.getProfileMedia('user1');
+    expect(result.items.find(item => item.id === 'p1')?.type).toBe('video');
+    expect(result.items.find(item => item.id === 'p2')?.type).toBe('image');
+  });
+  it('does not query other users reaction state for a guest', async () => {
+    (prisma.post.findMany as jest.Mock).mockResolvedValue([]);
+    await userService.getUserPosts('user1');
+    expect(prisma.post.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      include: expect.objectContaining({ likes: false, saves: false }),
+    }));
+  });
+  it('excludes moderated posts from liked content', async () => {
+    (prisma.postLike.findMany as jest.Mock).mockResolvedValue([]);
+    await userService.getUserLikes('user1');
+    expect(prisma.postLike.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { userId: 'user1', post: { moderationRemovedAt: null } },
+    }));
+  });
+  it('preserves existing uploaded files in profile posts', async () => {
+    (prisma.post.findMany as jest.Mock).mockResolvedValue([{ id: 'p1', authorId: 'user1', content: 'Photo', author: { id: 'user1' }, likes: [], saves: [] }]);
+    (prisma.uploadedFile.findMany as jest.Mock).mockResolvedValue([{ id: 'file1', recordId: 'p1', url: '/uploads/photo.jpg', fileType: 'IMAGE', mimeType: 'image/jpeg' }]);
+    const result = await userService.getUserPosts('user1', 'user1');
+    expect(result.items[0].attachments).toEqual([{ id: 'file1', url: '/uploads/photo.jpg', type: 'IMAGE', mimeType: 'image/jpeg' }]);
   });
 });

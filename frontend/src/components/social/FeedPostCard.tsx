@@ -242,7 +242,7 @@ export default function FeedPostCard({ item, currentUserId, onLike, onSave, onCo
         {item.location && <p className="truncate text-[10px] text-[#666]">{item.location}</p>}
         {Array.isArray(item.taggedPeople) && item.taggedPeople.length > 0 && <p className="break-words text-xs text-[var(--text-muted)]">With {item.taggedPeople.map((person: { username: string }) => '@' + person.username).join(', ')}</p>}
         {captionText && <><p ref={captionRef} style={captionExpanded || hasPreviewLink ? undefined : { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 5, overflow: 'hidden' }} className="whitespace-pre-wrap break-words text-[14px] leading-[1.4] text-[#dedede]">{renderTextWithLinks(captionText, 'linkify', { mentions: true, hashtags: true })}</p>{captionOverflows && !hasPreviewLink && <button type="button" onClick={() => setCaptionExpanded(value => !value)} aria-expanded={captionExpanded} className="-mt-0.5 self-start text-[13px] font-medium text-[#c9a227] transition hover:text-[#e0bb4f]">{captionExpanded ? 'Show less' : 'Show more'}</button>}</>}
-        {quoted && <QuoteEmbed quote={quoted.ref} />}
+        {quoted && <QuoteEmbed quote={quoted.ref} defer={feedCompactMedia} />}
         {item.hashtags && <p className="text-[11px] text-[#c9a227]">{Array.isArray(item.hashtags) ? item.hashtags.map((tag: string) => `#${tag}`).join(' ') : item.hashtags}</p>}
         {/* Media sits INSIDE the content column so it aligns with the caption,
             matching text posts exactly. No full-bleed, no negative margins. */}

@@ -15,7 +15,7 @@ type Loaded = Record<string, any> | null;
 const authorOf = (item: Record<string, any>) => item.author || item.user || item.creator || {};
 const mediaOf = (item: Record<string, any>) => {
   const first = Array.isArray(item.attachments) ? item.attachments[0] : null;
-  return resolveMediaUrl(first?.thumbnailUrl || first?.posterUrl || first?.url || item.thumbnailUrl || item.thumbnail || item.mediaUrl || item.media || item.image || '') || '';
+  return resolveMediaUrl(first?.thumbnailUrl || first?.posterUrl || first?.url || item.thumbnailUrl || item.thumbnail || item.mediaUrl || item.media || item.image || item.videoUrl || item.playbackUrl || '') || '';
 };
 const isVideoUrl = (url: string) => /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(url);
 
@@ -43,18 +43,24 @@ export default function QuoteEmbed({ quote, className = '', defer = false }: { q
   useEffect(() => {
     if (!shouldLoad) return;
     let active = true;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => {
+      if (active) setResult({ key, token, data: null });
+      controller.abort();
+    }, 15000);
     const path = quote.kind === 'reel' ? `/api/reels/${encodeURIComponent(quote.id)}` : `/api/feed/${encodeURIComponent(quote.id)}`;
-    void apiGet<Record<string, any>>(path, token || undefined, { skipCache: true })
+    void apiGet<Record<string, any>>(path, token || undefined, { skipCache: true, signal: controller.signal })
       .then(res => { const v = res?.id ? res : null; if (active) setResult({ key, token, data: v }); })
-      .catch(() => { if (active) setResult({ key, token, data: null }); });
-    return () => { active = false; };
+      .catch(() => { if (active) setResult({ key, token, data: null }); })
+      .finally(() => window.clearTimeout(timeout));
+    return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
   }, [key, quote.id, quote.kind, token, shouldLoad]);
 
   const open = (e: React.SyntheticEvent) => { e.stopPropagation(); router.push(quote.path); };
-  const base = `block w-full min-w-0 overflow-hidden rounded-xl border border-white/[.12] bg-white/[.02] text-left transition hover:bg-white/[.045] ${className}`;
+  const base = `block w-full min-w-0 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] text-left transition hover:bg-[var(--surface-secondary)] ${className}`;
 
   if (data === undefined) return <div ref={previewRef} className={`${base} flex min-h-20 items-center px-3 text-xs opacity-75`} aria-busy={shouldLoad}>{shouldLoad ? "Loading shared post…" : "Shared post"}</div>;
-  if (data === null) return <button type="button" onClick={open} className={`${base} p-3 text-[13px] text-[#8a8a8a]`}>This post is unavailable. Tap to open the link.</button>;
+  if (data === null) return <button type="button" onClick={open} className={`${base} p-3 text-[13px] text-[var(--text-secondary)]`}>This post is unavailable. Tap to open the link.</button>;
 
   const author = authorOf(data);
   const text = String(data.content || data.description || data.caption || data.title || '');
@@ -64,11 +70,11 @@ export default function QuoteEmbed({ quote, className = '', defer = false }: { q
     <button type="button" onClick={open} aria-label={`Quoted post by ${author.username || 'creator'}`} className={base}>
       <div className="flex items-center gap-1.5 px-3 pt-2.5">
         <Avatar userId={author.id} src={avatar} alt={author.username || 'Creator'} size="sm" wrapperClassName="!h-5 !w-5" className="!h-5 !w-5" />
-        <span className="truncate text-[13px] font-semibold text-[#f5f5f5]">{author.fullName || author.username || 'VANTA creator'}</span>
+        <span className="truncate text-[13px] font-semibold text-[var(--text-primary)]">{author.fullName || author.username || 'VANTA creator'}</span>
         {author.verified && author.verificationType && <VerificationBadge type={author.verificationType} size="sm" />}
-        {author.username && <span className="truncate text-[12px] text-[#777]">@{author.username}</span>}
+        {author.username && <span className="truncate text-[12px] text-[var(--text-secondary)]">@{author.username}</span>}
       </div>
-      {text && <p className="line-clamp-4 whitespace-pre-wrap break-words px-3 pt-1 text-[13px] leading-[1.35] text-[#dedede]">{previewExcerpt(text)}</p>}
+      {text && <p className="line-clamp-4 whitespace-pre-wrap break-words px-3 pt-1 text-[13px] leading-[1.35] text-[var(--text-primary)]">{previewExcerpt(text)}</p>}
       {media && (isVideoUrl(media)
         ? <video src={media} muted playsInline preload="metadata" className="mt-2 max-h-64 w-full bg-black object-cover" />
         // eslint-disable-next-line @next/next/no-img-element

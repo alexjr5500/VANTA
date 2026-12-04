@@ -38,7 +38,7 @@ export const formatCount = (value: unknown) => {
 export const unwrap = (value: any): ProfileItem[] => {
   if (Array.isArray(value)) return value;
   if (!value || typeof value !== 'object') return [];
-  for (const key of ['items', 'data', 'posts', 'reels', 'streams', 'gifts']) {
+  for (const key of ['items', 'data', 'posts', 'reels', 'media', 'likes', 'reposts', 'streams', 'gifts']) {
     if (value[key] !== undefined && value[key] !== value) {
       const rows = unwrap(value[key]);
       if (rows.length || Array.isArray(value[key])) return rows;
@@ -50,7 +50,7 @@ export const unwrap = (value: any): ProfileItem[] => {
 // Gift catalog/wallet responses sometimes share the same transport shape as
 // feed responses. Keep those feature records out of the social post renderer.
 export const postOnly = (items: ProfileItem[]) => items.filter((item) => {
-  if (!item || typeof item !== 'object') return false;
+  if (!item || typeof item !== 'object' || !String(item.id || item.post?.id || '')) return false;
   const kind = String(item.type || item.kind || item.entityType || '').toLowerCase();
   const text = String(item.content || item.caption || '').trim().toLowerCase();
   return kind !== 'gift' && kind !== 'giftbox' && kind !== 'gift_box'
@@ -78,7 +78,7 @@ export const isVideoPost = (item: ProfileItem): boolean => {
   if (kind === 'text' || kind === 'image' || kind === 'photo') return false;
   if (item.videoUrl || item.playbackUrl || item.duration || item.durationMs || item.durationSeconds) return true;
   if (String(item.mediaType || item.contentType || '').toLowerCase().includes('video')) return true;
-  return VIDEO_EXT.test(String(item.videoUrl || item.playbackUrl || item.url || ''));
+  return VIDEO_EXT.test(String(item.videoUrl || item.playbackUrl || item.url || item.mediaUrl || item.media || item.attachments?.[0]?.url || ''));
 };
 
 export const isImagePost = (item: ProfileItem): boolean => {
