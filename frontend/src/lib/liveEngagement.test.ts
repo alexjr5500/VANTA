@@ -8,7 +8,8 @@ describe('live engagement', () => {
   it('adds a unique viewer and removes them when they leave', () => {
     const viewer = { userId: 'v', username: 'viewer' };
     const joined = applyLiveViewerChange([], viewer, true);
-    expect(applyLiveViewerChange(joined, viewer, true)).toEqual(joined);
+    expect(applyLiveViewerChange(joined, viewer, true)).toBe(joined);
+    expect(applyLiveViewerChange(joined, { userId: 'absent' }, false)).toBe(joined);
     expect(applyLiveViewerChange(joined, viewer, false)).toEqual([]);
   });
   it('accepts only scoped gifts with a persisted transaction identifier', () => {
