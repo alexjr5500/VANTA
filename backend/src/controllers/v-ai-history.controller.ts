@@ -27,7 +27,7 @@ function handle(fn: Handler, write = false) {
 }
 const conflict = (res:Response) => res.status(409).json({error:'Chat changed or is no longer available. Reload before editing.'});
 export const listVAiChats = handle(async (req,res,userId) => {
-  const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0,120) : '';
+  const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0,120).replace(/[\\%_]/g, c => '\\' + c) : '';
   const conversations = await prisma.vAiConversation.findMany({
     where: { ...ownedConversation(userId), archived: req.query.archived === 'true',
       ...(q ? { OR:[{ title:{contains:q,mode:'insensitive' as const} }, {messages:{some:{content:{contains:q,mode:'insensitive' as const}}}}] } : {}) },
@@ -89,10 +89,12 @@ export const deleteVAiChat = handle(async(req,res,userId) => {
   res.status(204).end();
 });
 export const clearVAiChats = handle(async(_req,res,userId) => {
-  await prisma.$transaction(async tx => {
-    if (!await lockActiveOwner(tx,userId)) return;
+  const cleared = await prisma.$transaction(async tx => {
+    if (!await lockActiveOwner(tx,userId)) return false;
     await tx.vAiConversation.deleteMany({where:{userId}});
+    return true;
   });
+  if (!cleared) {res.status(403).json({error:'Account unavailable'});return;}
   res.status(204).end();
 });
 export const getVAiMemory = handle(async(_req,res,userId) => {

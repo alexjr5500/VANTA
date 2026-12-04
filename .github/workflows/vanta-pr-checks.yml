@@ -159,6 +159,9 @@ jobs:
           src/__tests__/replyAudience.test.ts
           src/__tests__/post.service.test.ts
           src/ai/__tests__/privacy.middleware.test.ts
+          src/__tests__/v-ai.controller.test.ts
+          src/__tests__/v-ai-provider.test.ts
+          src/__tests__/v-ai-history.test.ts
 
       - name: Install media verification tools
         run: |
@@ -237,7 +240,8 @@ jobs:
           DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
           VANTA_CI_MAINTENANCE_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
           VANTA_CI_SHARDING_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
-        run: npm --prefix backend run test -- --runInBand src/__tests__/durable-queue.postgres.integration.test.ts src/__tests__/database-replica.postgres.integration.test.ts src/__tests__/distributed-maintenance.postgres.integration.test.ts src/__tests__/sharding-assessment.postgres.integration.test.ts src/__tests__/chat-media-expiry.postgres.integration.test.ts
+          VAI_CI_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
+        run: npm --prefix backend run test -- --runInBand src/__tests__/durable-queue.postgres.integration.test.ts src/__tests__/database-replica.postgres.integration.test.ts src/__tests__/distributed-maintenance.postgres.integration.test.ts src/__tests__/sharding-assessment.postgres.integration.test.ts src/__tests__/chat-media-expiry.postgres.integration.test.ts src/__tests__/v-ai-history.postgres.integration.test.ts
       - name: Verify withdrawal replay registry migration
         env:
           DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
