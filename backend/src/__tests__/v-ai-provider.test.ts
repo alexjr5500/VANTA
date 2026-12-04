@@ -1,4 +1,4 @@
-import { inferenceConfig, validateChat, providerEvents, reserveChat, permittedChat, estimateReservation, moderateVAi, moderateGroq, generateGroq } from '../ai/v-ai-provider';
+import { inferenceConfig, validateChat, providerEvents, reserveChat, permittedChat, estimateReservation, moderateVAi, moderateGroq, generateGroq, VAiCooldownError } from '../ai/v-ai-provider';
 import { prisma } from '../prisma';
 jest.mock('../prisma', () => ({ prisma: {
   $transaction: jest.fn(),
@@ -108,4 +108,12 @@ test('Groq validates safety output and never falls back to OpenAI',async()=>{
     expect((await generateGroq('secret',[{role:'user',content:'hi'}],'system',signal)).text).toBe('hello');
     expect(spy.mock.calls.every(c=>c[0]==='https://api.groq.com/openai/v1/chat/completions')).toBe(true);
   }finally{spy.mockRestore();}
+});
+
+test('distinguishes temporary Groq cooldown from daily caps without reserving another request', async()=>{
+ const tx={ $queryRaw:jest.fn().mockResolvedValue([]),featureUsage:{count:jest.fn().mockResolvedValue(1),findFirst:jest.fn().mockResolvedValue({createdAt:new Date(Date.now()-10000)}),create:jest.fn(),findMany:jest.fn()}};
+ (prisma.$transaction as jest.Mock).mockImplementation(fn=>fn(tx));
+ await expect(reserveChat('owner',20,1000,100,true)).rejects.toMatchObject({retryAfterSeconds:expect.any(Number)});
+ expect(tx.featureUsage.create).not.toHaveBeenCalled();
+ expect(tx.featureUsage.findFirst).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({createdAt:{gt:expect.any(Date)}})}));
 });
