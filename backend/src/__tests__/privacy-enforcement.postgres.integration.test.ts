@@ -184,6 +184,37 @@ suite('Privacy enforcement with actual PostgreSQL and local storage', () => {
       expect((await db.uploadedFile.findUniqueOrThrow({ where: { id: file.id } })).deletedAt).toBeNull();
     }
   });
+  test('verification proof cannot be reused after erasure or quarantine and explicit expiry is visible', async () => {
+    const homes = await import('../services/homes.service');
+    const owner = await user(false);
+    const erased = await image(owner, 'verification');
+    const quarantined = await image(owner, 'verification');
+    await db.uploadedFile.update({ where: { id: erased.id }, data: { deletedAt: past } });
+    await db.uploadedFile.update({ where: { id: quarantined.id }, data: { moderationOriginalPath: quarantined.filePath } });
+    for (const proof of [erased, quarantined]) {
+      await expect(homes.submitVerification(owner, { type: 'LANDLORD', proofDocumentIds: [proof.id] })).rejects.toThrow('Invalid proof document');
+    }
+    await db.propertyVerification.create({ data: { userId: owner, type: 'LANDLORD', status: 'VERIFIED', expiresAt: past } });
+    expect(await homes.getMyVerification(owner)).toMatchObject({ status: 'EXPIRED' });
+    expect(await db.propertyVerification.findFirst({ where: { userId: owner } })).toMatchObject({ status: 'VERIFIED' });
+  });
+  test('restored privacy verifier refuses stale accounts, media and consent until their state matches replay evidence', async () => {
+    const { verifyRestoredPrivacyState } = await import('../services/privacy-restore-verification.service');
+    const owner = await user(false);
+    const file = await image(owner, 'avatar');
+    const expected = { accounts: [{ userId: owner, erasedAt: past }], media: [{ fileId: file.id, ownerId: owner, erasedAt: past }], consent: [{ userId: owner, type: 'analytics', state: 'denied' as const, changedAt: past }] };
+    await db.consentRecord.create({ data: { userId: owner, type: 'analytics', granted: true, createdAt: past } });
+    const before = await db.$transaction(tx => verifyRestoredPrivacyState(tx, expected));
+    expect(before).toMatchObject({ accountsFailed: 1, mediaFailed: 1, consentFailed: 1, matchesBatch: false, publicationAuthorized: false });
+    // Synthetic restored-state fixture, not a production replay operation.
+    await db.user.update({ where: { id: owner }, data: { status: 'DELETED', email: 'deleted-' + owner + '@vanta.app', username: 'deleted_' + owner } });
+    await db.accountDeactivation.create({ data: { userId: owner, deactivationType: 'SCHEDULED', status: 'DELETED', permanentlyDeletedAt: past } });
+    await db.uploadedFile.update({ where: { id: file.id }, data: { deletedAt: past } });
+    await db.consentRecord.create({ data: { userId: owner, type: 'analytics', granted: false, createdAt: now } });
+    const after = await db.$transaction(tx => verifyRestoredPrivacyState(tx, expected));
+    expect(after).toMatchObject({ accountsFailed: 0, mediaFailed: 0, consentFailed: 0, matchesBatch: true, publicationAuthorized: false });
+    expect(fs.existsSync(file.filePath)).toBe(true); // DB tombstone is not physical provider erasure.
+  });
   test('AI audience cache expires after the configured lifetime while held and saved AI records remain', async () => {
     const { purgeExpiredAudienceCache } = await import('../services/privacy-retention.service');
     const owner = await user(false);
