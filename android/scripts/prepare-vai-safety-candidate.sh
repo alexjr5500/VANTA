@@ -10,3 +10,14 @@ fetch() {
 }
 fetch onnx/model_int8.onnx model.onnx 156b2b60eb1606d4f3c25913bb4dfc234b0be9b7bb85f29365cf29729f3ce2aa 150000000
 fetch tokenizer.json tokenizer.json aebee76d0312011b0d73b08a255d4d11d25c83e9639324870c7b916ea102e13e 36000000
+
+# Metadata comes from the same immutable model revision; validate label map
+# and classification task before interpreting any score. Research only.
+curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 60 --max-filesize 100000 "$base/config.json" --output "$dir/config.json"
+python3 - "$dir/config.json" <<'PY'
+import json,sys
+c=json.load(open(sys.argv[1]))
+labels=c.get("id2label",{})
+assert len(labels)==16 and "unsafe" in labels.values(), labels
+print("Pinned classifier label map:", labels)
+PY
