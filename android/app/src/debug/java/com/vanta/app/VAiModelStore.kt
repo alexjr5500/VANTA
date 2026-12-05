@@ -23,7 +23,8 @@ internal class VAiModelStore(private val context: Context, private val spec: VAi
         val info = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
         val requiredRam = if (spec.id == "lite") 1_500_000_000L else 2_500_000_000L
         return Compatibility(Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a") &&
-            !manager.isLowRamDevice && info.totalMem >= requiredRam,
+            !manager.isLowRamDevice && !info.lowMemory && info.totalMem >= requiredRam &&
+            info.availMem >= if (spec.id == "lite") 350_000_000L else 750_000_000L,
             StatFs(context.noBackupFilesDir.absolutePath).availableBytes)
     }
     private fun digest(file: File): String {
