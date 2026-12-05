@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {inventoryMedia,captureStableMedia,mediaDayId,mediaConfig,runMediaDay} from './backup-media-daily.mjs';
 import {backupPrefix,verifiedBackupSet} from './backup-r2-multipart.mjs';
-import {reviewRetention} from './backup-retention-review.mjs';
+import {reviewRetention,assessPrivacyRestoreRelease} from './backup-retention-review.mjs';
 import {runAlertDrill} from './backup-alert-drill.mjs';
 import {sendBackupAlert} from './backup-operations.mjs';
 const now=1800000000000,id=mediaDayId(now),prefix=backupPrefix('production-media',id),sha='a'.repeat(64);
@@ -56,4 +56,11 @@ test('actual GNU tar and age capture roundtrip of local media',async()=>{
     assert.equal(await readFile(join(target,'optimized','photo.webp'),'utf8'),'synthetic media');
     assert.equal(await readFile(join(target,'-odd name'),'utf8'),'fixture');
   }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('restore privacy gate refuses publication until every independent erasure and consent check is verified',()=>{
+  const accepted={isolatedRestoreVerified:true,postSnapshotErasureInventoryVerified:true,accountDeletionReplayVerified:true,mediaSuppressionVerified:true,consentReplayVerified:true,independentPrivacyVerification:true};
+  assert.equal(assessPrivacyRestoreRelease().allowed,false);
+  for(const key of Object.keys(accepted))assert.equal(assessPrivacyRestoreRelease({...accepted,[key]:false}).allowed,false);
+  assert.deepEqual(assessPrivacyRestoreRelease(accepted),{allowed:true,issues:[]});
 });
