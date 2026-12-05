@@ -55,3 +55,5 @@ it('does not render malformed table rows as a table',()=>{
 });
 
 it('shows attachment and voice controls only when enabled',()=>{const off=renderToStaticMarkup(<VAiWorkspace token="test" inference provider="groq"/>);expect(off).not.toContain('aria-label="Attach documents"');expect(off).not.toContain('aria-label="Voice input"');const on=renderToStaticMarkup(<VAiWorkspace token="test" inference provider="groq" voice documents/>);expect(on).toContain('aria-label="Attach documents"');expect(on).toContain('aria-label="Voice input"');expect(on).toContain('aria-label="Voice conversation"');expect(on).toContain('V-Ai can make mistakes.');});
+
+it('renders local mode in existing chat layout without paid tools',()=>{const html=renderToStaticMarkup(<VAiWorkspace token="test" inference localMode/>);expect(html).toContain('On-device test');expect(html).toContain('V-Ai Lite');expect(html).toContain('What is two plus two?');expect(html).toContain('No cloud fallback');expect(html).not.toContain('aria-label="Attach documents"');expect(html).not.toContain('aria-label="Voice input"');});
