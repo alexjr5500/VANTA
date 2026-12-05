@@ -62,3 +62,11 @@ Use synthetic accounts and devices running Android 12 or earlier, 13, and 14+. C
 ### Activation status
 
 All privacy workers and promotional sending stay disabled until these gates are accepted. No production data deletion or production environment change is authorized by a successful unit/CI test alone. Phase 3 remains blocked.
+
+## Verified live provider evidence — 2026-12-04
+
+With operator approval to avoid a new Cloudinary subscription, a pinned one-time Railway staging runner used existing credential references and synthetic-only images, random IDs, collision checks, ownership tags and no database connectivity. Commit `94ecbe8`, deployment `cc572965-7072-4471-96a5-7e1a6532a6a0`: runtime logs at 02:14:16 UTC confirm 2/2 tests passed (public origin erasure and retry; authenticated media refusal), including successful afterAll fixture cleanup; VM stopped. This supersedes the isolated-account-only requirement for this specific acceptance run. No real user assets tested. CDN global propagation, provider backups and other media types remain separate gates. Evidence: https://railway.com/project/7e1dc607-2d36-4b63-a833-0f7dd88210be/service/a09ebdf1-27c7-4fbf-983e-9d2216599292?id=cc572965-7072-4471-96a5-7e1a6532a6a0&environmentId=5f4aefe1-9ca5-47bd-aba5-4b627d0738ee.
+
+## Step 3 — Export retention implementation
+
+The export generator and sweeper now share `VANTA_PRIVACY_EXPORT_STORAGE_DIR` (default previous archive directory). Use a verified persistent canonical private mount before setting `VANTA_PRIVACY_EXPORT_SHARED_STORAGE=true`. In shared mode never create a missing directory automatically. ZIP generation uses exclusive creation, 0600 permissions and random filenames; download requires completed status and a present unexpired deadline. The expiry sweep preserves duplicate references, rotates unsafe/failed candidates, and removes only validated archive paths. New disposable database/filesystem tests cover actual unlink, absent files, current/aliased archives, invalid paths and access checks. Fresh CI and actual deployment storage topology are required before activation. The archive generator dependency is now declared. AI data, identity records, videos and backup restore suppression remain outstanding. All production flags stay disabled.
