@@ -1,3 +1,4 @@
+import { assertNewMonetizationAllowed } from '../config/monetization-launch.config';
 import { requirePaystackTestProof } from './shop-paystack-proof.service';
 import { requireShopPaymentProof } from './shop-payment-proof.service';
 import { shopCardEnabled } from '../config/shop-card.config';
@@ -966,6 +967,7 @@ export class WalletService {
       };
     }
 
+    assertNewMonetizationAllowed();
     let authenticatorState: WalletTwoFactorState | undefined;
     let authenticatorChallengeHash: string | undefined;
     // Step-up OTP for high-value transfers (Phase 5).
@@ -1406,6 +1408,7 @@ export class WalletService {
     ipAddress?: string;
     deviceFingerprint?: string;
   }) {
+    assertNewMonetizationAllowed();
     const { userId, sessionId, receiverId, amount, ipAddress, deviceFingerprint } = input;
     // OTPs are sent only to the account's verified email. Notification text is
     // API-visible and must never be used as a secret-delivery channel.
@@ -1622,6 +1625,7 @@ export class WalletService {
   // ============================================================
 
   async requestWithdrawal(userId: string, amount: number, walletAddress: string, pinCode: string, twoFactorCode?: string) {
+    assertNewMonetizationAllowed();
     // Validate untrusted request values before any database access or balance mutation.
     // This remains a request-only/manual settlement flow; it does not initiate a payout.
     const validated = validateWithdrawalInput(amount, walletAddress);

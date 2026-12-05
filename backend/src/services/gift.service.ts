@@ -1,3 +1,4 @@
+import { assertNewMonetizationAllowed } from '../config/monetization-launch.config';
 import { prisma } from '../prisma';
 import { walletService } from './wallet.service';
 import { notificationService } from './notification.service';
@@ -252,6 +253,7 @@ export class GiftService {
       }
     }
 
+    assertNewMonetizationAllowed();
     const gift = await prisma.gift.findUnique({ where: { id: giftId } });
     if (!gift) throw new Error('Gift not found');
     if (!gift.isActive || gift.retiredAt) throw new Error('This gift is no longer available');

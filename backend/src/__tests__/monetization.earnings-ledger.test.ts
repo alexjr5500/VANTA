@@ -27,6 +27,19 @@ beforeEach(() => {
 });
 
 describe('creator earnings summary', () => {
+  test('pause prevents new milestone earnings but preserves the earnings summary', async () => {
+    const old = process.env.VANTA_MONETIZATION_PAUSED;
+    try {
+      process.env.VANTA_MONETIZATION_PAUSED = 'true';
+      await expect(service.checkMilestones('creator1')).rejects.toThrow('Monetization is temporarily paused');
+      expect(prisma.creatorSubscription.count).not.toHaveBeenCalled();
+      const result = await service.getCreatorEarnings('creator1');
+      expect(result.dailyEarnings.earnings).toBe(1.27);
+    } finally {
+      if (old === undefined) delete process.env.VANTA_MONETIZATION_PAUSED;
+      else process.env.VANTA_MONETIZATION_PAUSED = old;
+    }
+  });
   test('uses completed USD creator-earning ledger rows instead of gift coin totals', async () => {
     const result = await service.getCreatorEarnings('creator1');
 

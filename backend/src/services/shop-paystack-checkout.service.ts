@@ -1,3 +1,4 @@
+import { assertNewMonetizationAllowed, monetizationPaused } from '../config/monetization-launch.config';
 import { randomUUID } from 'crypto';
 import type { ShopPaystackCheckout } from '@prisma/client';
 import { isShopCustomCoinQuantity } from '../config/shop-custom-quantity.config';
@@ -20,9 +21,10 @@ async function orderFor(c:ShopPaystackCheckout){
 }
 function intent(c:ShopPaystackCheckout){if(c.product!=='coins'&&c.product!=='badge')throw new Error('Invalid product');return {reference:c.reference,amountCents:c.amountCents,email:c.email,product:c.product,orderId:c.orderId};}
 function display(c:ShopPaystackCheckout,status:string){
- return {orderId:c.orderId,product:c.product,amount:c.amountCents/100,currency:'USD',mode:'card-test',provider:'paystack',expiresAt:c.expiresAt.toISOString(),status,checkoutUrl:status==='PENDING'&&c.expiresAt>new Date()&&validPaystackCheckoutUrl(c.checkoutUrl)?c.checkoutUrl:null};
+ return {orderId:c.orderId,product:c.product,amount:c.amountCents/100,currency:'USD',mode:'card-test',provider:'paystack',expiresAt:c.expiresAt.toISOString(),status,checkoutUrl:!monetizationPaused()&&status==='PENDING'&&c.expiresAt>new Date()&&validPaystackCheckoutUrl(c.checkoutUrl)?c.checkoutUrl:null};
 }
 export async function createPaystackTestCheckout(payerId:string,input:Record<string,unknown>){
+ assertNewMonetizationAllowed();
  gate();if(input.renew===true||!['coins','badge'].includes(String(input.product)))throw new Error('Unsupported product');
  const product=input.product as 'coins'|'badge';
  const user=await prisma.user.findUnique({where:{id:payerId},select:{email:true,emailVerified:true,status:true}});

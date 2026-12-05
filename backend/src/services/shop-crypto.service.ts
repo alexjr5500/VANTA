@@ -1,3 +1,4 @@
+import { assertNewMonetizationAllowed, monetizationPaused } from '../config/monetization-launch.config';
 import { admitCryptoInvoice,financeLimits } from './finance-admission.service';
 import { refundSender } from './shop-crypto-case.service';
 import { shopLiveGiftsEnabled } from '../config/shop-crypto.config';
@@ -79,11 +80,13 @@ async function renderInvoice(i: ShopCryptoInvoice) {
   if (!network || !order) throw new Error('Invoice unavailable');
   if (expectedAtomic(i, network, order.amount) !== i.amountAtomic) throw new Error('Invoice price mismatch');
   if (!recoverableStates.includes(order.status) && !['COMPLETED','REFUNDED','REFUND_PENDING'].includes(order.status)) throw new Error('Invoice unavailable');
-  const closed=!shopLiveCryptoEnabled()||!shopCryptoNetworks().includes(network.id)||!shopCryptoAddresses(i.network).includes(i.address)||(!!order.recipientUserId&&!shopLiveGiftsEnabled())||!pendingStates.includes(order.status)||Date.now()>=i.expiresAt.getTime();
-  const uri = paymentUri(network, i.address, i.amountAtomic);
+  const paused = monetizationPaused();
+  const closed=paused||!shopLiveCryptoEnabled()||!shopCryptoNetworks().includes(network.id)||!shopCryptoAddresses(i.network).includes(i.address)||(!!order.recipientUserId&&!shopLiveGiftsEnabled())||!pendingStates.includes(order.status)||Date.now()>=i.expiresAt.getTime();
+  // Keep the order recoverable, but do not issue payment instructions during a pause.
+  const uri = paused ? '' : paymentUri(network, i.address, i.amountAtomic);
   return { orderId: i.orderId, product: i.product, amount: order.amount, currency: 'USD', network: i.network,
-    gift: !!order.recipientUserId, closed, mode: 'live' as const, expiresAt: i.expiresAt.toISOString(), address: network.ton ? tonFriendlyAddress(i.address) : i.address, paymentUri: uri,
-    qrCode: await QRCode.toDataURL(uri, { width: 360, margin: 3, errorCorrectionLevel: 'M' }),
+    gift: !!order.recipientUserId, closed, mode: 'live' as const, expiresAt: i.expiresAt.toISOString(), address: paused ? '' : network.ton ? tonFriendlyAddress(i.address) : i.address, paymentUri: uri,
+    qrCode: paused ? '' : await QRCode.toDataURL(uri, { width: 360, margin: 3, errorCorrectionLevel: 'M' }),
     token: network.tokenName, tokenAmount: (network.native || network.ton) ? atomicDisplay(i.amountAtomic, network.tokenDecimals) : order.amount.toFixed(2), status: closed && !['COMPLETED','REFUNDED','REFUND_PENDING'].includes(order.status)?'RECONCILIATION':order.status,
     ...(i.product === 'coins' && 'coins' in order ? { coins: order.coins } : {}),
     ...(i.product === 'badge' && 'planId' in order ? { planId: order.planId } : {}),
@@ -91,6 +94,7 @@ async function renderInvoice(i: ShopCryptoInvoice) {
 }
 
 export async function createShopCryptoInvoice(payerId: string, input: Record<string, unknown>) {
+  assertNewMonetizationAllowed();
   if (!shopLiveCryptoEnabled() || !financeLimits()) throw new Error('Live crypto checkout is not configured');
   const product: Product = input.product === 'coins' ? 'coins' : input.product === 'badge' ? 'badge' : (() => { throw new Error('Invalid product'); })();
   if (input.renew === true || (input.recipientId != null && !shopLiveGiftsEnabled())) throw new Error('Gift or recurring checkout unavailable');

@@ -1,9 +1,11 @@
 import { prisma } from "../prisma";
+import { assertNewMonetizationAllowed, monetizationPaused } from '../config/monetization-launch.config';
 
 export class WelcomeRewardService {
   private readonly REWARD_COINS = 100;
 
   async claimWelcomeReward(userId: string) {
+    assertNewMonetizationAllowed();
     const existing = await prisma.welcomeReward.findUnique({
       where: { userId },
     });
@@ -54,6 +56,7 @@ export class WelcomeRewardService {
 
     return {
       claimed: !!reward,
+      monetizationPaused: monetizationPaused(),
       coins: reward?.coins || this.REWARD_COINS,
       claimedAt: reward?.claimedAt || null,
     };

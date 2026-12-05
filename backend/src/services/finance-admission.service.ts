@@ -1,7 +1,8 @@
 import type { Prisma } from '@prisma/client';
+import { monetizationPaused } from '../config/monetization-launch.config';
 export function financeLimits() {
  const perOrder=Number(process.env.VANTA_FINANCE_MAX_ORDER_CENTS||''),daily=Number(process.env.VANTA_FINANCE_DAILY_USER_CENTS||''),globalDaily=Number(process.env.VANTA_FINANCE_DAILY_GLOBAL_CENTS||''),pending=Number(process.env.VANTA_FINANCE_MAX_OPEN_INVOICES||'');
- if(process.env.VANTA_FINANCE_POLICY_APPROVED!=='true'||process.env.VANTA_FINANCE_EMERGENCY_HALT==='true'||![perOrder,daily,globalDaily,pending].every(Number.isSafeInteger)||perOrder<1||daily<perOrder||globalDaily<daily||globalDaily>2147483647||pending<1||pending>20)return null;
+ if(monetizationPaused()||process.env.VANTA_FINANCE_POLICY_APPROVED!=='true'||process.env.VANTA_FINANCE_EMERGENCY_HALT==='true'||![perOrder,daily,globalDaily,pending].every(Number.isSafeInteger)||perOrder<1||daily<perOrder||globalDaily<daily||globalDaily>2147483647||pending<1||pending>20)return null;
  return {perOrder,daily,globalDaily,pending};
 }
 export function assertFinanceAmounts(amount:number,usage:{userCents:number;globalCents:number;open:number},limits:NonNullable<ReturnType<typeof financeLimits>>){

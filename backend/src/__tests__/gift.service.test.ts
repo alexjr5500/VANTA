@@ -83,6 +83,18 @@ describe('GiftService', () => {
   });
 
   describe('sendGift', () => {
+    test('launch pause blocks new gifts before any financial transaction', async () => {
+      const old = process.env.VANTA_MONETIZATION_PAUSED;
+      try {
+        process.env.VANTA_MONETIZATION_PAUSED = 'true';
+        await expect(giftService.sendGift('user1', 'user2', 'gift1')).rejects.toThrow('Monetization is temporarily paused');
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.gift.findUnique).not.toHaveBeenCalled();
+      } finally {
+        if (old === undefined) delete process.env.VANTA_MONETIZATION_PAUSED;
+        else process.env.VANTA_MONETIZATION_PAUSED = old;
+      }
+    });
     test.each([undefined, 5, 20])('rejects missing or stale confirmed unit price %s before wallet mutation', async (expectedPrice) => {
       (prisma.gift.findUnique as jest.Mock).mockResolvedValue(mockGift);
       await expect(giftService.sendGift('user1', 'user2', 'gift1', undefined, { expectedPrice, requireExpectedPrice: true })).rejects.toThrow('Gift price has changed');

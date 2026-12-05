@@ -1,5 +1,7 @@
 "use client";
 
+import { useMonetizationAdmission, admissionMessage } from '@/lib/monetizationAdmission';
+
 import { useCallback, useEffect, useState, useMemo } from 'react';
 import { ArrowLeft, Crown, Flame, Gift, Heart, Loader2, Search, Star, X, SlidersHorizontal } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -36,6 +38,7 @@ const CATEGORIES = [
 export default function GiftStorePage() {
   const router = useRouter();
   const { token, user } = useAuth();
+  const admission = useMonetizationAdmission(token, true);
   const toast = useToast();
   const [gifts, setGifts] = useState<GiftItem[]>([]);
   const [balance, setBalance] = useState<number | null>(null);
@@ -281,7 +284,7 @@ export default function GiftStorePage() {
               {filteredGifts.map((gift) => (
                 <button
                   key={gift.id}
-                  onClick={() => { setRecipient(null); setRecipientQuery(''); setSendingGift(gift); }}
+                  disabled={admission !== 'allowed'} title={admission === 'allowed' ? undefined : admissionMessage(admission)} onClick={() => { if (admission !== 'allowed') return; setRecipient(null); setRecipientQuery(''); setSendingGift(gift); }}
                   aria-label={`Send ${gift.name} for ${gift.price.toLocaleString()} coins`}
                   className="group relative flex min-w-0 flex-col items-center gap-1.5 overflow-hidden rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-1 pb-2 pt-1 text-center transition-colors hover:border-[var(--vanta-gold)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold-bright)]"
                 >
