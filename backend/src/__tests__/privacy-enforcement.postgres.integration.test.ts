@@ -216,6 +216,29 @@ suite('Privacy enforcement with actual PostgreSQL and local storage', () => {
     expect(after).toMatchObject({ accountsFailed: 0, mediaFailed: 0, consentFailed: 0, matchesBatch: true, publicationAuthorized: false });
     expect(fs.existsSync(file.filePath)).toBe(true); // DB tombstone is not physical provider erasure.
   });
+  test('authenticated complete consent replay suppresses historical grants and is idempotent', async () => {
+    const { generateKeyPairSync, sign, createHash } = await import('crypto');
+    const { rehearsePrivacyConsentReplay } = await import('../services/privacy-consent-replay.service');
+    const owner = await user(false);
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const publicKeyPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+    const initial = { source: 'synthetic', snapshot: 'restore_fixture', sequence: 0, digest: 'a'.repeat(64) };
+    await db.consentRecord.createMany({ data: ['analytics','marketing'].map(type => ({ userId: owner, type, granted: true, createdAt: past })) });
+    const make = (entries: any[]) => {
+      const bytes = Buffer.from(JSON.stringify({ version: 1, source: initial.source, snapshot: initial.snapshot, from: 1, through: entries.length, previous: initial.digest, entries }));
+      return { batches: [{ bytes, signature: sign(null, bytes, privateKey) }], publicKeyPem, initial, final: { ...initial, sequence: entries.length, digest: createHash('sha256').update(bytes).digest('hex') } };
+    };
+    const base = { kind: 'consent_changed', userId: owner, at: now.toISOString() };
+    const payload = make([{ ...base, sequence: 1, consentType: 'analytics', state: 'denied' }, { ...base, sequence: 2, consentType: 'marketing', state: 'granted' }]);
+    await expect(rehearsePrivacyConsentReplay({ ...payload, final: { ...payload.final, sequence: 3 } })).rejects.toThrow('Incomplete');
+    expect(await db.consentRecord.count({ where: { userId: owner } })).toBe(2);
+    await expect(rehearsePrivacyConsentReplay(payload)).resolves.toMatchObject({ applied: 2, unchanged: 0, publicationAuthorized: false });
+    await expect(rehearsePrivacyConsentReplay(payload)).resolves.toMatchObject({ applied: 0, unchanged: 2, publicationAuthorized: false });
+    const records = await db.consentRecord.findMany({ where: { userId: owner, createdAt: now }, orderBy: { type: 'asc' } });
+    expect(records.map(r => [r.type, r.granted])).toEqual([['analytics', false], ['marketing:NOT_SET', false]]);
+    const mixed = make([{ sequence: 1, kind: 'account_erased', userId: owner, at: now.toISOString() }]);
+    await expect(rehearsePrivacyConsentReplay(mixed)).rejects.toThrow('separate reconciliation');
+  });
   test('AI audience cache expires after the configured lifetime while held and saved AI records remain', async () => {
     const { purgeExpiredAudienceCache } = await import('../services/privacy-retention.service');
     const owner = await user(false);
