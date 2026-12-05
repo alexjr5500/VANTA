@@ -21,3 +21,10 @@ labels=c.get("id2label",{})
 assert len(labels)==16 and "unsafe" in labels.values(), labels
 print("Pinned classifier label map:", labels)
 PY
+
+# Diagnostic reference: same revision, unquantized ONNX. Evaluation only.
+# Never copy this model or tokenizer into Android assets.
+mkdir -p "$dir/reference"
+fetch onnx/model.onnx reference/model.onnx 6de65550122a73493f5c3b5befcce95fd990ac63e05727d72dba7793502a4bf9 570000000
+cp "$dir/config.json" "$dir/reference/config.json"
+ln "$dir/tokenizer.json" "$dir/reference/tokenizer.json"
