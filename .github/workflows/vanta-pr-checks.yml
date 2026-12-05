@@ -30,7 +30,20 @@ jobs:
       - name: Run frontend tests
         run: npm --prefix frontend run test
       - name: Build frontend for production
+        env:
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:5000
+          NEXT_PUBLIC_SOCKET_URL: http://127.0.0.1:5000
         run: npm --prefix frontend run build
+      - name: Render actual suspended appeal page in isolated Chromium
+        run: node scripts/suspended-appeal-browser-ci.mjs
+      - name: Upload synthetic appeal screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: suspended-appeal-browser-screenshots
+          path: qa-appeal-screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
 
   backend-tests:
     name: Backend security regression tests
