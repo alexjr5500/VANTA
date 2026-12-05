@@ -357,6 +357,7 @@ class ComplianceService {
           id: true, deviceFingerprint: true, isTrusted: true, expiresAt: true,
           refreshExpiresAt: true, userAgent: true, ipAddress: true, lastActiveAt: true, createdAt: true,
         } },
+        { file: 'age_review_status.json', delegate: 'ageEligibilityReview', where: { userId }, select: { id: true, claimedDob: true, originalDob: true, status: true, createdAt: true, expiresAt: true, reviewedAt: true } },
         { file: 'consent_records.json', delegate: 'consentRecord', where: { userId } },
         { file: 'v_ai_conversations.json', delegate: 'vAiConversation', where: { userId, expiresAt: { gt: new Date() } }, include: { messages: { orderBy: { position: 'asc' } } } },
         { file: 'v_ai_memory.json', delegate: 'vAiMemoryNote', where: { userId, expiresAt: { gt: new Date() } } },
@@ -602,6 +603,7 @@ For questions about your data, contact privacy@vanta.app
           await tx.profile.deleteMany({ where: { userId } });
           await tx.photo.deleteMany({ where: { userId } });
           await tx.verificationRequest.deleteMany({ where: { userId } });
+          await tx.ageEligibilityReview.deleteMany({ where: { userId } });
           await tx.follow.deleteMany({ where: { OR: [{ followerId: userId }, { followingId: userId }] } });
           await tx.postLike.deleteMany({ where: { userId } });
           await tx.postComment.deleteMany({ where: { userId } });
