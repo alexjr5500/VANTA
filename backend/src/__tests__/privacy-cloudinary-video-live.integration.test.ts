@@ -63,22 +63,68 @@ suite('Synthetic Cloudinary video and HLS origin acceptance', () => {
       saveDerivative: async (_record, _kind, url) => { playlist = url; return true; },
     }, { cloudName: cloud!, explicit: (publicId, options) => cloudinary.uploader.explicit(publicId, { ...options, timeout: 45000 }) });
     if (!playlist) throw new Error('Managed HLS playlist not confirmed');
-    // prepareCloudinaryMedia verifies exact account, resource, type and public ID.
-    const read = await fetch(playlist, { redirect: 'error', signal: AbortSignal.timeout(10000) });
-    if (!read.ok || !(await read.text()).startsWith('#EXTM3U')) throw new Error('Managed HLS playlist unavailable before erasure');
-    console.log('Synthetic video and managed HLS playlist verified before deletion');
-    await eraseOwned();
-    await eraseOwned(); // idempotency; independent origin lookup
-    console.log('Synthetic video origin erasure and retry verified');
-    // Confirm one delivery edge, not global CDN propagation or backup removal.
-    let status = 0;
-    for (let i = 0; i < 8; i++) {
-      const response = await fetch(playlist, { redirect: 'error', signal: AbortSignal.timeout(8000), cache: 'no-store' });
-      status = response.status; await response.body?.cancel();
-      if (status === 404 || status === 410) break;
-      if (i < 7) await new Promise(resolve => setTimeout(resolve, 4000));
+    // Crawl only the generated asset's exact Cloudinary account and random ID.
+    // Check every playlist/segment discovered in this tiny fixture, including
+    // URI attributes (e.g. fMP4 initialization segments), plus original and thumbnail.
+    const safe = (value: string, base: string) => {
+      const u = new URL(value, base);
+      const decoded = decodeURIComponent(u.pathname);
+      if (u.protocol !== 'https:' || u.hostname !== 'res.cloudinary.com' ||
+          u.port || u.username || u.password || u.hash ||
+          !decoded.startsWith('/' + cloud + '/video/upload/') ||
+          !decoded.includes('privacy-qa-' + id.split('privacy-qa-')[1])) {
+        throw new Error('Unverified synthetic derivative URL');
+      }
+      return u.href;
+    };
+    const thumb = await cloudinary.uploader.explicit(id, {
+      resource_type: 'video', type: 'upload',
+      eager: [{ width: 160, height: 90, crop: 'fill', format: 'jpg' }],
+      eager_async: false, timeout: 30000,
+    });
+    const thumbUrl = thumb.eager?.[0]?.secure_url;
+    if (!thumbUrl || !uploaded.secure_url) throw new Error('Synthetic original or thumbnail missing');
+    const pending = [safe(playlist, playlist), safe(uploaded.secure_url, playlist), safe(thumbUrl, playlist)];
+    const verified = new Set<string>();
+    let manifests = 0, segments = 0;
+    while (pending.length) {
+      const url = pending.shift()!;
+      if (verified.has(url)) continue;
+      if (verified.size >= 32) throw new Error('Synthetic derivative inventory exceeds bound');
+      const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10000), cache: 'no-store' });
+      if (!response.ok) { await response.body?.cancel(); throw new Error('Synthetic derivative unavailable before erasure'); }
+      if (new URL(url).pathname.endsWith('.m3u8')) {
+        const data = await response.text();
+        if (data.length > 65536 || !data.startsWith('#EXTM3U')) throw new Error('Invalid synthetic playlist');
+        manifests++;
+        for (const line of data.split(/\r?\n/).map(x => x.trim()).filter(Boolean)) {
+          if (!line.startsWith('#')) pending.push(safe(line, url));
+          else for (const match of line.matchAll(/URI="([^"]+)"/g)) pending.push(safe(match[1], url));
+        }
+      } else {
+        if (/\.(ts|m4s|mp4|m4a)$/i.test(new URL(url).pathname) && url !== uploaded.secure_url) segments++;
+        await response.body?.cancel();
+      }
+      verified.add(url);
     }
-    if (status !== 404 && status !== 410) throw new Error('HLS delivery expiry not confirmed');
-    console.log('Synthetic HLS playlist delivery absence verified at test edge');
+    if (manifests < 2 || segments < 1) throw new Error('Synthetic HLS derivative inventory incomplete');
+    console.log('Synthetic video derivative inventory verified: ' + verified.size + ' URLs, ' + manifests + ' playlists, ' + segments + ' segments');
+    await eraseOwned();
+    await eraseOwned();
+    console.log('Synthetic video origin erasure and retry verified');
+    // Verify observed URLs at this delivery edge; no claim about other edges,
+    // provider backup versions or derivatives created outside the fixture.
+    let remaining = [...verified];
+    for (let i = 0; i < 8 && remaining.length; i++) {
+      const results = await Promise.all(remaining.map(async url => {
+        const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8000), cache: 'no-store' });
+        const status = response.status; await response.body?.cancel();
+        return status === 404 || status === 410 ? null : url;
+      }));
+      remaining = results.filter((url): url is string => url !== null);
+      if (remaining.length && i < 7) await new Promise(resolve => setTimeout(resolve, 4000));
+    }
+    if (remaining.length) throw new Error('HLS delivery expiry not confirmed for ' + remaining.length + ' synthetic URLs');
+    console.log('Synthetic HLS and thumbnail delivery absence verified for ' + verified.size + ' URLs at test edge');
   });
 });
