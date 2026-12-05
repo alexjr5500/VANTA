@@ -34,10 +34,13 @@ export async function sweepPrivacyRetention(now = new Date()) {
   // Missing files on ephemeral replicas do not prove physical erasure.
   let expiredExports = 0, failed = 0;
   if (process.env.VANTA_PRIVACY_EXPORT_SHARED_STORAGE === 'true') {
-    const root = path.resolve(__dirname, '../../exports');
+    const root = path.resolve(process.env.VANTA_PRIVACY_EXPORT_STORAGE_DIR || path.resolve(__dirname, '../../exports'));
+    // Require the shared archive directory to be present and canonical before
+    // accepting ENOENT as evidence that an individual archive is gone.
+    if (await fs.promises.realpath(root) !== root) throw new Error('Unsafe archive directory');
     const expired = await prisma.dataExportRequest.findMany({
       where: { expiresAt: { lte: now }, filePath: { not: null } },
-      select: { id: true, filePath: true }, orderBy: [{ expiresAt: 'asc' }, { id: 'asc' }], take: 50,
+      select: { id: true, filePath: true, updatedAt: true }, orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }], take: 50,
     });
     for (const item of expired) {
       try {
@@ -50,7 +53,15 @@ export async function sweepPrivacyRetention(now = new Date()) {
           data: { filePath: null, status: 'EXPIRED' },
         });
         expiredExports += result.count;
-      } catch { failed++; }
+      } catch {
+        failed++;
+        // Rotate failed rows to prevent one malformed archive from blocking
+        // the remainder of the bounded queue. Never discard its storage reference.
+        await prisma.dataExportRequest.updateMany({
+          where: { id: item.id, filePath: item.filePath, updatedAt: item.updatedAt, expiresAt: { lte: now } },
+          data: { updatedAt: now },
+        });
+      }
     }
   }
   const auth = await purgeExpiredAuthArtifacts(now);
