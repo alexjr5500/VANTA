@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { ownAgeReview, submitAgeReview, reviewUpload } from '../services/age-review.service';
 import { authenticate, checkLoginAttempts, rateLimiter, requirePermission, Permission } from '../security';
 import { prisma } from '../prisma';
 import {
@@ -77,6 +78,8 @@ router.post('/phone/verify-otp', rateLimiter.otp, phoneVerifyOTP);
 router.post('/logout', authenticate, logout);
 router.get('/me', authenticate, getMe);
 router.post('/age-declaration', authenticate, rateLimiter.createLimiter({ windowMs: 60_000, max: 3, failClosed: true, message: 'Try again in a minute.' }), declareAccountAge);
+router.get('/age-review', authenticate, ownAgeReview);
+router.post('/age-review', authenticate, rateLimiter.createLimiter({ windowMs: 60 * 60_000, max: 5, failClosed: true, message: 'Try again later.' }), reviewUpload, submitAgeReview);
 router.get('/sessions', authenticate, getSessions);
 router.delete('/sessions/:sessionId', authenticate, revokeSession);
 router.post('/sessions/revoke-all', authenticate, revokeAllSessions);

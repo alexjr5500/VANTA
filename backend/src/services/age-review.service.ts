@@ -1,0 +1,167 @@
+import { Request, Response, NextFunction } from 'express';
+import { randomBytes, randomUUID, createCipheriv, createDecipheriv } from 'crypto';
+import multer from 'multer';
+import sharp from 'sharp';
+import { prisma } from '../prisma';
+import { AuthenticatedRequest } from '../security';
+import { appendAuditLog } from '../security/auditLog';
+import { ageEligibility, parseBirthDate } from '../security/ageEligibility';
+
+const MAX_BYTES = 5 * 1024 * 1024;
+const RETENTION_MS = 7 * 86400_000;
+const RETRY_MS = 86400_000;
+const metadata = { id: true, status: true, createdAt: true, expiresAt: true, reviewedAt: true } as const;
+const pending = (now: Date) => ({ status: 'PENDING', expiresAt: { gt: now } });
+export function evidenceKey(): Buffer | null {
+  const key = process.env.VANTA_AGE_REVIEW_KEY;
+  return key && /^[a-fA-F0-9]{64}$/.test(key) ? Buffer.from(key, 'hex') : null;
+}
+export function ageReviewEnabled(): boolean {
+  return process.env.VANTA_AGE_REVIEW_ENABLED === 'true' && !!evidenceKey();
+}
+export function encryptAgeEvidence(bytes: Buffer, key: Buffer, context: string): Buffer {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  cipher.setAAD(Buffer.from(context));
+  const encrypted = Buffer.concat([cipher.update(bytes), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), encrypted]);
+}
+export function decryptAgeEvidence(bytes: Uint8Array, key: Buffer, context: string): Buffer {
+  const input = Buffer.from(bytes);
+  const decipher = createDecipheriv('aes-256-gcm', key, input.subarray(0, 12));
+  decipher.setAAD(Buffer.from(context));
+  decipher.setAuthTag(input.subarray(12, 28));
+  return Buffer.concat([decipher.update(input.subarray(28)), decipher.final()]);
+}
+export async function normalizeAgeEvidence(bytes: Buffer): Promise<Buffer> {
+  if (!bytes.length || bytes.length > MAX_BYTES) throw new Error('Invalid image size');
+  const raster = sharp(bytes, { limitInputPixels: 20_000_000, failOn: 'error' });
+  const info = await raster.metadata();
+  if (!['jpeg', 'png', 'webp'].includes(info.format || '') || (info.pages || 1) !== 1 || !info.width || !info.height || Math.min(info.width, info.height) < 240) throw new Error('Invalid image');
+  const result = await raster.rotate().resize({ width: 2200, height: 2200, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer();
+  if (result.length > MAX_BYTES) throw new Error('Image too large');
+  return result;
+}
+export function verifiedAdultDob(claimed: Date, value: unknown): Date | null {
+  const dob = parseBirthDate(value);
+  return dob && dob.getTime() === claimed.getTime() && ageEligibility(dob) === 'adult' ? dob : null;
+}
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BYTES, files: 2, fields: 2, parts: 5, fieldSize: 100 } }).fields([{ name: 'selfie', maxCount: 1 }, { name: 'identityDocument', maxCount: 1 }]);
+export function reviewUpload(req: Request, res: Response, next: NextFunction): void {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!ageReviewEnabled()) { res.status(503).json({ error: 'Secure age review is temporarily unavailable.' }); return; }
+  if (!req.is('multipart/form-data')) { res.status(415).json({ error: 'Submit two image files.' }); return; }
+  upload(req, res, err => {
+    if (err) { res.status(400).json({ error: 'Upload two JPEG, PNG or WebP images, each up to 5 MB.' }); return; }
+    next();
+  });
+}
+export async function sweepAgeReviews(): Promise<void> {
+  const now = new Date();
+  await prisma.ageEligibilityReview.updateMany({ where: { status: 'PENDING', expiresAt: { lte: now } }, data: { status: 'EXPIRED', selfie: null, identityDocument: null, viewedBy: null } });
+}
+function safeStatus(row: { status: string; expiresAt: Date } | null) {
+  return row && row.status === 'PENDING' && row.expiresAt <= new Date() ? { ...row, status: 'EXPIRED' } : row;
+}
+export async function ownAgeReview(req: AuthenticatedRequest, res: Response): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const row = await prisma.ageEligibilityReview.findUnique({ where: { userId: req.user!.userId }, select: metadata });
+    res.json({ enabled: ageReviewEnabled(), review: safeStatus(row) });
+  } catch { res.status(503).json({ error: 'Age review unavailable.' }); }
+}
+export async function submitAgeReview(req: AuthenticatedRequest, res: Response): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
+  const key = evidenceKey();
+  if (!ageReviewEnabled() || !key) { res.status(503).json({ error: 'Secure age review unavailable.' }); return; }
+  const userId = req.user!.userId;
+  const dob = parseBirthDate(req.body?.dateOfBirth);
+  const files = req.files as Record<string, Express.Multer.File[]> | undefined;
+  if (!dob || ageEligibility(dob) !== 'adult' || req.body?.acknowledged !== 'true' || !files?.selfie?.[0] || !files?.identityDocument?.[0]) {
+    res.status(400).json({ error: 'Provide your actual adult birth date, selfie, photo ID and acknowledgement.' }); return;
+  }
+  let selfie: Buffer, document: Buffer;
+  try {
+    selfie = await normalizeAgeEvidence(files.selfie[0].buffer);
+    document = await normalizeAgeEvidence(files.identityDocument[0].buffer);
+    if (selfie.equals(document)) throw new Error('Duplicate evidence');
+  } catch { res.status(400).json({ error: 'Provide two distinct, readable photo images.' }); return; }
+  try {
+    const result = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT 1::int FROM (SELECT pg_advisory_xact_lock(hashtext(${'age-review:' + userId})::bigint)) AS lock_row`;
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+      const user = await tx.user.findUnique({ where: { id: userId }, select: { dateOfBirth: true, status: true } });
+      if (!user || user.status !== 'ACTIVE' || !user.dateOfBirth || ageEligibility(user.dateOfBirth) !== 'underage') return null;
+      const now = new Date();
+      const existing = await tx.ageEligibilityReview.findUnique({ where: { userId }, select: metadata });
+      if (existing?.status === 'PENDING' && existing.expiresAt > now) return existing;
+      if (existing?.status === 'APPROVED' || (existing?.reviewedAt && now.getTime() - existing.reviewedAt.getTime() < RETRY_MS)) return null;
+      const id = randomUUID();
+      const data = { id, userId, claimedDob: dob, originalDob: user.dateOfBirth, status: 'PENDING', selfie: encryptAgeEvidence(selfie, key, id + ':selfie'), identityDocument: encryptAgeEvidence(document, key, id + ':id'), expiresAt: new Date(now.getTime() + RETENTION_MS), createdAt: now, viewedBy: null, reviewedBy: null, reviewedAt: null };
+      if (existing) await tx.ageEligibilityReview.delete({ where: { id: existing.id } });
+      const row = await tx.ageEligibilityReview.create({ data, select: metadata });
+      await appendAuditLog(tx, { userId, action: 'AGE_REVIEW_SUBMITTED', metadata: { reviewId: id } });
+      return row;
+    });
+    if (!result) { res.status(409).json({ error: 'Review unavailable for this account or retry interval.' }); return; }
+    res.status(201).json({ review: result });
+  } catch { res.status(503).json({ error: 'Could not securely submit review. Try again.' }); }
+}
+export async function adminAgeReviews(_req: AuthenticatedRequest, res: Response): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    if (!ageReviewEnabled()) { res.json({ enabled: false, reviews: [] }); return; }
+    const rows = await prisma.ageEligibilityReview.findMany({ where: { ...pending(new Date()), user: { status: 'ACTIVE' } }, orderBy: { createdAt: 'asc' }, take: 100, select: { ...metadata, claimedDob: true, user: { select: { id: true, username: true } } } });
+    res.json({ enabled: ageReviewEnabled(), reviews: rows });
+  } catch { res.status(503).json({ error: 'Review queue unavailable.' }); }
+}
+export async function adminAgeEvidence(req: AuthenticatedRequest, res: Response): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
+  const key = evidenceKey();
+  if (!ageReviewEnabled() || !key) { res.status(503).json({ error: 'Evidence unavailable.' }); return; }
+  try {
+    const evidence = await prisma.$transaction(async tx => {
+      const row = await tx.ageEligibilityReview.findFirst({ where: { id: req.params.id, ...pending(new Date()), user: { status: 'ACTIVE' } }, select: { id: true, selfie: true, identityDocument: true } });
+      if (!row?.selfie || !row.identityDocument) return null;
+      const selfie = decryptAgeEvidence(row.selfie, key, row.id + ':selfie').toString('base64');
+      const identityDocument = decryptAgeEvidence(row.identityDocument, key, row.id + ':id').toString('base64');
+      const changed = await tx.ageEligibilityReview.updateMany({ where: { id: row.id, ...pending(new Date()) }, data: { viewedBy: req.user!.userId } });
+      if (changed.count !== 1) return null;
+      await appendAuditLog(tx, { userId: req.user!.userId, action: 'AGE_REVIEW_EVIDENCE_VIEWED', metadata: { reviewId: row.id } });
+      return { selfie, identityDocument };
+    });
+    if (!evidence) { res.status(404).json({ error: 'Evidence unavailable.' }); return; }
+    res.json(evidence);
+  } catch { res.status(503).json({ error: 'Evidence unavailable.' }); }
+}
+export async function decideAgeReview(req: AuthenticatedRequest, res: Response): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!ageReviewEnabled()) { res.status(503).json({ error: 'Age review unavailable.' }); return; }
+  const decision = req.body?.decision;
+  const actor = req.user!.userId;
+  if (!['APPROVED', 'REJECTED'].includes(decision) || req.body?.confirmed !== true) { res.status(400).json({ error: 'Confirm the evidence review.' }); return; }
+  try {
+    const result = await prisma.$transaction(async tx => {
+      const target = await tx.ageEligibilityReview.findUnique({ where: { id: req.params.id }, select: { userId: true } });
+      if (!target) return false;
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${target.userId} FOR UPDATE`;
+      const row = await tx.ageEligibilityReview.findFirst({ where: { id: req.params.id, ...pending(new Date()), viewedBy: actor }, select: { id: true, userId: true, claimedDob: true, originalDob: true, user: { select: { status: true, dateOfBirth: true } } } });
+      if (!row || row.userId === actor || row.user.status !== 'ACTIVE' || row.user.dateOfBirth?.getTime() !== row.originalDob.getTime() || ageEligibility(row.originalDob) !== 'underage') return false;
+      const dob = decision === 'APPROVED' ? verifiedAdultDob(row.claimedDob, req.body?.verifiedDob) : null;
+      if (decision === 'APPROVED' && !dob) return false;
+      const now = new Date();
+      const updated = await tx.ageEligibilityReview.updateMany({ where: { id: row.id, ...pending(now), viewedBy: actor, selfie: { not: null }, identityDocument: { not: null } }, data: { status: decision, reviewedBy: actor, reviewedAt: now, selfie: null, identityDocument: null, viewedBy: null } });
+      if (updated.count !== 1) return false;
+      if (dob) {
+        const birthday = dob.toISOString().slice(5, 10);
+        const age = now.getUTCFullYear() - dob.getUTCFullYear() - (now.toISOString().slice(5, 10) < birthday ? 1 : 0);
+        const changed = await tx.user.updateMany({ where: { id: row.userId, status: 'ACTIVE', dateOfBirth: row.originalDob }, data: { dateOfBirth: dob, age } });
+        if (changed.count !== 1) throw new Error('Account changed');
+      }
+      await appendAuditLog(tx, { userId: actor, action: 'AGE_REVIEW_' + decision, metadata: { reviewId: row.id, targetUserId: row.userId } });
+      return true;
+    });
+    if (!result) { res.status(409).json({ error: 'Review changed, evidence was not opened, or the confirmed date is ineligible.' }); return; }
+    res.json({ status: decision });
+  } catch { res.status(503).json({ error: 'Could not finalize review.' }); }
+}

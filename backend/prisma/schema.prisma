@@ -191,6 +191,7 @@ model User {
 
   // Account moderation appeals (suspended / banned users)
   accountAppeals AccountAppeal[]
+  ageEligibilityReview AgeEligibilityReview?
 
   // Resumable (chunked) upload sessions
   uploadSessions UploadSession[]
@@ -4160,4 +4161,22 @@ model VAiMemoryNote {
   expiresAt DateTime
   @@index([userId, expiresAt])
   @@index([expiresAt])
+}
+
+model AgeEligibilityReview {
+  id               String    @id @default(cuid())
+  userId           String    @unique
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  claimedDob       DateTime
+  originalDob      DateTime
+  status           String    @default("PENDING")
+  selfie           Bytes?
+  identityDocument Bytes?
+  viewedBy         String?
+  reviewedBy       String?
+  reviewedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  expiresAt        DateTime
+
+  @@index([status, expiresAt])
 }

@@ -27,10 +27,11 @@ import {
   RefreshCw,
   RotateCcw,
 } from 'lucide-react';
+import AgeReviewQueue from '@/components/admin/AgeReviewQueue';
 import Button from '@/components/ui/Button';
 import { adminComplianceApi } from '@/lib/complianceApi';
 
-type AdminTab = 'overview' | 'reports' | 'appeals' | 'copyright' | 'child-safety' | 'audit-logs' | 'transparency' | 'policies';
+type AdminTab = 'overview' | 'reports' | 'appeals' | 'copyright' | 'child-safety' | 'age-reviews' | 'audit-logs' | 'transparency' | 'policies';
 
 export default function AdminCompliancePage() {
   const { token, user } = useAuth();
@@ -132,6 +133,7 @@ export default function AdminCompliancePage() {
     { id: 'reports', label: 'Reports', icon: AlertTriangle, description: 'User reports' },
     { id: 'appeals', label: 'Appeals', icon: FileText, description: 'User appeals' },
     { id: 'copyright', label: 'Copyright', icon: FileText, description: 'Copyright claims' },
+    { id: 'age-reviews', label: 'Age Reviews', icon: Lock, description: 'Private DOB reviews' },
     { id: 'child-safety', label: 'Child Safety', icon: Shield, description: 'Safety flags' },
     { id: 'audit-logs', label: 'Audit Logs', icon: Activity, description: 'Compliance audit trail' },
     { id: 'transparency', label: 'Transparency', icon: Globe, description: 'Transparency reports' },
@@ -205,6 +207,7 @@ export default function AdminCompliancePage() {
       case 'appeals': return renderAppeals();
       case 'copyright': return renderCopyright();
       case 'child-safety': return renderChildSafety();
+      case 'age-reviews': return token && user?.role !== 'MODERATOR' ? <AgeReviewQueue key={token} token={token} /> : null;
       case 'audit-logs': return user?.role === 'MODERATOR' ? null : renderAuditLogs();
       case 'transparency': return user?.role === 'MODERATOR' ? null : renderTransparency();
       case 'policies': return user?.role === 'MODERATOR' ? null : renderPolicies();
