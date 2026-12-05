@@ -19,7 +19,7 @@ export function useMonetizationAdmission(token: string | null | undefined, open:
     setResult(null);
     if (!open || !token) return;
     let active = true;
-    apiGet<unknown>('/api/wallets/shop-capabilities', token, { skipCache: true, noRetry: true })
+    apiGet<unknown>('/api/wallets/shop-capabilities', token, { skipCache: true })
       .then(data => { if (active) setResult({ token, status: admissionStatus(data) }); })
       .catch(() => { if (active) setResult({ token, status: 'unavailable' }); });
     return () => { active = false; };
