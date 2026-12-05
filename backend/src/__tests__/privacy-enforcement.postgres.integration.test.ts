@@ -163,6 +163,27 @@ suite('Privacy enforcement with actual PostgreSQL and local storage', () => {
       if (previousShared === undefined) delete process.env.VANTA_PRIVACY_EXPORT_SHARED_STORAGE; else process.env.VANTA_PRIVACY_EXPORT_SHARED_STORAGE = previousShared;
     }
   });
+  test('identity and video retention inventory distinguishes completed erasure accounts without deleting documents or media', async () => {
+    const { reviewRestrictedRetention } = await import('../services/privacy-retention-review.service');
+    const owner = await user(false);
+    const erasedOwner = await user(true);
+    const document = await image(owner, 'verification');
+    await db.propertyVerification.create({ data: { userId: owner, type: 'LANDLORD', status: 'EXPIRED', expiresAt: past, proofDocumentIds: JSON.stringify([document.id]) } });
+    const video = async (userId: string, hls: boolean) => {
+      const file = await image(userId, 'reel');
+      await db.uploadedFile.update({ where: { id: file.id }, data: { fileType: 'VIDEO', mimeType: 'video/mp4', hlsUrl: hls ? 'https://example.invalid/fixture.m3u8' : null } });
+      return file;
+    };
+    const active = await video(owner, false);
+    const erased = await video(erasedOwner, true);
+    const review = await reviewRestrictedRetention(now);
+    expect(review.identity).toMatchObject({ verificationFiles: 1, expiredPropertyVerifications: 1, deletionAuthorized: false });
+    expect(review.video).toMatchObject({ videos: 2, deletedAccountVideos: 1, deletedAccountDerivativeVideos: 1, deletionAuthorized: false });
+    for (const file of [document, active, erased]) {
+      expect(fs.existsSync(file.filePath)).toBe(true);
+      expect((await db.uploadedFile.findUniqueOrThrow({ where: { id: file.id } })).deletedAt).toBeNull();
+    }
+  });
   test('AI audience cache expires after the configured lifetime while held and saved AI records remain', async () => {
     const { purgeExpiredAudienceCache } = await import('../services/privacy-retention.service');
     const owner = await user(false);
