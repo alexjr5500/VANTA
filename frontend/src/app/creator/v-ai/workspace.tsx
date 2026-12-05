@@ -1,8 +1,10 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowUp, AudioLines, Copy, FileText, Globe, Image, Menu, Paperclip, Pencil, Plus, RotateCcw, Search, Sparkles, Square, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, AudioLines, Copy, FileText, Globe, Image, Menu, Mic, Paperclip, Pencil, Plus, RotateCcw, Search, Sparkles, Square, Trash2, X } from 'lucide-react';
 import { VAiFormattedText } from './format';
+import VAiVoiceWorkspace from './voice-workspace';
+import VAiDocumentWorkspace from './document-workspace';
 import { streamVAi, VAiRetryError, VAiRequestError } from '@/lib/vAiStream';
 import { recentVAiContext } from '@/lib/vAiContext';
 import { API_BASE_URL, authHeaders } from '@/lib/api';
@@ -23,7 +25,7 @@ const tools = [
 ];
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_FILES = 5;
-export default function VAiWorkspace({ token = '', inference = false, models = [], provider, images = false }: { token?: string; inference?: boolean; models?: string[]; provider?: 'groq' | 'openai'; images?: boolean }) {
+export default function VAiWorkspace({ token = '', inference = false, models = [], provider, images = false, voice = false, documents = false }: { token?: string; inference?: boolean; models?: string[]; provider?: 'groq' | 'openai'; images?: boolean; voice?:boolean; documents?:boolean }) {
   const groq = provider === 'groq';
   const [drafts, setDrafts] = useState<Draft[]>(() => [initialDraft()]);
   const [activeId, setActiveId] = useState(1);
@@ -34,6 +36,7 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
   const [model, setModel] = useState('auto');
   const [busy, setBusy] = useState(false);
   const [imageMode,setImageMode]=useState(false);
+  const [tool,setTool]=useState<'document'|'dictation'|'voice'|null>(null);
   const imageUrls=useRef(new Set<string>());
   useEffect(()=>{
     const visible=new Set(drafts.flatMap(d=>d.messages.flatMap(m=>m.imageUrl?[m.imageUrl]:[])));
@@ -184,10 +187,10 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
       <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-[var(--border)] bg-[var(--header-surface)] px-2">
         <Link href="/discover" aria-label="Back to Discover" className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-[var(--surface-hover)]"><ArrowLeft size={22}/></Link>
         <div className="flex min-w-0 flex-1 items-center gap-2"><Sparkles size={22} className="shrink-0 text-[#c9a227]"/><h1 className="truncate text-base font-semibold">V-Ai</h1><span className="text-xs text-[var(--text-secondary)]">Free</span></div>
-        <button ref={drawerToggle} type="button" aria-label="Open chat history" aria-expanded={showHistory} aria-controls={showHistory?'vai-history':undefined} className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-[var(--surface-hover)]" onClick={()=>setShowHistory(true)}><Menu size={22}/></button>
-        <button type="button" disabled={busy} aria-label="New chat" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[#c9a227] disabled:opacity-40" onClick={newChat}><Plus size={24}/></button>
+        <button ref={drawerToggle} type="button" aria-label="Open chat history" disabled={Boolean(tool)} aria-expanded={showHistory} aria-controls={showHistory?'vai-history':undefined} className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-[var(--surface-hover)]" onClick={()=>setShowHistory(true)}><Menu size={22}/></button>
+        <button type="button" disabled={busy||Boolean(tool)} aria-label="New chat" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[#c9a227] disabled:opacity-40" onClick={newChat}><Plus size={24}/></button>
       </header>
-      <div ref={messageArea} data-vai-message-scroll className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain" onScroll={e=>{const el=e.currentTarget;stickToBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<100;}}>
+      {tool ? <section className="min-h-0 flex-1 overflow-y-auto p-3" aria-label="V-Ai tool workspace"><button type="button" className="mb-3 flex min-h-11 items-center gap-2 text-sm" onClick={()=>setTool(null)}><ArrowLeft size={18}/> Back to chat</button>{tool==='document'?<VAiDocumentWorkspace token={token} provider="groq" initialOpen/>:<VAiVoiceWorkspace key={tool} token={token} provider="groq" initialOpen dictation={tool==='dictation'} onTranscript={text=>{patch({text:(draft.text+' '+text).trim().slice(0,3000)});setTool(null);}}/>}</section>:<><div ref={messageArea} data-vai-message-scroll className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain" onScroll={e=>{const el=e.currentTarget;stickToBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<100;}}>
         <div className="mx-auto flex min-h-full w-full max-w-[820px] flex-col px-4 py-5 sm:px-6">
           {!draft.messages.length ? <div className="flex flex-1 flex-col items-center justify-center py-5 text-center">
             <div className="mb-5 grid h-16 w-16 place-items-center rounded-3xl border border-[#c9a227]/30 bg-[#c9a227]/10"><Sparkles size={34} className="text-[#c9a227]"/></div>
@@ -208,20 +211,25 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
           {editId!==null&&<div className="mb-1 flex items-center justify-between text-xs text-[var(--text-secondary)]">Editing message<button type="button" className="min-h-10 text-[#c9a227]" onClick={()=>patch({text:'',editId:null})}>Cancel</button></div>}
           {images&&<div className="mb-1 flex items-center gap-2"><button type="button" disabled={busy} aria-pressed={imageMode} onClick={()=>{setImageMode(v=>!v);input.current?.focus();}} className={'flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm '+(imageMode?'bg-[#c9a227]/15 text-[#c9a227]':'text-[var(--text-secondary)]')}><Image size={18}/>{imageMode?'Image mode on':'Create image'}</button></div>}
           <div className="flex items-end gap-2 rounded-[24px] border border-[var(--border)] bg-[var(--surface-secondary)] p-2">
+            {documents&&<button type="button" disabled={busy||!inference} aria-label="Attach documents" onClick={()=>setTool('document')} className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--text-secondary)] disabled:opacity-40"><Plus size={22}/></button>}
             <textarea ref={input} rows={1} value={draft.text} maxLength={3000} aria-label="Message draft" placeholder={imageMode?'Describe your image…':'Ask V-Ai anything…'} disabled={busy||!inference} className="min-h-11 max-h-32 min-w-0 flex-1 resize-none bg-transparent px-3 py-3 text-base outline-none" onChange={e=>patch({text:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();void generate();}}}/>
-            {busy ? <button type="button" aria-label="Stop response" onClick={()=>activeStream.current?.abort()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black"><Square size={18}/></button> : <button type="button" aria-label="Send message" disabled={!inference||!draft.text.trim()} onClick={()=>void generate()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black disabled:opacity-35"><ArrowUp size={22}/></button>}
+            {voice&&!busy&&<button type="button" aria-label="Voice input" disabled={!inference} onClick={()=>setTool('dictation')} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[var(--text-secondary)]"><Mic size={20}/></button>}
+            {voice&&!busy&&!draft.text.trim()?<button type="button" aria-label="Voice conversation" disabled={!inference} onClick={()=>setTool('voice')} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black disabled:opacity-35"><AudioLines size={22}/></button>:busy ? <button type="button" aria-label="Stop response" onClick={()=>activeStream.current?.abort()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black"><Square size={18}/></button> : <button type="button" aria-label="Send message" disabled={!inference||!draft.text.trim()} onClick={()=>void generate()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black disabled:opacity-35"><ArrowUp size={22}/></button>}
           </div>
-          <p className="mt-1 text-center text-[11px] leading-4 text-[var(--text-secondary)]">Free text chat uses Groq · AI can make mistakes.</p>
-          {images&&<p className="text-center text-[11px] leading-4 text-[var(--text-secondary)]">Image prompts go to Cloudflare and safety checks use OpenAI. Save images before leaving.</p>}
-          <p className="text-center text-[11px] leading-4 text-[var(--text-secondary)]">Session only · Shared usage limits apply.</p>
+          <p className="mt-1 text-center text-[11px] leading-4 text-[var(--text-secondary)]">V-Ai can make mistakes.</p>
         </div>
-      </footer>
+      </footer></>}
       {showHistory&&<div className="absolute inset-0 z-30 flex"><button type="button" tabIndex={-1} aria-label="Dismiss chat history" className="absolute inset-0 bg-black/60" onClick={()=>setShowHistory(false)}/><aside ref={drawer} id="vai-history" role="dialog" aria-modal="true" aria-label="Conversation history" className="relative flex h-full w-[85%] max-w-[340px] flex-col border-r border-[var(--border)] bg-[var(--surface)] p-3" style={{paddingTop:'max(12px,var(--vanta-edge-safe-top,env(safe-area-inset-top,0px)))',paddingBottom:'max(12px,var(--vanta-visible-safe-bottom,env(safe-area-inset-bottom,0px)))'}}>
         <div className="flex items-center justify-between"><h2 className="font-semibold">Your chats</h2><button type="button" data-vanta-back-close aria-label="Close chat history" onClick={()=>setShowHistory(false)} className="grid h-11 w-11 place-items-center rounded-full"><X size={22}/></button></div>
         <button type="button" disabled={busy} className="mt-2 flex min-h-11 items-center gap-2 rounded-xl bg-[#c9a227]/15 px-3 text-sm text-[#c9a227] disabled:opacity-40" onClick={newChat}><Plus size={20}/>New chat</button>
         <label className="mt-3 flex items-center gap-2 rounded-xl border border-[var(--border)] px-3"><Search size={17}/><input type="search" aria-label="Search chat drafts" placeholder="Search chats" className="min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none" value={query} onChange={e=>setQuery(e.target.value)}/></label>
         <div className="mt-3 min-h-0 flex-1 overflow-y-auto">{matchingDrafts.length===0&&<p className="p-2 text-sm text-[var(--text-secondary)]">No matching chats.</p>}{matchingDrafts.map(d=><div key={d.id} className={'flex items-center rounded-xl '+(d.id===activeId?'bg-[var(--surface-secondary)]':'')}><button type="button" disabled={busy} aria-current={d.id===activeId?'true':undefined} className="min-h-12 min-w-0 flex-1 truncate px-3 text-left text-sm" onClick={()=>{setActiveId(d.id);setShowHistory(false);setNotice('');setPreview(false);}}>{title(d)}</button><button type="button" disabled={busy} aria-label={'Delete '+title(d)} className="grid min-h-11 min-w-11 place-items-center text-[var(--text-secondary)]" onClick={()=>remove(d.id)}><Trash2 size={16}/></button></div>)}</div>
-        <p className="mt-2 text-xs text-[var(--text-secondary)]">Chats are kept only in this session.</p>
+        <section aria-label="V-Ai privacy and usage" className="mt-2 space-y-1 border-t border-[var(--border)] pt-3 text-xs text-[var(--text-secondary)]">
+          <h3 className="font-medium text-[var(--text-primary)]">Privacy &amp; usage</h3>
+          <p>Text requests may be sent to Groq. Chats are kept only in this session. Shared free usage limits apply.</p>
+          {images&&<p>Image prompts go to Cloudflare and safety checks use OpenAI. Save images before leaving.</p>}
+          <Link href="/privacy-center?tab=consent" className="inline-flex min-h-11 items-center text-[#c9a227] underline">Manage AI consent</Link>
+        </section>
       </aside></div>}
     </div>
   );

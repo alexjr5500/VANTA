@@ -43,15 +43,21 @@
   },
   "overrides": {
     "postcss": "^8.5.32",
-    "cross-spawn": "7.1.0",
+    "cross-spawn": "7.1.2",
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.8"
+      "minimatch": "11.0.10"
     },
     "engine.io-client": {
       "ws": "8.23.1"
     },
     "webpack-bundle-analyzer": {
       "ws": "7.5.14"
+    },
+    "eslint": {
+      "file-entry-cache": "8.0.0"
+    },
+    "file-entry-cache": {
+      "flat-cache": "4.0.1"
     }
   }
 }

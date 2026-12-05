@@ -35,7 +35,7 @@ export async function authorizeVAi(req: AuthRequest, res: Response): Promise<boo
 import { liveConfig, LIVE_VOICES, LIVE_SECONDS } from '../ai/v-ai-live';
 import { voiceConfig } from '../ai/v-ai-voice';
 import { researchConfig } from '../ai/v-ai-research';
-import { documentsEnabled } from '../ai/v-ai-document';
+import { documentsEnabled, groqDocumentsEnabled } from '../ai/v-ai-document';
 import { imageConfig } from '../ai/v-ai-image';
 import { historyEnabled } from '../ai/v-ai-history';
 import { inferenceConfig, permittedChat } from '../ai/v-ai-provider';
@@ -46,12 +46,12 @@ export async function getVAiAccess(req: AuthRequest, res: Response): Promise<voi
   const candidateImages = imageConfig();
   const images = groq && candidateImages?.provider !== 'cloudflare' ? null : candidateImages;
   const research = groq ? null : researchConfig();
-  const voice = groq ? null : voiceConfig();
+  const voice = voiceConfig();
   const live = groq ? null : liveConfig();
   let consentGranted = false;
   if (config) {
     try { consentGranted = await permittedChat(req.user!.userId); }
     catch { res.status(503).json({error:'V-Ai consent could not be verified'}); return; }
   }
-  res.json(config ? { allowed: true, mode: 'chat', inference: true, provider: config.provider, consentGranted, models: ['auto', ...(config.reasoning ? ['reasoning'] : [])], ...(historyEnabled() ? { history: true } : {}), ...(live ? { liveVoice: true, liveVoices: LIVE_VOICES, liveSeconds: LIVE_SECONDS } : {}), ...(voice ? { voice: true } : {}), ...(research ? { webResearch: true, deepResearch: Boolean(research.deepModel) } : {}), ...(!groq && documentsEnabled() ? { documents: true } : {}), ...(images ? { images: true, imageEditing: images.edit, imageProvider: images.provider } : {}) } : { allowed: true, mode: 'preview', inference: false });
+  res.json(config ? { allowed: true, mode: 'chat', inference: true, provider: config.provider, consentGranted, models: ['auto', ...(config.reasoning ? ['reasoning'] : [])], ...(historyEnabled() ? { history: true } : {}), ...(live ? { liveVoice: true, liveVoices: LIVE_VOICES, liveSeconds: LIVE_SECONDS } : {}), ...(voice ? { voice: true } : {}), ...(research ? { webResearch: true, deepResearch: Boolean(research.deepModel) } : {}), ...(documentsEnabled() && (!groq || groqDocumentsEnabled()) ? { documents: true } : {}), ...(images ? { images: true, imageEditing: images.edit, imageProvider: images.provider } : {}) } : { allowed: true, mode: 'preview', inference: false });
 }
