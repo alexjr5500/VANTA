@@ -1,5 +1,6 @@
 import { setContentSensitivity } from '../controllers/sensitive-content.controller';
 import { Router } from 'express';
+import { adminAgeReviews, adminAgeEvidence, decideAgeReview } from '../services/age-review.service';
 import { getWiseSandboxPayoutQuote,wiseSandboxEnabled } from '../services/wise-payout-quote.service';
 import { financeLimits } from '../services/finance-admission.service';
 import { paystackMode } from '../services/paystack-provider.service';
@@ -264,6 +265,9 @@ router.post('/users/verification/remove', requirePermission(Permission.MANAGE_VE
 
 // Appeal review (admin-only). Decisions persist to the database; approval
 // restores an account only when the admin explicitly requests it.
+router.get('/age-reviews', requirePermission(Permission.MANAGE_VERIFICATION), adminAgeReviews);
+router.post('/age-reviews/:id/evidence', requirePermission(Permission.MANAGE_VERIFICATION), rateLimiter.createLimiter({ windowMs: 60_000, max: 20, failClosed: true, message: 'Try again later.' }), adminAgeEvidence);
+router.post('/age-reviews/:id/decision', requirePermission(Permission.MANAGE_VERIFICATION), rateLimiter.createLimiter({ windowMs: 60_000, max: 10, failClosed: true, message: 'Try again later.' }), decideAgeReview);
 router.get('/appeals', requirePermission(Permission.VIEW_REPORTS), getAppeals);
 router.get('/appeals/user/:userId', requirePermission(Permission.VIEW_REPORTS), getAppealsForUser);
 router.post('/appeals/:appealId/under-review', requirePermission(Permission.RESOLVE_REPORTS), reviewAppealStatus);
