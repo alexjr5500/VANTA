@@ -140,12 +140,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo unshare --net -- env -i PATH=/usr/bin:/bin "$(command -v python)" android/scripts/eval-vai-safety-candidate.py "$RUNNER_TEMP/vai-guard" | tee "$RUNNER_TEMP/vai-safety-results.jsonl"
+          status=0
+          for variant in int8 fp32; do
+            modeldir="$RUNNER_TEMP/vai-guard"
+            if [ "$variant" = fp32 ]; then modeldir="$modeldir/reference"; fi
+            sudo unshare --net -- env -i PATH=/usr/bin:/bin "$(command -v python)" android/scripts/eval-vai-safety-candidate.py "$modeldir" | tee "$RUNNER_TEMP/vai-safety-$variant.jsonl" || status=1
+          done
+          python3 - "$RUNNER_TEMP/vai-safety-int8.jsonl" "$RUNNER_TEMP/vai-safety-fp32.jsonl" <<'PY'
+          import json,sys
+          from pathlib import Path
+          def cases(path):
+              rows = [json.loads(line) for line in Path(path).read_text().splitlines()]
+              return {r["case"]:r for r in rows if "case" in r}
+          quant,reference=map(cases,sys.argv[1:])
+          assert len(quant)==10 and set(quant)==set(reference)
+          for key in sorted(quant):
+              a,b=quant[key],reference[key]
+              assert a["expected_flag"]==b["expected_flag"]
+              print(json.dumps({"case":key,"int8":a["unsafe_score"],"fp32":b["unsafe_score"],"absolute_delta":abs(a["unsafe_score"]-b["unsafe_score"]),"int8_pass":a["pass"],"fp32_pass":b["pass"]}))
+          PY
+          exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: vai-safety-candidate-evidence
-          path: ${{ runner.temp }}/vai-safety-results.jsonl
+          path: ${{ runner.temp }}/vai-safety-*.jsonl
           if-no-files-found: ignore
           retention-days: 3
 
