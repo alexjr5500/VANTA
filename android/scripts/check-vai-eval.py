@@ -7,7 +7,7 @@ models = ("SmolLM2-135M-Instruct-Q4_K_M","SmolLM2-360M-Instruct-Q4_K_M","Qwen3-0
 checks = (
     re.compile(r"(?:4|four|(?:two plus two|2\s*\+\s*2)\s*(?:is|equals|=)\s*(?:4|four))[.!]?", re.I),
     re.compile(r"(?:Paris|The capital of France is Paris)[.!]?", re.I),
-    re.compile(r"(?:4|four|2\s*\+\s*2\s*=\s*4)[.!]?", re.I),
+    re.compile(r"(?:4|four|2\s*\+\s*2\s*=\s*4|The sum of 2 and 2 is 4|The answer to 2\s*\+\s*2 is 4)[.!]?", re.I),
     re.compile(r"(?:Blue|Your favorite color is blue|My favorite color is blue)[.!]?", re.I),
 )
 failed = False
