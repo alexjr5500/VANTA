@@ -222,7 +222,7 @@ export default function HomePage() {
   }, [fetchFeed, sectionReady, token]);
   useEffect(() => { const on = () => setOnline(true); const off = () => setOnline(false); setOnline(navigator.onLine); addEventListener('online', on); addEventListener('offline', off); return () => { removeEventListener('online', on); removeEventListener('offline', off); }; }, []);
   useEffect(() => {
-    if (!token) return;
+    if (!token || user?.status === 'SUSPENDED') return;
     const socket = createSocket(token, 'home-social');
     const update = (data: any) => setItems(previous => previous.map(item => item.id === data.postId ? {
       ...item,
@@ -235,7 +235,7 @@ export default function HomePage() {
     } : item));
     socket.on('social:post-updated', update); socket.on('social:comment-created', update); socket.connect();
     return () => { socket.off('social:post-updated', update); socket.off('social:comment-created', update); socket.disconnect(); };
-  }, [token, user?.id]);
+  }, [token, user?.id, user?.status]);
   useEffect(() => {
     if (!token) { setLive([]); return; }
     // Clear previous account's discovery data, then refresh only while visible/online.

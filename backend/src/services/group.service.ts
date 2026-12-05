@@ -432,11 +432,12 @@ export class GroupService {
     return chatService.sendMessage(conversationId, authorId, content);
   }
 
-  async getMessages(groupId: string, requesterId?: string, cursor?: string, limit: number = 50) {
+  async getMessages(groupId: string, requesterId?: string, cursor?: string, limit: number = 50, readOnly = false) {
     if (!requesterId) throw new Error("Please sign in to continue");
     const member = await prisma.groupMember.findUnique({ where: { groupId_userId: { groupId, userId: requesterId } }, select: { id: true } });
     if (!member) throw new Error("Not a member of this group");
-    const conversationId = await this.ensureConversation(groupId);
+    const conversationId = readOnly ? (await prisma.group.findUnique({ where: { id: groupId }, select: { conversationId: true } }))?.conversationId : await this.ensureConversation(groupId);
+    if (!conversationId) throw new Error('No existing conversation');
     return chatService.getMessages(conversationId, requesterId, limit, cursor);
   }
 

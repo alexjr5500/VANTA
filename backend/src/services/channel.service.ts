@@ -317,11 +317,12 @@ export class ChannelService {
     return chatService.sendMessage(conversationId, authorId, content);
   }
 
-  async getMessages(channelId: string, requesterId?: string, cursor?: string, limit: number = 50) {
+  async getMessages(channelId: string, requesterId?: string, cursor?: string, limit: number = 50, readOnly = false) {
     if (!requesterId) throw new Error("Please sign in to continue");
     const member = await prisma.channelMember.findUnique({ where: { channelId_userId: { channelId, userId: requesterId } }, select: { id: true } });
     if (!member) throw new Error("Not a member of this channel");
-    const conversationId = await this.ensureConversation(channelId);
+    const conversationId = readOnly ? (await prisma.channel.findUnique({ where: { id: channelId }, select: { conversationId: true } }))?.conversationId : await this.ensureConversation(channelId);
+    if (!conversationId) throw new Error('No existing conversation');
     return chatService.getMessages(conversationId, requesterId, limit, cursor);
   }
 

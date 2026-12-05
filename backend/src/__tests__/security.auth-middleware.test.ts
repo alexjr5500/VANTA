@@ -165,6 +165,20 @@ describe('canonical authenticate', () => {
     expect(next).toHaveBeenCalled();
   });
 
+  test('restores write permission after an administrator lifts a suspension', async () => {
+    const req = mockReq();
+    req.headers.authorization = 'Bearer valid.token';
+    req.method = 'POST';
+    req.path = '/api/feed';
+    (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce({ ...activeUser, status: 'SUSPENDED' }).mockResolvedValueOnce(activeUser);
+    const blocked = mockRes();
+    await authenticate(req, blocked, jest.fn());
+    expect(blocked.status).toHaveBeenCalledWith(403);
+    const next = jest.fn();
+    await authenticate({ ...req }, mockRes(), next);
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
   test('does not restore a ban or future suspension', async () => {
     for (const account of [
       { ...activeUser, status: 'BANNED', suspendedUntil: new Date(Date.now() - 1_000) },

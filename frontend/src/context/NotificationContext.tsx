@@ -143,7 +143,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     socket.on('notifications_read', onRead);
     socket.on('notification_deleted', onDeleted);
     socket.on('profile_updated', onProfileUpdated);
-    socket.connect();
+    if (user?.status !== 'SUSPENDED') socket.connect();
     return () => {
       disposed = true;
       window.removeEventListener('focus', automaticRefresh);
@@ -158,7 +158,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       socket.off('profile_updated', onProfileUpdated);
       socket.disconnect();
     };
-  }, [reconcileUnreadCount, token, userId, scope]);
+  }, [reconcileUnreadCount, token, userId, scope, user?.status]);
 
   const value = useMemo<NotificationContextValue>(() => ({
     unreadCount,

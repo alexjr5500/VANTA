@@ -64,7 +64,7 @@ export function ChatUnreadProvider({ children }: { children: React.ReactNode }) 
     const onChatUnreadCount = ({ count }: { count: number }) => { if (currentScope.current === scope) setChatUnreadCount(safeCount(count)); };
     socket.on('connect', onFocus);
     socket.on('chat_unread_count', onChatUnreadCount);
-    socket.connect();
+    if (user?.status !== 'SUSPENDED') socket.connect();
 
     return () => {
       window.removeEventListener('focus', onFocus);
@@ -74,7 +74,7 @@ export function ChatUnreadProvider({ children }: { children: React.ReactNode }) 
       socket.off('chat_unread_count', onChatUnreadCount);
       socket.disconnect();
     };
-  }, [refreshChatUnread, token, userId]);
+  }, [refreshChatUnread, token, userId, user?.status]);
 
   const value = useMemo<ChatUnreadContextValue>(() => ({
     chatUnreadCount,

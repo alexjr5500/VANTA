@@ -84,13 +84,13 @@ function SuspendedContent() {
     <main className="min-h-dvh bg-[var(--background)] text-[var(--text-primary)] pb-[env(safe-area-inset-bottom)]">
       <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-[var(--border)] bg-[var(--background)] px-4 py-3 pt-[max(12px,env(safe-area-inset-top))]">
         {user?.status === 'SUSPENDED' && user.ageEligibility === 'adult' && <button type="button" aria-label="Back to VANTA" onClick={() => router.replace('/reels')} className="grid h-10 w-10 place-items-center"><ArrowLeft size={20} /></button>}
-        <h1 className="text-base font-semibold">Account appeal</h1>
+        <span className="text-base font-semibold">Account appeal</span>
       </header>
       <AccountNoticeShell
         eyebrow="VANTA · Account notice"
         icon={<ShieldAlert size={26} />}
         title={restored ? 'Account restored' : loading ? 'Checking account status' : account && account.status !== 'SUSPENDED' ? 'Account status changed' : 'Account Suspended'}
-        description={restored ? 'Your account is active. Returning to VANTA…' : account && account.status !== 'SUSPENDED' ? 'Verify your current account status before continuing.' : 'Your account is restricted. If you believe this decision was made in error, you can submit an appeal.'}
+        description={restored ? 'Your account is active. Returning to VANTA…' : account && account.status !== 'SUSPENDED' ? 'Verify your current account status before continuing.' : 'You can browse VANTA while suspended, but cannot participate or change your account. If you believe the decision is incorrect, you can appeal.'}
       >
         {loading ? (
           <CenteredSpinner label="Loading your notice…" />
@@ -106,7 +106,7 @@ function SuspendedContent() {
         ) : (
           <NoticeRows
             rows={[
-              { label: 'Account', value: <strong className="text-white">@{account?.username || user?.username || '—'}</strong> },
+              { label: 'Account', value: <strong className="text-[var(--text-primary)]">@{account?.username || user?.username || '—'}</strong> },
               account?.suspendedReason ? { label: 'Reason', value: account.suspendedReason } : null,
               account?.suspendedAt ? { label: 'Suspended', value: timeAgoShort(account.suspendedAt) } : null,
               {
@@ -134,12 +134,12 @@ function SuspendedContent() {
           type="button"
           onClick={() => void handleSignOut()}
           disabled={signingOut}
-          className="mt-3 inline-flex items-center gap-2 rounded-2xl border border-white/15 px-5 py-2.5 text-sm font-semibold text-white/80 transition-colors hover:bg-white/5 disabled:opacity-50"
+          className="mt-3 inline-flex items-center gap-2 rounded-2xl border border-[var(--border)] px-5 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:bg-white/5 disabled:opacity-50"
         >
           {signingOut ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <LogOut size={15} aria-hidden />}
           Sign out
         </button>
-        <button type="button" onClick={() => void load()} disabled={loading} className="ml-3 mt-3 inline-flex items-center gap-2 px-3 py-2.5 text-sm font-medium text-white/80 disabled:opacity-50"><RefreshCw size={15} aria-hidden /> Check status</button>
+        <button type="button" onClick={() => void load()} disabled={loading} className="ml-3 mt-3 inline-flex items-center gap-2 px-3 py-2.5 text-sm font-medium text-[var(--text-primary)] disabled:opacity-50"><RefreshCw size={15} aria-hidden /> Check status</button>
         {user?.status === 'SUSPENDED' && user.ageEligibility === 'adult' && (
           <button type="button" onClick={() => router.push('/reels')} className="mt-3 block text-sm font-semibold underline">
             Continue browsing in read-only mode
