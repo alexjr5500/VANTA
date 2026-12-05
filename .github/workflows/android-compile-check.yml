@@ -41,7 +41,7 @@ jobs:
 
       - name: Compile debug-only local model setup
         working-directory: android
-        run: gradle --no-daemon --stacktrace :app:compileDebugKotlin :app:processDebugResources
+        run: gradle --no-daemon --stacktrace :app:compileDebugKotlin :app:processDebugResources :app:testDebugUnitTest
 
   android-vai-native-prototype:
     name: Build ARM64 offline inference prototype
