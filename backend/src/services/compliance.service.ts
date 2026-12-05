@@ -595,6 +595,7 @@ For questions about your data, contact privacy@vanta.app
             OR EXISTS (SELECT 1 FROM "Report" WHERE "targetId"=${userId} OR "reporterId"=${userId})
             OR EXISTS (SELECT 1 FROM "VerificationRequest" WHERE "userId"=${userId})
             OR EXISTS (SELECT 1 FROM "PropertyVerification" WHERE "userId"=${userId})
+            OR EXISTS (SELECT 1 FROM "UploadedFile" WHERE "userId"=${userId} AND (category='verification' OR "recordType" IN ('VerificationRequest','PropertyVerification')))
           ) AS held
         `;
         if (hold?.held !== false) {
