@@ -6,6 +6,7 @@ import { VAiFormattedText } from './format';
 import VAiVoiceWorkspace from './voice-workspace';
 import VAiDocumentWorkspace from './document-workspace';
 import { streamVAi, VAiRetryError, VAiRequestError } from '@/lib/vAiStream';
+import { recentVAiContext } from '@/lib/vAiContext';
 import { API_BASE_URL, authHeaders } from '@/lib/api';
 import { imagePromptFromMessage, requestVAiImage } from '@/lib/vAiImage';
 
@@ -153,8 +154,14 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
       }
       history.push({ id: nextMessageId.current++, text: draft.text, role: 'user', attachmentNames: [] });
     }
-    if (groq && new TextEncoder().encode(JSON.stringify(history.filter(m => !m.imageTurn && m.text.trim() && m.status !== 'interrupted').map(m => ({role:m.role ?? 'user',content:m.text})))).length > 3000) { setNotice('Free chat context limit reached. Start a new chat.'); return; }
-    if (history.some(m => m.text.length > 20000) || history.length > 31 || history.reduce((sum,m) => sum + m.text.length,0) > 32000) { setNotice('Chat context limit reached. Start a new chat.'); return; }
+    const full = history.filter(m => !m.imageTurn && m.text.trim() && m.status !== 'interrupted').map(m => ({ role: m.role ?? 'user', content: m.text }));
+    let payload = full;
+    if (groq) {
+      const windowed = recentVAiContext(full);
+      if (!windowed) { setNotice('That message is too long for free chat. Shorten it and try again.'); return; }
+      payload = windowed;
+      if (payload.some(m => m.content.length > 20000) || payload.reduce((sum,m) => sum + m.content.length,0) > 32000) { setNotice('Chat context limit reached. Start a new chat.'); return; }
+    } else if (history.some(m => m.text.length > 20000) || history.length > 31 || history.reduce((sum,m) => sum + m.text.length,0) > 32000) { setNotice('Chat context limit reached. Start a new chat.'); return; }
     stickToBottom.current = true;
     const chatId = draft.id;
     const assistantId = nextMessageId.current++;
@@ -164,7 +171,7 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
     patch({ messages: [...history, { id: assistantId, text: '', role: 'assistant', status: 'streaming', attachmentNames: [] }], text: '', editId: null });
     const update = (change: (m: PreviewMessage) => PreviewMessage) => setDrafts(old => old.map(d => d.id === chatId ? { ...d, messages: d.messages.map(m => m.id === assistantId ? change(m) : m) } : d));
     try {
-      await streamVAi(token, model, history.filter(m => !m.imageTurn && m.text.trim() && m.status !== 'interrupted').map(m => ({ role: m.role ?? 'user', content: m.text })), controller.signal, text => update(m => ({...m, text: m.text + text})));
+      await streamVAi(token, model, payload, controller.signal, text => update(m => ({...m, text: m.text + text})));
       update(m => ({...m, status:'complete'}));
     } catch (error) {
       if (groq && (error instanceof VAiRetryError || error instanceof VAiRequestError)) {
