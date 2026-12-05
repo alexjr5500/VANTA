@@ -143,7 +143,9 @@ suite('Privacy enforcement with actual PostgreSQL and local storage', () => {
       const current = await db.dataExportRequest.create({ data: { userId: owner, filePath: currentPath, status: 'COMPLETED', expiresAt: future } });
       const missing = await db.dataExportRequest.create({ data: { userId: owner, filePath: missingPath, status: 'COMPLETED', expiresAt: past } });
       const invalid = await db.dataExportRequest.create({ data: { userId: owner, filePath: unrelated, status: 'COMPLETED', expiresAt: past, updatedAt: past } });
-      expect(await retention(now)).toMatchObject({ exports: 2, failed: 1, exportsEnabled: true });
+      const alias = await db.dataExportRequest.create({ data: { userId: owner, filePath: currentPath, status: 'COMPLETED', expiresAt: past, updatedAt: past } });
+      expect(await retention(now)).toMatchObject({ exports: 2, failed: 2, exportsEnabled: true });
+      expect(await db.dataExportRequest.findUnique({ where: { id: alias.id } })).toMatchObject({ filePath: currentPath, updatedAt: now });
       expect(fs.existsSync(expiredPath)).toBe(false);
       expect(fs.existsSync(currentPath)).toBe(true);
       expect(fs.existsSync(unrelated)).toBe(true);
