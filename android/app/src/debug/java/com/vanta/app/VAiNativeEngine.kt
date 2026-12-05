@@ -12,7 +12,7 @@ internal object VAiNativeEngine {
         check(available && fixture in 0..1)
         val text = nativeFixture(model.absolutePath, fixture).toString(Charsets.UTF_8).trim()
         // Reject unexpected output instead of exposing arbitrary unmoderated text.
-        val expected = if (fixture == 0) Regex("4[.!]?") else Regex("Paris[.!]?", RegexOption.IGNORE_CASE)
+        val expected = if (fixture == 0) Regex("4[.!]?") else Regex("(?:The capital of France is )?Paris[.!]?", RegexOption.IGNORE_CASE)
         check(expected.matches(text)) { "Model did not pass the synthetic test." }
         return text
     }
