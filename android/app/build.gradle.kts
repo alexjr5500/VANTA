@@ -153,6 +153,7 @@ if (vaiNativePrototype) {
 dependencies {
     implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.webkit:webkit:1.12.1")
+    testImplementation("junit:junit:4.13.2")
     // CallStyle requires AndroidX Core 1.10+; do not rely on the browser transitive dependency.
     implementation("androidx.core:core:1.15.0")
     implementation(platform("com.google.firebase:firebase-bom:34.5.0"))
