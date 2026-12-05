@@ -89,6 +89,8 @@ android {
     namespace = "com.vanta.app"
     compileSdk = 36
     if (vaiNativePrototype) {
+        sourceSets.getByName("debug").assets.srcDir(layout.buildDirectory.dir("generated/vai-assets"))
+        androidResources { noCompress += "gguf" }
         ndkVersion = "28.2.13676358"
         externalNativeBuild { cmake { path = file("src/debug/cpp/CMakeLists.txt"); version = "3.22.1" } }
     }
