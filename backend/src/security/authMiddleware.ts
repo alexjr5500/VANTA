@@ -125,10 +125,7 @@ export async function authenticate(req: AuthenticatedRequest, res: Response, nex
             return;
           }
         }
-        await prisma.session.update({
-          where: { id: session.id },
-          data: { lastActiveAt: new Date() },
-        });
+        // Keep restricted HTTP sessions valid without advancing activity.
         req.user = {
           userId: decoded.userId,
           role: parseRole(user.role),

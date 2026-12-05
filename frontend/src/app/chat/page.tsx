@@ -4233,6 +4233,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     onClick={e => mentions.syncCaret(e.currentTarget)}
                     onKeyUp={e => mentions.syncCaret(e.currentTarget)}
                     onChange={e => {
+                      if (blockSuspendedAction()) return;
                       setMessageInput(e.target.value);
                       mentions.syncCaret(e.currentTarget);
                       // Auto-expand vertically up to a sensible max height, then

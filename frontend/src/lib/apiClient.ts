@@ -1,4 +1,4 @@
-import { isInteractiveMutation, reportSuspendedMutation } from './suspensionActions';
+import { isInteractiveMutation, isPassiveSuspensionMutation, isSuspendedSession, reportSuspendedMutation } from './suspensionActions';
 import { API_BASE_URL, authHeaders, ApiError, type ApiResponse } from './api';
 
 // In-memory request cache for GET requests
@@ -89,6 +89,10 @@ const makeRequestInternal = async <T>(
     noRetry?: boolean;
   } = {}
 ): Promise<T> => {
+  if (isSuspendedSession(options.token) && isPassiveSuspensionMutation(method, path)) {
+    // Do not claim a passive mutation succeeded or open a dialog.
+    throw new ApiError(403, 'Account suspended', { code: 'ACCOUNT_SUSPENDED', accountStatus: 'SUSPENDED' });
+  }
   const url = `${API_BASE_URL}${path}`;
   const interactive = typeof navigator !== 'undefined' && navigator.userActivation?.isActive === true && isInteractiveMutation(method, path);
   const bodyStr = options.body ? JSON.stringify(options.body) : undefined;

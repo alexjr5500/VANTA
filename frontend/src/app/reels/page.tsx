@@ -375,7 +375,7 @@ export default function ReelsPage() {
 
   // Count only real playing time, never a buffering or blocked video.
   useEffect(() => {
-    if (!token || !activeId || playingId !== activeId || !shouldPlay || viewed.current.has(activeId)) return;
+    if (user?.status === 'SUSPENDED' || !token || !activeId || playingId !== activeId || !shouldPlay || viewed.current.has(activeId)) return;
     const timer = window.setTimeout(() => {
       const video = videos.current[activeId];
       if (!video || video.paused || document.hidden || playbackIntent.current.id !== activeId || !playbackIntent.current.play) return;
@@ -385,7 +385,7 @@ export default function ReelsPage() {
         .catch(() => viewed.current.delete(activeId));
     }, 2000);
     return () => window.clearTimeout(timer);
-  }, [activeId, playingId, shouldPlay, token]);
+  }, [activeId, playingId, shouldPlay, token, user?.status]);
 
   useEffect(() => () => {
     playbackIntent.current.play = false;

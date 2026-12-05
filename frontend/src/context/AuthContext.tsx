@@ -7,6 +7,7 @@ import { authGetMe, authRefreshToken, authLogout } from '@/lib/authApi';
 import type { AuthUser } from '@/lib/authApi';
 import { ApiError } from '@/lib/api';
 import { apiGet, invalidateCache } from '@/lib/apiClient';
+import { disconnectAllSockets } from '@/lib/socketClient';
 import { unregisterDeviceByToken } from '@/lib/pushApi';
 import { unsubscribeAndUnregister } from '@/lib/pushClient';
 import { emitProfileMediaUpdate, versionMediaUrl } from '@/lib/profileMedia';
@@ -459,6 +460,34 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       window.removeEventListener('focus', recoverPersistedSession);
     };
   }, [refreshAccessToken]);
+
+  // Refresh moderation state independently of token rotation.
+  useEffect(() => {
+    if (!token) return;
+    let checking = false;
+    const check = () => {
+      if (checking || document.hidden || !navigator.onLine) return;
+      checking = true;
+      void revalidateAccount().catch(() => {}).finally(() => { checking = false; });
+    };
+    const restricted = (event: Event) => {
+      if ((event as CustomEvent<{ token?: string }>).detail?.token === tokenRef.current) check();
+    };
+    const timer = window.setInterval(check, 30000);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('vanta-auth-restricted', restricted);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('vanta-auth-restricted', restricted);
+    };
+  }, [token, revalidateAccount]);
+
+  useEffect(() => {
+    if (user?.status === 'SUSPENDED') disconnectAllSockets();
+  }, [user?.status]);
 
   // Set up token refresh interval
   useEffect(() => {

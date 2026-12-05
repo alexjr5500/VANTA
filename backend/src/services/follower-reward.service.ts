@@ -641,6 +641,12 @@ private async attemptClaim(campaignId: string, claimantId: string): Promise<any>
     return prisma.$transaction(async (tx) => {
       const campaign = await tx.followerRewardCampaign.findUnique({ where: { id: campaignId }, include: { gift: true } });
       if (!campaign) throw new FollowerRewardError(404, 'Reward not found.', 'CAMPAIGN_NOT_FOUND');
+      const eligibleAccounts = await tx.user.count({
+        where: { id: { in: [claimantId, campaign.creatorId] }, status: 'ACTIVE' },
+      });
+      if (eligibleAccounts !== 2) {
+        throw new FollowerRewardError(403, 'A reward participant is restricted.', 'ACCOUNT_RESTRICTED');
+      }
       if (campaign.status !== 'ACTIVE') {
         throw new FollowerRewardError(409, 'This reward is no longer accepting claims.', 'CAMPAIGN_CLOSED');
       }

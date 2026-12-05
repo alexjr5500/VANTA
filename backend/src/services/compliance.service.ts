@@ -1,3 +1,4 @@
+import { disconnectRestrictedSockets } from '../security/socketSessionLifecycle';
 import { prisma } from '../prisma';
 import { auditLog } from '../security/auditLog';
 import { removeModeratedContent, restoreModeratedContent } from './content-removal.service';
@@ -834,6 +835,13 @@ For questions about your data, contact privacy@vanta.app
       await tx.moderationAction.create({ data: { queueId: reportId, moderatorId: adminId, action, reason: note || null, automated: false } });
       return tx.moderationQueue.findUnique({ where: { id: reportId } });
     });
+    if (action === 'suspend' && updated) {
+      const targetId = updated.targetUserId || (updated.targetType?.toUpperCase() === 'USER' ? updated.targetId : null);
+      if (targetId) {
+        disconnectRestrictedSockets(targetId);
+        await prisma.userPresence.updateMany({ where: { userId: targetId, isOnline: true }, data: { isOnline: false } });
+      }
+    }
     if (action === 'remove') {
       const mediaQuarantined = await this.cleanupRemovedContent(removedFiles, 'Report');
       await prisma.moderationRemoval.update({
@@ -1463,6 +1471,10 @@ For questions about your data, contact privacy@vanta.app
       return { result, userId: flag.userId };
     });
 
+    if (action === 'restrict') {
+      disconnectRestrictedSockets(updated.userId);
+      await prisma.userPresence.updateMany({ where: { userId: updated.userId, isOnline: true }, data: { isOnline: false } });
+    }
     await this.logComplianceAction(adminId, 'CHILD_SAFETY_FLAG_PROCESSED', 'USER', updated.userId, {
       flagId,
       action,

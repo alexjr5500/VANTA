@@ -47,7 +47,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
   const registered = useRef<{ userId: string; token: string; id: string } | null>(null);
 
   const sync = useCallback(async (intent: 'passive' | 'enable' | 'disable' | 'refresh'): Promise<Result> => {
-    if (!token || !userId) return { ok: false, reason: 'no-session' };
+    if (!token || !userId || user?.status === 'SUSPENDED') return { ok: false, reason: 'no-session' };
     if (operation.current) {
       if (intent === 'passive') pendingPassive.current = true;
       return { ok: false, reason: 'in-flight' };
@@ -169,7 +169,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
         queueMicrotask(() => { void latestSync.current(); });
       }
     }
-  }, [token, userId, native]);
+  }, [token, userId, native, user?.status]);
 
   const passive = useCallback(() => sync('passive'), [sync]);
   latestSync.current = passive;

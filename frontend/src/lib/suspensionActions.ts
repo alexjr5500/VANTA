@@ -5,6 +5,19 @@ let current: { token: string | null; suspended: boolean } = { token: null, suspe
 export function setSuspensionSession(token: string | null, suspended: boolean) {
   current = { token, suspended: Boolean(token && suspended) };
 }
+export function isSuspendedSession(token?: string | null): boolean {
+  return Boolean(token && token === current.token && current.suspended);
+}
+
+export function isPassiveSuspensionMutation(method: string, path: string): boolean {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase())) return false;
+  const route = path.split('?')[0].replace(/\/$/, '');
+  return /^\/api\/(analytics|push)(?:\/|$)/.test(route) ||
+    /^\/api\/(feed|reels|stories)\/[^/]+\/views?$/.test(route) ||
+    /^\/api\/messages\/[^/]+\/(read|channel-views)$/.test(route) ||
+    /^\/api\/notifications\/(read-all|[^/]+\/read)$/.test(route);
+}
+
 export function blockSuspendedAction(): boolean {
   if (!current.suspended || typeof window === 'undefined') return false;
   window.dispatchEvent(new CustomEvent(SUSPENSION_DIALOG_EVENT));

@@ -146,7 +146,7 @@ export default function FeedPostCard({ item, currentUserId, onLike, onSave, onCo
     const id = String(item.id ?? '');
     const viewerId = user?.id ?? currentUserId;
     const element = cardRef.current;
-    if (!id || !viewerId || !token || !element || isVideoItem(item) || typeof IntersectionObserver === 'undefined') return;
+    if (user?.status === 'SUSPENDED' || !id || !viewerId || !token || !element || isVideoItem(item) || typeof IntersectionObserver === 'undefined') return;
     const key = `${viewerId}:POST:${id}`;
     if (recordedFeedViews.has(key)) return;
 
@@ -172,7 +172,7 @@ export default function FeedPostCard({ item, currentUserId, onLike, onSave, onCo
       if (timer) window.clearTimeout(timer);
       observer.disconnect();
     };
-  }, [item.id, item.type, item.videoUrl, currentUserId, token, user?.id]);
+  }, [item.id, item.type, item.videoUrl, currentUserId, token, user?.id, user?.status]);
 
   // Measure the real rendered text so the expand control appears only when
   // the five-line preview actually clips content at the current screen width.

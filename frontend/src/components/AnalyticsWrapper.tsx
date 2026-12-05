@@ -42,6 +42,7 @@ function readPromptChoice(): Choice | null {
 export default function AnalyticsWrapper() {
   const { token, user, isLoading: authLoading } = useAuth();
   const accountId = user?.id;
+  const suspended = user?.status === 'SUSPENDED';
   const pathname = usePathname();
   // Auth URLs can carry a private invitation continuation. Never intentionally
   // send these routes to optional analytics or marketing providers.
@@ -64,7 +65,7 @@ export default function AnalyticsWrapper() {
 
   useEffect(() => {
     let cancelled = false;
-    if (authLoading) {
+    if (authLoading || suspended) {
       setConsentLoading(true);
       setConsentFor(null);
       return () => { cancelled = true; };
@@ -173,7 +174,7 @@ export default function AnalyticsWrapper() {
       window.removeEventListener("vanta-consent-updated", sync);
       window.removeEventListener("storage", syncDevice);
     };
-  }, [token, accountId, authLoading, revision]);
+  }, [token, accountId, authLoading, revision, suspended]);
 
 
 
@@ -212,9 +213,9 @@ export default function AnalyticsWrapper() {
       {pathname === "/download" && !token && consentIsCurrent && !consentLoading && marketingConsent === "granted" && (
         <iframe title="GoMine visit measurement" sandbox="allow-scripts" hidden src="/gomine-visit.html" referrerPolicy="origin" />
       )}
-      <AndroidLaunchTelemetry consent={!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted"} token={token} />
-      {!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <Analytics />}
-      {!sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <SpeedInsights />}
+      <AndroidLaunchTelemetry consent={!suspended && !sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted"} token={token} />
+      {!suspended && !sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <Analytics />}
+      {!suspended && !sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <SpeedInsights />}
       {(pathname === "/login" || pathname === "/download") && !token && promptReady && !authLoading && !promptChoice && (
         <aside
           role="dialog"
