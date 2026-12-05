@@ -47,6 +47,19 @@ describe('isSuspendedAllowedRequest', () => {
     expect(isSuspendedAllowedRequest('PUT', '/api/profiles/me')).toBe(false);
     expect(isSuspendedAllowedRequest('GET', '/api/profiles/alex')).toBe(false);
     expect(isSuspendedAllowedRequest('GET', '/api/admin/users')).toBe(false);
+    expect(isSuspendedAllowedRequest('GET', '/api/feed/home?limit=20')).toBe(true);
+    expect(isSuspendedAllowedRequest('GET', '/api/feed/post-1/comments')).toBe(true);
+    expect(isSuspendedAllowedRequest('GET', '/api/reels/reel-1')).toBe(true);
+    expect(isSuspendedAllowedRequest('GET', '/api/search?q=vanta')).toBe(true);
+    expect(isSuspendedAllowedRequest('GET', '/api/profiles/public/alex/posts')).toBe(true);
+    expect(isSuspendedAllowedRequest('GET', '/api/messages/conversation-1')).toBe(true);
+    expect(isSuspendedAllowedRequest('GET', '/api/notifications')).toBe(true);
+    expect(isSuspendedAllowedRequest('POST', '/api/reels/reel-1/views')).toBe(false);
+    expect(isSuspendedAllowedRequest('PUT', '/api/messages/conversation-1/read')).toBe(false);
+    expect(isSuspendedAllowedRequest('POST', '/api/messages/send')).toBe(false);
+    expect(isSuspendedAllowedRequest('PATCH', '/api/notifications/read-all')).toBe(false);
+    expect(isSuspendedAllowedRequest('GET', '/api/rtc/token')).toBe(false);
+    expect(isSuspendedAllowedRequest('GET', '/api/wallets')).toBe(false);
     expect(isSuspendedAllowedRequest('POST', '/api/admin/users/suspend')).toBe(false);
     // Wrong method on an allowlisted path
     expect(isSuspendedAllowedRequest('DELETE', '/api/auth/me')).toBe(false);

@@ -486,11 +486,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       return;
     }
 
-    // A suspended session is valid but restricted: keep the user on the
-    // dedicated suspended screen and out of the normal app shell (including
-    // the login page, which would otherwise bounce them to /reels).
-    if (accountStatus === 'SUSPENDED' && !accountRoute) {
-      router.push('/account/suspended');
+    // Eligible suspended adults may browse the normal shell. Keep age-restricted
+    // accounts on the notice/recovery surface rather than granting app access.
+    if (accountStatus === 'SUSPENDED' && user?.ageEligibility !== 'adult' && !accountRoute && !['/terms', '/privacy', '/community-guidelines'].includes(pathname)) {
+      router.replace('/account/suspended');
       return;
     }
 
@@ -513,7 +512,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     // a temporary API/dev-server outage into a logout while recovery retries.
     if (!token && !refreshToken && !isPublicRoute) {
       if (!accountRoute) router.push('/login');
-    } else if (token && entryRoutes.includes(pathname) && accountStatus !== 'SUSPENDED') {
+    } else if (token && entryRoutes.includes(pathname) && (accountStatus !== 'SUSPENDED' || user?.ageEligibility === 'adult')) {
       const params = new URLSearchParams(window.location.search);
       const destination = params.get('redirect') || params.get('next') || '';
       // Match only the existing public invitation path, not arbitrary URLs.

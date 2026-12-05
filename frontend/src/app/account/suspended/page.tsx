@@ -136,6 +136,11 @@ function SuspendedContent() {
           Sign out
         </button>
         <button type="button" onClick={() => void load()} disabled={loading} className="ml-3 mt-3 inline-flex items-center gap-2 px-3 py-2.5 text-sm font-medium text-white/80 disabled:opacity-50"><RefreshCw size={15} aria-hidden /> Check status</button>
+        {user?.status === 'SUSPENDED' && user.ageEligibility === 'adult' && (
+          <button type="button" onClick={() => router.push('/reels')} className="mt-3 block text-sm font-semibold underline">
+            Continue browsing in read-only mode
+          </button>
+        )}
         <AbuseNote />
       </div>
     </>

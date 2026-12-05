@@ -252,13 +252,13 @@ useEffect(() => { if (!isLoading && token) router.replace(destination); }, [isLo
       if (!response.user || !response.token) throw new Error('Invalid authentication response');
       await login(response.user, response.token, response.refreshToken);
       // A suspended account signs in successfully into a restricted session —
-      // take it to the dedicated suspended screen, not the normal app shell.
+      // eligible adults enter the normal read-only shell; other users stay on the notice.
       if (!register && ['DEACTIVATED', 'SCHEDULED_FOR_DELETION'].includes(response.user.status || (response as any).accountStatus || '')) {
         router.replace('/account/deactivated');
         return;
       }
       if (!register && (response.user.status === 'SUSPENDED' || (response as any).accountStatus === 'SUSPENDED')) {
-        router.replace('/account/suspended');
+        router.replace(response.user.ageEligibility === 'adult' ? '/reels' : '/account/suspended');
         return;
       }
       router.replace(destination);
@@ -293,7 +293,7 @@ useEffect(() => { if (!isLoading && token) router.replace(destination); }, [isLo
         return;
       }
       if (response.user.status === 'SUSPENDED' || (response as any).accountStatus === 'SUSPENDED') {
-        router.replace('/account/suspended');
+        router.replace(response.user.ageEligibility === 'adult' ? '/reels' : '/account/suspended');
         return;
       }
       router.replace(destination);

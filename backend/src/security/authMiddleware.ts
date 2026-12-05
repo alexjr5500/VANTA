@@ -10,7 +10,7 @@ import { config } from './config';
 import { auditLog } from './auditLog';
 import { Role, Permission, hasPermission, parseRole } from './rbac';
 import { botProtection } from './botProtection';
-import { accountStatusError, isSuspendedAllowedRequest, isDeactivatedAllowedRequest, isDeactivatedAccountStatus } from './accountStatus';
+import { accountStatusError, isSuspendedAllowedRequest, isSuspendedBrowseRequest, isDeactivatedAllowedRequest, isDeactivatedAccountStatus } from './accountStatus';
 
 export interface AuthenticatedRequest extends Request {
   user?: {
@@ -117,6 +117,14 @@ export async function authenticate(req: AuthenticatedRequest, res: Response, nex
           isDeactivatedAllowedRequest(requestMethod, requestPath));
 
       if (allowedRestrictedRequest) {
+        // A moderation suspension must never bypass the independent adult-age gate.
+        if (user.status === 'SUSPENDED' && isSuspendedBrowseRequest(requestMethod, requestPath)) {
+          const eligibility = ageEligibility(user.dateOfBirth);
+          if (eligibility !== 'adult') {
+            res.status(403).json({ error: 'VANTA is restricted to adults aged 18 or older.', code: eligibility === 'required' ? 'AGE_DECLARATION_REQUIRED' : 'AGE_RESTRICTED' });
+            return;
+          }
+        }
         await prisma.session.update({
           where: { id: session.id },
           data: { lastActiveAt: new Date() },

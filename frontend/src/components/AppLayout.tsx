@@ -605,6 +605,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       {!isChatPage && <BackgroundEffects />}
 
       <div className="relative z-10 flex h-full min-h-0 flex-col overflow-hidden">
+        {user?.status === 'SUSPENDED' && (
+          <aside role="status" className="shrink-0 border-b border-current/15 px-4 py-2 text-sm bg-[var(--background)] text-[var(--text-primary)]">
+            <strong className="block">Your account has been suspended</strong>
+            <span>You can browse VANTA, but cannot interact or change your account. </span>
+            <Link href="/account/suspended" className="font-semibold underline">View notice or submit appeal</Link>
+          </aside>
+        )}
         <AnimatePresence>
           {notificationToast && !isChatPage && (
             <motion.button
