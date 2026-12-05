@@ -1,3 +1,4 @@
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 ﻿'use client';
 
 /* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
@@ -128,6 +129,7 @@ export default function NotificationSettingsPage() {
 
   /* Persist the requested field and use the server's confirmed value. */
   const toggleBackend = async (key: BackendKey, value: boolean) => {
+    if (blockSuspendedAction()) return;
     const account = user?.id;
     if (!token || !account || loading || loadError || pendingKeys.current.has(key)) return;
     pendingKeys.current.add(key);

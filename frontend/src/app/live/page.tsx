@@ -1,5 +1,7 @@
 'use client';
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 import { useCallback, useEffect, useState, useRef } from 'react';
 import { readDefaultSection } from '@/lib/defaultSection';
 import { useRouter } from 'next/navigation';
@@ -123,7 +125,7 @@ export default function LivePage() {
         </div>
         <button
           type="button"
-          onClick={() => router.push('/live/go-live')}
+          onClick={() => { if (!blockSuspendedAction()) router.push('/live/go-live'); }}
           className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-[#D6A83F] px-4 text-xs font-bold text-black transition hover:bg-[#E7B94F] active:scale-[.98]"
         >
           <Radio size={14} /> Go live
@@ -186,7 +188,7 @@ export default function LivePage() {
           <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-[var(--text-secondary)]">
             {tab === 'following' ? 'When creators you follow start streaming, you’ll find them here.' : 'Start a stream and be the first to show up here.'}
           </p>
-          <button type="button" onClick={() => router.push('/live/go-live')} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-[#D6A83F] px-5 text-xs font-bold text-black transition hover:bg-[#E7B94F]">
+          <button type="button" onClick={() => { if (!blockSuspendedAction()) router.push('/live/go-live'); }} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-[#D6A83F] px-5 text-xs font-bold text-black transition hover:bg-[#E7B94F]">
             <Radio size={14} /> Go live
           </button>
         </section>

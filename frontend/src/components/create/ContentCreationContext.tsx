@@ -50,7 +50,7 @@ export function ContentCreationProvider({ children }: { children: ReactNode }) {
   const setLiveDraft = useCallback((draft: LiveDraft) => setLiveDraftState(draft), []);
   const clearLiveDraft = useCallback(() => setLiveDraftState(null), []);
 
-  const openCreateHub = useCallback(() => setCreateHubOpen(true), []);
+  const openCreateHub = useCallback(() => { if (!blockSuspendedAction()) setCreateHubOpen(true); }, []);
   const closeCreateHub = useCallback(() => setCreateHubOpen(false), []);
 
   const openPostModal = useCallback(() => {

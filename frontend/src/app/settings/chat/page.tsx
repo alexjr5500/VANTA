@@ -1,3 +1,4 @@
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 ﻿'use client';
 
 /* Chat Settings — message notifications, previews and typing indicators are
@@ -83,6 +84,7 @@ export default function ChatSettingsPage() {
   }, [token]);
 
   const toggle = async (key: ChatPrefKey, value: boolean) => {
+    if (blockSuspendedAction()) return;
     if (!token || loadError || pendingKeys.current.has(key)) return;
     pendingKeys.current.add(key);
     setSaving((prev) => [...prev, key]);

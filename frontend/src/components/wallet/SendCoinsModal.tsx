@@ -1,5 +1,7 @@
 'use client';
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 import MonetizationGate from '@/components/wallet/MonetizationGate';
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -156,6 +158,7 @@ function SendCoinsModalContent({ open, balance, hideBalance = false, transferBud
   };
 
   const handleAmountNext = () => {
+    if (blockSuspendedAction()) return;
     if (!Number.isSafeInteger(amount) || amount <= 0) { setError('Enter a positive whole-coin amount.'); return; }
     if (totalDeduction > budget) { setError(`Insufficient spendable balance or transfer allowance. You need ${totalDeduction.toLocaleString()} VANTA including the fee.`); return; }
     setError('');
@@ -163,6 +166,7 @@ function SendCoinsModalContent({ open, balance, hideBalance = false, transferBud
   };
 
   const handleSend = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !selectedUser || sending || submitLock.current) return;
     if (!requestId && totalDeduction > budget) { setError('Your spendable balance or transfer allowance is too low.'); return; }
     if (!/^\d{4,6}$/.test(pinCode)) { setError('Enter your 4-6 digit wallet PIN.'); return; }
@@ -205,6 +209,7 @@ function SendCoinsModalContent({ open, balance, hideBalance = false, transferBud
   };
 
   const handleVerifyOtp = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !selectedUser || !challengeId || !/^\d{6}$/.test(otpCode) || sending || resending || submitLock.current) return;
     submitLock.current = true;
     setSending(true);
@@ -238,6 +243,7 @@ function SendCoinsModalContent({ open, balance, hideBalance = false, transferBud
   };
 
   const handleResendOtp = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !selectedUser || resending || sending || submitLock.current) return;
     submitLock.current = true;
     setResending(true);

@@ -138,6 +138,7 @@ export default function PrivacySettingsPage() {
   };
 
   const addBlocked = async () => {
+    if (blockSuspendedAction()) return;
     const username = blockTarget.trim();
     if (!username || !token || loadError || busy) return;
     setBusy('block');

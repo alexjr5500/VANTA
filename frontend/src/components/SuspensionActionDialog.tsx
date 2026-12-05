@@ -14,9 +14,11 @@ export default function SuspensionActionDialog() {
 
   useLayoutEffect(() => {
     setSuspensionSession(token, suspended);
-    setOpen(false);
     return () => setSuspensionSession(null, false);
   }, [token, suspended]);
+
+  useEffect(() => { setOpen(false); }, [user?.id]);
+  useEffect(() => { if (!token) setOpen(false); }, [token]);
 
   useEffect(() => {
     const onRestricted = (event: Event) => {
@@ -39,7 +41,7 @@ export default function SuspensionActionDialog() {
   return (
     <dialog ref={dialog} aria-labelledby="suspension-action-title" aria-describedby="suspension-action-copy"
       onCancel={() => setOpen(false)} onClose={() => setOpen(false)}
-      className="m-auto w-[calc(100%-32px)] max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--background)] p-5 text-[var(--text-primary)] backdrop:bg-black/60">
+      className="m-auto w-[calc(100%_-_32px)] max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--background)] p-5 text-[var(--text-primary)] backdrop:bg-black/60">
       <h2 id="suspension-action-title" className="text-lg font-semibold">Account suspended</h2>
       <p id="suspension-action-copy" className="mt-2 text-sm text-[var(--text-secondary)]">Your account is currently suspended. You can browse VANTA, but you cannot perform this action or change your account while it is restricted.</p>
       <div className="mt-5 flex flex-wrap justify-end gap-3">

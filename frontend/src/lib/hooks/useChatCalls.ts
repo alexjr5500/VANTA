@@ -1,5 +1,7 @@
 'use client';
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Socket } from 'socket.io-client';
 import { apiPost } from '@/lib/apiClient';
@@ -718,6 +720,7 @@ const answerCallFromPush = useCallback(async (intent: CallAnswerIntent) => {
   }, [attachPeerConnection, cleanupCall, updateStatus]);
 
 const startCall = useCallback(async (type: CallType) => {
+    if (blockSuspendedAction()) return;
     const socketNow = socketRef.current;
     const userNow = userRef.current;
     if (!socketNow || !userNow || !activeConversationId || !isDirect) return;
@@ -859,6 +862,7 @@ const startCall = useCallback(async (type: CallType) => {
   }, [activeConversationId, isDirect, peerPartnerId, peerName, peerAvatar, attachPeerConnection, cleanupCall, logCall, teardownPeerConnection, updateStatus]);
 
   const acceptCall = useCallback(async () => {
+    if (blockSuspendedAction()) return;
     const socketNow = socketRef.current;
     const session = sessionRef.current;
     if (!socketNow || !session || statusRef.current !== 'incoming' || mediaSetupRef.current) return;

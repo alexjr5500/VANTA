@@ -278,6 +278,23 @@ function RoundChip({ onPress, active, label, children, className }: { onPress: (
 }
 
 export default function GoLivePage() {
+  const { user, isLoading } = useAuth();
+  const router = useRouter();
+  if (isLoading) return null;
+  if (user?.status === 'SUSPENDED') return (
+    <div className="grid h-full place-items-center p-6 text-center text-[var(--text-primary)]">
+      <div>
+        <h1 className="text-lg font-semibold">Live streaming is restricted</h1>
+        <p className="mt-2 text-sm text-[var(--text-secondary)]">You can browse VANTA while your account is suspended.</p>
+        <button type="button" onClick={() => blockSuspendedAction()} className="mt-4 min-h-11 px-4 font-semibold text-[var(--vanta-gold)]">Go live</button>
+        <button type="button" onClick={() => router.replace('/live')} className="mt-4 min-h-11 px-4">Back to Live</button>
+      </div>
+    </div>
+  );
+  return <GoLiveContent />;
+}
+
+function GoLiveContent() {
   const router = useRouter();
   const toast = useToast();
   const { user, token } = useAuth();
