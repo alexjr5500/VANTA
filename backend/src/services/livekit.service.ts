@@ -63,14 +63,15 @@ export class LiveKitService {
     roomName: string,
     identity: string,
     metadata?: Record<string, any>,
-    isHost: boolean = false
+    isHost: boolean = false,
+    readOnly = false
   ): Promise<string> {
     const { apiKey, apiSecret } = getCredentials();
     const at = new AccessToken(apiKey, apiSecret, {
       identity,
       name: identity,
       metadata: metadata ? JSON.stringify(metadata) : undefined,
-      ttl: '6h',
+      ttl: readOnly ? '5m' : '6h',
     });
 
     at.addGrant({
@@ -81,7 +82,7 @@ export class LiveKitService {
       // publish all track sources (camera, microphone, screen share).
       canPublish: isHost,
       canSubscribe: true,
-      canPublishData: true,
+      canPublishData: !readOnly,
       hidden: !isHost,
     });
 
@@ -98,8 +99,8 @@ export class LiveKitService {
   /**
    * Generate a viewer token (can only subscribe)
    */
-  generateViewerToken(roomName: string, userId: string, username: string): Promise<string> {
-    return this.generateToken(roomName, userId, { username, role: 'viewer' }, false);
+  generateViewerToken(roomName: string, userId: string, username: string, readOnly = false): Promise<string> {
+    return this.generateToken(roomName, userId, { username, role: 'viewer' }, false, readOnly);
   }
 
   /**

@@ -58,7 +58,14 @@ describe('isSuspendedAllowedRequest', () => {
     expect(isSuspendedAllowedRequest('PUT', '/api/messages/conversation-1/read')).toBe(false);
     expect(isSuspendedAllowedRequest('POST', '/api/messages/send')).toBe(false);
     expect(isSuspendedAllowedRequest('PATCH', '/api/notifications/read-all')).toBe(false);
-    expect(isSuspendedAllowedRequest('GET', '/api/rtc/token')).toBe(false);
+    for (const route of ['/api/stories', '/api/groups/group-1/messages', '/api/channels/channel-1/messages', '/api/communities/discover', '/api/settings/privacy', '/api/wallets/me', '/api/monetization/wallet', '/api/live/stream-1/viewer-token']) {
+      expect(isSuspendedAllowedRequest('GET', route)).toBe(true);
+    }
+    for (const route of ['/api/live/stream-1/host-token', '/api/live/stream-1/guest-token', '/api/homes/admin', '/api/wallets/receive-link', '/api/profiles/me/unknown', '/api/monetization/loyalty', '/api/rtc/token']) {
+      expect(isSuspendedAllowedRequest('GET', route)).toBe(false);
+    }
+    expect(isSuspendedAllowedRequest('POST', '/api/stories/story-1/view')).toBe(false);
+    expect(isSuspendedAllowedRequest('POST', '/api/live/stream-1/join')).toBe(false);
     expect(isSuspendedAllowedRequest('GET', '/api/wallets')).toBe(false);
     expect(isSuspendedAllowedRequest('POST', '/api/admin/users/suspend')).toBe(false);
     // Wrong method on an allowlisted path

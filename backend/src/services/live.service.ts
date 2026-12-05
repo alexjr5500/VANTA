@@ -950,7 +950,7 @@ export class LiveService {
     });
   }
 
-  async getViewerToken(streamId: string, userId: string) {
+  async getViewerToken(streamId: string, userId: string, readOnly = false) {
     const stream = await prisma.liveStream.findUnique({ 
       where: { id: streamId, moderationRemovedAt: null },
       select: { liveKitRoom: true, active: true, status: true, bannedUsers: true },
@@ -966,7 +966,7 @@ export class LiveService {
       select: { username: true },
     });
 
-    return liveKitService.generateViewerToken(stream.liveKitRoom, userId, user?.username || userId);
+    return liveKitService.generateViewerToken(stream.liveKitRoom, userId, user?.username || userId, readOnly);
   }
 
   async getHostToken(streamId: string, hostId: string) {

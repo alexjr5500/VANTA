@@ -1,3 +1,4 @@
+import { ageEligibility } from '../security/ageEligibility';
 import { messageIsVisible, retentionCutoff } from '../services/chat-retention';
 import { Request, Response } from 'express';
 import path from 'path';
@@ -14,9 +15,9 @@ export async function getPrivateMedia(req: Request, res: Response): Promise<void
     const userId = verifyPrivateMediaToken(token, fileId);
     const [file, user] = await Promise.all([
       prisma.uploadedFile.findUnique({ where: { id: fileId } }),
-      prisma.user.findUnique({ where: { id: userId }, select: { status: true } }),
+      prisma.user.findUnique({ where: { id: userId }, select: { status: true, dateOfBirth: true } }),
     ]);
-    if (!file || file.category !== 'message' || file.deletedAt || user?.status !== 'ACTIVE') { notFound(res); return; }
+    if (!file || file.category !== 'message' || file.deletedAt || (user?.status !== 'ACTIVE' && !(user?.status === 'SUSPENDED' && ageEligibility(user.dateOfBirth) === 'adult' && file.recordType === 'Message'))) { notFound(res); return; }
     let allowed = false;
     if (file.recordType === 'Conversation' && file.recordId) {
       const conversation = await prisma.conversation.findUnique({ where: { id: file.recordId }, include: { participants: { select: { userId: true } } } });

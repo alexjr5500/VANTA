@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2, LogOut, RefreshCw, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, Loader2, LogOut, RefreshCw, ShieldAlert } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { timeAgoShort } from '@/lib/appealUi';
 import { getAccountAppealOverview, type AppealOverview } from '@/lib/appealApi';
@@ -81,7 +81,11 @@ function SuspendedContent() {
   };
 
   return (
-    <>
+    <main className="min-h-dvh bg-[var(--background)] text-[var(--text-primary)] pb-[env(safe-area-inset-bottom)]">
+      <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-[var(--border)] bg-[var(--background)] px-4 py-3 pt-[max(12px,env(safe-area-inset-top))]">
+        {user?.status === 'SUSPENDED' && user.ageEligibility === 'adult' && <button type="button" aria-label="Back to VANTA" onClick={() => router.replace('/reels')} className="grid h-10 w-10 place-items-center"><ArrowLeft size={20} /></button>}
+        <h1 className="text-base font-semibold">Account appeal</h1>
+      </header>
       <AccountNoticeShell
         eyebrow="VANTA · Account notice"
         icon={<ShieldAlert size={26} />}
@@ -143,7 +147,7 @@ function SuspendedContent() {
         )}
         <AbuseNote />
       </div>
-    </>
+    </main>
   );
 }
 

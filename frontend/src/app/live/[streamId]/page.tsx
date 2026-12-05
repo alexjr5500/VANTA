@@ -723,7 +723,7 @@ socket.on('guest_state', (d: any) => {
         })
         .catch(() => undefined);
 
-      setupSocketRef.current(rid, token);
+      if (user?.status !== 'SUSPENDED') setupSocketRef.current(rid, token);
       setPhase('LIVE');
     } catch (err: any) {
       if (!current()) return;
@@ -731,7 +731,7 @@ socket.on('guest_state', (d: any) => {
       setConnectError(err?.message || 'Unable to connect to the live stream');
       setPhase('ERROR');
     }
-  }, [token, connect, disconnect]);
+  }, [token, connect, disconnect, user?.status]);
 
   useEffect(() => { loadStreamRef.current = loadStream; }, [loadStream]);
   useEffect(() => {
@@ -746,7 +746,7 @@ socket.on('guest_state', (d: any) => {
       giftSocketRef.current = null;
       void disconnect();
     };
-  }, [streamId, token, disconnect]);
+  }, [streamId, token, disconnect, user?.status]);
 
   useEffect(() => {
     const suspend = () => {

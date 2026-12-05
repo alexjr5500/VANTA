@@ -70,8 +70,6 @@ const SUSPENDED_ALLOWED_ROUTES: readonly string[] = [
   'GET /api/auth/me',
   'POST /api/auth/logout',
   // Read-only own profile (suspended screen / own profile may render, never write)
-  'GET /api/profiles/me',
-  'GET /api/profiles/me/*',
   // Appeal submission + status (restricted scope, no admin data)
   'POST /api/appeals',
   'GET /api/appeals/mine',
@@ -127,6 +125,18 @@ const SUSPENDED_BROWSE_PATHS: readonly RegExp[] = [
   /^\/api\/profiles\/[A-Za-z0-9_.-]+\/(?:followers|following)$/,
   /^\/api\/messages(?:\/unread\/count|\/[A-Za-z0-9_-]+(?:\/search)?|\/message\/[A-Za-z0-9_-]+\/comments)?$/,
   /^\/api\/notifications(?:\/unread-count|\/unread\/count)?$/,
+  /^\/api\/profiles\/me(?:\/(?:posts|media|replies|likes|reels|reposts|livestreams|followers|following|pinned|wallet-preview))?$/,
+  /^\/api\/stories(?:\/[A-Za-z0-9_-]+(?:\/comments)?)?$/,
+  /^\/api\/groups(?:\/[A-Za-z0-9_-]+(?:\/messages)?)?$/,
+  /^\/api\/channels(?:\/[A-Za-z0-9_-]+(?:\/messages)?)?$/,
+  /^\/api\/communities(?:\/discover(?:\/[A-Za-z0-9_-]+)?|\/[A-Za-z0-9_-]+(?:\/posts)?)?$/,
+  /^\/api\/homes(?:\/(?:property-types|rent-periods|mine|saved))?$/,
+  /^\/api\/settings\/(?:privacy|notifications|sessions|blocked|muted|security-logs)$/,
+  /^\/api\/wallets\/(?:me|balance|packages|shop-capabilities)$/,
+  /^\/api\/monetization\/(?:wallet|wallet\/transactions|gift-history|earnings|gifts|packages|premium\/plans)$/,
+  /^\/api\/live(?:\/(?:categories|discover|trending|recently-ended|popular-creators|history|scheduled|following))?$/,
+  /^\/api\/live\/[A-Za-z0-9_-]+(?:\/(?:chat|viewer-token|replay|guests))?$/,
+
 ];
 
 export function isSuspendedBrowseRequest(method: string, path: string): boolean {

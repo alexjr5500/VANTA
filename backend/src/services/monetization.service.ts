@@ -139,12 +139,13 @@ export class MonetizationService {
   // WALLET
   // ==========================================
 
-  async getWallet(userId: string) {
+  async getWallet(userId: string, readOnly = false) {
     let wallet = await prisma.wallet.findUnique({
       where: { userId },
       include: { transactions: { orderBy: { createdAt: 'desc' }, take: 50 } },
     });
 
+    if (!wallet && readOnly) throw new Error('No existing wallet');
     if (!wallet) {
       wallet = await prisma.wallet.create({
         data: { userId },
@@ -621,6 +622,8 @@ export class MonetizationService {
 
   async checkMilestones(creatorId: string) {
     assertNewMonetizationAllowed();
+    const creator = await prisma.user.findUnique({ where: { id: creatorId }, select: { status: true } });
+    if (creator?.status !== 'ACTIVE') return [];
     const giftCount = await prisma.giftTransaction.count({
       where: { receiverId: creatorId },
     });

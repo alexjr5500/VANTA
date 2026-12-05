@@ -323,7 +323,7 @@ export const getViewerToken = async (req: AuthRequest, res: Response): Promise<v
       return;
     }
 
-    const token = await liveService.getViewerToken(streamId, userId);
+    const token = await liveService.getViewerToken(streamId, userId, req.accountRestricted === 'SUSPENDED');
     res.status(200).json({ token, signalingUrl: liveKitService.getSignalingUrl() });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Internal server error';
