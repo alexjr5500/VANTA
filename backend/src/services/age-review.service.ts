@@ -46,7 +46,7 @@ export function verifiedAdultDob(claimed: Date, value: unknown): Date | null {
   const dob = parseBirthDate(value);
   return dob && dob.getTime() === claimed.getTime() && ageEligibility(dob) === 'adult' ? dob : null;
 }
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BYTES, files: 2, fields: 2, parts: 4, fieldSize: 100 } }).fields([{ name: 'selfie', maxCount: 1 }, { name: 'identityDocument', maxCount: 1 }]);
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BYTES, files: 2, fields: 2, parts: 5, fieldSize: 100 } }).fields([{ name: 'selfie', maxCount: 1 }, { name: 'identityDocument', maxCount: 1 }]);
 export function reviewUpload(req: Request, res: Response, next: NextFunction): void {
   res.setHeader('Cache-Control', 'no-store');
   if (!ageReviewEnabled()) { res.status(503).json({ error: 'Secure age review is temporarily unavailable.' }); return; }
@@ -89,6 +89,7 @@ export async function submitAgeReview(req: AuthenticatedRequest, res: Response):
   try {
     const result = await prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT 1::int FROM (SELECT pg_advisory_xact_lock(hashtext(${'age-review:' + userId})::bigint)) AS lock_row`;
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
       const user = await tx.user.findUnique({ where: { id: userId }, select: { dateOfBirth: true, status: true } });
       if (!user || user.status !== 'ACTIVE' || !user.dateOfBirth || ageEligibility(user.dateOfBirth) !== 'underage') return null;
       const now = new Date();
@@ -109,6 +110,7 @@ export async function submitAgeReview(req: AuthenticatedRequest, res: Response):
 export async function adminAgeReviews(_req: AuthenticatedRequest, res: Response): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
   try {
+    if (!ageReviewEnabled()) { res.json({ enabled: false, reviews: [] }); return; }
     const rows = await prisma.ageEligibilityReview.findMany({ where: { ...pending(new Date()), user: { status: 'ACTIVE' } }, orderBy: { createdAt: 'asc' }, take: 100, select: { ...metadata, claimedDob: true, user: { select: { id: true, username: true } } } });
     res.json({ enabled: ageReviewEnabled(), reviews: rows });
   } catch { res.status(503).json({ error: 'Review queue unavailable.' }); }
@@ -140,6 +142,9 @@ export async function decideAgeReview(req: AuthenticatedRequest, res: Response):
   if (!['APPROVED', 'REJECTED'].includes(decision) || req.body?.confirmed !== true) { res.status(400).json({ error: 'Confirm the evidence review.' }); return; }
   try {
     const result = await prisma.$transaction(async tx => {
+      const target = await tx.ageEligibilityReview.findUnique({ where: { id: req.params.id }, select: { userId: true } });
+      if (!target) return false;
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${target.userId} FOR UPDATE`;
       const row = await tx.ageEligibilityReview.findFirst({ where: { id: req.params.id, ...pending(new Date()), viewedBy: actor }, select: { id: true, userId: true, claimedDob: true, originalDob: true, user: { select: { status: true, dateOfBirth: true } } } });
       if (!row || row.userId === actor || row.user.status !== 'ACTIVE' || row.user.dateOfBirth?.getTime() !== row.originalDob.getTime() || ageEligibility(row.originalDob) !== 'underage') return false;
       const dob = decision === 'APPROVED' ? verifiedAdultDob(row.claimedDob, req.body?.verifiedDob) : null;
