@@ -123,6 +123,32 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
+  vai-safety-candidate:
+    name: Evaluate lightweight safety classifier offline (research)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install host-only evaluation dependencies
+        run: python -m pip install numpy==2.2.6 onnxruntime==1.23.2 tokenizers==0.22.1
+      - name: Download pinned safety model and tokenizer
+        run: bash android/scripts/prepare-vai-safety-candidate.sh "$RUNNER_TEMP/vai-guard"
+      - name: Run smoke evaluation with network disabled
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo unshare --net -- env -i PATH=/usr/bin:/bin "$(command -v python)" android/scripts/eval-vai-safety-candidate.py "$RUNNER_TEMP/vai-guard" | tee "$RUNNER_TEMP/vai-safety-results.jsonl"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vai-safety-candidate-evidence
+          path: ${{ runner.temp }}/vai-safety-results.jsonl
+          if-no-files-found: ignore
+          retention-days: 3
+
   release-artifact-acceptance:
     name: Verify signed APK and AAB with disposable test key
     runs-on: ubuntu-latest
