@@ -620,6 +620,7 @@ export class MonetizationService {
   // ==========================================
 
   async checkMilestones(creatorId: string) {
+    assertNewMonetizationAllowed();
     const giftCount = await prisma.giftTransaction.count({
       where: { receiverId: creatorId },
     });

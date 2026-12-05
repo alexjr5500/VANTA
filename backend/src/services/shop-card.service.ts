@@ -1,4 +1,4 @@
-import { assertNewMonetizationAllowed } from '../config/monetization-launch.config';
+import { assertNewMonetizationAllowed, monetizationPaused } from '../config/monetization-launch.config';
 import Stripe from 'stripe';
 import type { ShopCardCheckout } from '@prisma/client';
 import { isShopCustomCoinQuantity } from '../config/shop-custom-quantity.config';
@@ -137,7 +137,7 @@ export async function resumeShopCardCheckout(payerId: string, orderId: string) {
   if (!order) throw new Error('Order unavailable');
   const session = await stripe.checkout.sessions.retrieve(card.sessionId);
   if (session.livemode || session.client_reference_id !== card.id) throw new Error('Session mismatch');
-  return { orderId, product: card.product, amount: card.amountCents / 100, currency: 'USD', mode: 'card-test', expiresAt: card.expiresAt.toISOString(), checkoutUrl: session.status === 'open' && isStripeTestCheckoutUrl(session.url) ? session.url : null,
+  return { orderId, product: card.product, amount: card.amountCents / 100, currency: 'USD', mode: 'card-test', expiresAt: card.expiresAt.toISOString(), checkoutUrl: !monetizationPaused() && session.status === 'open' && isStripeTestCheckoutUrl(session.url) ? session.url : null,
     status: order.status, ...('coins' in order ? { coins: order.coins } : { planId: order.planId }), recipientUserId: order.recipientUserId };
 }
 export async function handleShopCardWebhook(raw: string, signature: string) {

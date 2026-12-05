@@ -69,6 +69,8 @@ function invoiceFrom(v: unknown): Invoice {
   const a = obj(v);
   if (typeof a.orderId !== 'string' || typeof a.amount !== 'number' || !Number.isFinite(a.amount) || a.amount <= 0 || a.currency !== 'USD' || typeof a.network !== 'string' || typeof a.expiresAt !== 'string' || !Number.isFinite(Date.parse(a.expiresAt))) throw new Error('Invalid invoice.');
   if (a.mode === 'test' && typeof a.simulateToken === 'string') return a as Invoice;
+  // Recovery-only invoices deliberately contain no usable payment instructions.
+  if (a.mode === 'live' && a.closed === true && a.address === '' && a.paymentUri === '' && a.qrCode === '' && typeof a.token === 'string' && typeof a.tokenAmount === 'string') return a as Invoice;
   if (a.mode === 'live' && typeof a.address === 'string' && (/^0x[0-9a-f]{40}$/i.test(a.address) || (a.network === 'usdt-trc20' && /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(a.address)) || (a.network === 'gram-ton' && /^UQ[A-Za-z0-9_-]{46}$/.test(a.address))) && typeof a.paymentUri === 'string' && ((a.network === 'gram-ton' && /^ton:\/\/transfer\/UQ[A-Za-z0-9_-]{46}\?amount=[1-9][0-9]*$/.test(a.paymentUri) && a.paymentUri.startsWith('ton://transfer/' + a.address + '?amount=')) || (a.network === 'usdt-trc20' && a.paymentUri === a.address) || /^ethereum:0x[0-9a-f]{40}@[0-9]+\/transfer\?address=0x[0-9a-f]{40}&uint256=[0-9]+$/i.test(a.paymentUri) || (a.network === 'eth-erc20' && /^ethereum:0x[0-9a-f]{40}@1\?value=[1-9][0-9]*$/i.test(a.paymentUri))) && typeof a.qrCode === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(a.qrCode) && typeof a.token === 'string' && typeof a.tokenAmount === 'string') return a as Invoice;
   throw new Error('Invalid payment invoice.');
 }
@@ -392,7 +394,7 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
           </>}
         </div>}
         {(step === 'invoice' || step === 'waiting') && invoice && <div className="space-y-4">
-          <h2 className="text-xl font-semibold">{step === 'invoice' ? 'Amount due: ' + (invoice.mode === 'live' ? invoice.tokenAmount + ' ' + invoice.token : usd(invoice.amount)) : 'Waiting for your payment'}</h2><p className={'text-sm ' + muted}>{productLabel}</p>
+          <h2 className="text-xl font-semibold">{admission !== 'allowed' || invoice.closed ? 'Existing payment order' : step === 'invoice' ? 'Amount due: ' + (invoice.mode === 'live' ? invoice.tokenAmount + ' ' + invoice.token : usd(invoice.amount)) : 'Waiting for your payment'}</h2><p className={'text-sm ' + muted}>{productLabel}</p>
           {invoice.mode === 'live' ? <>
             {admission === 'allowed' && remaining > 0 && !invoice.closed && !['RECONCILIATION','COMPLETED','REFUNDED'].includes(paymentStatus) ? <>
               <div className="rounded-xl bg-[#212529] p-4 text-center">

@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '../prisma';
 import { sessionManager, SecurityValidator, auditLog, config } from '../security';
 import { welcomeRewardService } from './welcome-reward.service';
+import { monetizationPaused } from '../config/monetization-launch.config';
 import { Request } from 'express';
 import { isDeactivatedAccountStatus } from '../security/accountStatus';
 
@@ -957,7 +958,7 @@ export const completeOAuthRegistration = async (
   }
 
   try {
-    await welcomeRewardService.claimWelcomeReward(user.id);
+    if (!monetizationPaused()) await welcomeRewardService.claimWelcomeReward(user.id);
   } catch (rewardError) {
     // Same behavior as email registration: never fail signup on reward errors.
     console.error('[OAuth] Failed to award welcome reward:', rewardError);

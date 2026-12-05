@@ -1,3 +1,4 @@
+import { assertNewMonetizationAllowed } from '../config/monetization-launch.config';
 import { prisma } from '../prisma';
 import { v4 as uuidv4 } from 'uuid';
 import { verificationPaymentService } from './verification-payment.service';
@@ -572,6 +573,7 @@ export class VerificationService {
     walletAddress: string,
     amount: number
   ): Promise<any> {
+    assertNewMonetizationAllowed();
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + 24); // 24 hour expiry
 
