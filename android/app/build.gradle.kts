@@ -83,9 +83,15 @@ tasks.named("preBuild").configure {
     dependsOn(installVantaLauncherIcons)
 }
 
+val vaiNativePrototype = providers.gradleProperty("vaiNativePrototype").orNull == "true"
+
 android {
     namespace = "com.vanta.app"
     compileSdk = 36
+    if (vaiNativePrototype) {
+        ndkVersion = "28.2.13676358"
+        externalNativeBuild { cmake { path = file("src/debug/cpp/CMakeLists.txt"); version = "3.22.1" } }
+    }
 
     buildFeatures { buildConfig = true }
 
@@ -109,6 +115,10 @@ android {
 
     buildTypes {
         debug {
+            if (vaiNativePrototype) {
+                ndk { abiFilters += "arm64-v8a" }
+                externalNativeBuild { cmake { targets += "vai_inference"; arguments += "-DANDROID_STL=c++_static" } }
+            }
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             if (vantaDebugOrigin != null) {
@@ -131,6 +141,11 @@ android {
     }
 
     kotlinOptions { jvmTarget = "17" }
+}
+
+// An opt-in prototype build must never produce a release variant.
+if (vaiNativePrototype) {
+    androidComponents { beforeVariants(selector().withBuildType("release")) { it.enable = false } }
 }
 
 dependencies {
