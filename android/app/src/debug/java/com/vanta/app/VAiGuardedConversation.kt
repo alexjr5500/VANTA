@@ -10,7 +10,16 @@ internal class VAiGuardedConversation(private val context: Context) {
         require(VAiModels.all.contains(model))
         val turns = VAiSafety.bounded(history)
         val network = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        fun checkLocal() { check(!cancelled.get() && network.activeNetwork == null) }
+        fun checkLocal() {
+            check(!cancelled.get() && network.activeNetwork == null)
+            val memory = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val info = android.app.ActivityManager.MemoryInfo().also(memory::getMemoryInfo)
+            check(!info.lowMemory)
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                val power = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                check(power.currentThermalStatus < android.os.PowerManager.THERMAL_STATUS_SEVERE)
+            }
+        }
         checkLocal()
         val guard = VAiModelStore(context,VAiModels.guard)
         val chat = VAiModelStore(context,model)
