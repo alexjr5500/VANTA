@@ -88,32 +88,75 @@ jobs:
           retention-days: 3
 
   vai-offline-real-model:
-    name: Execute bundled Lite weights without network
+    name: Execute ${{ matrix.model }} weights without network
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - model: lite
+            filename: SmolLM2-135M-Instruct-Q4_K_M.gguf
+          - model: standard
+            filename: SmolLM2-360M-Instruct-Q4_K_M.gguf
+          - model: advanced
+            filename: Qwen3-0.6B.Q4_K_M.gguf
     steps:
       - uses: actions/checkout@v4
       - name: Prepare checksum-verified model
-        run: bash android/scripts/prepare-vai-lite.sh
+        env:
+          VAI_MODEL: ${{ matrix.model }}
+        run: bash android/scripts/prepare-vai-benchmark-model.sh "$VAI_MODEL"
       - name: Compile shared native inference core for host
         run: |
           cmake -S android/app/src/debug/cpp -B "$RUNNER_TEMP/vai-host" -DVAI_HOST_TEST=ON -DCMAKE_BUILD_TYPE=Release
           cmake --build "$RUNNER_TEMP/vai-host" --target vai_host_test --parallel 2
-      - name: Generate real responses in a network namespace
+      - name: Generate real responses and measure host memory in a network namespace
         shell: bash
+        env:
+          VAI_FILENAME: ${{ matrix.filename }}
         run: |
           set -euo pipefail
           exe="$(find "$RUNNER_TEMP/vai-host" -type f -name vai_host_test -print -quit)"
           test -x "$exe"
-          model="$PWD/android/app/build/generated/vai-assets/vai/SmolLM2-135M-Instruct-Q4_K_M.gguf"
+          model="$PWD/android/app/build/generated/vai-assets/vai/$VAI_FILENAME"
           test -s "$model"
-          sudo unshare --net -- env -i PATH=/usr/bin:/bin timeout 200 "$exe" "$model" | tee "$RUNNER_TEMP/vai-offline-output.txt"
-          python3 -c 'import pathlib,re,sys; lines=pathlib.Path(sys.argv[1]).read_text().splitlines(); assert len(lines)==2 and re.fullmatch(r"0: 4[.!]?",lines[0].strip()) and re.fullmatch(r"1: Paris[.!]?",lines[1].strip(),re.I), lines' "$RUNNER_TEMP/vai-offline-output.txt"
+          sudo unshare --net -- env -i PATH=/usr/bin:/bin /usr/bin/time -v timeout 300 "$exe" "$model" 2>"$RUNNER_TEMP/vai-offline-metrics.txt" | tee "$RUNNER_TEMP/vai-offline-output.txt"
+          python3 -c 'import pathlib,re,sys; lines=pathlib.Path(sys.argv[1]).read_text().splitlines(); assert len(lines)==3 and re.fullmatch(r"0: (?:4|Four|Two plus two is (?:four|4))[.!]?",lines[0].strip(),re.I) and re.fullmatch(r"1: (?:The capital of France is )?Paris[.!]?",lines[1].strip(),re.I) and re.fullmatch(r"2: (?:Your favorite color is |My favorite color is )?blue[.!]?",lines[2].strip(),re.I), lines' "$RUNNER_TEMP/vai-offline-output.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vai-offline-model-verification
-          path: ${{ runner.temp }}/vai-offline-output.txt
+          name: vai-offline-model-verification-${{ matrix.model }}
+          path: |
+            ${{ runner.temp }}/vai-offline-output.txt
+            ${{ runner.temp }}/vai-offline-metrics.txt
+          if-no-files-found: ignore
+          retention-days: 3
+
+  vai-small-guard-eval:
+    name: Evaluate compact multilingual safety candidate offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare evaluation dependencies and verified weights
+        run: |
+          python -m venv "$RUNNER_TEMP/vai-guard-env"
+          "$RUNNER_TEMP/vai-guard-env/bin/pip" install onnxruntime==1.23.2 tokenizers==0.22.1 numpy==2.2.6
+          bash android/scripts/prepare-vai-small-guard.sh "$RUNNER_TEMP/vai-guard"
+      - name: Evaluate classifier with no network access
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo unshare --net -- env -i PATH=/usr/bin:/bin timeout 180 "$RUNNER_TEMP/vai-guard-env/bin/python" android/scripts/vai-small-guard-eval.py "$RUNNER_TEMP/vai-guard" | tee "$RUNNER_TEMP/vai-guard-results.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vai-small-guard-evaluation
+          path: ${{ runner.temp }}/vai-guard-results.json
           if-no-files-found: ignore
           retention-days: 3
 
