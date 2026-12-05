@@ -1,14 +1,17 @@
 import { prisma } from '../prisma';
+import { localEngineConfig } from './v-ai-local';
 import { VANTA_PRODUCT_KNOWLEDGE } from './vanta-product-knowledge';
 
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 export function inferenceConfig() {
   const provider = process.env.VAI_PROVIDER || 'openai';
-  if (provider !== 'openai' && provider !== 'groq') return null;
+  if (provider !== 'openai' && provider !== 'groq' && provider !== 'selfhosted') return null;
+  const local = provider === 'selfhosted' ? localEngineConfig() : null;
+  if (provider === 'selfhosted' && !local) return null;
   const groq = provider === 'groq';
-  const key = (groq ? process.env.GROQ_API_KEY : process.env.OPENAI_API_KEY)?.trim();
-  const model = groq ? 'openai/gpt-oss-20b' : process.env.VAI_OPENAI_MODEL?.trim();
-  const reasoning = groq ? undefined : process.env.VAI_OPENAI_REASONING_MODEL?.trim();
+  const key = local?.key ?? (groq ? process.env.GROQ_API_KEY : process.env.OPENAI_API_KEY)?.trim();
+  const model = local?.model ?? (groq ? 'openai/gpt-oss-20b' : process.env.VAI_OPENAI_MODEL?.trim());
+  const reasoning = groq || local ? undefined : process.env.VAI_OPENAI_REASONING_MODEL?.trim();
   // Explicit operational approval after privacy, quota and safety verification.
   if (groq && process.env.VAI_GROQ_SAFETY_APPROVED !== 'true') return null;
   const cap = Number(process.env.VAI_DAILY_REQUEST_CAP);
@@ -20,7 +23,7 @@ export function inferenceConfig() {
       !Number.isFinite(inputRate) || inputRate <= 0 || inputRate > 1000 ||
       !Number.isFinite(outputRate) || outputRate <= 0 || outputRate > 1000) return null;
   if (groq && cap > 20) return null;
-  return { provider, key, model, reasoning, cap, budgetMicros, inputRate, outputRate };
+  return { provider, key, model, reasoning, cap, budgetMicros, inputRate, outputRate, local };
 }
 export function validateChat(body: unknown): { messages: ChatMessage[]; model: 'auto' | 'reasoning' } | null {
   if (!body || typeof body !== 'object') return null;
