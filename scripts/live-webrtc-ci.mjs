@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
-import { AccessToken } from 'livekit-server-sdk';
+import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
 
 const require = createRequire(import.meta.url);
 const secret = process.env.LIVE_QA_SECRET;
@@ -35,6 +35,19 @@ async function shapeNetwork(enabled) {
   }
 }
 const roomPrefix = 'qa-' + randomUUID();
+const suspensionRoom = roomPrefix + '-suspension';
+const suspensionIdentity = 'suspension-guest';
+const roomService = new RoomServiceClient('http://127.0.0.1:7880', 'vanta_qa', secret);
+async function suspensionToken(identity, publish, ttl = '2m') {
+  const token = new AccessToken('vanta_qa', secret, { identity, ttl });
+  token.addGrant({ room: suspensionRoom, roomJoin: true, canPublish: publish, canPublishData: publish, canSubscribe: true, hidden: !publish });
+  return token.toJwt();
+}
+const suspensionTokens = {
+  host: await suspensionToken('suspension-host', true),
+  oldGuest: await suspensionToken(suspensionIdentity, true, '15m'),
+  viewer: await suspensionToken(suspensionIdentity, false, '15m'),
+};
 const tokens = {};
 for (const relay of [false, true]) {
   const room = roomPrefix + (relay ? '-relay' : '-direct');
@@ -66,6 +79,20 @@ const server = createServer(async (req, res) => {
   } else if (req.url === '/quality.js') {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
     res.end(qualityJs);
+  } else if (req.method === 'POST' && req.url === '/qa/suspension/evict') {
+    try {
+      await roomService.removeParticipant(suspensionRoom, suspensionIdentity);
+      const participants = await roomService.listParticipants(suspensionRoom);
+      if (participants.some(p => p.identity === suspensionIdentity)) throw new Error('participant remains');
+      res.writeHead(204);
+    } catch { res.writeHead(500); }
+    res.end();
+  } else if (req.method === 'GET' && req.url === '/qa/suspension/permissions') {
+    try {
+      const p = (await roomService.listParticipants(suspensionRoom)).find(p => p.identity === suspensionIdentity);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(p ? { present: true, canPublish: p.permission?.canPublish, canPublishData: p.permission?.canPublishData, tracks: p.tracks?.length ?? 0 } : { present: false }));
+    } catch { res.writeHead(500); res.end(); }
   } else if (req.method === 'POST' && (req.url === '/qa/limit' || req.url === '/qa/restore')) {
     // Only the isolated CI browser may request these two fixed operations.
     try { await shapeNetwork(req.url === '/qa/limit'); res.writeHead(204); }
@@ -429,6 +456,49 @@ async function browserTest(args) {
   } finally { window.RTCPeerConnection = NativePC; }
 }
 
+// Separate actual-provider probe: deliberately report stale-token replay rather
+// than claiming that self-hosted LiveKit invalidates its JWT on eviction.
+async function suspensionBrowserProbe(args) {
+  const { Room, RoomEvent } = window.LivekitClient;
+  const host = new Room(), guest = new Room(), replay = new Room(), viewer = new Room();
+  const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const wait = async (predicate, name) => {
+    for (let i = 0; i < 60; i++) { if (await predicate()) return; await delay(250); }
+    throw new Error('Suspension probe: ' + name);
+  };
+  const evict = async () => {
+    if (!(await fetch('/qa/suspension/evict', { method: 'POST' })).ok) throw new Error('Suspension probe: provider eviction failed');
+  };
+  const permissions = async () => {
+    const res = await fetch('/qa/suspension/permissions');
+    if (!res.ok) throw new Error('Suspension probe: permission query failed');
+    return res.json();
+  };
+  try {
+    await host.connect(args.url, args.tokens.host);
+    await guest.connect(args.url, args.tokens.oldGuest);
+    await guest.localParticipant.setCameraEnabled(true);
+    await wait(async () => (await permissions()).tracks > 0, 'guest never published');
+    let disconnected = false;
+    guest.on(RoomEvent.Disconnected, () => { disconnected = true; });
+    await evict();
+    await wait(() => disconnected && guest.state === 'disconnected', 'guest transport remained connected');
+    let cachedTokenReplayAccepted = false;
+    try { await replay.connect(args.url, args.tokens.oldGuest); cachedTokenReplayAccepted = true; } catch { /* provider rejected replay */ }
+    if (cachedTokenReplayAccepted) {
+      await evict();
+      await wait(() => replay.state === 'disconnected', 'replayed transport remained connected');
+    }
+    await viewer.connect(args.url, args.tokens.viewer);
+    const p = await permissions();
+    if (!p.present || p.canPublish !== false || p.canPublishData !== false) throw new Error('Suspension probe: fresh viewer is not subscribe-only');
+    try { await viewer.localParticipant.setCameraEnabled(true); } catch { /* expected */ }
+    const after = await permissions();
+    if (after.tracks !== 0) throw new Error('Suspension probe: read-only user published media');
+    return { existingPublisherEvicted: true, cachedTokenReplayAccepted, replayEvictedIfAccepted: cachedTokenReplayAccepted, freshViewerPublishingDenied: true, freshViewerDataPublishingDenied: true };
+  } finally { await Promise.allSettled([viewer.disconnect(), replay.disconnect(), guest.disconnect(), host.disconnect()]); }
+}
+
 try {
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -504,6 +574,10 @@ try {
   }
   if (!Array.isArray(result.result.value) || result.result.value.length !== 17) throw new Error('Incomplete transport results');
   console.log(JSON.stringify(result.result.value, null, 2));
+  const probe = await cdp('Runtime.evaluate', { expression: '(' + suspensionBrowserProbe.toString() + ')(' + JSON.stringify({ url: lkUrl, tokens: suspensionTokens }) + ')', awaitPromise: true, returnByValue: true });
+  if (probe.exceptionDetails || !probe.result.value?.existingPublisherEvicted) throw new Error('Real LiveKit suspension probe failed');
+  console.log('SUSPENSION_PROVIDER_PROBE ' + JSON.stringify(probe.result.value));
+  if (probe.result.value.cachedTokenReplayAccepted) console.warn('Strict revocation is not supported by this disposable provider; cached privileged-token replay remains a release blocker.');
 } finally {
   await shapeNetwork(false).catch(() => {});
   ws?.close();

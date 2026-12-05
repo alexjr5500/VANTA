@@ -18,3 +18,6 @@
 - LiveKit existing host/guest grants and participant eviction on moderation, cross-replica socket/presence behavior and viewer-count accounting.
 - API and physical-device integration tests, including active -> suspended -> restored without relogin, pending appeal and timed expiry, private media, settings/wallet absent rows and accessible dark/light UI.
 - CI has not been observed for this revision. Do not treat this source review as executed integration verification.
+
+## Provider acceptance follow-up
+The self-hosted LiveKit test now probes real publisher eviction, cached privileged-token replay and fresh subscribe-only credentials. A successful eviction is not proof of revocation: self-hosted LiveKit can accept an unexpired old token. Strict replay prevention requires provider support or an authenticated signaling admission boundary that cannot be bypassed. The probe records that distinction. Production provider capabilities and authenticated visual acceptance remain release gates.
