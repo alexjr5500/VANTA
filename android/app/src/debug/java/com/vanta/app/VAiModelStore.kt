@@ -49,6 +49,10 @@ internal class VAiModelStore(private val context: Context) {
     fun verifiedFile(): File? = synchronized(lock) {
         model.takeIf { it.isFile && it.length() in 1..MAX_BYTES && digest(it) == SHA256 }
     }
+    fun <T> withVerifiedModel(block: (File) -> T): T = synchronized(lock) {
+        val file = verifiedFile() ?: error("No verified model installed.")
+        block(file)
+    }
     fun remove(): Boolean = synchronized(lock) {
         partial.delete()
         !model.exists() || model.delete()
