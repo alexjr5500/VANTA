@@ -1,18 +1,59 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
-import { apiPost } from '@/lib/apiClient';
+import { apiPost, apiGet, apiUpload } from '@/lib/apiClient';
 
 export default function AgeEligibilityPage() {
-  const { user, token, updateUser, logout, isLoading } = useAuth();
+  const { user, token, updateUser, logout, isLoading, revalidateAccount } = useAuth();
   const router = useRouter();
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [showAgeReview, setShowAgeReview] = useState(false);
+  const [review, setReview] = useState<{status:string; expiresAt:string} | null>(null);
+  const [enabled, setEnabled] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [claimedDob, setClaimedDob] = useState('');
+  const [selfie, setSelfie] = useState<File | null>(null);
+  const [identityDocument, setIdentityDocument] = useState<File | null>(null);
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState('');
+  const refreshReview = useCallback(async () => {
+    if (!token) return;
+    setReviewError('');
+    try {
+      const result = await apiGet<{enabled:boolean;review:{status:string;expiresAt:string}|null}>('/api/auth/age-review', token, {skipCache:true});
+      setEnabled(result.enabled); setReview(result.review); setLoaded(true);
+      const current = await revalidateAccount();
+      if (current?.ageEligibility === 'adult' && current.status === 'ACTIVE') router.replace('/reels');
+    } catch { setReviewError('Unable to check review status. Try again.'); setEnabled(false); }
+  }, [token, revalidateAccount, router]);
+  useEffect(() => {
+    if (user?.ageEligibility !== 'underage' || !token) return;
+    void refreshReview();
+    const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void refreshReview(); }, 30000);
+    return () => window.clearInterval(interval);
+  }, [token, user?.ageEligibility, refreshReview]);
+  const submitReview = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!token || !enabled || reviewBusy || !selfie || !identityDocument || !acknowledged || !claimedDob) return;
+    setReviewBusy(true); setReviewError('');
+    try {
+      const form = new FormData();
+      form.append('dateOfBirth', claimedDob);
+      form.append('acknowledged', 'true');
+      form.append('selfie', selfie);
+      form.append('identityDocument', identityDocument);
+      const result = await apiUpload<{review:{status:string;expiresAt:string}}>('/api/auth/age-review', form, token);
+      setReview(result.review);
+      setSelfie(null); setIdentityDocument(null); setClaimedDob(''); setAcknowledged(false);
+    } catch (err) { setReviewError(err instanceof Error ? err.message : 'Unable to submit review.'); }
+    finally { setReviewBusy(false); }
+  };
   if (isLoading) return <main className="p-6 text-white">Checking account eligibility…</main>;
   if (!token || !user) return <main className="p-6 text-white"><Link href="/login">Sign in to continue</Link></main>;
   const status = user.ageEligibility;
@@ -43,21 +84,27 @@ export default function AgeEligibilityPage() {
       </> : status === 'underage' ? <p className="text-[var(--text-secondary)]">Your recorded date of birth does not meet the minimum age requirement. Access is restricted. Your account has not been deleted.</p> : status === 'adult' ? <Link href="/reels">Continue to VANTA</Link> : <p>Account eligibility could not be determined. Sign in again or contact support.</p>}
       {status === 'underage' && (
         <section aria-label="Date of birth review" className="space-y-3 border-t border-[var(--border)] pt-4">
-          <p className="text-sm text-[var(--text-secondary)]">If your recorded date of birth is incorrect, you can request an age eligibility review when secure identity verification is available. VANTA remains restricted until your age is confirmed.</p>
+          <p className="text-sm text-[var(--text-secondary)]">If your recorded date of birth is incorrect, you can request an age eligibility review if you meet the minimum age requirement. VANTA remains restricted until your age is confirmed.</p>
           <button type="button" aria-expanded={showAgeReview} aria-controls="age-review-details" onClick={() => setShowAgeReview(value => !value)} className="w-full rounded-lg bg-[var(--vanta-gold)] p-3 font-semibold text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vanta-gold)]">
             {showAgeReview ? 'Close review details' : 'Submit review'}
           </button>
           {showAgeReview && (
             <div id="age-review-details" className="space-y-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 text-sm text-[var(--text-primary)] shadow-none">
               <h2 className="text-base font-semibold">Confirm your date of birth</h2>
-              <p className="text-[var(--text-secondary)]">To request a review of an incorrect birth date, you will need:</p>
-              <ul className="list-disc space-y-1 pl-5">
-                <li>Your correct date of birth.</li>
-                <li>A current selfie for identity confirmation.</li>
-                <li>Your own valid government-issued identity document showing your date of birth and photograph.</li>
-              </ul>
-              <p role="status" className="rounded-md border border-[var(--border)] p-3 text-[var(--text-secondary)]">Secure identity-document submission is temporarily unavailable. No review has been submitted. Do not send your selfie or ID by email or upload it as a public post.</p>
-              <p className="text-[var(--text-secondary)]">Only submit your own documents. A review does not grant access unless you meet VANTA’s minimum age requirement of 18.</p>
+              <p className="text-[var(--text-secondary)]">Only submit your own documents if your recorded date of birth is incorrect. An authorized reviewer checks them manually; uploads do not unlock your account.</p>
+              {review && <p role="status" className="font-medium">Review status: {review.status === 'PENDING' ? 'Pending review' : review.status === 'REJECTED' ? 'Rejected — access remains restricted' : review.status === 'EXPIRED' ? 'Expired — you may submit again' : 'Approved — checking account eligibility'}</p>}
+              <button type="button" className="underline" onClick={() => void refreshReview()}>Refresh review status</button>
+              {reviewError && <p role="alert" className="text-red-400">{reviewError}</p>}
+              {!loaded ? <p>Checking review availability…</p> : !enabled ? <p role="status">Secure identity-document submission is temporarily unavailable. Do not send documents by email.</p> : review?.status === 'PENDING' || review?.status === 'APPROVED' ? <p>We will update your account only after confirming that you meet the minimum age requirement.</p> : (
+                <form onSubmit={submitReview} className="space-y-4">
+                  <label className="block">Correct date of birth<input required type="date" max={new Date().toISOString().slice(0,10)} value={claimedDob} onChange={e => setClaimedDob(e.target.value)} className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-transparent p-3" /></label>
+                  <label className="block">Current selfie<input required type="file" accept="image/jpeg,image/png,image/webp" capture="user" onChange={e => setSelfie(e.target.files?.[0] || null)} className="mt-1 block w-full text-sm" /></label>
+                  <label className="block">Government-issued photo ID showing date of birth<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setIdentityDocument(e.target.files?.[0] || null)} className="mt-1 block w-full text-sm" /></label>
+                  <p className="text-[var(--text-secondary)]">JPEG, PNG or WebP, up to 5 MB each. Evidence is encrypted, restricted to authorized reviewers and removed from active storage after a decision or seven days. Review records are kept separately. See the Privacy Policy.</p>
+                  <label className="flex items-start gap-2"><input type="checkbox" required checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} />I confirm these are my own documents and understand they will be used to review my age eligibility.</label>
+                  <button type="submit" disabled={reviewBusy || !selfie || !identityDocument || !acknowledged || !claimedDob} className="w-full rounded-lg bg-[var(--vanta-gold)] p-3 font-semibold text-black disabled:opacity-50">{reviewBusy ? 'Submitting securely…' : 'Submit review'}</button>
+                </form>
+              )}
             </div>
           )}
         </section>
