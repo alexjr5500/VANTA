@@ -983,7 +983,10 @@ export class LiveService {
     });
     if (user?.status !== 'ACTIVE') throw new Error('Host not eligible');
 
-    return liveKitService.generateHostToken(stream.liveKitRoom, hostId, user?.username || hostId);
+    const token = await liveKitService.generateHostToken(stream.liveKitRoom, hostId, user.username || hostId);
+    const current = await prisma.user.findUnique({ where: { id: hostId }, select: { status: true } });
+    if (current?.status !== 'ACTIVE') throw new Error('Host not eligible');
+    return token;
   }
 
   async likeStream(streamId: string) {
@@ -1386,6 +1389,8 @@ export class LiveService {
       const user = await prisma.user.findUnique({ where: { id: viewerId }, select: { id: true, username: true, status: true } });
       if (!user || user.status !== 'ACTIVE') throw new Error('Guest not eligible');
       const token = await liveKitService.generateGuestToken(stream.liveKitRoom, user.id, user.username || user.id);
+      const current = await prisma.user.findUnique({ where: { id: viewerId }, select: { status: true } });
+      if (current?.status !== 'ACTIVE') throw new Error('Guest not eligible');
       return {
         pending: pending.filter(id => id !== viewerId),
         approved: [...approved, viewerId],

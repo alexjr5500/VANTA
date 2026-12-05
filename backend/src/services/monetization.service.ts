@@ -622,58 +622,62 @@ export class MonetizationService {
 
   async checkMilestones(creatorId: string) {
     assertNewMonetizationAllowed();
-    const creator = await prisma.user.findUnique({ where: { id: creatorId }, select: { status: true } });
-    if (creator?.status !== 'ACTIVE') return [];
-    const giftCount = await prisma.giftTransaction.count({
-      where: { receiverId: creatorId },
-    });
-
-    const subscriberCount = await prisma.creatorSubscription.count({
-      where: { creatorId, status: 'ACTIVE' },
-    });
-
-    const milestones = [
-      { key: 'FIRST_GIFT', required: 1, coins: 100 },
-      { key: '25_GIFTS', required: 25, coins: 250 },
-      { key: '100_GIFTS', required: 100, coins: 500 },
-      { key: '500_GIFTS', required: 500, coins: 1000 },
-      { key: '1000_GIFTS', required: 1000, coins: 2500 },
-      { key: 'FIRST_SUBSCRIBER', required: 1, coins: 200 },
-      { key: '10_SUBSCRIBERS', required: 10, coins: 500 },
-      { key: '50_SUBSCRIBERS', required: 50, coins: 1000 },
-      { key: '100_SUBSCRIBERS', required: 100, coins: 2500 },
-    ];
-
-    const achieved: any[] = [];
-
-    for (const milestone of milestones) {
-      const count = milestone.key.includes('GIFT') ? giftCount : subscriberCount;
-      if (count >= milestone.required) {
-        const existing = await prisma.creatorMilestone.findUnique({
-          where: { creatorId_milestone: { creatorId, milestone: milestone.key } },
-        });
-
-        if (!existing) {
-          const created = await prisma.creatorMilestone.create({
-            data: {
-              creatorId,
-              milestone: milestone.key,
-              rewardCoins: milestone.coins,
-            },
+    return prisma.$transaction(async tx => {
+      // Lock the account row until milestone records and balances commit together.
+      // A concurrent suspension update must serialize against this transaction.
+      const eligible = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "User" WHERE "id" = ${creatorId} AND "status" = 'ACTIVE' FOR UPDATE`;
+      if (eligible.length !== 1) return [];
+      const giftCount = await tx.giftTransaction.count({
+        where: { receiverId: creatorId },
+      });
+  
+      const subscriberCount = await tx.creatorSubscription.count({
+        where: { creatorId, status: 'ACTIVE' },
+      });
+  
+      const milestones = [
+        { key: 'FIRST_GIFT', required: 1, coins: 100 },
+        { key: '25_GIFTS', required: 25, coins: 250 },
+        { key: '100_GIFTS', required: 100, coins: 500 },
+        { key: '500_GIFTS', required: 500, coins: 1000 },
+        { key: '1000_GIFTS', required: 1000, coins: 2500 },
+        { key: 'FIRST_SUBSCRIBER', required: 1, coins: 200 },
+        { key: '10_SUBSCRIBERS', required: 10, coins: 500 },
+        { key: '50_SUBSCRIBERS', required: 50, coins: 1000 },
+        { key: '100_SUBSCRIBERS', required: 100, coins: 2500 },
+      ];
+  
+      const achieved: any[] = [];
+  
+      for (const milestone of milestones) {
+        const count = milestone.key.includes('GIFT') ? giftCount : subscriberCount;
+        if (count >= milestone.required) {
+          const existing = await tx.creatorMilestone.findUnique({
+            where: { creatorId_milestone: { creatorId, milestone: milestone.key } },
           });
-
-          await prisma.wallet.upsert({
-            where: { userId: creatorId },
-            create: { userId: creatorId, earningsBalance: milestone.coins },
-            update: { earningsBalance: { increment: milestone.coins }, bonusCoins: { increment: milestone.coins } },
-          });
-
-          achieved.push(created);
+  
+          if (!existing) {
+            const created = await tx.creatorMilestone.create({
+              data: {
+                creatorId,
+                milestone: milestone.key,
+                rewardCoins: milestone.coins,
+              },
+            });
+  
+            await tx.wallet.upsert({
+              where: { userId: creatorId },
+              create: { userId: creatorId, earningsBalance: milestone.coins },
+              update: { earningsBalance: { increment: milestone.coins }, bonusCoins: { increment: milestone.coins } },
+            });
+  
+            achieved.push(created);
+          }
         }
       }
-    }
-
-    return achieved;
+  
+      return achieved;
+    });
   }
 }
 

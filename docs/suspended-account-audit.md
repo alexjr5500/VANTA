@@ -27,3 +27,10 @@ Run 47554878306 observed real publisher disconnection, rejected publish permissi
 
 ### Additional path review
 RTC ICE configuration requires canonical authentication and is not allowlisted. Gift, analytics and V AI Live socket namespaces use canonical socket authentication; V AI Live disconnect closes the provider session. Auth recovery and payment provider webhooks are intentionally separate from social participation. In-flight reward and P2P call races and full route-by-route write-side effects remain acceptance items; do not classify the audit as complete.
+
+### Final review follow-up
+- Isolated browser evidence for 20746cc: mobile 393px no horizontal overflow; labeled controls, 48px submit, duplicate submission blocked, pending state and restoration navigation pass. Desktop screenshot reviewed.
+- All three CI workflows at 20746cc succeeded (1,150 targeted backend tests). This does not override the disposable provider replay finding.
+- Durable queue handlers are push delivery, media derivatives and temporary cleanup; extraction worker is bounded parsing, not a social action. Delegated access checks both accounts' ACTIVE status. Pre-existing maintenance and settlement obligations remain separate.
+- Recheck ACTIVE status at guest/host token issuance and immediately after signing, including the direct guest-token endpoint. Creator milestone award and wallet credit now share a transaction that locks the account row to serialize against suspension.
+- Railway connector exposes only names of LIVEKIT_HOST and NEXT_PUBLIC_LIVEKIT_URL; no values are accessible. A production operator must classify the hostname or run an isolated provider probe. Cloud revocation has a ten-minute retention window; legacy six-hour grants require a controlled cutover, not a claim that shorter new TTLs invalidate old tokens. Self-hosted replay needs a non-bypassable admission boundary. Do not merge while provider-specific acceptance remains unverified.
