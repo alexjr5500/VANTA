@@ -89,6 +89,7 @@ jobs:
           src/__tests__/milestone-calendar.test.ts
           src/__tests__/milestone-delivery.test.ts
           src/__tests__/security.auth-middleware.test.ts
+          src/__tests__/security.age-review.test.ts
           src/__tests__/wallet.transfer-security.test.ts src/__tests__/security.two-factor-replay.test.ts
           src/__tests__/wallet.withdrawal.test.ts
           src/__tests__/wallet.reconciliation.test.ts
