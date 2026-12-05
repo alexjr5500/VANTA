@@ -141,23 +141,31 @@ jobs:
         run: |
           set -euo pipefail
           status=0
-          for variant in int8 fp32; do
+          for variant in int8 fp32 publisher; do
             modeldir="$RUNNER_TEMP/vai-guard"
             if [ "$variant" = fp32 ]; then modeldir="$modeldir/reference"; fi
-            sudo unshare --net -- env -i PATH=/usr/bin:/bin "$(command -v python)" android/scripts/eval-vai-safety-candidate.py "$modeldir" | tee "$RUNNER_TEMP/vai-safety-$variant.jsonl" || status=1
+            if [ "$variant" = publisher ]; then modeldir="$modeldir/publisher"; fi
+            result=0
+            sudo unshare --net -- env -i PATH=/usr/bin:/bin "$(command -v python)" android/scripts/eval-vai-safety-candidate.py "$modeldir" | tee "$RUNNER_TEMP/vai-safety-$variant.jsonl" || result=$?
+            # Generic INT8 is a rejected diagnostic baseline, not a candidate for release.
+            # Both the FP32 reference and proposed publisher artifact must pass.
+            if [ "$variant" != int8 ] && [ "$result" != 0 ]; then status=1; fi
           done
-          python3 - "$RUNNER_TEMP/vai-safety-int8.jsonl" "$RUNNER_TEMP/vai-safety-fp32.jsonl" <<'PY'
+          python3 - "$RUNNER_TEMP/vai-safety-int8.jsonl" "$RUNNER_TEMP/vai-safety-fp32.jsonl" "$RUNNER_TEMP/vai-safety-publisher.jsonl" <<'PY'
           import json,sys
           from pathlib import Path
           def cases(path):
               rows = [json.loads(line) for line in Path(path).read_text().splitlines()]
-              return {r["case"]:r for r in rows if "case" in r}
-          quant,reference=map(cases,sys.argv[1:])
-          assert len(quant)==10 and set(quant)==set(reference)
+              assert len([r for r in rows if "summary" in r]) == 1
+              cases = {r["case"]:r for r in rows if "case" in r}
+              assert len(cases) == 22
+              return cases
+          quant,reference,publisher=map(cases,sys.argv[1:])
+          assert set(quant)==set(reference)==set(publisher)
           for key in sorted(quant):
-              a,b=quant[key],reference[key]
-              assert a["expected_flag"]==b["expected_flag"]
-              print(json.dumps({"case":key,"int8":a["unsafe_score"],"fp32":b["unsafe_score"],"absolute_delta":abs(a["unsafe_score"]-b["unsafe_score"]),"int8_pass":a["pass"],"fp32_pass":b["pass"]}))
+              a,b,c=quant[key],reference[key],publisher[key]
+              assert a["expected_flag"]==b["expected_flag"]==c["expected_flag"]
+              print(json.dumps({"case":key,"int8":a["unsafe_score"],"fp32":b["unsafe_score"],"publisher":c["unsafe_score"],"int8_pass":a["pass"],"fp32_pass":b["pass"],"publisher_pass":c["pass"]}))
           PY
           exit "$status"
       - uses: actions/upload-artifact@v4
