@@ -1,4 +1,8 @@
+#ifndef VAI_HOST_TEST
 #include <jni.h>
+#else
+#include <iostream>
+#endif
 #include "llama.h"
 #include <atomic>
 #include <chrono>
@@ -18,11 +22,13 @@ bool abort_work(void * opaque) {
     return cancelled.load() || Clock::now() >= static_cast<Deadline *>(opaque)->end;
 }
 void quiet_log(enum ggml_log_level, const char *, void *) {}
+#ifndef VAI_HOST_TEST
 void fail(JNIEnv * env) {
     auto cls = env->FindClass("java/lang/IllegalStateException");
     if (cls) env->ThrowNew(cls, "Local inference failed, cancelled, or timed out.");
 }
-std::string smoke(const std::string & path) {
+#endif
+std::string smoke(const std::string & path, int fixture) {
     std::call_once(init_flag, [] { llama_log_set(quiet_log, nullptr); llama_backend_init(); });
     Deadline deadline{Clock::now() + std::chrono::seconds(90)};
     auto mp = llama_model_default_params();
@@ -34,9 +40,11 @@ std::string smoke(const std::string & path) {
         llama_model_load_from_file(path.c_str(), mp), llama_model_free);
     if (!model || abort_work(&deadline)) throw std::runtime_error("model");
     const auto * vocab = llama_model_get_vocab(model.get());
-    // Fixed synthetic test only. No user prompts or WebView bridge.
+    // Only fixed native fixtures; arbitrary user text never enters the engine.
+    if (fixture < 0 || fixture > 1) throw std::runtime_error("fixture");
+    const std::string question = fixture == 0 ? "What is two plus two? Answer with just the number." : "What is the capital of France? Answer with just the city name.";
     const bool qwen = path.find("Qwen3-") != std::string::npos;
-    const std::string prompt = "<|im_start|>system\nYou are a helpful assistant. Answer briefly.<|im_end|>\n<|im_start|>user\nWhat is two plus two? Answer with just the number.<|im_end|>\n<|im_start|>assistant\n" + std::string(qwen ? "<think>\n\n</think>\n\n" : "");
+    const std::string prompt = "<|im_start|>system\nYou are a helpful assistant. Answer briefly.<|im_end|>\n<|im_start|>user\n" + question + "<|im_end|>\n<|im_start|>assistant\n" + std::string(qwen ? "<think>\n\n</think>\n\n" : "");
     const int n = -llama_tokenize(vocab, prompt.data(), prompt.size(), nullptr, 0, false, true);
     if (n <= 0 || n > 256) throw std::runtime_error("tokens");
     std::vector<llama_token> tokens(n);
@@ -64,8 +72,9 @@ std::string smoke(const std::string & path) {
     throw std::runtime_error("incomplete");
 }
 }
+#ifndef VAI_HOST_TEST
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_vanta_app_VAiNativeEngine_nativeSmoke(JNIEnv * env, jobject, jstring path) {
+Java_com_vanta_app_VAiNativeEngine_nativeFixture(JNIEnv * env, jobject, jstring path, jint fixture) {
     std::unique_lock<std::mutex> lock(run_lock, std::try_to_lock);
     if (!lock.owns_lock() || !path) { fail(env); return nullptr; }
     const char * raw = env->GetStringUTFChars(path, nullptr);
@@ -74,7 +83,7 @@ Java_com_vanta_app_VAiNativeEngine_nativeSmoke(JNIEnv * env, jobject, jstring pa
     env->ReleaseStringUTFChars(path, raw);
     try {
         cancelled.store(false);
-        auto out = smoke(filename);
+        auto out = smoke(filename, fixture);
         if (cancelled.load() || out.empty()) throw std::runtime_error("empty");
         auto bytes = env->NewByteArray(static_cast<jsize>(out.size()));
         if (bytes) env->SetByteArrayRegion(bytes, 0, static_cast<jsize>(out.size()), reinterpret_cast<const jbyte *>(out.data()));
@@ -83,3 +92,16 @@ Java_com_vanta_app_VAiNativeEngine_nativeSmoke(JNIEnv * env, jobject, jstring pa
 }
 extern "C" JNIEXPORT void JNICALL
 Java_com_vanta_app_VAiNativeEngine_nativeCancel(JNIEnv *, jobject) { cancelled.store(true); }
+
+#else
+int main(int argc, char ** argv) {
+    if (argc != 2) return 2;
+    try {
+        for (int fixture = 0; fixture < 2; ++fixture) {
+            auto out = smoke(argv[1], fixture);
+            std::cout << fixture << ": " << out << std::endl;
+        }
+        return 0;
+    } catch (...) { return 1; }
+}
+#endif
