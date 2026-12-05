@@ -1,5 +1,7 @@
 'use client';
 
+import MonetizationGate from '@/components/wallet/MonetizationGate';
+
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Loader2, Check, AlertCircle, ArrowUpFromLine, Shield, Wallet } from 'lucide-react';
@@ -18,7 +20,7 @@ interface WithdrawModalProps {
   onSuccess: () => void;
 }
 
-export default function WithdrawModal({ open, balance, hideBalance = false, walletAddress, onClose, onSuccess }: WithdrawModalProps) {
+function WithdrawModalContent({ open, balance, hideBalance = false, walletAddress, onClose, onSuccess }: WithdrawModalProps) {
   const { token } = useAuth();
   const [step, setStep] = useState<'form' | 'review' | 'processing' | 'success'>('form');
   const [amount, setAmount] = useState<number>(0);
@@ -375,4 +377,8 @@ export default function WithdrawModal({ open, balance, hideBalance = false, wall
       )}
     </AnimatePresence>
   );
+}
+export default function WithdrawModal(props: WithdrawModalProps) {
+  const { token } = useAuth();
+  return <MonetizationGate open={props.open} token={token} onClose={props.onClose}><WithdrawModalContent {...props} /></MonetizationGate>;
 }
