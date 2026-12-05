@@ -166,6 +166,7 @@ suite('Privacy enforcement with actual PostgreSQL and local storage', () => {
   });
   test('identity and video retention inventory distinguishes completed erasure accounts without deleting documents or media', async () => {
     const { reviewRestrictedRetention } = await import('../services/privacy-retention-review.service');
+    const baseline = await reviewRestrictedRetention(now);
     const owner = await user(false);
     const erasedOwner = await user(true);
     const document = await image(owner, 'verification');
@@ -178,8 +179,8 @@ suite('Privacy enforcement with actual PostgreSQL and local storage', () => {
     const active = await video(owner, false);
     const erased = await video(erasedOwner, true);
     const review = await reviewRestrictedRetention(now);
-    expect(review.identity).toMatchObject({ verificationFiles: 1, expiredPropertyVerifications: 1, deletionAuthorized: false });
-    expect(review.video).toMatchObject({ videos: 2, deletedAccountVideos: 1, deletedAccountDerivativeVideos: 1, deletionAuthorized: false });
+    expect(review.identity).toMatchObject({ verificationFiles: baseline.identity.verificationFiles + 1, expiredPropertyVerifications: baseline.identity.expiredPropertyVerifications + 1, deletionAuthorized: false });
+    expect(review.video).toMatchObject({ videos: baseline.video.videos + 2, deletedAccountVideos: baseline.video.deletedAccountVideos + 1, deletedAccountDerivativeVideos: baseline.video.deletedAccountDerivativeVideos + 1, deletionAuthorized: false });
     for (const file of [document, active, erased]) {
       expect(fs.existsSync(file.filePath)).toBe(true);
       expect((await db.uploadedFile.findUniqueOrThrow({ where: { id: file.id } })).deletedAt).toBeNull();
