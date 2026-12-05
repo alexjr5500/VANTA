@@ -361,9 +361,13 @@ class ComplianceService {
         { file: 'consent_records.json', delegate: 'consentRecord', where: { userId } },
       ];
 
-      const exportDir = path.resolve(__dirname, '../../exports');
-      if (!fs.existsSync(exportDir)) fs.mkdirSync(exportDir, { recursive: true });
-      filePath = path.join(exportDir, `vanta-export-${userId}-${Date.now()}.zip`);
+      const exportDir = path.resolve(process.env.VANTA_PRIVACY_EXPORT_STORAGE_DIR || path.resolve(__dirname, '../../exports'));
+      if (process.env.VANTA_PRIVACY_EXPORT_SHARED_STORAGE !== 'true') {
+        await fs.promises.mkdir(exportDir, { recursive: true, mode: 0o700 });
+      }
+      if (await fs.promises.realpath(exportDir) !== exportDir) throw new Error('Unsafe archive directory');
+      if (!/^[A-Za-z0-9_-]+$/.test(userId)) throw new Error('Invalid export owner');
+      filePath = path.join(exportDir, `vanta-export-${userId}-${uuidv4()}.zip`);
       await this.createExportArchive(filePath, exportData, user, datasets);
 
       await prisma.dataExportRequest.update({
@@ -396,7 +400,7 @@ class ComplianceService {
   ): Promise<void> {
     const archiver = require('archiver');
     return new Promise((resolve, reject) => {
-      const output = fs.createWriteStream(filePath);
+      const output = fs.createWriteStream(filePath, { flags: 'wx', mode: 0o600 });
       const archive = archiver('zip', { zlib: { level: 6 } });
       let settled = false;
       const fail = (error: Error) => {
@@ -451,11 +455,11 @@ For questions about your data, contact privacy@vanta.app
       where: { id: exportId, userId },
     });
 
-    if (!exportReq || !exportReq.filePath) {
+    if (!exportReq || !exportReq.filePath || exportReq.status !== 'COMPLETED') {
       throw new Error('Export not found or not yet available.');
     }
 
-    if (exportReq.expiresAt && exportReq.expiresAt < new Date()) {
+    if (!exportReq.expiresAt || exportReq.expiresAt <= new Date()) {
       throw new Error('This export has expired. Please request a new one.');
     }
 
