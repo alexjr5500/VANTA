@@ -91,6 +91,7 @@ internal class VAiModelStore(private val context: Context, private val spec: VAi
                     check(!cancelled.get())
                     val count = input.read(bytes)
                     if (count < 0) break
+                    if (count == 0) continue
                     written += count
                     check(written <= spec.maxBytes)
                     md.update(bytes, 0, count)
