@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+dir="$1"
+mkdir -p "$dir"
+base=https://huggingface.co/onnx-community/content-safety-guard-small-ONNX/resolve/74e953e4b14199e152899135cb176a0998135baf
+fetch() {
+  curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 300 --max-filesize "$4" "$base/$1" --output "$dir/$2"
+  printf '%s  %s\n' "$3" "$dir/$2" | sha256sum --check
+}
+fetch onnx/model_int8.onnx model.onnx 156b2b60eb1606d4f3c25913bb4dfc234b0be9b7bb85f29365cf29729f3ce2aa 150000000
+fetch tokenizer.json tokenizer.json aebee76d0312011b0d73b08a255d4d11d25c83e9639324870c7b916ea102e13e 36000000

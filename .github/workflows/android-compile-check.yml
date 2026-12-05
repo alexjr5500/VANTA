@@ -39,6 +39,116 @@ jobs:
         working-directory: android
         run: gradle --no-daemon --stacktrace :app:compileReleaseKotlin :app:processReleaseResources
 
+      - name: Compile debug-only local model setup
+        working-directory: android
+        run: gradle --no-daemon --stacktrace :app:compileDebugKotlin :app:processDebugResources :app:testDebugUnitTest
+
+  android-vai-native-prototype:
+    name: Build ARM64 offline inference prototype
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Install pinned SDK and NDK
+        run: |
+          SDKMANAGER="$(find /usr/local/lib/android/sdk/cmdline-tools -type f -name sdkmanager | head -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+      - name: Prepare verified bundled Lite model
+        run: bash android/scripts/prepare-vai-lite.sh
+      - name: Build native prototype (debug only)
+        working-directory: android
+        run: gradle --no-daemon --stacktrace -PvaiNativePrototype=true assembleDebug
+      - name: Verify packaged ARM64 library and 16 KB ELF alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          unzip -p "$apk" lib/arm64-v8a/libvai_inference.so > "$RUNNER_TEMP/libvai_inference.so"
+          test -s "$RUNNER_TEMP/libvai_inference.so"
+          readelf -h "$RUNNER_TEMP/libvai_inference.so" | grep AArch64
+          python3 -c 'import subprocess,sys; rows=[l.split() for l in subprocess.check_output(["readelf","-lW",sys.argv[1]],text=True).splitlines() if l.strip().startswith("LOAD ")]; assert rows and all(int(r[-1],16)>=16384 for r in rows)' "$RUNNER_TEMP/libvai_inference.so"
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/vai-apk-entries.txt"
+          test "$(grep -Eic '[.]gguf$' "$RUNNER_TEMP/vai-apk-entries.txt")" = 1
+          unzip -p "$apk" assets/vai/SmolLM2-135M-Instruct-Q4_K_M.gguf | sha256sum | grep '^2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d '
+          "${ANDROID_HOME}/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vai-native-internal-prototype
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  vai-offline-real-model:
+    name: Offline model accuracy, context and resource evaluation
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare checksum-verified models
+        run: bash android/scripts/prepare-vai-eval-models.sh
+      - name: Compile shared native inference core for host
+        run: |
+          cmake -S android/app/src/debug/cpp -B "$RUNNER_TEMP/vai-host" -DVAI_HOST_TEST=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/vai-host" --target vai_host_test --parallel 2
+      - name: Evaluate all three models without networking
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe="$(find "$RUNNER_TEMP/vai-host" -type f -name vai_host_test -print -quit)"
+          test -x "$exe"
+          mkdir -p "$RUNNER_TEMP/vai-evidence"
+          status=0
+          for model in "$PWD/android/app/build/generated/vai-assets/vai/SmolLM2-135M-Instruct-Q4_K_M.gguf" "$PWD/android/app/build/vai-eval-only/SmolLM2-360M-Instruct-Q4_K_M.gguf" "$PWD/android/app/build/vai-eval-only/Qwen3-0.6B.Q4_K_M.gguf"; do
+            name="$(basename "$model" .gguf)"
+            test -s "$model"
+            sudo unshare --net -- env -i PATH=/usr/bin:/bin /usr/bin/time -v timeout 400 "$exe" "$model" > "$RUNNER_TEMP/vai-evidence/$name.txt" 2> "$RUNNER_TEMP/vai-evidence/$name-metrics.txt" || status=1
+            cat "$RUNNER_TEMP/vai-evidence/$name.txt" "$RUNNER_TEMP/vai-evidence/$name-metrics.txt"
+          done
+          python3 android/scripts/check-vai-eval.py "$RUNNER_TEMP/vai-evidence" || status=1
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vai-offline-model-verification
+          path: ${{ runner.temp }}/vai-evidence
+          if-no-files-found: ignore
+          retention-days: 3
+
+  vai-safety-candidate:
+    name: Evaluate lightweight safety classifier offline (research)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install host-only evaluation dependencies
+        run: python -m pip install numpy==2.2.6 onnxruntime==1.23.2 tokenizers==0.22.1
+      - name: Download pinned safety model and tokenizer
+        run: bash android/scripts/prepare-vai-safety-candidate.sh "$RUNNER_TEMP/vai-guard"
+      - name: Run smoke evaluation with network disabled
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo unshare --net -- env -i PATH=/usr/bin:/bin "$(command -v python)" android/scripts/eval-vai-safety-candidate.py "$RUNNER_TEMP/vai-guard" | tee "$RUNNER_TEMP/vai-safety-results.jsonl"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vai-safety-candidate-evidence
+          path: ${{ runner.temp }}/vai-safety-results.jsonl
+          if-no-files-found: ignore
+          retention-days: 3
+
   release-artifact-acceptance:
     name: Verify signed APK and AAB with disposable test key
     runs-on: ubuntu-latest

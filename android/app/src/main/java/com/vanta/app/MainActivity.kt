@@ -201,6 +201,7 @@ class MainActivity : Activity() {
         }
         setContentView(root)
         root.requestApplyInsets()
+        if (savedInstanceState == null && BuildConfig.DEBUG) showOfflineVAiEntry(webView)
 
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         if (savedInstanceState == null) {
@@ -247,6 +248,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        if (BuildConfig.DEBUG) vaiLocalChat.cancel()
         liveAppForeground = false
         publishLiveAppLifecycle()
         super.onStop()
@@ -297,6 +299,46 @@ class MainActivity : Activity() {
         return path.takeIf { Regex("^/communities/[A-Za-z0-9_-]{1,128}/?$").matches(it) }
     }
 
+    private val vaiLocalChat by lazy { VAiLocalChat(this) }
+
+    private fun showOfflineVAiEntry(view: WebView) {
+        if (!BuildConfig.DEBUG || !vaiLocalChat.available || destroying || view !== webView) return
+        val network = getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        if (network.activeNetwork != null || recoveryPanel != null) return
+        val parent = view.parent as? ViewGroup ?: return
+        view.visibility = View.INVISIBLE
+        val panel = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(24),dp(24),dp(24),dp(24))
+            setBackgroundColor(Color.rgb(31,38,48))
+            addView(TextView(this@MainActivity).apply {
+                text = "VANTA is offline. Internal V-Ai testing is available on this device."
+                setTextColor(Color.WHITE)
+            })
+            addView(android.widget.Button(this@MainActivity).apply {
+                text = "Open offline V-Ai"
+                setOnClickListener {
+                    if (!destroying && !isFinishing && view === webView)
+                        runCatching { startActivity(Intent().setClassName(packageName,"com.vanta.app.VAiOfflineActivity")) }
+                }
+            })
+            addView(android.widget.Button(this@MainActivity).apply {
+                text = "Retry VANTA"
+                setOnClickListener {
+                    if (!destroying && view === webView) {
+                        recoveryPanel?.let { parent.removeView(it) }
+                        recoveryPanel = null
+                        view.visibility = View.VISIBLE
+                        view.loadUrl(lastTrustedUrl)
+                    }
+                }
+            })
+        }
+        recoveryPanel = panel
+        parent.addView(panel,ViewGroup.LayoutParams(-1,-1))
+    }
+
     private fun createWebView(): WebView {
         return WebView(this).apply {
             layoutParams = ViewGroup.LayoutParams(
@@ -311,6 +353,43 @@ class MainActivity : Activity() {
             addJavascriptInterface(VantaNativeVideoSaveBridge(), "VantaNativeVideo")
             addJavascriptInterface(VantaNativeLocationBridge(), "VantaNativeLocation")
             addJavascriptInterface(VantaNativeSettingsBridge(), "VantaNativeSettings")
+            // Only a debug APK exposes the isolated local-model prototype.
+            // WebMessageListener restricts injection to the exact trusted origin;
+            // the listener additionally rejects all subframes and other routes.
+            if (BuildConfig.DEBUG && androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                androidx.webkit.WebViewCompat.addWebMessageListener(
+                    this, "VantaVAiModels", setOf(VANTA_ORIGIN)
+                ) { view, message, origin, mainFrame, _ ->
+                    if (!mainFrame || message.data !in setOf("open-models", "open-offline-chat") ||
+                        origin.toString().trimEnd('/') != VANTA_ORIGIN ||
+                        destroying || isFinishing || !::webView.isInitialized || view !== webView ||
+                        !isTrustedPage(view.url) || Uri.parse(view.url).path?.trimEnd('/') != "/creator/v-ai"
+                    ) return@addWebMessageListener
+                    android.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle("V-Ai models")
+                        .setMessage(if (message.data == "open-offline-chat") "Open the internal offline research preview?" else "Open the internal on-device model manager?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Open") { _, _ ->
+                            if (!destroying && !isFinishing && view === webView && isTrustedPage(view.url) &&
+                                Uri.parse(view.url).path?.trimEnd('/') == "/creator/v-ai") {
+                                runCatching { startActivity(Intent().setClassName(packageName, if (message.data == "open-offline-chat") "com.vanta.app.VAiOfflineActivity" else "com.vanta.app.VAiSetupActivity")) }
+                            }
+                        }.show()
+                }
+            }
+            if (BuildConfig.DEBUG && vaiLocalChat.available &&
+                androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                androidx.webkit.WebViewCompat.addWebMessageListener(
+                    this, "VantaVAiChat", setOf(VANTA_ORIGIN)
+                ) { view, message, origin, mainFrame, reply ->
+                    val valid = {
+                        mainFrame && origin.toString().trimEnd('/') == VANTA_ORIGIN &&
+                            !destroying && !isFinishing && ::webView.isInitialized && view === webView &&
+                            isTrustedPage(view.url) && Uri.parse(view.url).path?.trimEnd('/') == "/creator/v-ai"
+                    }
+                    if (valid()) vaiLocalChat.receive(message.data, reply, valid)
+                }
+            }
             settings.domStorageEnabled = true
             // Calls, livestreams, and camera previews attach MediaStreams after
             // the user's call / Go Live action. Do not require a second playback
@@ -335,6 +414,7 @@ class MainActivity : Activity() {
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                     if (destroying || view !== webView) return
+                    if (BuildConfig.DEBUG) vaiLocalChat.cancel()
                     galleryPageTrusted = false
                     applyChatSystemBars(false, false)
                     applyReelsSystemBars(false)
@@ -394,6 +474,13 @@ class MainActivity : Activity() {
                     }
                     publishNativeFcmToken()
                     publishLiveAppLifecycle()
+                }
+
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                    super.onReceivedError(view, request, error)
+                    if (!BuildConfig.DEBUG || !vaiLocalChat.available || destroying || view !== webView ||
+                        !request.isForMainFrame || !isTrustedPage(request.url.toString())) return
+                    showOfflineVAiEntry(view)
                 }
 
                 override fun onReceivedSslError(
@@ -1648,6 +1735,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (BuildConfig.DEBUG) vaiLocalChat.close()
         destroying = true
         recoveryPanel?.let { (it.parent as? ViewGroup)?.removeView(it) }
         recoveryPanel = null
