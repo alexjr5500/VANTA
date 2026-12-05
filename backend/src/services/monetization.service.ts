@@ -1,3 +1,4 @@
+import { assertNewMonetizationAllowed } from '../config/monetization-launch.config';
 import { prisma } from '../prisma';
 import { walletService } from './wallet.service';
 import { PurchasePackageNotFoundError } from '../errors/purchase.errors';
@@ -34,6 +35,7 @@ export class MonetizationService {
   }
 
   async createPurchaseOrder(userId: string, packageId: string) {
+    assertNewMonetizationAllowed();
     // The DATABASE package row is authoritative. A client-supplied id is only
     // ever a lookup key; price/coins are taken from this row, so the order can
     // never carry a manipulated amount and `packageId` always satisfies the
@@ -106,6 +108,7 @@ export class MonetizationService {
   }
 
   async createCustomPurchaseOrder(userId: string, coins: number, amount: number) {
+    assertNewMonetizationAllowed();
     return prisma.purchaseOrder.create({
       data: { userId, coins, amount, status: 'PENDING' },
     });
@@ -273,6 +276,7 @@ export class MonetizationService {
   // ==========================================
 
   async subscribe(subscriberId: string, creatorId: string, tier: string) {
+    assertNewMonetizationAllowed();
     if (subscriberId === creatorId) throw new Error('You cannot subscribe to yourself');
     const tierConfig = await prisma.subscriptionTier.findUnique({
       where: { creatorId_tier: { creatorId, tier } },
@@ -423,6 +427,7 @@ export class MonetizationService {
   // ==========================================
 
   async purchasePremium(userId: string, planSlug: string) {
+    assertNewMonetizationAllowed();
     const plan = await prisma.premiumPlan.findUnique({ where: { slug: planSlug } });
     if (!plan || !plan.isActive) throw new Error('Plan not found');
 

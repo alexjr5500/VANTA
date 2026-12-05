@@ -82,6 +82,18 @@ beforeEach(() => {
   (prisma.withdrawal.findUniqueOrThrow as jest.Mock).mockResolvedValue(pendingWithdrawal);
 });
 describe('WalletService.requestWithdrawal', () => {
+  test('launch pause rejects new withdrawals before reserving earnings', async () => {
+    const old = process.env.VANTA_MONETIZATION_PAUSED;
+    try {
+      process.env.VANTA_MONETIZATION_PAUSED = 'true';
+      await expect(walletService.requestWithdrawal('user1', 100, validAddress, '1234')).rejects.toThrow('Monetization is temporarily paused');
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.withdrawal.create).not.toHaveBeenCalled();
+    } finally {
+      if (old === undefined) delete process.env.VANTA_MONETIZATION_PAUSED;
+      else process.env.VANTA_MONETIZATION_PAUSED = old;
+    }
+  });
   test('creates a PENDING withdrawal and debits earnings once', async () => {
     const tx = txMock();
     (prisma.$transaction as jest.Mock).mockImplementation((cb: (t: any) => unknown) => cb(tx));

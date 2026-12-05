@@ -1,3 +1,4 @@
+import { assertNewMonetizationAllowed } from '../config/monetization-launch.config';
 import Stripe from 'stripe';
 import type { ShopCardCheckout } from '@prisma/client';
 import { isShopCustomCoinQuantity } from '../config/shop-custom-quantity.config';
@@ -30,6 +31,7 @@ async function orderFor(card: ShopCardCheckout) {
   throw new Error('Invalid product');
 }
 export async function createShopCardCheckout(payerId: string, input: Record<string, unknown>) {
+  assertNewMonetizationAllowed();
   const stripe = stripeClient();
   if (input.renew === true) throw new Error('Recurring card billing is not enabled');
   const recipientUserId = await resolveShopGiftRecipient(payerId, input.recipientId);

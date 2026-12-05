@@ -1,3 +1,4 @@
+import { monetizationPaused } from '../config/monetization-launch.config';
 import { paystackTestCheckoutEnabled } from '../services/shop-paystack-proof.service';
 import { createPaystackTestCheckout, listPaystackTestCheckouts,resumePaystackTestCheckout,checkPaystackTestCheckout } from '../services/shop-paystack-checkout.service';
 import { prisma as shopPrisma } from '../prisma';
@@ -74,7 +75,7 @@ router.post('/address', saveWalletAddress);
 
 // Coin packages (Buy Coins flow)
 router.get('/packages', getCoinPackages);
-router.get('/shop-capabilities', (_req, res) => res.json({ sandbox: shopSandboxEnabled(), liveCrypto: shopLiveCryptoEnabled(), liveGifts:shopLiveGiftsEnabled(), cryptoNetworks: shopLiveCryptoEnabled() ? shopCryptoNetworks() : [], cardTest: shopCardEnabled()||paystackTestCheckoutEnabled(),cardProvider:paystackTestCheckoutEnabled()?'paystack':'stripe', coinBadge: shopCoinBadgeEnabled() }));
+router.get('/shop-capabilities', (_req, res) => res.json({ monetizationPaused: monetizationPaused(), sandbox: shopSandboxEnabled(), liveCrypto: shopLiveCryptoEnabled(), liveGifts:shopLiveGiftsEnabled(), cryptoNetworks: shopLiveCryptoEnabled() ? shopCryptoNetworks() : [], cardTest: shopCardEnabled()||paystackTestCheckoutEnabled(),cardProvider:paystackTestCheckoutEnabled()?'paystack':'stripe', coinBadge: shopCoinBadgeEnabled() }));
 router.post('/payment-address', rateLimiter.otp, (req, res) => shopSandboxEnabled() ? getPaymentAddress(req, res) : purchasesUnderMaintenance(req, res));
 router.post('/verify-payment', rateLimiter.otp, (req, res) => shopSandboxEnabled() ? verifyPayment(req, res) : purchasesUnderMaintenance(req, res));
 router.post('/shop/badges/coins', rateLimiter.otp, async (req: import('../middleware/auth.middleware').AuthRequest, res) => {

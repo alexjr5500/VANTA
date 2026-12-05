@@ -1,3 +1,4 @@
+import { monetizationPaused } from '../config/monetization-launch.config';
 ﻿import { prisma } from '../prisma';
 import { verificationService } from './verification.service';
 import { walletService, resolveAvailableCoins } from './wallet.service';
@@ -280,6 +281,7 @@ export class FollowerRewardService {
    * those coins can never be spent elsewhere.
    */
   async createCampaign(userId: string, input: CreateCampaignInput, ipAddress?: string) {
+    if (monetizationPaused()) throw new FollowerRewardError(503, 'Monetization is temporarily paused.', 'MONETIZATION_PAUSED');
     await requireGoldVerified(userId);
 
     const rewardType = String(input.rewardType || '').toUpperCase();

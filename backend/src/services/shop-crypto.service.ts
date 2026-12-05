@@ -1,3 +1,4 @@
+import { assertNewMonetizationAllowed } from '../config/monetization-launch.config';
 import { admitCryptoInvoice,financeLimits } from './finance-admission.service';
 import { refundSender } from './shop-crypto-case.service';
 import { shopLiveGiftsEnabled } from '../config/shop-crypto.config';
@@ -91,6 +92,7 @@ async function renderInvoice(i: ShopCryptoInvoice) {
 }
 
 export async function createShopCryptoInvoice(payerId: string, input: Record<string, unknown>) {
+  assertNewMonetizationAllowed();
   if (!shopLiveCryptoEnabled() || !financeLimits()) throw new Error('Live crypto checkout is not configured');
   const product: Product = input.product === 'coins' ? 'coins' : input.product === 'badge' ? 'badge' : (() => { throw new Error('Invalid product'); })();
   if (input.renew === true || (input.recipientId != null && !shopLiveGiftsEnabled())) throw new Error('Gift or recurring checkout unavailable');
