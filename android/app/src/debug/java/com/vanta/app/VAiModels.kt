@@ -11,5 +11,9 @@ internal object VAiModels {
     val advanced = VAiModel("advanced", "V-Ai Advanced", "Qwen3-0.6B.Q4_K_M.gguf",
         "58d4677f65651fa165b5e9a33a05300303ae3f605b0c7a797ba86005a5a68802",
         "https://huggingface.co/QuantFactory/Qwen3-0.6B-GGUF/resolve/81496c52a327f2d003b5d6384b69a35cc59d4c01/Qwen3-0.6B.Q4_K_M.gguf", 490_000_000L)
+    // Optional safety research model: never included in the Lite package.
+    val guard = VAiModel("guard", "V-Ai Safety (internal)", "Qwen3Guard-Gen-0.6B.Q4_K_M.gguf",
+        "a0d3385101ba362822d914ba40d9767aff634811ac99a41e4509de2d7a453b3e",
+        "https://huggingface.co/QuantFactory/Qwen3Guard-Gen-0.6B-GGUF/resolve/64ecf951b91fb47a2c28c6dfaa3b32c77cdd2c3d/Qwen3Guard-Gen-0.6B.Q4_K_M.gguf", 490_000_000L)
     val all = listOf(lite, standard, advanced)
 }
