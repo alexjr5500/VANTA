@@ -105,6 +105,7 @@ jobs:
           src/__tests__/security.analytics-identity.test.ts
           src/__tests__/gomine-consent.test.ts
           src/__tests__/privacy-retention.test.ts
+          src/__tests__/privacy-replay-journal.test.ts
           src/__tests__/marketing-consent.test.ts
           src/__tests__/privacy-media-erasure.test.ts
           src/__tests__/privacy-cloudinary-erasure.test.ts
