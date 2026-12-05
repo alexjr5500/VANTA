@@ -11,7 +11,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bookmark, ChevronRight, Eye, Gift, Heart, Image as ImageIcon, Loader2,
   MoreHorizontal, Plus, Radio, RefreshCw, Share2,
-  Sparkles, Trash2, Users, WifiOff, X,
+  SlidersHorizontal, Sparkles, Trash2, Users, WifiOff, X,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
@@ -84,6 +84,71 @@ function buildStoryGroups(raw: Item[]): Array<{ user: Item; stories: Item[]; has
     }
   }
   return groups;
+}
+
+const HOME_FEED_OPTIONS: ReadonlyArray<readonly [FeedTab, string]> = [
+  ['forYou', 'For you'],
+  ['following', 'Following'],
+  ['latest', 'Latest'],
+];
+
+function HomeFeedNavigation({ tab, onChange }: { tab: FeedTab; onChange: (tab: FeedTab) => void }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
+  const tabStyle = (active: boolean) => cn(
+    'relative flex min-h-11 min-w-0 items-center justify-center px-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[var(--vanta-gold)]',
+    active ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+  );
+  const indicator = <span aria-hidden="true" className="absolute bottom-0 left-1/2 h-[3px] w-10 max-w-full -translate-x-1/2 rounded-full bg-[var(--vanta-gold)]" />;
+
+  return (
+    <nav aria-label="Feed filters" className="relative z-10 mb-1 flex items-stretch border-b border-[var(--border)] bg-[var(--background)]">
+      {HOME_FEED_OPTIONS.slice(0, 2).map(([id, label]) => (
+        <button key={id} type="button" aria-pressed={tab === id} className={cn(tabStyle(tab === id), 'flex-1')} onClick={() => { setOpen(false); onChange(id); }}>
+          {label}{tab === id && indicator}
+        </button>
+      ))}
+      <div ref={rootRef} className="relative flex shrink-0" onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
+      }}>
+        <button ref={triggerRef} type="button" aria-label={tab === 'latest' ? 'Feed options, Latest selected' : 'Feed options'} aria-expanded={open} aria-controls="home-feed-options" className={cn(tabStyle(tab === 'latest'), 'gap-1 min-w-11 px-3')} onClick={() => setOpen(value => !value)}>
+          {tab === 'latest' ? <span>Latest</span> : null}
+          <SlidersHorizontal size={17} aria-hidden="true" />
+          {tab === 'latest' && indicator}
+        </button>
+        <div id="home-feed-options" hidden={!open} className="absolute right-0 top-full mt-1 w-44 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1 text-[var(--text-primary)] shadow-none">
+          <p className="px-3 py-2 text-xs font-semibold text-[var(--text-secondary)]">Feed options</p>
+          {HOME_FEED_OPTIONS.map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={tab === id} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm hover:bg-[var(--background)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]" onClick={() => { onChange(id); setOpen(false); triggerRef.current?.focus(); }}>
+              <span>{label}</span>
+              <span aria-hidden="true" className={cn('h-4 w-4 shrink-0 rounded-full border', tab === id ? 'border-[var(--vanta-gold)] bg-[var(--vanta-gold)] ring-2 ring-inset ring-[var(--surface)]' : 'border-[var(--text-secondary)]')} />
+            </button>
+          ))}
+        </div>
+      </div>
+    </nav>
+  );
 }
 
 function FeedSkeleton() {
@@ -415,7 +480,7 @@ export default function HomePage() {
           else openStoryModal();
         }} refreshKey={storyRefreshKey} compact className="mb-2" />
         <LiveStrip streams={live} openStream={stream => router.push(`/live/${cleanId(stream)}`)} openAll={() => router.push('/live')}/>
-        <div className="mb-2 grid grid-cols-3 gap-1 rounded-lg border border-white/[.06] bg-[var(--surface)] p-0.5" role="tablist" aria-label="Feed filters">{([['forYou', 'For you'], ['following', 'Following'], ['latest', 'Latest']] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={cn('min-h-9 min-w-0 rounded-md px-1 text-xs font-medium transition sm:text-sm', tab === id ? 'bg-[#c9a227] text-black shadow-sm' : 'text-[#858585] hover:bg-white/[.04] hover:text-white')}>{label}</button>)}</div>
+        <HomeFeedNavigation tab={tab} onChange={setTab} />
         <button type="button" onClick={openPostModal} className="mb-4 hidden w-full items-center gap-3 rounded-lg border border-white/[.08] bg-[#0d0d0f] px-4 py-3 text-left text-sm text-[#666] transition hover:border-white/[.14] hover:bg-[#151517] hover:text-[#b8b8b8] "><Avatar src={user?.avatar || user?.avatarUrl || (user?.profile as any)?.avatar || (user?.profile as any)?.avatarUrl} alt={user?.username || 'You'} size="md"/><span className="flex-1">Share something with VANTA...</span><span className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[.08] text-[#b8b8b8]"><ImageIcon size={17}/></span></button>
         {!online && <div className="mb-4 flex items-center gap-2 rounded-lg border border-white/[.08] bg-[var(--surface)] px-3 py-2.5 text-xs text-[#b8b8b8]"><WifiOff size={14}/>You are offline. Some actions are unavailable.</div>}
         {loading && !items.length ? <FeedSkeleton/> : error && !items.length ? <ErrorState retry={() => fetchFeed(true)}/> : !visible.length ? <EmptyFeed discover={() => router.push('/discover')}/> : <div className="space-y-2">{visible.map(item => <div key={item.id} className="[content-visibility:auto] [contain-intrinsic-size:auto_400px]"><FeedPostCard item={item} currentUserId={user?.id} onLike={() => optimistic(item, 'like')} onSave={() => optimistic(item, 'save')} onComment={item => { if (isVideoItem(item)) { if (token) setReelCommentsFor(item); else router.push('/login'); } else router.push(`/post/${encodeURIComponent(cleanId(item))}/reply`); }} onShare={setRepostFor} onGift={openGift} onFollow={follow} onMore={setMoreFor} compactCaption feedCompactMedia hideFollowButton/></div>)}<div ref={sentinel} className="flex justify-center py-6">{loadingMore && <Loader2 className="animate-spin text-[#666]"/>}{loadMoreError && <button type="button" onClick={() => void fetchFeed(false, cursor)} className="rounded-lg px-4 py-2 text-xs text-[#c9a227] hover:bg-white/[.05]">Couldn't load more posts. Retry</button>}{!hasMore && <span className="text-xs text-[#666]">You&apos;re all caught up.</span>}</div></div>}
