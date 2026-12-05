@@ -1,6 +1,10 @@
 # Age eligibility review release gate
 
-The restricted account screen now provides a review entry point instead of directing a date-of-birth dispute to email. It currently shows the requirements and an explicit unavailable status. It does not collect documents, submit requests, or alter eligibility. This is intentionally incomplete: the existing identity upload guard in `backend/src/services/cloudinary-storage-config.ts` blocks verification documents until private reviewer access exists.
+The dedicated implementation is now on PR #409. It includes an owner-only multipart endpoint, encrypted normalized JPEG evidence in a separate PostgreSQL table, a manual Admin Compliance queue, permission and MFA guards, atomic adult-DOB correction and audit append, owner status refresh, expiry sweep and deletion/export metadata integration. The generic verification upload guard is unchanged. The submission and decision endpoints remain disabled by default. No real ID documents should be collected until the release gates below pass.
+
+Configuration: VANTA_AGE_REVIEW_ENABLED=true requires a dedicated VANTA_AGE_REVIEW_KEY containing 64 hex characters. Provision the secret independently of JWT and backups. Do not rotate it while live cases remain; first close or safely migrate cases. The seven-day pending expiry, immediate deletion of active evidence on decision, and 24-hour rejected retry delay are initial engineering defaults, not legal determinations. Backup expiry and evidence-hold handling, evidence copies for privacy access requests, privacy notice/retention approval, restoration testing, database integration and end-to-end Android review are still release blockers. The queue is limited to 100 oldest pending requests and rejects all decisions without prior evidence access by the same reviewer. No automated face match, document authentication or liveness guarantee is implemented; a trained reviewer must perform those checks independently.
+
+The checklist below remains the acceptance standard, not a claim of completed QA.
 
 ## Required implementation before enabling submissions
 
@@ -23,4 +27,4 @@ The restricted account screen now provides a review entry point instead of direc
 6. Rejected or pending reviews never unlock an account. A verified adult can regain access after approval, unless otherwise restricted.
 7. Retention and deletion tests demonstrate private evidence cleanup and fail-closed behavior; use synthetic documents only in QA.
 
-Do not represent the current UI as a functioning evidence submission flow or release it as a completed age-review feature until these gates pass.
+Do not enable production submissions or represent this feature as production-verified until these gates pass.
