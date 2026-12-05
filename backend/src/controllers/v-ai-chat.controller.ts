@@ -66,7 +66,7 @@ async function runVAi(req:AuthRequest,res:Response,documentMode:boolean):Promise
       stage='generation';
       const result = local ? await generateLocal(local,providerInput,instructions,abort.signal) : await generateGroq(config.key,providerInput,instructions,abort.signal);
       stage='output_moderation';
-      if (!await moderate(result.text)) {res.status(422).json({error:'Response blocked by V-Ai safety checks'});return;}
+      if (!(local ? await moderateLocal(local,combined,abort.signal,result.text) : await moderate(result.text))) {res.status(422).json({error:'Response blocked by V-Ai safety checks'});return;}
       if (abort.signal.aborted || !await permittedChat(userId)) {if (!res.destroyed) res.status(403).json({error:'AI consent required'});return;}
       stage='usage_accounting';
       const usage = result.usage;
