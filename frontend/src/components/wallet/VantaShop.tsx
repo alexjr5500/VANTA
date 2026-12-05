@@ -12,6 +12,7 @@ import { API_BASE_URL, authHeaders } from '@/lib/api';
 import { getBadgePurchasePlans, getVerificationStatus, type BadgePurchasePlan, type VerificationStatus } from '@/lib/verificationApi';
 import { activeBadgeType, membershipLabel, canSelectBadgePlan } from '@/lib/verificationDisplay';
 import { useWalletDialog } from './useWalletDialog';
+import { admissionStatus, admissionMessage } from '@/lib/monetizationAdmission';
 
 type Product = 'coins' | 'badge';
 type Pack = { id: string; coins: number; price: number };
@@ -68,6 +69,8 @@ function invoiceFrom(v: unknown): Invoice {
   const a = obj(v);
   if (typeof a.orderId !== 'string' || typeof a.amount !== 'number' || !Number.isFinite(a.amount) || a.amount <= 0 || a.currency !== 'USD' || typeof a.network !== 'string' || typeof a.expiresAt !== 'string' || !Number.isFinite(Date.parse(a.expiresAt))) throw new Error('Invalid invoice.');
   if (a.mode === 'test' && typeof a.simulateToken === 'string') return a as Invoice;
+  // Recovery-only invoices deliberately contain no usable payment instructions.
+  if (a.mode === 'live' && a.closed === true && a.address === '' && a.paymentUri === '' && a.qrCode === '' && typeof a.token === 'string' && typeof a.tokenAmount === 'string') return a as Invoice;
   if (a.mode === 'live' && typeof a.address === 'string' && (/^0x[0-9a-f]{40}$/i.test(a.address) || (a.network === 'usdt-trc20' && /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(a.address)) || (a.network === 'gram-ton' && /^UQ[A-Za-z0-9_-]{46}$/.test(a.address))) && typeof a.paymentUri === 'string' && ((a.network === 'gram-ton' && /^ton:\/\/transfer\/UQ[A-Za-z0-9_-]{46}\?amount=[1-9][0-9]*$/.test(a.paymentUri) && a.paymentUri.startsWith('ton://transfer/' + a.address + '?amount=')) || (a.network === 'usdt-trc20' && a.paymentUri === a.address) || /^ethereum:0x[0-9a-f]{40}@[0-9]+\/transfer\?address=0x[0-9a-f]{40}&uint256=[0-9]+$/i.test(a.paymentUri) || (a.network === 'eth-erc20' && /^ethereum:0x[0-9a-f]{40}@1\?value=[1-9][0-9]*$/i.test(a.paymentUri))) && typeof a.qrCode === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(a.qrCode) && typeof a.token === 'string' && typeof a.tokenAmount === 'string') return a as Invoice;
   throw new Error('Invalid payment invoice.');
 }
@@ -124,6 +127,7 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
   const [caseReason,setCaseReason]=useState(''); const [caseKind,setCaseKind]=useState('RECONCILIATION'); const [caseNotice,setCaseNotice]=useState('');
   const [qrExpanded, setQrExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [admission, setAdmission] = useState<'allowed' | 'paused' | 'unavailable' | 'checking'>('checking');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [invoice, setInvoice] = useState<Invoice | null>(null);
@@ -137,6 +141,7 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
   useEffect(() => {
     if (!open || !token) return;
     let active = true;
+    setAdmission('checking');
     setProduct(initialProduct); setStep('choose'); setPackId(''); setPlanId(initialPlan?.id || ''); setGift(false); setRecipient(null); setQuery(''); setRecipients([]); setRenew(false); setCustom(''); setInvoice(null); setError(''); setSandbox(false); setLiveCrypto(false); setLiveGifts(false); setLiveNetworks([]); setCardTest(false); setCardOrder(null); setPendingCards([]); setPendingInvoices([]); setCaseReason(''); setCaseNotice(''); setTxHash(''); setPaymentStatus('PENDING'); setQrExpanded(false); setPacks([]); setPlans([]); setVerificationStatus(null); setRate(null); setBalance(null); setAvailableCoins(null); setCoinBadge(false); setWalletPin(''); setCoinReceipt(null); coinRequest.current = null; setMethod('crypto'); setNetwork('usdt-bep20'); setLoading(true);
     Promise.allSettled([
       request('/api/wallets/packages', token).then(data => ({ packs: packagesFrom(data), rate: obj(data).exchangeRate })),
@@ -153,6 +158,7 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
       if (v.status === 'fulfilled') setPlans(v.value);
       if (s.status === 'fulfilled') {
         const capabilities = obj(s.value);
+        setAdmission(admissionStatus(capabilities));
         setSandbox(capabilities.sandbox === true);
         setCoinBadge(capabilities.coinBadge === true);
         setLiveCrypto(capabilities.liveCrypto === true); setLiveGifts(capabilities.liveGifts===true);
@@ -190,6 +196,7 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
           }));
         }).catch(() => { if (active) setError('Could not load pending invoices.'); });
       }
+      if (s.status === 'rejected') setAdmission('unavailable');
       if (b.status === 'fulfilled') { const raw = obj(b.value); const w = raw.wallet && typeof raw.wallet === 'object' ? obj(raw.wallet) : raw; if (typeof w.coinBalance === 'number') setBalance(w.coinBalance); if (typeof w.availableCoins === 'number') setAvailableCoins(w.availableCoins); }
       if (p.status === 'rejected' || v.status === 'rejected') setError('Some product prices could not be loaded. Reopen the shop to retry.');
     }).catch(e => { if (active) setError(e instanceof Error ? e.message : 'Unable to load shop'); }).finally(() => { if (active) setLoading(false); });
@@ -247,7 +254,7 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
   const price = product === 'badge' ? plan?.priceUSD : packId === 'custom' ? customValid && rate ? Math.round(customNumber / rate * 100) / 100 : undefined : selectedPack?.price;
   const currentTier = activeBadgeType(verificationStatus);
   const badgeAllowed = (candidate: BadgePurchasePlan) => canSelectBadgePlan(verificationStatus, candidate.badgeType, gift);
-  const ready = !loading && typeof price === 'number' && price > 0 && (product === 'badge' ? !!plan && badgeAllowed(plan) : quantity > 0) && (!gift || !!recipient);
+  const ready = admission === 'allowed' && !loading && typeof price === 'number' && price > 0 && (product === 'badge' ? !!plan && badgeAllowed(plan) : quantity > 0) && (!gift || !!recipient);
   const remaining = invoice ? Math.max(0, Math.ceil((Date.parse(invoice.expiresAt) - clock) / 1000)) : 0;
   const countdown = Math.floor(remaining / 60).toString().padStart(2, '0') + ':' + (remaining % 60).toString().padStart(2, '0');
   const networkEnabled = (id: string) => sandbox ? networks.some(n => n.id === id && n.enabled) : liveCrypto && liveNetworks.includes(id);
@@ -259,7 +266,7 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
   const clipboard = async (value: string) => { try { await navigator.clipboard.writeText(value); setCopied(value); } catch { setError('Clipboard unavailable. Select and copy manually.'); } };
   const paste = async () => { try { setRecipient(null); setQuery((await navigator.clipboard.readText()).trim()); } catch { setError('Paste the username into the field manually.'); } };
   const badgeCost = product === 'badge' && plan && rate ? Math.round(plan.priceUSD * rate) : null;
-  const canPay = !renew && (method === 'card' ? cardTest : method === 'coins' ? coinBadge && badgeCost !== null && availableCoins !== null && availableCoins >= badgeCost && /^[0-9]{4,6}$/.test(walletPin) : method === 'crypto' && (sandbox || (liveCrypto && (!gift || liveGifts))) && networkEnabled(network));
+  const canPay = admission === 'allowed' && !renew && (method === 'card' ? cardTest : method === 'coins' ? coinBadge && badgeCost !== null && availableCoins !== null && availableCoins >= badgeCost && /^[0-9]{4,6}$/.test(walletPin) : method === 'crypto' && (sandbox || (liveCrypto && (!gift || liveGifts))) && networkEnabled(network));
   async function resumeCard(orderId: string) {
     if (!token || actionLock.current) return;
     actionLock.current = true; setBusy(true); setError('');
@@ -349,16 +356,18 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
   if (!open || typeof document === 'undefined') return null;
   const footerButton = (label: string, onClick: () => void, disabled = false) => <button type="button" onClick={onClick} disabled={disabled || busy} className="min-h-12 w-full rounded-[12px] bg-white px-3 py-3 text-[15px] font-semibold text-black disabled:bg-[#484a50] disabled:text-[#1b1c20]">{busy ? 'Processing…' : label}</button>;
   const headerBack = () => { if (step === 'token') go('payment'); else if (step === 'payment') go('choose'); else if (step === 'invoice' || step === 'waiting') close(); else close(); };
-  const showPay = step === 'payment' || step === 'token';
+  const showPay = admission === 'allowed' && (step === 'payment' || step === 'token');
   const visiblePacks = packageOrder.map(n => packs.find(p => p.coins === n)).filter((p): p is Pack => p !== undefined);
   return createPortal(<section ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="VANTA Shop" className="vanta-shop-screen fixed inset-x-0 top-0 z-[105] flex h-[var(--vanta-vh,100dvh)] min-h-0 justify-center overflow-hidden bg-[#191d21] pt-[env(safe-area-inset-top,0px)] text-white [html.vanta-native-android_&]:pt-0">
     <div className="relative flex h-full min-h-0 w-full max-w-lg flex-col overflow-hidden bg-[#191d21]">
       <header className="flex h-14 shrink-0 items-center gap-4 border-b border-black/20 px-4"><button type="button" aria-label="Back" onClick={headerBack} disabled={busy} className="grid h-10 w-10 place-items-center"><ArrowLeft size={22}/></button><h1 className="flex-1 text-xl font-semibold">VANTA Shop</h1><button type="button" onClick={close} disabled={busy} aria-label="Close" className="grid h-10 w-10 place-items-center"><ChevronDown size={22}/></button></header>
       <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5">
         {(step === 'choose' || showPay) && <div aria-hidden={showPay ? true : undefined}>
-          <h2 className="mb-5 text-[25px] font-semibold leading-8">Choose a product</h2>
+          <h2 className="mb-5 text-[25px] font-semibold leading-8">{admission === 'allowed' ? 'Choose a product' : 'Shop & payment history'}</h2>
+          {admission !== 'allowed' && <p role="status" className="mb-4 rounded-xl bg-[#212529] p-4 text-sm">{admissionMessage(admission)} Existing orders can still be reviewed below.</p>}
           {pendingCards.length > 0 && <div className="mb-4 space-y-2"><h3 className="text-sm font-semibold">Pending card payments</h3>{pendingCards.map(p => <button key={p.orderId} type="button" disabled={busy || showPay} onClick={() => resumeCard(p.orderId)} className="w-full rounded-xl bg-[#212529] p-3 text-left text-sm">Resume {p.product === 'coins' ? 'coin' : 'badge'} card payment · {usd(p.amount)}</button>)}</div>}
           {pendingInvoices.length > 0 && <div className="mb-4 space-y-2"><h3 className="text-sm font-semibold">Recent crypto orders</h3>{pendingInvoices.map(p => <button key={p.orderId} type="button" disabled={busy || showPay} onClick={() => resumePending(p.orderId)} className="w-full rounded-xl bg-[#212529] p-3 text-left text-sm">{p.status==='COMPLETED'||p.status==='REFUNDED'?'View':'Recover'} {p.gift?'gift ':''}{p.product === 'coins' ? 'coin' : 'badge'} · {usd(p.amount)} · {p.status||'PENDING'}</button>)}</div>}
+          {admission === 'allowed' && <>
           <div className="mb-6 flex flex-wrap gap-2">{(['badge','coins'] as Product[]).map(p => <button key={p} type="button" onClick={() => selectProduct(p)} aria-pressed={product === p} className={'rounded-full px-3 py-2 text-sm font-semibold ' + (product === p ? 'bg-white text-black' : 'bg-[#212529] text-[#95979b]')}>{p === 'badge' ? 'Verification Badge' : 'VANTA Coins'}</button>)}</div>
           <div className="space-y-2"><h3 className="mb-2 text-[15px]">Who is it for?</h3><Choice selected={!gift} onClick={() => { setGift(false); setRecipient(null); }} icon={<User size={22}/>} title="For me" detail="Goes to your VANTA account"/><Choice selected={gift} onClick={() => { setGift(true); setRenew(false); }} icon={<Gift size={22}/>} title="As a gift" detail="Send it to another VANTA user"/></div>
           <p className={'mt-3 text-[13px] ' + muted}>Buy it for yourself or send it to a friend on VANTA.</p>
@@ -382,11 +391,12 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
             {!gift && verificationStatus?.badgeStatus === 'SUSPENDED' && <p className={'text-sm '+muted}>Self-purchases are unavailable while your badge is suspended.</p>}
             <div className={cardClass+' p-3 text-sm'}><div className="flex items-center justify-between gap-3"><span>Auto-renewal</span><span className={muted}>Unavailable</span></div><p className={'mt-1 text-xs '+muted}>Recurring checkout is not connected. This purchase does not renew automatically.</p></div>
           </div>}
+          </>}
         </div>}
         {(step === 'invoice' || step === 'waiting') && invoice && <div className="space-y-4">
-          <h2 className="text-xl font-semibold">{step === 'invoice' ? 'Amount due: ' + (invoice.mode === 'live' ? invoice.tokenAmount + ' ' + invoice.token : usd(invoice.amount)) : 'Waiting for your payment'}</h2><p className={'text-sm ' + muted}>{productLabel}</p>
+          <h2 className="text-xl font-semibold">{admission !== 'allowed' || invoice.closed ? 'Existing payment order' : step === 'invoice' ? 'Amount due: ' + (invoice.mode === 'live' ? invoice.tokenAmount + ' ' + invoice.token : usd(invoice.amount)) : 'Waiting for your payment'}</h2><p className={'text-sm ' + muted}>{productLabel}</p>
           {invoice.mode === 'live' ? <>
-            {remaining > 0 && !invoice.closed && !['RECONCILIATION','COMPLETED','REFUNDED'].includes(paymentStatus) ? <>
+            {admission === 'allowed' && remaining > 0 && !invoice.closed && !['RECONCILIATION','COMPLETED','REFUNDED'].includes(paymentStatus) ? <>
               <div className="rounded-xl bg-[#212529] p-4 text-center">
                 <p className="font-semibold">{invoice.token} · {networkInfo?.chain}</p>
                 <button type="button" onClick={() => setQrExpanded(!qrExpanded)} aria-label={qrExpanded ? 'Reduce QR code' : 'Enlarge QR code'} className="mx-auto mt-3 block rounded-xl bg-white p-2">
@@ -398,7 +408,7 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
               </div>
               {invoice.network === "usdt-trc20" ? <p className="text-sm">Open your TRON-compatible wallet and paste the address and exact USDT amount. The QR contains the receiving address only.</p> : <a href={invoice.paymentUri} className="block rounded-xl bg-[#212529] p-3 text-center text-sm font-semibold">Open wallet</a>}
               <p className="text-xs text-amber-200">Send the exact amount on {networkInfo?.chain}. Network fees are paid separately. Use this address only for this invoice; do not send after expiry.</p>
-            </> : <div role="alert" className="rounded-xl bg-[#212529] p-4 text-sm text-amber-200">Invoice closed. If you sent payment, contact support with the order reference and transaction hash.</div>}
+            </> : <div role="alert" className="rounded-xl bg-[#212529] p-4 text-sm text-amber-200">{admission === 'allowed' ? 'Invoice closed.' : 'New payments are unavailable. Do not send funds.'} If you already sent payment, use Payment help with the order reference and transaction hash.</div>}
             <label className="block text-sm">Transaction hash (optional)<input value={txHash} onChange={e => setTxHash(e.target.value)} maxLength={66} placeholder={invoice.network === "gram-ton" ? "TON transaction hash" : invoice.network === "usdt-trc20" ? "64-character TRON hash" : "0x…"} className="mt-2 w-full rounded-xl bg-[#212529] p-3 outline-none"/></label>
             <div className="rounded-xl bg-[#212529] p-3 space-y-2 text-sm"><h3 className="font-semibold">Payment help</h3><select value={caseKind} onChange={e=>setCaseKind(e.target.value)} className="w-full bg-[#191d21] p-2 rounded-lg"><option value="RECONCILIATION">Report missing or incorrect payment</option><option value="REFUND">Request refund review</option></select><textarea aria-label="Describe payment issue" value={caseReason} onChange={e=>setCaseReason(e.target.value)} maxLength={500} className="w-full bg-[#191d21] p-2 rounded-lg" placeholder="Describe the issue (10–500 characters)"/><button disabled={busy||caseReason.trim().length<10} onClick={()=>void submitPaymentCase()} className="rounded-lg bg-white text-black p-2 disabled:opacity-40">Submit case</button>{caseNotice&&<p role="status">{caseNotice}</p>}</div>
           </> : <div className="rounded-xl bg-[#212529] p-4"><p className="font-semibold text-amber-300">Test payment — do not send real funds</p><p className={'mt-2 text-sm ' + muted}>This order is only for the isolated VANTA sandbox. The server verifies the signed test confirmation.</p></div>}
@@ -409,12 +419,12 @@ export default function VantaShop({ open, initialProduct, initialPlan, onClose, 
           <h2 className="text-xl font-semibold">Card checkout · {usd(cardOrder.amount)}</h2>
           <div className="rounded-xl bg-[#212529] p-4"><p className="font-semibold text-amber-200">Stripe test payment — no real charge</p><p className={'mt-2 text-sm ' + muted}>Card details are entered on Stripe, not on VANTA. Return to the shop after completing or cancelling checkout.</p></div>
           <div className="rounded-xl bg-[#212529] p-4 text-sm space-y-3"><p>Order: <span className="break-all">{cardOrder.orderId}</span></p><p>Status: {paymentStatus}</p><p>Product: {cardOrder.product === 'coins' ? 'VANTA Coins' : 'Verification Badge'}</p></div>
-          {cardOrder.checkoutUrl && paymentStatus === 'PENDING' && Date.parse(cardOrder.expiresAt) > Date.now() && <a href={cardOrder.checkoutUrl} className="block rounded-xl bg-white p-3 text-center text-sm font-semibold text-black">Open secure test checkout</a>}
+          {admission === 'allowed' && cardOrder.checkoutUrl && paymentStatus === 'PENDING' && Date.parse(cardOrder.expiresAt) > Date.now() && <a href={cardOrder.checkoutUrl} className="block rounded-xl bg-white p-3 text-center text-sm font-semibold text-black">Open secure test checkout</a>}
           {paymentStatus === 'EXPIRED' || paymentStatus === 'RECONCILIATION' ? <p className="text-sm text-amber-200">Order closed. If you completed payment, contact support with this order reference.</p> : null}
         </div>}
         {step === 'success' && <div className="flex flex-col items-center gap-4 py-14 text-center"><span className="grid h-16 w-16 place-items-center rounded-full bg-emerald-700"><Check size={36}/></span><h2 className="text-2xl font-semibold">Payment successful</h2><p>{product === 'coins' ? resultCoins.toLocaleString() + ((invoice?.mode === 'test' || cardOrder || coinReceipt) ? ' test coins credited' : ' VANTA Coins credited') : (invoice?.mode === 'test' || cardOrder) ? 'Test verification purchase confirmed' : 'Verification purchase confirmed'}</p>{gift && <p>{recipient?'Gift delivered to @'+recipient.username:'Gift delivered to the original recipient'}</p>}{coinReceipt && <p>{coinReceipt.coinsSpent.toLocaleString()} test coins spent · Order {coinReceipt.orderId}</p>}<p className={muted}>{(invoice?.mode === 'test' || cardOrder) ? 'Confirmed by the sandbox backend. No real payment was taken.' : 'Payment verified and fulfilled by VANTA.'}</p></div>}
       </main>
-      {!showPay && <footer className="vanta-shop-footer shrink-0 space-y-2 border-t border-white/5 bg-[#191d21] px-4 pb-[max(8px,env(safe-area-inset-bottom,0px))] pt-2 [html.vanta-native-android_&]:pb-2">{error && <p role="alert" className="text-sm text-red-300">{error}</p>}{step === 'choose' && footerButton(ready && price !== undefined ? (gift ? 'Gift ' : product === 'badge' ? 'Buy badge for ' : 'Buy ' + quantity.toLocaleString() + ' coins for ') + usd(price) + (product === 'badge' && plan ? ' / ' + plan.durationLabel : '') : product === 'badge' ? 'Select a badge plan' : 'Buy coins', () => go('payment'), !ready)}{(step === 'invoice' || step === 'waiting') && <>{footerButton(invoice?.mode === 'live' ? (step === 'waiting' ? 'Check payment again' : "I've sent the payment") : step === 'waiting' ? 'Check test payment again' : 'Confirm test payment', confirm, invoice?.mode==='test'?remaining<=0:!liveCrypto||['COMPLETED','REFUNDED'].includes(paymentStatus))}<button type="button" onClick={close} disabled={busy} className="w-full rounded-xl bg-[#212529] py-3 text-sm">Close</button></>}{step === 'card' && footerButton('Check card payment', checkCard, !cardTest || !cardOrder)}{step === 'success' && footerButton('Done', close)}</footer>}
+      {!showPay && <footer className="vanta-shop-footer shrink-0 space-y-2 border-t border-white/5 bg-[#191d21] px-4 pb-[max(8px,env(safe-area-inset-bottom,0px))] pt-2 [html.vanta-native-android_&]:pb-2">{error && <p role="alert" className="text-sm text-red-300">{error}</p>}{step === 'choose' && admission === 'allowed' && footerButton(ready && price !== undefined ? (gift ? 'Gift ' : product === 'badge' ? 'Buy badge for ' : 'Buy ' + quantity.toLocaleString() + ' coins for ') + usd(price) + (product === 'badge' && plan ? ' / ' + plan.durationLabel : '') : product === 'badge' ? 'Select a badge plan' : 'Buy coins', () => go('payment'), !ready)}{(step === 'invoice' || step === 'waiting') && <>{footerButton(invoice?.mode === 'live' ? (step === 'waiting' ? 'Check payment again' : "I've sent the payment") : step === 'waiting' ? 'Check test payment again' : 'Confirm test payment', confirm, invoice?.mode==='test'?remaining<=0:!liveCrypto||['COMPLETED','REFUNDED'].includes(paymentStatus))}<button type="button" onClick={close} disabled={busy} className="w-full rounded-xl bg-[#212529] py-3 text-sm">Close</button></>}{step === 'card' && footerButton('Check card payment', checkCard, !cardTest || !cardOrder)}{step === 'success' && footerButton('Done', close)}</footer>}
       {showPay && <div className="absolute inset-0 z-10 flex flex-col justify-end bg-black/65"><section aria-label={step === 'token' ? 'Payment token' : 'Payment'} className="flex max-h-[96%] min-h-[50%] flex-col rounded-t-2xl bg-[#191d21]"><header className="flex shrink-0 items-center justify-between px-4 py-3"><h2 className="text-xl font-semibold">{step === 'token' ? 'Payment token' : 'Payment'}</h2><button type="button" aria-label="Close payment sheet" disabled={busy} onClick={() => go(step === 'token' ? 'payment' : 'choose')} className="grid h-9 w-9 place-items-center rounded-full bg-[#212529]"><X size={20}/></button></header><div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-4">
         {step === 'token' ? <><label className="flex items-center gap-2 rounded-xl bg-[#212529] p-3"><Search size={18}/><input aria-label="Search payment tokens" placeholder="Search…" value={networkSearch} onChange={e => setNetworkSearch(e.target.value)} className="min-w-0 flex-1 bg-transparent outline-none"/></label>{networks.filter(n => (n.label + ' ' + n.chain).toLowerCase().includes(networkSearch.toLowerCase())).map(n => <Choice key={n.id} selected={network === n.id} disabled={!networkEnabled(n.id)} onClick={() => setNetwork(n.id)} icon={<Bitcoin size={22}/>} title={n.label} detail={n.chain + (!networkEnabled(n.id) ? ' · Not configured' : '')}/>)}</> : <>
           <div className={cardClass + ' p-4'}><p className={'text-sm ' + muted}>Total</p><p className="my-1 text-2xl font-bold">{usd(price || 0)}</p><div className="mt-4 flex justify-between gap-2 text-sm"><span className={muted}>{product === 'coins' ? 'VANTA Coins' : 'Verification Badge'}</span><span className="text-right">{product === 'coins' ? quantity.toLocaleString() : plan?.durationLabel}</span></div><div className="mt-2 flex justify-between text-sm"><span className={muted}>Recipient</span><span>{recipientLabel}</span></div>{product === 'badge' && <div className="mt-2 flex justify-between text-sm"><span className={muted}>Billing</span><span>One-time payment</span></div>}</div>

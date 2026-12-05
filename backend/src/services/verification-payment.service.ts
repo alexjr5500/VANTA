@@ -1,3 +1,4 @@
+import { assertNewMonetizationAllowed } from '../config/monetization-launch.config';
 import { sweepDueBadges } from './verification-expiry.service';
 import { requirePaystackTestProof } from './shop-paystack-proof.service';
 import { requireShopPaymentProof } from './shop-payment-proof.service';
@@ -132,6 +133,7 @@ export class VerificationPaymentService {
     recipientId?: unknown,
     dedicatedInvoice = false
   ): Promise<Record<string, unknown>> {
+    assertNewMonetizationAllowed();
     if (!userId) throw new Error('Unauthorized');
     if (typeof planId !== 'string' || !planId.trim()) {
       throw new Error('planId is required');

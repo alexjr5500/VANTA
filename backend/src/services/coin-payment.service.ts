@@ -1,3 +1,4 @@
+import { assertNewMonetizationAllowed } from '../config/monetization-launch.config';
 import { prisma } from '../prisma';
 import { resolveShopGiftRecipient } from './shop-gift.service';
 import { shopCryptoNetworks, shopLiveCryptoEnabled } from '../config/shop-crypto.config';
@@ -117,6 +118,7 @@ export class CoinPaymentService {
     recipientId?: unknown,
     dedicatedInvoice = false
   ) {
+    assertNewMonetizationAllowed();
     if (!userId) throw new Error('Unauthorized');
 
     if (typeof packageId !== 'string' || !packageId.trim()) {

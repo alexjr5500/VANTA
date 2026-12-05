@@ -1,5 +1,7 @@
 "use client";
 
+import { useMonetizationAdmission, admissionMessage } from '@/lib/monetizationAdmission';
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -59,6 +61,7 @@ function coin(number: number): string {
 
 export default function CreatorRewardsPage() {
   const { token } = useAuth();
+  const admission = useMonetizationAdmission(token, true);
   const toast = useToast();
   const [dashboard, setDashboard] = useState<Awaited<ReturnType<typeof getFollowerRewardDashboard>> | null>(null);
   const [gifts, setGifts] = useState<GiftOption[]>([]);
@@ -144,7 +147,7 @@ export default function CreatorRewardsPage() {
   }, [divideError, gifts, giftId, rewardType, targetUsers, totalCoins]);
 
   const create = async () => {
-    if (!token || creating) return;
+    if (!token || creating || admission !== 'allowed') return;
     if (rewardType === 'GIFT' && !giftId) {
       toast.error('Choose the gift each follower will receive');
       return;
@@ -209,7 +212,8 @@ return (
 
       {active && <ActiveCampaignCard campaign={active} token={token} onChanged={reload} />}
 
-      {!active && (
+      {!active && admission !== 'allowed' && <p role="status" className="rounded-xl border border-[var(--border)] p-4 text-sm text-[var(--text-secondary)]">{admissionMessage(admission)} Existing reward history remains available.</p>}
+      {!active && admission === 'allowed' && (
         <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
           <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3">
             <Plus size={15} className="text-[var(--active)]" />

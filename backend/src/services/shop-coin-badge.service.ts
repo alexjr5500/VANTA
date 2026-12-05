@@ -1,3 +1,4 @@
+import { assertNewMonetizationAllowed } from '../config/monetization-launch.config';
 import { createHash } from 'crypto';
 import { prisma } from '../prisma';
 import { BADGE_PLAN_BY_ID } from '../config/verification-badge.config';
@@ -37,6 +38,7 @@ export async function buyBadgeWithCoins(payerId: string, input: Record<string, u
   };
   const existing = await replay();
   if (existing) return existing;
+  assertNewMonetizationAllowed();
   if (typeof input.pin !== 'string') throw new Error('Wallet PIN required');
   await walletService.verifyPin(payerId, input.pin);
   for (let attempt = 0; attempt < 3; attempt++) {

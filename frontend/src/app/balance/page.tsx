@@ -1,5 +1,7 @@
 'use client';
 
+import { useMonetizationAdmission, admissionMessage } from '@/lib/monetizationAdmission';
+
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import { useRouter } from 'next/navigation';
@@ -116,6 +118,7 @@ const balanceTabOf = (value: string | null | undefined): BalanceTab =>
 
 export default function BalancePage() {
   const { token, user } = useAuth();
+  const admission = useMonetizationAdmission(token, true);
   const router = useRouter();
   const [wallet, setWallet] = useState<any>(null);
   const [transactions, setTransactions] = useState<any[]>([]);
@@ -444,6 +447,7 @@ export default function BalancePage() {
 
           {isFrozen && <p role="status" className="mt-3 rounded-lg border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-300">Your wallet is frozen. Transfers and withdrawals are unavailable.</p>}
           {!isFrozen && !limits && <p className="mt-2 text-xs text-[var(--text-secondary)]">Transfer limits unavailable. Refresh before sending.</p>}
+          {admission !== 'allowed' && <p role="status" className="mt-3 rounded-lg border border-[var(--border)] p-3 text-sm text-[var(--text-secondary)]">{admissionMessage(admission)} Wallet balances and history remain available.</p>}
           {/* Quick Actions */}
           <div className="mt-2 grid w-full grid-cols-2 gap-2 min-[360px]:grid-cols-4">
             <button
@@ -451,11 +455,11 @@ export default function BalancePage() {
               className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg bg-[var(--vanta-gold)] px-2 py-2.5 text-xs font-bold text-black transition active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <VantaCoinIcon size={20} decorative />
-               Buy
+               {admission === 'allowed' ? 'Buy' : 'Shop'}
             </button>
             <button
               onClick={() => setShowSendModal(true)}
-              disabled={isFrozen || transferBudget <= 0}
+              disabled={admission !== 'allowed' || isFrozen || transferBudget <= 0}
               className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-[var(--surface-secondary)] px-2 py-2.5 text-xs font-medium text-[var(--text-primary)] active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <ArrowUpRight size={16} className="text-[var(--vanta-gold-bright)]" />
@@ -463,7 +467,7 @@ export default function BalancePage() {
             </button>
             <button type="button" onClick={() => setShowReceiveModal(true)} className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-secondary)] px-1 py-2 text-xs font-medium"><ArrowDownLeft size={18} className="text-[var(--vanta-gold-bright)]"/>Receive</button>
             <button
-              disabled={isFrozen || spendable <= 0}
+              disabled={admission !== 'allowed' || isFrozen || spendable <= 0}
               onClick={() => router.push('/gifts')}
               className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-[var(--surface-secondary)] px-2 py-2.5 text-xs font-medium text-[var(--text-primary)] active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed"
             >
@@ -474,7 +478,7 @@ export default function BalancePage() {
           {isCreator && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
               <div><p className="text-xs text-[var(--text-secondary)]">Creator earnings</p><p className="mt-1 text-base font-semibold tabular-nums">{displayUsd(earningsBalance)}</p></div>
-              {earningsBalance > 0 && <button type="button" onClick={() => setShowWithdrawModal(true)} disabled={isFrozen} className="min-h-11 rounded-lg border border-[var(--border)] px-3 text-sm font-medium text-[var(--vanta-gold-bright)] disabled:opacity-50">Withdraw</button>}
+              {earningsBalance > 0 && <button type="button" onClick={() => setShowWithdrawModal(true)} disabled={admission !== 'allowed' || isFrozen} className="min-h-11 rounded-lg border border-[var(--border)] px-3 text-sm font-medium text-[var(--vanta-gold-bright)] disabled:opacity-50">Withdraw</button>}
             </div>
           )}
         </div>
@@ -915,7 +919,7 @@ export default function BalancePage() {
 
           {earningsBalance > 0 && (
             <button
-              onClick={() => setShowWithdrawModal(true)} disabled={isFrozen}
+              onClick={() => setShowWithdrawModal(true)} disabled={admission !== 'allowed' || isFrozen}
               className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[var(--vanta-gold)] text-black text-sm font-bold hover:bg-[var(--vanta-gold-bright)] transition-all"
             >
               <ArrowUpFromLine size={16} />
@@ -950,7 +954,7 @@ export default function BalancePage() {
             </div>
             {earningsBalance > 0 && (
               <button
-                onClick={() => setShowWithdrawModal(true)} disabled={isFrozen}
+                onClick={() => setShowWithdrawModal(true)} disabled={admission !== 'allowed' || isFrozen}
                 className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--vanta-gold)] text-black text-xs font-bold hover:bg-[var(--vanta-gold-bright)] transition-all"
               >
                 <ArrowUpFromLine size={12} />

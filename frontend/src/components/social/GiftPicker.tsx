@@ -1,4 +1,6 @@
 'use client';
+
+import MonetizationGate from '@/components/wallet/MonetizationGate';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
@@ -22,7 +24,7 @@ function Visual({ gift, preview = false, size = 68 }: { gift: GiftCatalogItem; p
   return <GiftArtwork slug={gift.slug} name={gift.name} artworkType={gift.artworkType} assetUrl={asset} size={size} responsive={!preview} blendReferenceBackground animate={preview} quality={giftVisualQuality(gift)} />;
 }
 
-export default function GiftPicker({ gifts, balance, recipient, token, streamId, videoId, initialGift, live = false, loading = false, loadError, onRetry, onClose, onSent }: { gifts: GiftCatalogItem[]; balance: number; recipient: Recipient; token: string; streamId?: string; videoId?: string; initialGift?: GiftCatalogItem | null; live?: boolean; loading?: boolean; loadError?: string; onRetry?: () => void; onClose: () => void; onSent: (_balance: number, _amount: number, _gift: GiftCatalogItem, _quantity?: number) => void }) {
+function GiftPickerContent({ gifts, balance, recipient, token, streamId, videoId, initialGift, live = false, loading = false, loadError, onRetry, onClose, onSent }: { gifts: GiftCatalogItem[]; balance: number; recipient: Recipient; token: string; streamId?: string; videoId?: string; initialGift?: GiftCatalogItem | null; live?: boolean; loading?: boolean; loadError?: string; onRetry?: () => void; onClose: () => void; onSent: (_balance: number, _amount: number, _gift: GiftCatalogItem, _quantity?: number) => void }) {
   const router = useRouter(), toast = useToast();
   const [query, setQuery] = useState(''), [category, setCategory] = useState<GiftCategoryId>('all');
   const [selected, setSelected] = useState<GiftCatalogItem | null>(initialGift || null);
@@ -142,4 +144,8 @@ export default function GiftPicker({ gifts, balance, recipient, token, streamId,
       </motion.div>}</AnimatePresence>
     </motion.section>
   </>;
+}
+
+export default function GiftPicker(props: Parameters<typeof GiftPickerContent>[0]) {
+  return <MonetizationGate open token={props.token} onClose={props.onClose}><GiftPickerContent {...props} /></MonetizationGate>;
 }

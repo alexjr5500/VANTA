@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import * as crypto from "crypto";
 import { prisma } from "../prisma";
 import { welcomeRewardService } from "./welcome-reward.service";
+import { monetizationPaused } from '../config/monetization-launch.config';
 import { CryptoUtils } from "../security/crypto";
 import { config } from "../security/config";
 import { auditLog } from "../security/auditLog";
@@ -106,7 +107,7 @@ export class AuthService {
 
     // Award welcome reward on first successful registration
     try {
-      await welcomeRewardService.claimWelcomeReward(user.id);
+      if (!monetizationPaused()) await welcomeRewardService.claimWelcomeReward(user.id);
     } catch (rewardError) {
       // Log but don't fail registration if reward fails
       console.error("[WelcomeReward] Failed to award welcome reward:", rewardError);
@@ -312,7 +313,7 @@ export class AuthService {
 
       // Award welcome reward for new OAuth users
       try {
-        await welcomeRewardService.claimWelcomeReward(user.id);
+        if (!monetizationPaused()) await welcomeRewardService.claimWelcomeReward(user.id);
       } catch (rewardError) {
         console.error("[WelcomeReward] Failed to award welcome reward:", rewardError);
       }
@@ -387,7 +388,7 @@ export class AuthService {
 
       // Award welcome reward for new Apple Auth users
       try {
-        await welcomeRewardService.claimWelcomeReward(user.id);
+        if (!monetizationPaused()) await welcomeRewardService.claimWelcomeReward(user.id);
       } catch (rewardError) {
         console.error("[WelcomeReward] Failed to award welcome reward:", rewardError);
       }
@@ -500,7 +501,7 @@ export class AuthService {
 
       // Award welcome reward for new phone OTP users
       try {
-        await welcomeRewardService.claimWelcomeReward(user.id);
+        if (!monetizationPaused()) await welcomeRewardService.claimWelcomeReward(user.id);
       } catch (rewardError) {
         console.error("[WelcomeReward] Failed to award welcome reward:", rewardError);
       }

@@ -1,5 +1,7 @@
 'use client';
 
+import MonetizationGate from '@/components/wallet/MonetizationGate';
+
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Search, Loader2, Check, AlertCircle, User, ArrowRight, Sparkles } from 'lucide-react';
@@ -36,7 +38,7 @@ interface SendCoinsModalProps {
   onSuccess: () => void;
 }
 
-export default function SendCoinsModal({ open, balance, hideBalance = false, transferBudget = balance, dailyRemaining, initialRecipientId, onClose, onSuccess }: SendCoinsModalProps) {
+function SendCoinsModalContent({ open, balance, hideBalance = false, transferBudget = balance, dailyRemaining, initialRecipientId, onClose, onSuccess }: SendCoinsModalProps) {
   const { token, user } = useAuth();
   const [step, setStep] = useState<'recipient' | 'amount' | 'review' | 'otp' | 'processing' | 'success'>('recipient');
   const [searchQuery, setSearchQuery] = useState('');
@@ -653,4 +655,8 @@ export default function SendCoinsModal({ open, balance, hideBalance = false, tra
       )}
     </AnimatePresence>
   );
+}
+export default function SendCoinsModal(props: SendCoinsModalProps) {
+  const { token } = useAuth();
+  return <MonetizationGate open={props.open} token={token} onClose={props.onClose}><SendCoinsModalContent {...props} /></MonetizationGate>;
 }
