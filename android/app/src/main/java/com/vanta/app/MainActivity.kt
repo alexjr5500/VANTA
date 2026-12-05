@@ -321,19 +321,19 @@ class MainActivity : Activity() {
                 androidx.webkit.WebViewCompat.addWebMessageListener(
                     this, "VantaVAiModels", setOf(VANTA_ORIGIN)
                 ) { view, message, origin, mainFrame, _ ->
-                    if (!mainFrame || message.data != "open-models" ||
+                    if (!mainFrame || message.data !in setOf("open-models", "open-offline-chat") ||
                         origin.toString().trimEnd('/') != VANTA_ORIGIN ||
                         destroying || isFinishing || !::webView.isInitialized || view !== webView ||
                         !isTrustedPage(view.url) || Uri.parse(view.url).path?.trimEnd('/') != "/creator/v-ai"
                     ) return@addWebMessageListener
                     android.app.AlertDialog.Builder(this@MainActivity)
                         .setTitle("V-Ai models")
-                        .setMessage("Open the internal on-device model manager?")
+                        .setMessage(if (message.data == "open-offline-chat") "Open the internal offline research preview?" else "Open the internal on-device model manager?")
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Open") { _, _ ->
                             if (!destroying && !isFinishing && view === webView && isTrustedPage(view.url) &&
                                 Uri.parse(view.url).path?.trimEnd('/') == "/creator/v-ai") {
-                                runCatching { startActivity(Intent().setClassName(packageName, "com.vanta.app.VAiSetupActivity")) }
+                                runCatching { startActivity(Intent().setClassName(packageName, if (message.data == "open-offline-chat") "com.vanta.app.VAiOfflineActivity" else "com.vanta.app.VAiSetupActivity")) }
                             }
                         }.show()
                 }
@@ -435,6 +435,46 @@ class MainActivity : Activity() {
                     }
                     publishNativeFcmToken()
                     publishLiveAppLifecycle()
+                }
+
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                    super.onReceivedError(view, request, error)
+                    if (!BuildConfig.DEBUG || !vaiLocalChat.available || destroying || view !== webView ||
+                        !request.isForMainFrame || !isTrustedPage(request.url.toString())) return
+                    val network = getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                    if (network.activeNetwork != null || recoveryPanel != null) return
+                    val parent = view.parent as? ViewGroup ?: return
+                    view.visibility = View.INVISIBLE
+                    val panel = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        setPadding(dp(24),dp(24),dp(24),dp(24))
+                        setBackgroundColor(Color.rgb(31,38,48))
+                        addView(TextView(this@MainActivity).apply {
+                            text = "VANTA is offline. Internal V-Ai testing is available on this device."
+                            setTextColor(Color.WHITE)
+                        })
+                        addView(android.widget.Button(this@MainActivity).apply {
+                            text = "Open offline V-Ai"
+                            setOnClickListener {
+                                if (!destroying && !isFinishing && view === webView)
+                                    runCatching { startActivity(Intent().setClassName(packageName,"com.vanta.app.VAiOfflineActivity")) }
+                            }
+                        })
+                        addView(android.widget.Button(this@MainActivity).apply {
+                            text = "Retry VANTA"
+                            setOnClickListener {
+                                if (!destroying && view === webView) {
+                                    recoveryPanel?.let { parent.removeView(it) }
+                                    recoveryPanel = null
+                                    view.visibility = View.VISIBLE
+                                    view.loadUrl(lastTrustedUrl)
+                                }
+                            }
+                        })
+                    }
+                    recoveryPanel = panel
+                    parent.addView(panel,ViewGroup.LayoutParams(-1,-1))
                 }
 
                 override fun onReceivedSslError(
