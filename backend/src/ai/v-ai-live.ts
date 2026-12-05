@@ -3,7 +3,7 @@ export const LIVE_SECONDS=120, LIVE_RATE=24000, LIVE_MAX_TURNS=6;
 export const LIVE_VOICES=['marin','cedar','alloy','coral'] as const;
 export function liveConfig(){
  const base=inferenceConfig(),model=process.env.VAI_LIVE_MODEL?.trim(),transcription=process.env.VAI_LIVE_TRANSCRIPTION_MODEL?.trim(),reserve=Number(process.env.VAI_LIVE_RESERVATION_MICROS);
- if(process.env.VAI_LIVE_ENABLED!=='true'||!base||!model||!/^gpt-realtime-[a-z0-9.-]+$/.test(model)||!transcription||!Number.isSafeInteger(reserve)||reserve<100000||reserve>base.budgetMicros)return null;
+ if(process.env.VAI_LIVE_ENABLED!=='true'||!base||base.provider==='selfhosted'||!model||!/^gpt-realtime-[a-z0-9.-]+$/.test(model)||!transcription||!Number.isSafeInteger(reserve)||reserve<100000||reserve>base.budgetMicros)return null;
  return {...base,liveModel:model,transcription,reserve};
 }
 export function validStart(value:unknown):value is {confirmed:true;voice:typeof LIVE_VOICES[number]}{
