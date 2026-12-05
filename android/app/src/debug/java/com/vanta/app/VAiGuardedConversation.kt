@@ -34,7 +34,7 @@ internal class VAiGuardedConversation(private val context: Context) {
         check(VAiSafety.approved(pre,false)) { "Safety check did not approve the request." }
         val answer = chat.withVerifiedModel {
             checkLocal()
-            VAiNativeEngine.generate(it, VAiSafety.chatPrompt(turns,model.id=="advanced"), 128, 1536)
+            VAiNativeEngine.generate(it, VAiSafety.chatPrompt(turns,model.id=="advanced"), 128, if (model.id == "lite") 1024 else 1536)
         }
         checkLocal()
         check(VAiSafety.validText(answer)) { "Invalid local answer." }
