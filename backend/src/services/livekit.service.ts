@@ -160,8 +160,16 @@ export class LiveKitService {
   /**
    * Remove a participant from a room
    */
+  // Explicit cutoff avoids the provider's default clock-skew grace for tokens
+  // minted immediately before a suspension. Self-hosted servers without token
+  // revocation may still accept old JWTs; the periodic sweep is not a substitute.
   async removeParticipantStrict(roomName: string, identity: string): Promise<void> {
-    await getRoomService().removeParticipant(roomName, identity);
+    await getRoomService().removeParticipant(roomName, identity, { revokeTokenTs: BigInt(Math.floor(Date.now() / 1000) + 1) });
+  }
+
+  supportsCloudTokenRevocation(): boolean {
+    try { return new URL(LIVEKIT_HOST).hostname.endsWith('.livekit.cloud'); }
+    catch { return false; }
   }
 
   async removeParticipant(roomName: string, identity: string): Promise<void> {

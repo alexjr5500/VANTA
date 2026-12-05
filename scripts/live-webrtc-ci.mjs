@@ -81,7 +81,7 @@ const server = createServer(async (req, res) => {
     res.end(qualityJs);
   } else if (req.method === 'POST' && req.url === '/qa/suspension/evict') {
     try {
-      await roomService.removeParticipant(suspensionRoom, suspensionIdentity);
+      await roomService.removeParticipant(suspensionRoom, suspensionIdentity, { revokeTokenTs: BigInt(Math.floor(Date.now() / 1000) + 1) });
       const participants = await roomService.listParticipants(suspensionRoom);
       if (participants.some(p => p.identity === suspensionIdentity)) throw new Error('participant remains');
       res.writeHead(204);

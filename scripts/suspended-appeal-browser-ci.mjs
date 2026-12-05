@@ -9,15 +9,18 @@ import assert from 'node:assert/strict';
 const origin = 'http://127.0.0.1:3000';
 const user = { id: 'appeal-qa-user', username: 'appeal_qa', email: 'appeal@example.invalid', status: 'SUSPENDED', ageEligibility: 'adult', suspendedReason: 'Synthetic QA restriction', suspendedAt: '2026-12-01T12:00:00.000Z', suspendedUntil: '2026-12-30T12:00:00.000Z' };
 let appeal = null, submissions = 0;
+const requests = [];
 const api = createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', origin);
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Accept, X-Requested-With, X-Device-Fingerprint, X-Client-Version, X-Platform, X-Request-Id, Cache-Control, Pragma');
+  if (req.method === 'OPTIONS' && req.headers['access-control-request-headers']) res.setHeader('Access-Control-Allow-Headers', req.headers['access-control-request-headers']);
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
   const path = new URL(req.url, 'http://127.0.0.1:5000').pathname;
+  requests.push(req.method + ' ' + path);
   const send = (status, data) => { res.writeHead(status); res.end(JSON.stringify(data)); };
   if (path === '/api/auth/me') return send(200, { user });
   if (path === '/api/appeals/account') return send(200, { account: user, appeal });
@@ -79,7 +82,15 @@ try {
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'if(location.origin === ' + JSON.stringify(origin) + '){localStorage.setItem("vanta_token","synthetic-qa-session");localStorage.setItem("vanta_user",' + JSON.stringify(JSON.stringify(user)) + ');localStorage.setItem("vanta_accent","gold");}' });
   await cdp('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true });
   await cdp('Page.navigate', { url: origin + '/account/suspended' });
-  await until(() => evaluate('Boolean(document.querySelector("#appeal-explanation"))'), 'rendered appeal form');
+  try {
+    await until(() => evaluate('Boolean(document.querySelector("#appeal-explanation"))'), 'rendered appeal form');
+  } catch (error) {
+    await mkdir('qa-appeal-screenshots', { recursive: true });
+    const failed = await cdp('Page.captureScreenshot', { format: 'png' });
+    await writeFile('qa-appeal-screenshots/failed-render.png', Buffer.from(failed.data, 'base64'));
+    console.log('SYNTHETIC_APPEAL_DIAGNOSTICS ' + JSON.stringify({ requests: requests.slice(-50), page: await evaluate('({path:location.pathname, text:document.body.innerText.slice(0,1200), tokenPresent:Boolean(localStorage.getItem("vanta_token"))})') }));
+    throw error;
+  }
   await evaluate('document.fonts.ready.then(()=>true)');
   const inspect = `(() => {
     const controls = ['appeal-category','appeal-explanation','appeal-support'].map(id => {

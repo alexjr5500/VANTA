@@ -15,6 +15,7 @@ export function mustEvictSuspendedParticipant(participant: MediaParticipant): bo
 async function closeSuspendedHost(room: Room) {
   if (!room.liveKitRoom) return;
   // Provider failure must not silently count as successful termination.
+  if (liveKitService.supportsCloudTokenRevocation()) await liveKitService.removeParticipantStrict(room.liveKitRoom, room.hostId);
   await liveKitService.closeRoomStrict(room.liveKitRoom);
   const now = new Date();
   await prisma.liveStream.updateMany({
@@ -29,6 +30,13 @@ async function enforceRoom(room: Room, onlyUser?: string) {
   if (!onlyUser || room.hostId === onlyUser) {
     const host = await prisma.user.findUnique({ where: { id: room.hostId }, select: { status: true } });
     if (host?.status === 'SUSPENDED') { await closeSuspendedHost(room); return; }
+  }
+  // A participant may have already disconnected while retaining an older token.
+  // Cloud supports explicit revocation by identity even when they are absent.
+  if (onlyUser && liveKitService.supportsCloudTokenRevocation()) {
+    const account = await prisma.user.findUnique({ where: { id: onlyUser }, select: { status: true } });
+    if (account?.status === 'SUSPENDED') await liveKitService.removeParticipantStrict(room.liveKitRoom, onlyUser);
+    return;
   }
   const participants = await liveKitService.listParticipantsStrict(room.liveKitRoom);
   const unsafe = participants.filter(p => (!onlyUser || p.identity === onlyUser) && mustEvictSuspendedParticipant(p));

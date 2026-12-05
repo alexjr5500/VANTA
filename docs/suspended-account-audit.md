@@ -21,3 +21,9 @@
 
 ## Provider acceptance follow-up
 The self-hosted LiveKit test now probes real publisher eviction, cached privileged-token replay and fresh subscribe-only credentials. A successful eviction is not proof of revocation: self-hosted LiveKit can accept an unexpired old token. Strict replay prevention requires provider support or an authenticated signaling admission boundary that cannot be bypassed. The probe records that distinction. Production provider capabilities and authenticated visual acceptance remain release gates.
+
+### Verified disposable provider finding
+Run 47554878306 observed real publisher disconnection, rejected publish permissions for new read-only grants, and accepted a cached privileged token on LiveKit v1.9.11. Replay was then evicted. The SDK supports an explicit revocation cutoff; use it for strict removals and request Cloud revocation even for disconnected identities. This does not make a self-hosted provider support revocation. Production credentials are redacted and the provider type is unverified; legacy six-hour tokens from before rollout and the provider's revocation lifetime also require a deployment-specific transition plan. Do not replace the streaming infrastructure without authorization.
+
+### Additional path review
+RTC ICE configuration requires canonical authentication and is not allowlisted. Gift, analytics and V AI Live socket namespaces use canonical socket authentication; V AI Live disconnect closes the provider session. Auth recovery and payment provider webhooks are intentionally separate from social participation. In-flight reward and P2P call races and full route-by-route write-side effects remain acceptance items; do not classify the audit as complete.
