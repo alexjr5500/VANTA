@@ -276,6 +276,7 @@ class AnalyticsService {
         where: {
           userId,
           reportType,
+          ...(reportType === 'AUDIENCE' ? { generatedAt: { gte: new Date(Date.now() - AI_CONFIG.privacy.dataRetentionDays * 86400000) } } : {}),
           periodStart: { gte: periodStart },
           periodEnd: { lte: periodEnd },
         },
