@@ -28,3 +28,13 @@ mkdir -p "$dir/reference"
 fetch onnx/model.onnx reference/model.onnx 6de65550122a73493f5c3b5befcce95fd990ac63e05727d72dba7793502a4bf9 570000000
 cp "$dir/config.json" "$dir/reference/config.json"
 ln "$dir/tokenizer.json" "$dir/reference/tokenizer.json"
+
+# Publisher's embedding-only quantization is distinct from the broken
+# generic INT8 conversion above. Pin weights using upstream SHA256SUMS.
+mkdir -p "$dir/publisher"
+publisher=https://huggingface.co/Horizon-Labs/content-safety-guard-small/resolve/1d4b2132d47a9f8f05b59310ef825403a44f5a43
+curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 300 --max-filesize 280000000 "$publisher/onnx/model_quantized.onnx" --output "$dir/publisher/model.onnx"
+printf '%s  %s\n' 6f809f6975a76be2a660032868268cd41e6c0f6e13ad794a18d63279ba9070ec "$dir/publisher/model.onnx" | sha256sum --check
+curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 60 --max-filesize 100000 "$publisher/config.json" --output "$dir/publisher/config.json"
+printf '%s  %s\n' b6003777477878aeae3870fee393bd04155f201e0c195f650de31ed6d13fb29f "$dir/publisher/config.json" | sha256sum --check
+ln "$dir/tokenizer.json" "$dir/publisher/tokenizer.json"
