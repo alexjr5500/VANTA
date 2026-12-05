@@ -311,6 +311,30 @@ class MainActivity : Activity() {
             addJavascriptInterface(VantaNativeVideoSaveBridge(), "VantaNativeVideo")
             addJavascriptInterface(VantaNativeLocationBridge(), "VantaNativeLocation")
             addJavascriptInterface(VantaNativeSettingsBridge(), "VantaNativeSettings")
+            // Only a debug APK exposes the isolated local-model prototype.
+            // WebMessageListener restricts injection to the exact trusted origin;
+            // the listener additionally rejects all subframes and other routes.
+            if (BuildConfig.DEBUG && androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                androidx.webkit.WebViewCompat.addWebMessageListener(
+                    this, "VantaVAiModels", setOf(VANTA_ORIGIN)
+                ) { view, message, origin, mainFrame, _ ->
+                    if (!mainFrame || message.data != "open-models" ||
+                        origin.toString().trimEnd('/') != VANTA_ORIGIN ||
+                        destroying || isFinishing || !::webView.isInitialized || view !== webView ||
+                        !isTrustedPage(view.url) || Uri.parse(view.url).path?.trimEnd('/') != "/creator/v-ai"
+                    ) return@addWebMessageListener
+                    android.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle("V-Ai models")
+                        .setMessage("Open the internal on-device model manager?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Open") { _, _ ->
+                            if (!destroying && !isFinishing && view === webView && isTrustedPage(view.url) &&
+                                Uri.parse(view.url).path?.trimEnd('/') == "/creator/v-ai") {
+                                runCatching { startActivity(Intent().setClassName(packageName, "com.vanta.app.VAiSetupActivity")) }
+                            }
+                        }.show()
+                }
+            }
             settings.domStorageEnabled = true
             // Calls, livestreams, and camera previews attach MediaStreams after
             // the user's call / Go Live action. Do not require a second playback
