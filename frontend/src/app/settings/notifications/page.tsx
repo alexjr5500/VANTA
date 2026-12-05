@@ -1,5 +1,6 @@
+'use client';
+
 import { blockSuspendedAction } from '@/lib/suspensionActions';
-﻿'use client';
 
 /* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
    Notifications Settings â€” redesigned

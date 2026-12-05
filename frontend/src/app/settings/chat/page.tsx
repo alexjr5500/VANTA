@@ -1,5 +1,6 @@
+'use client';
+
 import { blockSuspendedAction } from '@/lib/suspensionActions';
-﻿'use client';
 
 /* Chat Settings — message notifications, previews and typing indicators are
    account-level preferences persisted to /api/settings/privacy and enforced

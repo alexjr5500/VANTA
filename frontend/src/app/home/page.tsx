@@ -1,5 +1,6 @@
+'use client';
+
 import { blockSuspendedAction } from '@/lib/suspensionActions';
-﻿'use client';
 
 import ScreenFeedback from '@/components/ui/ScreenFeedback';
 

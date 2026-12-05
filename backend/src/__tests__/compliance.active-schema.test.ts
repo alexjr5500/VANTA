@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 jest.mock('../prisma', () => ({
   prisma: {
     userSettings: { upsert: jest.fn() },
+    userPresence: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     accountDeactivation: { findUnique: jest.fn(), upsert: jest.fn(), update: jest.fn(), findMany: jest.fn(), count: jest.fn() },
     accountDeletionRequest: { updateMany: jest.fn() },
     copyrightClaim: { findUnique: jest.fn(), update: jest.fn() },
@@ -577,6 +578,7 @@ describe('child-safety moderation is validated and atomic', () => {
     await expect(complianceService.processChildSafetyFlag('flag-1', 'admin-1', 'restrict', 'age verification required')).resolves.toMatchObject({ status: 'ESCALATED' });
     expect(tx.childSafetyFlag.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'flag-1' }, data: expect.objectContaining({ status: 'ESCALATED', actionTaken: 'restrict' }) }));
     expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'user-1' }, data: expect.objectContaining({ status: 'SUSPENDED', suspendedAt: expect.any(Date), suspendedReason: 'age verification required', suspendedUntil: null }) });
+    expect(prisma.userPresence.updateMany).toHaveBeenCalledWith({ where: { userId: 'user-1', isOnline: true }, data: { isOnline: false } });
   });
   test('rejects unknown actions before opening a transaction', async () => {
     await expect(complianceService.processChildSafetyFlag('flag-1', 'admin-1', 'delete')).rejects.toThrow('Unsupported child-safety action.');
