@@ -1053,7 +1053,7 @@ export async function submitVerification(userId: string, data: any) {
   // Verify all proof documents belong to this user and are verification category
   for (const fileId of proofDocIds) {
     const file = await prisma.uploadedFile.findUnique({ where: { id: fileId } });
-    if (!file || file.userId !== userId || file.category !== 'verification') {
+    if (!file || file.userId !== userId || file.category !== 'verification' || file.deletedAt || file.moderationOriginalPath || file.moderationOriginalUrl) {
       throw new Error('Invalid proof document');
     }
   }
@@ -1111,7 +1111,7 @@ export async function getMyVerification(userId: string) {
   return {
     id: verification.id,
     type: verification.type,
-    status: verification.status,
+    status: verification.status === 'VERIFIED' && verification.expiresAt && verification.expiresAt <= new Date() ? 'EXPIRED' : verification.status,
     agencyName: verification.agencyName,
     agencyLicense: verification.agencyLicense,
     reviewNotes: verification.reviewNotes,
