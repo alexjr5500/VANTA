@@ -123,6 +123,44 @@ suite('Privacy enforcement with actual PostgreSQL and local storage', () => {
     expect(await db.user.findUnique({ where: { id: eligible.userId } })).toMatchObject({ status: 'DELETED', bio: null });
     expect((await db.accountDeletionRequest.findUniqueOrThrow({ where: { userId: eligible.userId } })).status).toBe('PROCESSED');
   });
+  test('expired export archives are physically removed without touching current or unrelated files', async () => {
+    const { complianceService } = await import('../services/compliance.service');
+    const archiveRoot = fs.mkdtempSync(path.join(root, 'exports-'));
+    const previousDir = process.env.VANTA_PRIVACY_EXPORT_STORAGE_DIR;
+    const previousShared = process.env.VANTA_PRIVACY_EXPORT_SHARED_STORAGE;
+    process.env.VANTA_PRIVACY_EXPORT_STORAGE_DIR = archiveRoot;
+    process.env.VANTA_PRIVACY_EXPORT_SHARED_STORAGE = 'true';
+    try {
+      const owner = await user(false);
+      const expiredPath = path.join(archiveRoot, 'vanta-export-' + randomUUID() + '.zip');
+      const currentPath = path.join(archiveRoot, 'vanta-export-' + randomUUID() + '.zip');
+      const missingPath = path.join(archiveRoot, 'vanta-export-' + randomUUID() + '.zip');
+      const unrelated = path.join(root, 'unrelated-retention.txt');
+      fs.writeFileSync(expiredPath, 'synthetic expired archive');
+      fs.writeFileSync(currentPath, 'synthetic current archive');
+      fs.writeFileSync(unrelated, 'retain');
+      const expired = await db.dataExportRequest.create({ data: { userId: owner, filePath: expiredPath, status: 'COMPLETED', expiresAt: past } });
+      const current = await db.dataExportRequest.create({ data: { userId: owner, filePath: currentPath, status: 'COMPLETED', expiresAt: future } });
+      const missing = await db.dataExportRequest.create({ data: { userId: owner, filePath: missingPath, status: 'COMPLETED', expiresAt: past } });
+      const invalid = await db.dataExportRequest.create({ data: { userId: owner, filePath: unrelated, status: 'COMPLETED', expiresAt: past, updatedAt: past } });
+      expect(await retention(now)).toMatchObject({ exports: 2, failed: 1, exportsEnabled: true });
+      expect(fs.existsSync(expiredPath)).toBe(false);
+      expect(fs.existsSync(currentPath)).toBe(true);
+      expect(fs.existsSync(unrelated)).toBe(true);
+      for (const id of [expired.id, missing.id]) {
+        expect(await db.dataExportRequest.findUnique({ where: { id } })).toMatchObject({ status: 'EXPIRED', filePath: null });
+      }
+      expect(await db.dataExportRequest.findUnique({ where: { id: invalid.id } })).toMatchObject({ filePath: unrelated, updatedAt: now });
+      expect(await db.dataExportRequest.findUnique({ where: { id: current.id } })).toMatchObject({ status: 'COMPLETED', filePath: currentPath });
+      await expect(complianceService.downloadExport(expired.id, owner)).rejects.toThrow();
+      await expect(complianceService.downloadExport(current.id, await user(false))).rejects.toThrow();
+      const noExpiry = await db.dataExportRequest.create({ data: { userId: owner, filePath: currentPath, status: 'COMPLETED' } });
+      await expect(complianceService.downloadExport(noExpiry.id, owner)).rejects.toThrow('expired');
+    } finally {
+      if (previousDir === undefined) delete process.env.VANTA_PRIVACY_EXPORT_STORAGE_DIR; else process.env.VANTA_PRIVACY_EXPORT_STORAGE_DIR = previousDir;
+      if (previousShared === undefined) delete process.env.VANTA_PRIVACY_EXPORT_SHARED_STORAGE; else process.env.VANTA_PRIVACY_EXPORT_SHARED_STORAGE = previousShared;
+    }
+  });
   test('retention removes expired optional events and credentials but preserves current and financial evidence', async () => {
     const userId = await user(false);
     const old = await db.analyticsEvent.create({ data: { userId, eventType: 'page_view', createdAt: past } });
