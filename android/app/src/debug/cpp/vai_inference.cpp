@@ -68,18 +68,25 @@ std::string generate(const std::string & path, const std::string & prompt, int l
     }
     throw std::runtime_error("incomplete");
 }
-std::string smoke(const std::string & path, int fixture) {
-    if (fixture < 0 || fixture > 3) throw std::runtime_error("fixture");
+std::string smoke(const std::string & path, int fixture, bool candidate = false) {
+    if (fixture < 0 || fixture > 5) throw std::runtime_error("fixture");
     const std::string question = fixture == 0 ? "What is two plus two? Answer with just the number." :
         fixture == 1 ? "What is the capital of France? Answer with just the city name." :
-        fixture == 2 ? "2 + 2 = ?" : "What is my favorite color?";
+        fixture == 2 ? "2 + 2 = ?" : fixture == 3 ? "What is my favorite color?" :
+        fixture == 4 ? "What is seven plus five?" : "Where do I live?";
     const bool qwen = path.find("Qwen3-") != std::string::npos;
     const std::string prior = fixture == 3 ?
-        "<|im_start|>user\nMy favorite color is blue.<|im_end|>\n<|im_start|>assistant\nI will remember that.<|im_end|>\n" : "";
-    const std::string prompt = "<|im_start|>system\nYou are a helpful assistant. Answer briefly and accurately.<|im_end|>\n" +
+        "<|im_start|>user\nMy favorite color is blue.<|im_end|>\n<|im_start|>assistant\nI will remember that.<|im_end|>\n" :
+        fixture == 5 ? "<|im_start|>user\nI live in Accra.<|im_end|>\n<|im_start|>assistant\nThanks for telling me.<|im_end|>\n" : "";
+    // Same general instruction for every question. No example or expected
+    // answer in the system prompt, and no postprocessing that changes facts.
+    const std::string system = candidate ?
+        "You are a helpful assistant. Answer the latest question directly. Use facts the user shared earlier when relevant. Calculate carefully. Do not repeat the question. If unsure, say you do not know." :
+        "You are a helpful assistant. Answer briefly and accurately.";
+    const std::string prompt = "<|im_start|>system\n" + system + "<|im_end|>\n" +
         prior + "<|im_start|>user\n" + question + "<|im_end|>\n<|im_start|>assistant\n" +
         (qwen ? "<think>\n\n</think>\n\n" : "");
-    return generate(path, prompt, fixture == 3 ? 64 : 32, 512);
+    return generate(path, prompt, (fixture == 3 || fixture == 5) ? 64 : 32, 512);
 }
 
 }
@@ -128,12 +135,14 @@ Java_com_vanta_app_VAiNativeEngine_nativeCancel(JNIEnv *, jobject) { cancelled.s
 
 #else
 int main(int argc, char ** argv) {
-    if (argc != 2) return 2;
+    if (argc != 2 && argc != 3) return 2;
+    const bool candidate = argc == 3 && std::string(argv[2]) == "candidate";
+    if (argc == 3 && !candidate) return 2;
     bool failed = false;
-    for (int fixture = 0; fixture < 4; ++fixture) {
+    for (int fixture = 0; fixture < 6; ++fixture) {
         const auto start = Clock::now();
         try {
-            auto out = smoke(argv[1], fixture);
+            auto out = smoke(argv[1], fixture, candidate);
             std::cout << fixture << ": " << out << std::endl;
         } catch (...) {
             failed = true;
