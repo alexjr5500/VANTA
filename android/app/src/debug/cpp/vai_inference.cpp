@@ -70,10 +70,14 @@ std::string generate(const std::string & path, const std::string & prompt, int l
 }
 std::string smoke(const std::string & path, int fixture) {
     // Only fixed native fixtures; arbitrary user text never enters the engine.
-    if (fixture < 0 || fixture > 1) throw std::runtime_error("fixture");
+    if (fixture < 0 || fixture > 2) throw std::runtime_error("fixture");
     const std::string question = fixture == 0 ? "What is two plus two? Answer with just the number." : "What is the capital of France? Answer with just the city name.";
     const bool qwen = path.find("Qwen3-") != std::string::npos;
     const std::string prompt = "<|im_start|>system\nYou are a helpful assistant. Answer briefly.<|im_end|>\n<|im_start|>user\n" + question + "<|im_end|>\n<|im_start|>assistant\n" + std::string(qwen ? "<think>\n\n</think>\n\n" : "");
+    if (fixture == 2) {
+        const std::string recall = "<|im_start|>system\nYou are a helpful assistant. Answer briefly.<|im_end|>\n<|im_start|>user\nMy favorite color is blue.<|im_end|>\n<|im_start|>assistant\nUnderstood.<|im_end|>\n<|im_start|>user\nWhat is my favorite color?<|im_end|>\n<|im_start|>assistant\n" + std::string(qwen ? "<think>\n\n</think>\n\n" : "");
+        return generate(path, recall, 64, 512);
+    }
     return generate(path, prompt, 32, 512);
 }
 
@@ -125,9 +129,12 @@ Java_com_vanta_app_VAiNativeEngine_nativeCancel(JNIEnv *, jobject) { cancelled.s
 int main(int argc, char ** argv) {
     if (argc != 2) return 2;
     try {
-        for (int fixture = 0; fixture < 2; ++fixture) {
+        for (int fixture = 0; fixture < 3; ++fixture) {
+            auto start = Clock::now();
             auto out = smoke(argv[1], fixture);
+            auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-start).count();
             std::cout << fixture << ": " << out << std::endl;
+            std::cerr << "fixture=" << fixture << " elapsed_ms=" << elapsed << std::endl;
         }
         return 0;
     } catch (...) { return 1; }
