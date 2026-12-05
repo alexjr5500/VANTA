@@ -39,6 +39,10 @@ jobs:
         working-directory: android
         run: gradle --no-daemon --stacktrace :app:compileReleaseKotlin :app:processReleaseResources
 
+      - name: Compile debug-only local model setup
+        working-directory: android
+        run: gradle --no-daemon --stacktrace :app:compileDebugKotlin :app:processDebugResources
+
   release-artifact-acceptance:
     name: Verify signed APK and AAB with disposable test key
     runs-on: ubuntu-latest
