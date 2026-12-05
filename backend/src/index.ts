@@ -806,6 +806,10 @@ async function startServer() {
       } catch (error) { console.warn('[ChatMediaExpiry] Sweep failed; will retry:', error); }
     };
     backgroundDrain.schedule(expireChatMedia, 5 * 60_000);
+    backgroundDrain.schedule(async () => {
+      try { const { sweepAgeReviews } = await import('./services/age-review.service'); await sweepAgeReviews(); }
+      catch { console.warn('[AgeReviewRetention] Sweep failed; will retry'); }
+    }, 5 * 60_000);
     // Retention stays active after rollout is turned off; expired content is
     // hidden on reads even if the bounded cleanup is temporarily unavailable.
     backgroundDrain.schedule(async () => {
