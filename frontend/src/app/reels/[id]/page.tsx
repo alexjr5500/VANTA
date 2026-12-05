@@ -171,7 +171,7 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
   // Count the view once, after 2s of watch (the backend only credits views with
   // watchTime >= 2s), exactly like the Reels feed does.
   useEffect(() => {
-    if (!token || !reel?.id) return;
+    if (user?.status === 'SUSPENDED' || !token || !reel?.id) return;
 
     const timer = window.setTimeout(() => {
       void apiPost<{ counted: boolean; views: number }>(`/api/reels/${encodeURIComponent(reel.id)}/views`, { watchTime: 2 }, token)
@@ -179,7 +179,7 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
         .catch(() => undefined);
     }, 1000);
     return () => window.clearTimeout(timer);
-  }, [reel?.id, token]);
+  }, [reel?.id, token, user?.status]);
 
   const loadReel = () => setRetryKey(key => key + 1);
 

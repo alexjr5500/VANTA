@@ -1440,7 +1440,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   useEffect(() => {
-    if (!token || !user?.id) return;
+    if (!token || !user?.id || user.status === 'SUSPENDED') { socketRef.current = null; return; }
     const socket = createSocket(token, `messages-page-${user.id}`);
     socketRef.current = socket;
     // Realtime bursts (message, receipt and conversation refresh) share one
@@ -1586,7 +1586,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     socket.on('connect', onConnect);
     socket.connect();
     return () => { disposed = true; socket.off('connect', onConnect); if (readTimer !== null) clearTimeout(readTimer); if (receiptTimer !== null) clearTimeout(receiptTimer); if (refreshTimer !== null) clearTimeout(refreshTimer); socket.off('message:new', onMessage); socket.off('message:updated', onUpdated); socket.off('message:deleted', onUpdated); socket.off('messages:read', onRead); socket.off('presence:changed', onPresence); socket.off('typing:changed', onTyping); socket.off('conversations:refresh', scheduleConversationRefresh); socket.disconnect(); stopOutgoingTyping(); };
-  }, [token, user?.id, fetchConversations, fetchMessages, normalizeMessage]);
+  }, [token, user?.id, user?.status, fetchConversations, fetchMessages, normalizeMessage]);
 
   // Global cleanups when the chat screen unmounts.
   useEffect(() => () => {

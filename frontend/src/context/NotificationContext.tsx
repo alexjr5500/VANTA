@@ -63,7 +63,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
   const savedCelebrationZone = useRef('');
   useEffect(() => {
-    if (!token || !userId) { savedCelebrationZone.current = ''; return; }
+    if (!token || !userId || user?.status === 'SUSPENDED') { savedCelebrationZone.current = ''; return; }
     const sync = () => {
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
       const key = userId + ':' + zone;
@@ -75,7 +75,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     };
     sync(); window.addEventListener('focus', sync);
     return () => window.removeEventListener('focus', sync);
-  }, [token, userId]);
+  }, [token, userId, user?.status]);
 
   const reconcileUnreadCount = useCallback(async () => {
     if (!token || !userId) { setUnreadCount(0); return; }

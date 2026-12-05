@@ -133,6 +133,18 @@ describe('canonical authenticate', () => {
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'Account suspended' }));
   });
 
+  test('allows suspended adult browsing without updating session activity', async () => {
+    (prisma.user.findUnique as jest.Mock).mockResolvedValue({ ...activeUser, status: 'SUSPENDED' });
+    const req = mockReq();
+    req.headers.authorization = 'Bearer suspended.token';
+    req.path = '/api/feed/home';
+    const next = jest.fn();
+    await authenticate(req, mockRes(), next);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(req.accountRestricted).toBe('SUSPENDED');
+    expect(prisma.session.update).not.toHaveBeenCalled();
+  });
+
   test('restores an expired timed suspension only after a conditional database update', async () => {
     const suspendedAt = new Date(Date.now() - 60_000);
     const suspendedUntil = new Date(Date.now() - 1_000);

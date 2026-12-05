@@ -96,14 +96,14 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
   }, [id, token, retryKey]);
 
   useEffect(() => {
-    if (!token || !post?.id) return;
+    if (user?.status === 'SUSPENDED' || !token || !post?.id) return;
     const timer = window.setTimeout(() => {
       void apiPost<{ counted: boolean; views: number }>(`/api/feed/${encodeURIComponent(post.id)}/views`, {}, token)
         .then(result => setPost(current => current?.id === post.id ? { ...current, views: result.views } : current))
         .catch(() => undefined);
     }, 1000);
     return () => window.clearTimeout(timer);
-  }, [post?.id, token]);
+  }, [post?.id, token, user?.status]);
 
   const loadPost = () => setRetryKey(key => key + 1);
 
