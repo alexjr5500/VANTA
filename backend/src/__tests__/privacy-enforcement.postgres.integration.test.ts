@@ -105,7 +105,8 @@ suite('Privacy enforcement with actual PostgreSQL and local storage', () => {
     }
     for (let i = 0; i < 10; i++) {
       const fixture = await schedule(i);
-      await db.moderationQueue.create({ data: { targetType: 'POST', targetId: fixture.postId, status: 'PENDING' } });
+      if (i === 0) await image(fixture.userId, 'verification'); // orphan proof is held without a verification request
+      else await db.moderationQueue.create({ data: { targetType: 'POST', targetId: fixture.postId, status: 'PENDING' } });
       held.push(fixture);
     }
     const eligible = await schedule(100);
