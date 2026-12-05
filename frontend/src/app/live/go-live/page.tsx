@@ -1,5 +1,7 @@
 'use client';
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 /**
  * VANTA GO LIVE — full-screen capture + live room
  * ----------------------------------------------
@@ -436,6 +438,7 @@ export default function GoLivePage() {
   }, [addReaction]);
 
   const sendReaction = useCallback(async (emoji: string) => {
+    if (blockSuspendedAction()) return;
     const sid = streamIdRef.current;
     const sock = hostSocketRef.current;
     if (!sock?.connected || !sid) return;
@@ -468,6 +471,7 @@ export default function GoLivePage() {
 
   /** GO LIVE: start the real stream only after camera/mic + LiveKit verify. */
   const startLive = useCallback(async () => {
+    if (blockSuspendedAction()) return;
     if (!token || startingRef.current || backgroundRef.current) return;
     if (phaseRef.current !== 'CAMERA_PREVIEW' && phaseRef.current !== 'CONFIGURING_LIVE' && phaseRef.current !== 'ERROR') return;
     if (phaseRef.current !== 'ERROR' && !cam.getStream()) {

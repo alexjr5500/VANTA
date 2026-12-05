@@ -1,5 +1,7 @@
 'use client';
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 /**
  * VANTA Live Viewer
  * -----------------
@@ -342,6 +344,7 @@ export default function LiveViewerPage() {
   }, [addReaction]);
 
   const sendReaction = useCallback((emoji: string) => {
+    if (blockSuspendedAction()) return;
     if (!socketRef.current?.connected) return;
     burstReaction(emoji);
     socketRef.current.emit('reaction', { streamId: streamIdRef.current, emoji });
@@ -398,6 +401,7 @@ export default function LiveViewerPage() {
 
   // ---- Guest stage (request → accept → publish as guest) ----
   const requestToJoin = useCallback(() => {
+    if (blockSuspendedAction()) return;
     socketRef.current?.emit('request_join', { streamId: streamIdRef.current });
   }, []);
 
@@ -844,6 +848,7 @@ socket.on('guest_state', (d: any) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 const sendComment = useCallback(async () => {
+    if (blockSuspendedAction()) return;
     const draft = comment;
     const text = draft.trim();
     const rid = streamIdRef.current;
@@ -861,6 +866,7 @@ const sendComment = useCallback(async () => {
   }, [comment, chatPaused, toast]);
 
   const openGift = useCallback(async () => {
+    if (blockSuspendedAction()) return;
     if (!token || giftRequest.current) return;
     setSheet('gift');
     setGiftLoading(true);

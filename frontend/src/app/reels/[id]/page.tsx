@@ -1,5 +1,7 @@
 'use client';
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 import BookmarkIcon from '@/components/ui/BookmarkIcon';
 
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
@@ -184,6 +186,7 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
   const back = () => { if (typeof window !== 'undefined' && window.history.length > 1) router.back(); else router.push('/reels'); };
 
   const toggleLike = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !reel) return;
     const before = reel;
     const nowLiked = Boolean(reel.isLiked);
@@ -193,6 +196,7 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
   };
 
   const toggleSave = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !reel) return;
     const before = reel;
     setReel({ ...reel, isSaved: !savedState });
@@ -203,11 +207,13 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
   const reelUrl = () => `${window.location.origin}/reels/${encodeURIComponent(reel?.id || id)}`;
 
   const copyLink = async () => {
+    if (blockSuspendedAction()) return;
     try { await navigator.clipboard.writeText(reelUrl()); toast.success('Link copied'); setShareOpen(false); }
     catch (reason: any) { toast.error('Copy failed', reason?.message); }
   };
 
   const shareNative = async () => {
+    if (blockSuspendedAction()) return;
     if (!reel) return;
     const url = reelUrl();
     try {
@@ -222,6 +228,7 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
   // Branded download: only this exported copy carries the watermark; the stored
   // reel and the on-screen player are untouched.
   const downloadBranded = async () => {
+    if (blockSuspendedAction()) return;
     if (!reel || downloadProgress !== null) return;
     setDownloadProgress(0);
     toast.success('Preparing your VANTA video', 'Keep this page open until it finishes');
@@ -235,11 +242,13 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
   };
 
   const sendToChat = async (conversationId: string) => {
+    if (blockSuspendedAction()) return;
     try { await apiPost('/api/messages/send', { conversationId, content: reelUrl(), type: 'TEXT' }, token || undefined); }
     catch (reason: any) { toast.error('Could not send', reason?.message); throw reason; }
   };
 
   const repost = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !reel) return;
     try {
       const result = await apiPost<{ reposted: boolean; reposts?: number }>(`/api/reels/${reel.id}/repost`, {}, token);
@@ -249,6 +258,7 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
   };
 
   const report = async (category: string) => {
+    if (blockSuspendedAction()) return;
     if (!token || !reel || !creator || reportPending) return;
     setReportPending(true);
     try {
@@ -274,6 +284,7 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
   };
 
   const likeWithFeedback = () => {
+    if (blockSuspendedAction()) return;
     if (!liked) void toggleLike();
     setLikedPulse(true);
     window.setTimeout(() => setLikedPulse(false), 520);
@@ -307,6 +318,7 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
   };
 
   const confirmDelete = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !reel || deleting) return;
     setDeleting(true);
     try {

@@ -1,5 +1,7 @@
 'use client';
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 import React, { createContext, useContext, useState, useCallback, useRef, useMemo, type ReactNode } from 'react';
 import type { QuoteRef } from '@/lib/quotePost';
 
@@ -52,26 +54,31 @@ export function ContentCreationProvider({ children }: { children: ReactNode }) {
   const closeCreateHub = useCallback(() => setCreateHubOpen(false), []);
 
   const openPostModal = useCallback(() => {
+    if (blockSuspendedAction()) return;
     setPostPrefill('');
     setQuoteTarget(null);
     setActiveFlow('post');
   }, []);
 
   const openQuotePost = useCallback((prefill: string | QuoteRef) => {
+    if (blockSuspendedAction()) return;
     if (typeof prefill === 'string') { setPostPrefill(prefill); setQuoteTarget(null); }
     else { setPostPrefill(''); setQuoteTarget(prefill); }
     setActiveFlow('post');
   }, []);
 
   const openGoLiveModal = useCallback(() => {
+    if (blockSuspendedAction()) return;
     setActiveFlow('live');
   }, []);
 
   const openStoryModal = useCallback(() => {
+    if (blockSuspendedAction()) return;
     setActiveFlow('story');
   }, []);
 
   const openReelUploader = useCallback(() => {
+    if (blockSuspendedAction()) return;
     // Keep the input mounted and invoke the OS picker synchronously from the
     // original tap. A later effect can lose browser transient user activation.
     const input = reelInput.current;
@@ -107,7 +114,7 @@ export function ContentCreationProvider({ children }: { children: ReactNode }) {
         onChange={event => {
           const selected = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
-          if (!selected) return;
+          if (!selected || blockSuspendedAction()) return;
           setReelFile(selected);
           setActiveFlow('reel');
         }}

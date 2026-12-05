@@ -1,5 +1,7 @@
 'use client';
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 import { useConstrainedNetwork,useConfirmedWifi } from '@/lib/useConstrainedNetwork';
 import {mediaAutoplay,networkPolicyAllows,reducedPublicMedia} from '@/lib/mediaNetworkPolicy';
 
@@ -479,6 +481,7 @@ export default function ReelsPage() {
   }, []);
 
   const confirmDeleteReel = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !deleteReelFor || deleteReelSending) return;
     const reel = deleteReelFor;
     setDeleteReelSending(true);
@@ -497,6 +500,7 @@ export default function ReelsPage() {
   };
 
   const toggle = async (reel: Reel, action: 'like' | 'save', ensureLike = false) => {
+    if (blockSuspendedAction()) return;
     if (!token) { toast.error('Sign in required'); return; }
     const key = `${action}:${reel.id}`;
     if (pendingActionsRef.current.has(key)) return;
@@ -518,6 +522,7 @@ export default function ReelsPage() {
   };
 
   const follow = async (reel: Reel) => {
+    if (blockSuspendedAction()) return;
     const isOwn = Boolean(user && ((user.id && String(reel.author.id) === String(user.id)) || (user.username && reel.author.username?.toLowerCase() === user.username.toLowerCase())));
     if (isOwn) { toast.error('That is your own Reel'); return; }
     if (!token) { toast.error('Sign in required'); return; }
@@ -563,6 +568,7 @@ export default function ReelsPage() {
   };
 
   const submitComment = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !commentsFor || !commentText.trim() || commentSending) return;
     const reelId = commentsFor.id;
     const requestId = commentsRequest.current;
@@ -584,6 +590,7 @@ export default function ReelsPage() {
   };
 
   const deleteComment = async (comment: ReelComment): Promise<boolean> => {
+    if (blockSuspendedAction()) return false;
     if (!token || !commentsFor) return false;
     const reelId = commentsFor.id;
     const requestId = commentsRequest.current;
@@ -607,6 +614,7 @@ export default function ReelsPage() {
   };
 
   const toggleCommentLike = async (comment: ReelComment) => {
+    if (blockSuspendedAction()) return;
     if (!token || !commentsFor) { toast.error('Sign in to like comments'); return; }
     const reelId = commentsFor.id;
     const requestId = commentsRequest.current;
@@ -637,6 +645,7 @@ export default function ReelsPage() {
   };
 
   const share = async (reel: Reel, mode: 'copy' | 'native') => {
+    if (blockSuspendedAction()) return;
     const url = `${location.origin}/reels/${reel.id}`;
     try {
       if (mode === 'native') {
@@ -680,6 +689,7 @@ export default function ReelsPage() {
   };
 
   const sendToChat = async (conversationId: string) => {
+    if (blockSuspendedAction()) return;
     if (!shareFor) return;
     try { await apiPost('/api/messages/send', { conversationId, content: `${location.origin}/reels/${shareFor.id}`, type: 'TEXT' }, token || undefined); }
     catch (reason: any) { toast.error('Could not send', reason?.message); throw reason; }
@@ -708,6 +718,7 @@ export default function ReelsPage() {
   };
 
   const openGift = (reel: Reel) => {
+    if (blockSuspendedAction()) return;
     if (!token) { toast.error('Sign in required'); return; }
     setGiftFor(reel);
     setGifts([]);
@@ -716,6 +727,7 @@ export default function ReelsPage() {
   };
 
   const report = async (reel: Reel, category: string) => {
+    if (blockSuspendedAction()) return;
     if (!token) { toast.error('Sign in required'); return; }
     const key = `report:${reel.id}`;
     if (pending[key]) return;
