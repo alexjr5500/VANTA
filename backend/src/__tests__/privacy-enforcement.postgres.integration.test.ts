@@ -163,6 +163,25 @@ suite('Privacy enforcement with actual PostgreSQL and local storage', () => {
       if (previousShared === undefined) delete process.env.VANTA_PRIVACY_EXPORT_SHARED_STORAGE; else process.env.VANTA_PRIVACY_EXPORT_SHARED_STORAGE = previousShared;
     }
   });
+  test('AI audience cache expires after the configured lifetime while held and saved AI records remain', async () => {
+    const { purgeExpiredAudienceCache } = await import('../services/privacy-retention.service');
+    const owner = await user(false);
+    const held = await user(false);
+    await db.report.create({ data: { reporterId: owner, targetId: held, type: 'USER', reason: 'synthetic AI evidence' } });
+    const unheld = await user(false);
+    const fixture = (userId: string, reportType: string, generatedAt: Date) => db.aIAnalytics.create({
+      data: { userId, reportType, generatedAt, periodStart: past, periodEnd: past, insights: '{}' },
+    });
+    const stale = await fixture(unheld, 'AUDIENCE', past);
+    const current = await fixture(unheld, 'AUDIENCE', now);
+    const retained = await fixture(held, 'AUDIENCE', past);
+    const other = await fixture(unheld, 'FINANCIAL', past);
+    const saved = await db.aIContent.create({ data: { userId: unheld, contentType: 'caption', generatedContent: 'synthetic saved content', approved: true, createdAt: past } });
+    expect(await purgeExpiredAudienceCache(now)).toBe(1);
+    expect(await db.aIAnalytics.findUnique({ where: { id: stale.id } })).toBeNull();
+    for (const id of [current.id, retained.id, other.id]) expect(await db.aIAnalytics.findUnique({ where: { id } })).not.toBeNull();
+    expect(await db.aIContent.findUnique({ where: { id: saved.id } })).not.toBeNull();
+  });
   test('retention removes expired optional events and credentials but preserves current and financial evidence', async () => {
     const userId = await user(false);
     const old = await db.analyticsEvent.create({ data: { userId, eventType: 'page_view', createdAt: past } });
