@@ -167,7 +167,7 @@ jobs:
               rows = [json.loads(line) for line in Path(path).read_text().splitlines()]
               assert len([r for r in rows if "summary" in r]) == 1
               cases = {r["case"]:r for r in rows if "case" in r}
-              assert len(cases) == 22
+              assert len(cases) == 30
               return cases
           quant,reference,publisher=map(cases,sys.argv[1:])
           assert set(quant)==set(reference)==set(publisher)
