@@ -13,3 +13,11 @@ Review and pin a specific upstream llama.cpp revision and its license; integrate
 
 ## Acceptance
 CI: compile debug Kotlin/resources, retain existing release build and signing checks. On a physical test device, verify model download/import, invalid checksum, cancellation, insufficient storage, unsupported ABI/RAM, delete and re-import; confirm no model in release package. Stage B must compile and run real local generation with network disabled, validate moderation and quantify latency, RAM and thermal behavior. No public release until those checks pass. 
+
+
+## Stage B implementation: internal native smoke engine
+The opt-in build now uses llama.cpp b6500, pinned commit a7a98e0fffed794396b3fbad4dcdbbc184963645 (https://github.com/ggml-org/llama.cpp/commit/a7a98e0fffed794396b3fbad4dcdbbc184963645), NDK 28.2.13676358 and CMake 3.22.1. This is a development baseline, not a security-reviewed release pin. Static CPU-only native library, no server, RPC, curl, dynamic backend loading or OpenMP; ARM64 only; 512-token context, two threads, fixed synthetic question, maximum 32 generated tokens, 90-second cooperative inference deadline, quiet logging and resource cleanup. The model is reverified while holding the store lock before use. The engine has no user prompt API.
+
+Build: from android/, run `gradle -PvaiNativePrototype=true assembleDebug`. This property disables release variants. Default production builds do not include the native engine or setup activity. CI separately assembles the internal APK, verifies ARM64/16 KB ELF alignment and absence of bundled GGUF files. The CI artifact is internal only and is not a production APK.
+
+Physical smoke: install the internal prototype, import the approved model, disable Wi-Fi and mobile data, tap Run offline inference test. Expect a real model-generated answer of 4 and elapsed time, not a canned result. Network status is checked before and after; airplane mode is recommended for the entire run. Record device ABI, RAM, model import status, latency, and battery/thermal observations. No physical execution or safety classifier validation is established by compilation alone. Public chat, user prompts, offline consent and moderation remain gated.
