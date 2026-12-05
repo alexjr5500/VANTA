@@ -2,12 +2,10 @@ package com.vanta.app
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.Intent
-import android.net.Uri
-import android.net.ConnectivityManager
 import android.content.Context
-import android.os.SystemClock
+import android.net.ConnectivityManager
 import android.os.Bundle
+import android.os.SystemClock
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -15,139 +13,114 @@ import android.widget.ScrollView
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Debug-only local model setup; no prompts or authentication tokens accepted. */
+/** Internal V-Ai model panel, opened only from the V-Ai page. */
 class VAiSetupActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val cancelled = AtomicBoolean(false)
     private lateinit var status: TextView
-    private lateinit var importButton: Button
-    private lateinit var deleteButton: Button
-    private lateinit var downloadButton: Button
-    private lateinit var smokeButton: Button
-    private val store by lazy { VAiModelStore(applicationContext) }
+    private lateinit var body: LinearLayout
+    private val controls = mutableListOf<Button>()
     private var busy = false
-    private var supported = false
-
+    private fun button(label: String, action: () -> Unit) {
+        val b = Button(this).apply { text = label; setOnClickListener { if (!busy) action() } }
+        controls.add(b)
+        body.addView(b)
+    }
+    private fun line(text: String) {
+        body.addView(TextView(this).apply { this.text = text; textSize = 16f })
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val body = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(32, 48, 32, 32)
-        }
-        val title = TextView(this).apply { text = "V-Ai • On-device setup"; textSize = 24f }
-        body.addView(title)
-        body.addView(TextView(this).apply {
-            text = "Experimental setup only. Qwen3-0.6B (639 MB, Apache 2.0). The model is downloaded once and imported into private storage. A fixed synthetic offline inference test is available only in native prototype builds. Public chat is not enabled."
-            textSize = 16f
-        })
+        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32,48,32,32) }
+        line("V-Ai • On-device models")
+        line("Internal test only. Public AI chat is not connected to these models yet.")
         status = TextView(this).apply { textSize = 16f }
         body.addView(status)
-        downloadButton = Button(this).apply {
-            text = "Download approved model"
-            setOnClickListener {
-                AlertDialog.Builder(this@VAiSetupActivity)
-                    .setMessage("Open the official Qwen download in your browser? This uses approximately 639 MB of data.")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Download") { _, _ ->
-                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(VAiModelStore.SOURCE))) }
-                            .onFailure { status.text = "No browser available." }
+        line("Basic • Built-in VANTA help • No model download")
+        button("V-Ai Basic help") {
+            AlertDialog.Builder(this).setTitle("V-Ai Basic")
+                .setItems(arrayOf("What is VANTA?", "Privacy", "Creator Studio")) { _, index ->
+                    status.text = listOf("VANTA is a social and creator platform. Use Discover to explore.",
+                        "Manage your AI preferences in Privacy Center.",
+                        "Open Creator Studio for available creator tools.")[index]
+                }.setNegativeButton("Close",null).show()
+        }
+        line("Lite • 105 MB • Included in native prototype package")
+        button("Test V-Ai Lite offline") { smoke(VAiModels.lite) }
+        for (spec in listOf(VAiModels.standard, VAiModels.advanced)) {
+            val size = if (spec.id == "standard") 271 else 484
+            line("${spec.label} • Optional download • $size MB")
+            button("Download ${spec.label}") {
+                AlertDialog.Builder(this).setTitle("Download ${spec.label}?")
+                    .setMessage("Approximately $size MB. Wi-Fi recommended. No download starts without confirmation.")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Download") { _, _ ->
+                        runTask("Downloading ${spec.label}…") {
+                            val store = VAiModelStore(applicationContext,spec)
+                            if (store.verifiedFile() == null) store.download(cancelled, ::progress)
+                            "${spec.label} is verified and installed."
+                        }
                     }.show()
             }
-        }
-        body.addView(downloadButton)
-        importButton = Button(this).apply {
-            text = "Import downloaded model"
-            setOnClickListener {
-                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    type = "application/octet-stream"
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                }, 71)
-            }
-        }
-        body.addView(importButton)
-        deleteButton = Button(this).apply {
-            text = "Delete installed model"
-            setOnClickListener {
-                AlertDialog.Builder(this@VAiSetupActivity).setMessage("Remove the installed local model?")
+            button("Test ${spec.label} offline") { smoke(spec) }
+            button("Delete ${spec.label}") {
+                AlertDialog.Builder(this).setMessage("Remove ${spec.label} from this device?")
                     .setNegativeButton("Cancel",null).setPositiveButton("Delete") { _, _ ->
-                        setBusy(true)
-                        worker.execute {
-                            val ok = runCatching { store.remove() }.getOrDefault(false)
-                            publish(if (ok) "Model removed." else "Could not remove model.")
+                        runTask("Removing model…") {
+                            check(VAiModelStore(applicationContext,spec).remove())
+                            "${spec.label} removed."
                         }
                     }.show()
             }
         }
-        body.addView(deleteButton)
-        smokeButton = Button(this).apply {
-            text = "Run offline inference test"
-            setOnClickListener { runOfflineSmoke() }
-        }
-        body.addView(smokeButton)
-        body.addView(Button(this).apply { text = "Close"; setOnClickListener { finish() } })
+        body.addView(Button(this).apply { text = "Back to V-Ai"; setOnClickListener { finish() } })
         setContentView(ScrollView(this).apply { addView(body) })
-        setBusy(true)
-        worker.execute {
-            val profile = store.compatibility()
-            val installed = runCatching { store.verifiedFile() != null }.getOrDefault(false)
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                supported = profile.supported
-                status.text = if (!supported) "This device does not meet the initial ARM64/RAM profile."
-                    else if (installed) "Verified model installed. Use the offline test in a native prototype build."
-                    else "No verified model installed. Available storage: ${profile.freeStorage / 1_000_000} MB."
-                setBusy(false)
+        // No model download or extraction at VANTA startup; first opening this page
+        // prepares the bundled asset from the installed APK, without any network.
+        runTask("Checking Lite package…") {
+            val store = VAiModelStore(applicationContext, VAiModels.lite)
+            when {
+                !store.compatibility().supported -> "Local inference is not supported on this device profile. Basic help remains available."
+                store.verifiedFile() != null -> "Lite is ready for an offline test."
+                store.hasBundledLite() -> { store.installBundled(cancelled, ::progress); "Bundled Lite verified and ready." }
+                else -> "Lite is absent from this non-native test build."
             }
         }
     }
-    private fun setBusy(value: Boolean) {
-        busy = value
-        downloadButton.isEnabled = !value && supported
-        importButton.isEnabled = !value && supported
-        deleteButton.isEnabled = !value
-        smokeButton.isEnabled = !value && supported && VAiNativeEngine.available
+    private var lastProgress = 0L
+    private fun progress(bytes: Long) {
+        if (bytes - lastProgress >= 4_000_000) {
+            lastProgress = bytes
+            runOnUiThread { if (!isFinishing && !isDestroyed) status.text = "Preparing model: ${bytes/1_000_000} MB…" }
+        }
     }
-    private fun runOfflineSmoke() {
-        val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        if (connectivity.activeNetwork != null) { status.text = "Turn off Wi-Fi and mobile data before running the offline test."; return }
-        setBusy(true)
-        status.text = "Running fixed local inference test…"
+    private fun runTask(message: String, task: () -> String) {
+        if (busy || isFinishing || isDestroyed) return
+        busy = true; lastProgress = 0L
+        controls.forEach { it.isEnabled = false }
+        status.text = message
         worker.execute {
+            val result = runCatching(task).getOrElse { "Model operation failed. Check device, storage, connectivity or integrity." }
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    status.text = result
+                    busy = false
+                    controls.forEach { it.isEnabled = true }
+                }
+            }
+        }
+    }
+    private fun smoke(spec: VAiModel) {
+        val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        if (connectivity.activeNetwork != null) { status.text = "Turn off Wi-Fi and mobile data before testing."; return }
+        runTask("Running fixed local test…") {
+            check(VAiNativeEngine.available)
             val start = SystemClock.elapsedRealtime()
-            val passed = runCatching { store.withVerifiedModel { model ->
+            val pass = VAiModelStore(applicationContext,spec).withVerifiedModel { model ->
                 check(!cancelled.get())
                 VAiNativeEngine.runSmoke(model)
-            } }.getOrDefault(false)
-            val offline = connectivity.activeNetwork == null
-            val elapsed = SystemClock.elapsedRealtime() - start
-            publish(if (passed && offline) "Offline inference passed: 2 + 2 = 4 ($elapsed ms including model verification)." else "Offline test did not pass. Check model, device and connectivity.")
-        }
-    }
-    private fun publish(message: String) = runOnUiThread {
-        if (!isFinishing && !isDestroyed) { status.text = message; setBusy(false) }
-    }
-    @Deprecated("Legacy activity result for existing Activity host")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != 71 || resultCode != RESULT_OK || busy || !supported) return
-        val uri = data?.data ?: return
-        if (uri.scheme != "content") return
-        setBusy(true)
-        status.text = "Verifying and importing model…"
-        worker.execute {
-            var last = 0L
-            val ok = runCatching {
-                val input = contentResolver.openInputStream(uri) ?: error("Cannot open model")
-                input.use { stream ->
-                    store.install(stream, cancelled) { bytes ->
-                        if (bytes - last >= 16_000_000) {
-                            last = bytes
-                            runOnUiThread { if (!isFinishing && !isDestroyed) status.text = "Imported ${bytes / 1_000_000} MB…" }
-                        }
-                    }
-                }
-            }.isSuccess
-            publish(if (ok) "Verified model installed. Use the offline test in a native prototype build." else "Import failed: check model, storage and checksum.")
+            }
+            check(pass && connectivity.activeNetwork == null)
+            "Offline inference passed: 2 + 2 = 4 (${SystemClock.elapsedRealtime()-start} ms including verification)."
         }
     }
     override fun onDestroy() {
