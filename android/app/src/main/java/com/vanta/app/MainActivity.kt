@@ -201,6 +201,7 @@ class MainActivity : Activity() {
         }
         setContentView(root)
         root.requestApplyInsets()
+        if (savedInstanceState == null && BuildConfig.DEBUG) showOfflineVAiEntry(webView)
 
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         if (savedInstanceState == null) {
@@ -299,6 +300,44 @@ class MainActivity : Activity() {
     }
 
     private val vaiLocalChat by lazy { VAiLocalChat(this) }
+
+    private fun showOfflineVAiEntry(view: WebView) {
+        if (!BuildConfig.DEBUG || !vaiLocalChat.available || destroying || view !== webView) return
+        val network = getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        if (network.activeNetwork != null || recoveryPanel != null) return
+        val parent = view.parent as? ViewGroup ?: return
+        view.visibility = View.INVISIBLE
+        val panel = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(24),dp(24),dp(24),dp(24))
+            setBackgroundColor(Color.rgb(31,38,48))
+            addView(TextView(this@MainActivity).apply {
+                text = "VANTA is offline. Internal V-Ai testing is available on this device."
+                setTextColor(Color.WHITE)
+            })
+            addView(android.widget.Button(this@MainActivity).apply {
+                text = "Open offline V-Ai"
+                setOnClickListener {
+                    if (!destroying && !isFinishing && view === webView)
+                        runCatching { startActivity(Intent().setClassName(packageName,"com.vanta.app.VAiOfflineActivity")) }
+                }
+            })
+            addView(android.widget.Button(this@MainActivity).apply {
+                text = "Retry VANTA"
+                setOnClickListener {
+                    if (!destroying && view === webView) {
+                        recoveryPanel?.let { parent.removeView(it) }
+                        recoveryPanel = null
+                        view.visibility = View.VISIBLE
+                        view.loadUrl(lastTrustedUrl)
+                    }
+                }
+            })
+        }
+        recoveryPanel = panel
+        parent.addView(panel,ViewGroup.LayoutParams(-1,-1))
+    }
 
     private fun createWebView(): WebView {
         return WebView(this).apply {
@@ -441,40 +480,7 @@ class MainActivity : Activity() {
                     super.onReceivedError(view, request, error)
                     if (!BuildConfig.DEBUG || !vaiLocalChat.available || destroying || view !== webView ||
                         !request.isForMainFrame || !isTrustedPage(request.url.toString())) return
-                    val network = getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-                    if (network.activeNetwork != null || recoveryPanel != null) return
-                    val parent = view.parent as? ViewGroup ?: return
-                    view.visibility = View.INVISIBLE
-                    val panel = LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        gravity = Gravity.CENTER
-                        setPadding(dp(24),dp(24),dp(24),dp(24))
-                        setBackgroundColor(Color.rgb(31,38,48))
-                        addView(TextView(this@MainActivity).apply {
-                            text = "VANTA is offline. Internal V-Ai testing is available on this device."
-                            setTextColor(Color.WHITE)
-                        })
-                        addView(android.widget.Button(this@MainActivity).apply {
-                            text = "Open offline V-Ai"
-                            setOnClickListener {
-                                if (!destroying && !isFinishing && view === webView)
-                                    runCatching { startActivity(Intent().setClassName(packageName,"com.vanta.app.VAiOfflineActivity")) }
-                            }
-                        })
-                        addView(android.widget.Button(this@MainActivity).apply {
-                            text = "Retry VANTA"
-                            setOnClickListener {
-                                if (!destroying && view === webView) {
-                                    recoveryPanel?.let { parent.removeView(it) }
-                                    recoveryPanel = null
-                                    view.visibility = View.VISIBLE
-                                    view.loadUrl(lastTrustedUrl)
-                                }
-                            }
-                        })
-                    }
-                    recoveryPanel = panel
-                    parent.addView(panel,ViewGroup.LayoutParams(-1,-1))
+                    showOfflineVAiEntry(view)
                 }
 
                 override fun onReceivedSslError(
