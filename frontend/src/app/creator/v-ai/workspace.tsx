@@ -25,8 +25,8 @@ const tools = [
 ];
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_FILES = 5;
-export default function VAiWorkspace({ token = '', inference = false, models = [], provider, images = false, voice = false, documents = false }: { token?: string; inference?: boolean; models?: string[]; provider?: 'groq' | 'openai'; images?: boolean; voice?:boolean; documents?:boolean }) {
-  const groq = provider === 'groq';
+export default function VAiWorkspace({ token = '', inference = false, models = [], provider, images = false, voice = false, documents = false }: { token?: string; inference?: boolean; models?: string[]; provider?: 'groq' | 'openai' | 'selfhosted'; images?: boolean; voice?:boolean; documents?:boolean }) {
+  const groq = provider === 'groq' || provider === 'selfhosted';
   const [drafts, setDrafts] = useState<Draft[]>(() => [initialDraft()]);
   const [activeId, setActiveId] = useState(1);
   const [query, setQuery] = useState('');
@@ -226,7 +226,7 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
         <div className="mt-3 min-h-0 flex-1 overflow-y-auto">{matchingDrafts.length===0&&<p className="p-2 text-sm text-[var(--text-secondary)]">No matching chats.</p>}{matchingDrafts.map(d=><div key={d.id} className={'flex items-center rounded-xl '+(d.id===activeId?'bg-[var(--surface-secondary)]':'')}><button type="button" disabled={busy} aria-current={d.id===activeId?'true':undefined} className="min-h-12 min-w-0 flex-1 truncate px-3 text-left text-sm" onClick={()=>{setActiveId(d.id);setShowHistory(false);setNotice('');setPreview(false);}}>{title(d)}</button><button type="button" disabled={busy} aria-label={'Delete '+title(d)} className="grid min-h-11 min-w-11 place-items-center text-[var(--text-secondary)]" onClick={()=>remove(d.id)}><Trash2 size={16}/></button></div>)}</div>
         <section aria-label="V-Ai privacy and usage" className="mt-2 space-y-1 border-t border-[var(--border)] pt-3 text-xs text-[var(--text-secondary)]">
           <h3 className="font-medium text-[var(--text-primary)]">Privacy &amp; usage</h3>
-          <p>Text requests may be sent to Groq. Chats are kept only in this session. Shared free usage limits apply.</p>
+          <p>{provider === 'selfhosted' ? 'Text requests are processed by VANTA’s own inference service. Chats are kept only in this session. Capacity controls apply.' : 'Text requests may be sent to Groq. Chats are kept only in this session. Shared free usage limits apply.'}</p>
           {images&&<p>Image prompts go to Cloudflare and safety checks use OpenAI. Save images before leaving.</p>}
           <Link href="/privacy-center?tab=consent" className="inline-flex min-h-11 items-center text-[#c9a227] underline">Manage AI consent</Link>
         </section>
