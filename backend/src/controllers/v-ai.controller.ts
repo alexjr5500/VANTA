@@ -43,15 +43,16 @@ export async function getVAiAccess(req: AuthRequest, res: Response): Promise<voi
   if (!await authorizeVAi(req, res)) return;
   const config = inferenceConfig();
   const groq = config?.provider === 'groq';
+  const selfhosted = config?.provider === 'selfhosted';
   const candidateImages = imageConfig();
-  const images = groq && candidateImages?.provider !== 'cloudflare' ? null : candidateImages;
-  const research = groq ? null : researchConfig();
+  const images = selfhosted || (groq && candidateImages?.provider !== 'cloudflare') ? null : candidateImages;
+  const research = groq || selfhosted ? null : researchConfig();
   const voice = voiceConfig();
-  const live = groq ? null : liveConfig();
+  const live = groq || selfhosted ? null : liveConfig();
   let consentGranted = false;
   if (config) {
     try { consentGranted = await permittedChat(req.user!.userId); }
     catch { res.status(503).json({error:'V-Ai consent could not be verified'}); return; }
   }
-  res.json(config ? { allowed: true, mode: 'chat', inference: true, provider: config.provider, consentGranted, models: ['auto', ...(config.reasoning ? ['reasoning'] : [])], ...(historyEnabled() ? { history: true } : {}), ...(live ? { liveVoice: true, liveVoices: LIVE_VOICES, liveSeconds: LIVE_SECONDS } : {}), ...(voice ? { voice: true } : {}), ...(research ? { webResearch: true, deepResearch: Boolean(research.deepModel) } : {}), ...(documentsEnabled() && (!groq || groqDocumentsEnabled()) ? { documents: true } : {}), ...(images ? { images: true, imageEditing: images.edit, imageProvider: images.provider } : {}) } : { allowed: true, mode: 'preview', inference: false });
+  res.json(config ? { allowed: true, mode: 'chat', inference: true, provider: config.provider, consentGranted, models: ['auto', ...(config.reasoning ? ['reasoning'] : [])], ...(historyEnabled() ? { history: true } : {}), ...(live ? { liveVoice: true, liveVoices: LIVE_VOICES, liveSeconds: LIVE_SECONDS } : {}), ...(voice ? { voice: true } : {}), ...(research ? { webResearch: true, deepResearch: Boolean(research.deepModel) } : {}), ...(!selfhosted && documentsEnabled() && (!groq || groqDocumentsEnabled()) ? { documents: true } : {}), ...(images ? { images: true, imageEditing: images.edit, imageProvider: images.provider } : {}) } : { allowed: true, mode: 'preview', inference: false });
 }
