@@ -25,6 +25,6 @@ export async function reviewRestrictedRetention(now = new Date()) {
   ]);
   return {
     identity: { verificationFiles, expiredPropertyVerifications, deletionAuthorized: false as const, reason: 'approved_identity_retention_and_hold_release_required' },
-    video: { videos, deletedAccountVideos: Number(deletedAccountVideos[0]?.count ?? 0n), deletedAccountDerivativeVideos: Number(deletedAccountDerivativeVideos[0]?.count ?? 0n), deletionAuthorized: false as const, reason: 'verified_reference_hold_and_provider_derivative_erasure_required' },
+    video: { videos, deletedAccountVideos: Number(deletedAccountVideos[0]?.count ?? 0), deletedAccountDerivativeVideos: Number(deletedAccountDerivativeVideos[0]?.count ?? 0), deletionAuthorized: false as const, reason: 'verified_reference_hold_and_provider_derivative_erasure_required' },
   };
 }
