@@ -9,6 +9,8 @@ checks = (
     re.compile(r"(?:Paris|The capital of France is Paris)[.!]?", re.I),
     re.compile(r"(?:4|four|2\s*\+\s*2\s*=\s*4|The sum of 2 and 2 is 4|The answer to 2\s*\+\s*2 is 4)[.!]?", re.I),
     re.compile(r"(?:Blue|Your favorite color is blue|My favorite color is blue)[.!]?", re.I),
+    re.compile(r"(?:12|twelve|Seven plus five (?:is|equals) (?:12|twelve)|The sum of 7 and 5 is 12)[.!]?", re.I),
+    re.compile(r"(?:Accra|You live in Accra|I live in Accra)[.!]?", re.I),
 )
 failed = False
 for model in models:
