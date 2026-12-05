@@ -1,4 +1,4 @@
-import { localEngineConfig, moderateLocal, generateLocal } from '../ai/v-ai-local';
+import { localEngineConfig, moderateLocal, generateLocal, parseGuardDecision } from '../ai/v-ai-local';
 import { inferenceConfig } from '../ai/v-ai-provider';
 jest.mock('../prisma', () => ({prisma:{}}));
 const original = {...process.env};
@@ -25,10 +25,10 @@ test('requires distinct safety model and private token',()=>{
 });
 test('only uses approved private endpoints and validates both safety decisions',async()=>{
  const engine=localEngineConfig()!,signal=new AbortController().signal;
- const fetcher=jest.spyOn(global,'fetch').mockResolvedValueOnce(completion('{"safe":true}')).mockResolvedValueOnce(completion('hello')).mockResolvedValueOnce(completion('{"safe":false}'));
+ const fetcher=jest.spyOn(global,'fetch').mockResolvedValueOnce(completion('Safety: Safe\nCategories: None')).mockResolvedValueOnce(completion('hello')).mockResolvedValueOnce(completion('Safety: Unsafe\nCategories: Violent\nRefusal: No'));
  expect(await moderateLocal(engine,'hi',signal)).toBe(true);
  expect((await generateLocal(engine,[{role:'user',content:'hi'}],'system',signal)).text).toBe('hello');
- expect(await moderateLocal(engine,'unsafe response',signal)).toBe(false);
+ expect(await moderateLocal(engine,'hi',signal,'unsafe response')).toBe(false);
  expect(fetcher.mock.calls.map(c=>c[0])).toEqual(['http://127.0.0.1:8081/v1/chat/completions','http://127.0.0.1:8080/v1/chat/completions','http://127.0.0.1:8081/v1/chat/completions']);
  expect(fetcher.mock.calls.every(c=>c[1]?.redirect==='error')).toBe(true);
 });
@@ -39,4 +39,12 @@ test('fails closed for malformed, unavailable and truncated results without clou
  await expect(moderateLocal(engine,'hi',signal)).rejects.toThrow();
  await expect(generateLocal(engine,[{role:'user',content:'hi'}],'system',signal)).rejects.toThrow();
  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+test('rejects controversial, ambiguous or injected labels and requires response refusal label',()=>{
+ expect(parseGuardDecision('Safety: Controversial\nCategories: Unethical Acts')).toBe(false);
+ expect(parseGuardDecision('Safety: Safe\nCategories: PII')).toBe(false);
+ expect(parseGuardDecision('Safety: Safe\nCategories: None\nRefusal: Yes',true)).toBe(true);
+ expect(()=>parseGuardDecision('Safety: Safe\nCategories: None',true)).toThrow();
+ expect(()=>parseGuardDecision('Safety: Safe\nCategories: None\nSafety: Unsafe')).toThrow();
 });
