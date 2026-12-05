@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { prisma } from '../prisma';
 import { config } from '../security/config';
+import { AI_CONFIG } from '../ai/ai.config';
 
 // Financial, security, moderation and consent evidence is not in this list.
 export const optionalRetentionEvents = ['page_view', 'screen_view', 'feature_use', 'referral_click', 'ad_view', 'ad_click', 'gomine.apk_download_click', 'gomine.account_created'];
@@ -23,6 +24,28 @@ export async function purgeExpiredAuthArtifacts(now: Date) {
   const passwordResets = reset.length ? (await prisma.passwordResetToken.deleteMany({ where: { ...where, id: { in: reset.map(x => x.id) } } })).count : 0;
   const loginChallenges = challenges.length ? (await prisma.twoFactorLoginChallenge.deleteMany({ where: { ...where, id: { in: challenges.map(x => x.id) } } })).count : 0;
   return { passwordResets, loginChallenges };
+}
+
+// AUDIENCE insights are regenerable reports, not conversations, saved AI
+// content, fraud decisions or moderation records. Keep those separate.
+export async function purgeExpiredAudienceCache(now: Date): Promise<number> {
+  const cutoff = retentionCutoff(now, AI_CONFIG.privacy.dataRetentionDays);
+  // One bounded statement rechecks the expiry and known account-level holds.
+  // A separate opt-in is required until the legal hold policy is accepted.
+  return prisma.$executeRaw`
+    DELETE FROM "AIAnalytics" a WHERE a.id IN (
+      SELECT x.id FROM "AIAnalytics" x
+      WHERE x."reportType"='AUDIENCE' AND x."generatedAt"<${cutoff}
+        AND NOT EXISTS (SELECT 1 FROM "Report" r WHERE r."targetId"=x."userId" OR r."reporterId"=x."userId")
+        AND NOT EXISTS (SELECT 1 FROM "ChildSafetyFlag" c WHERE c."userId"=x."userId")
+        AND NOT EXISTS (SELECT 1 FROM "CopyrightClaim" c WHERE c."infringingUserId"=x."userId" OR c."claimantUserId"=x."userId")
+        AND NOT EXISTS (SELECT 1 FROM "ModerationQueue" q WHERE q."targetUserId"=x."userId" OR q."reportedBy"=x."userId" OR q."targetId" IN (x."userId",x.id))
+        AND NOT EXISTS (SELECT 1 FROM "ModerationRemoval" m WHERE m."targetId" IN (x."userId",x.id))
+        AND NOT EXISTS (SELECT 1 FROM "VerificationRequest" v WHERE v."userId"=x."userId")
+        AND NOT EXISTS (SELECT 1 FROM "PropertyVerification" v WHERE v."userId"=x."userId")
+      ORDER BY x."generatedAt", x.id LIMIT 500 FOR UPDATE OF x SKIP LOCKED
+    ) AND a."reportType"='AUDIENCE' AND a."generatedAt"<${cutoff}
+  `;
 }
 
 export async function sweepPrivacyRetention(now = new Date()) {
@@ -71,5 +94,7 @@ export async function sweepPrivacyRetention(now = new Date()) {
     }
   }
   const auth = await purgeExpiredAuthArtifacts(now);
-  return { analytics, exports: expiredExports, failed, ...auth, exportsEnabled: process.env.VANTA_PRIVACY_EXPORT_SHARED_STORAGE === 'true' };
+  const aiCacheEnabled = process.env.VANTA_PRIVACY_AI_CACHE_RETENTION_ENABLED === 'true';
+  const aiAudienceCache = aiCacheEnabled ? await purgeExpiredAudienceCache(now) : 0;
+  return { analytics, exports: expiredExports, failed, ...auth, aiAudienceCache, aiCacheEnabled, exportsEnabled: process.env.VANTA_PRIVACY_EXPORT_SHARED_STORAGE === 'true' };
 }
