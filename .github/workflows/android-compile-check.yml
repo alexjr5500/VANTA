@@ -62,6 +62,8 @@ jobs:
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" --install 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+      - name: Prepare verified bundled Lite model
+        run: bash android/scripts/prepare-vai-lite.sh
       - name: Build native prototype (debug only)
         working-directory: android
         run: gradle --no-daemon --stacktrace -PvaiNativePrototype=true assembleDebug
@@ -75,7 +77,8 @@ jobs:
           readelf -h "$RUNNER_TEMP/libvai_inference.so" | grep AArch64
           python3 -c 'import subprocess,sys; rows=[l.split() for l in subprocess.check_output(["readelf","-lW",sys.argv[1]],text=True).splitlines() if l.strip().startswith("LOAD ")]; assert rows and all(int(r[-1],16)>=16384 for r in rows)' "$RUNNER_TEMP/libvai_inference.so"
           unzip -Z1 "$apk" > "$RUNNER_TEMP/vai-apk-entries.txt"
-          if grep -Ei '[.]gguf$' "$RUNNER_TEMP/vai-apk-entries.txt"; then exit 1; fi
+          test "$(grep -Eic '[.]gguf$' "$RUNNER_TEMP/vai-apk-entries.txt")" = 1
+          unzip -p "$apk" assets/vai/SmolLM2-135M-Instruct-Q4_K_M.gguf | sha256sum | grep '^2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d '
           "${ANDROID_HOME}/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$apk"
       - uses: actions/upload-artifact@v4
         with:
