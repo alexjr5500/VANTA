@@ -7,6 +7,7 @@ export const MAX_OUTPUT = 10*1024*1024;
 const supported = ['gpt-image-2.5-flare','gpt-image-2.5-sunburst','gpt-image-2.6-flare','gpt-image-2.6-sunburst'];
 export const FLUX_MODEL='@cf/black-forest-labs/flux-1-schnell';
 export function imageConfig() {
+  if(process.env.VAI_PROVIDER==='selfhosted')return null;
   const provider=process.env.VAI_IMAGE_PROVIDER || 'openai';
   if(provider!=='openai'&&provider!=='cloudflare')return null;
   const key=process.env.OPENAI_API_KEY?.trim(),model=process.env.VAI_OPENAI_IMAGE_MODEL?.trim();
