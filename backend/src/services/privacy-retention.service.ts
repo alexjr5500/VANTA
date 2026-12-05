@@ -47,6 +47,12 @@ export async function sweepPrivacyRetention(now = new Date()) {
         if (!item.filePath || path.dirname(path.resolve(item.filePath)) !== root || !/^vanta-export-[A-Za-z0-9_-]+\.zip$/.test(path.basename(item.filePath))) throw new Error('Unsafe archive reference');
         // Refuse symlinked directories; unlink only the intended archive.
         if (await fs.promises.realpath(root) !== root) throw new Error('Unsafe archive directory');
+        // Legacy or corrupted references may share a filename. Never unlink
+        // an archive while any other request still points at that same path.
+        const alias = await prisma.dataExportRequest.findFirst({
+          where: { id: { not: item.id }, filePath: item.filePath }, select: { id: true },
+        });
+        if (alias) throw new Error('Shared archive reference requires review');
         try { await fs.promises.unlink(item.filePath); } catch (err: any) { if (err?.code !== 'ENOENT') throw err; }
         const result = await prisma.dataExportRequest.updateMany({
           where: { id: item.id, filePath: item.filePath, expiresAt: { lte: now } },
