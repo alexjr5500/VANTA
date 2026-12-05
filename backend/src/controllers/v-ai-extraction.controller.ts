@@ -8,7 +8,7 @@ let active=0;
 export async function extractDocument(req:AuthRequest,res:Response):Promise<void>{
  if(!await authorizeVAi(req,res))return;
  const config=inferenceConfig();
- if(!documentsEnabled()||!config||(config.provider==='groq'&&!groqDocumentsEnabled())){res.status(404).json({error:'Document analysis is not enabled'});return;}
+ if(!documentsEnabled()||!config||config.provider==='selfhosted'||(config.provider==='groq'&&!groqDocumentsEnabled())){res.status(404).json({error:'Document analysis is not enabled'});return;}
  const input=validateExtraction(req.body);
  if(!input){res.status(400).json({error:'Choose a PDF, DOCX or XLSX file up to 2 MiB'});return;}
  if(active>=2){res.status(429).json({error:'Document extraction is busy'});return;}
