@@ -7,7 +7,7 @@ export function researchConfig(){
  const base=inferenceConfig(),model=process.env.VAI_WEB_MODEL?.trim(),deepModel=process.env.VAI_DEEP_RESEARCH_MODEL?.trim();
  const inputRate=Number(process.env.VAI_WEB_INPUT_USD_PER_MILLION),outputRate=Number(process.env.VAI_WEB_OUTPUT_USD_PER_MILLION);
  const searchReserve=Number(process.env.VAI_WEB_RESERVATION_MICROS),deepReserve=Number(process.env.VAI_DEEP_RESERVATION_MICROS);
- if(process.env.VAI_WEB_ENABLED!=='true'||!base||!model||!Number.isFinite(inputRate)||inputRate<=0||inputRate>1000||!Number.isFinite(outputRate)||outputRate<=0||outputRate>1000||!Number.isSafeInteger(searchReserve)||searchReserve<10000||searchReserve>base.budgetMicros)return null;
+ if(process.env.VAI_WEB_ENABLED!=='true'||!base||base.provider==='selfhosted'||!model||!Number.isFinite(inputRate)||inputRate<=0||inputRate>1000||!Number.isFinite(outputRate)||outputRate<=0||outputRate>1000||!Number.isSafeInteger(searchReserve)||searchReserve<10000||searchReserve>base.budgetMicros)return null;
  const deep=process.env.VAI_DEEP_RESEARCH_ENABLED==='true'&&!!deepModel&&Number.isSafeInteger(deepReserve)&&deepReserve>=40000&&deepReserve>=searchReserve&&deepReserve<=base.budgetMicros;
  return {...base,webModel:model,deepModel:deep?deepModel:undefined,inputRate,outputRate,searchReserve,deepReserve};
 }
