@@ -72,6 +72,30 @@ class VAiSetupActivity : Activity() {
                     }.show()
             }
         }
+        line("Safety research model • Optional 484 MB • Required for experimental free-form chat")
+        button("Install safety model") {
+            AlertDialog.Builder(this).setTitle("Download local safety model?")
+                .setMessage("Approximately 484 MB, optional for internal testing. No automatic download.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Download") { _,_ ->
+                    runTask("Preparing safety model…") {
+                        val guard = VAiModelStore(applicationContext,VAiModels.guard)
+                        if (guard.verifiedFile() == null) guard.download(cancelled, ::progress)
+                        "Safety model verified. Disconnect from the network to test."
+                    }
+                }.show()
+        }
+        button("Delete safety model") {
+            AlertDialog.Builder(this).setMessage("Remove the optional safety model?")
+                .setNegativeButton("Cancel",null).setPositiveButton("Delete") { _,_ ->
+                    runTask("Removing safety model…") {
+                        check(VAiModelStore(applicationContext,VAiModels.guard).remove())
+                        "Safety model removed. Free-form chat is unavailable."
+                    }
+                }.show()
+        }
+        button("Open offline research chat") {
+            startActivity(android.content.Intent(this,VAiOfflineActivity::class.java))
+        }
         body.addView(Button(this).apply { text = "Back to V-Ai"; setOnClickListener { finish() } })
         setContentView(ScrollView(this).apply { addView(body) })
         // No model download or extraction at VANTA startup; first opening this page
