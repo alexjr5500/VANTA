@@ -32,7 +32,9 @@ internal class VAiGuardedConversation(private val context: Context) {
         }
         checkLocal()
         check(VAiSafety.approved(pre,false)) { "Safety check did not approve the request." }
-        val answer = chat.withVerifiedModel {
+        // Exact calculation is a tool, not a synthetic model answer. All
+        // requests and outputs still pass the guard above and below.
+        val answer = VAiArithmetic.answer(turns.last().content) ?: chat.withVerifiedModel {
             checkLocal()
             VAiNativeEngine.generate(it, VAiSafety.chatPrompt(turns,model.id=="advanced"), 128, if (model.id == "lite") 1024 else 1536)
         }
