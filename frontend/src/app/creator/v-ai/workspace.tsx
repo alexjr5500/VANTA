@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ArrowLeft, ArrowUp, AudioLines, Copy, FileText, Globe, Image, Menu, Mic, Paperclip, Pencil, Plus, RotateCcw, Search, Sparkles, Square, Trash2, X } from 'lucide-react';
 import { VAiFormattedText } from './format';
 import VAiModelManagerButton from './model-manager-button';
+import { basicQuestions, fixtures, localModels, localReply, type LocalModel } from './local-chat';
 import VAiVoiceWorkspace from './voice-workspace';
 import VAiDocumentWorkspace from './document-workspace';
 import { streamVAi, VAiRetryError, VAiRequestError } from '@/lib/vAiStream';
@@ -26,15 +27,15 @@ const tools = [
 ];
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_FILES = 5;
-export default function VAiWorkspace({ token = '', inference = false, models = [], provider, images = false, voice = false, documents = false }: { token?: string; inference?: boolean; models?: string[]; provider?: 'groq' | 'openai'; images?: boolean; voice?:boolean; documents?:boolean }) {
-  const groq = provider === 'groq';
+export default function VAiWorkspace({ token = '', inference = false, models = [], provider, images = false, voice = false, documents = false, localMode = false }: { localMode?: boolean; token?: string; inference?: boolean; models?: string[]; provider?: 'groq' | 'openai'; images?: boolean; voice?:boolean; documents?:boolean }) {
+  const groq = provider === 'groq' || localMode;
   const [drafts, setDrafts] = useState<Draft[]>(() => [initialDraft()]);
   const [activeId, setActiveId] = useState(1);
   const [query, setQuery] = useState('');
   const [showHistory, setShowHistory] = useState(false);
   const [preview, setPreview] = useState(false);
   const [notice, setNotice] = useState('');
-  const [model, setModel] = useState('auto');
+  const [model, setModel] = useState(localMode ? 'lite' : 'auto');
   const [busy, setBusy] = useState(false);
   const [imageMode,setImageMode]=useState(false);
   const [tool,setTool]=useState<'document'|'dictation'|'voice'|null>(null);
@@ -135,7 +136,7 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
   };
   const generate = async (regenerate = false) => {
     if (!inference || activeStream.current || !token || draft.files.length) return;
-    if(groq){
+    if(groq&&!localMode){
       const imagePrompt=regenerate&&draft.messages.at(-1)?.imageTurn ? draft.messages.at(-2)?.text : !regenerate ? (imageMode?draft.text.trim():imagePromptFromMessage(draft.text)) : undefined;
       if(imagePrompt!==undefined){
         if(!images){setNotice('Image generation is not enabled yet.');return;}
@@ -155,6 +156,14 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
       }
       history.push({ id: nextMessageId.current++, text: draft.text, role: 'user', attachmentNames: [] });
     }
+    if (localMode) {
+      const latest = history.at(-1)?.text.trim().toLowerCase();
+      const questions = model === 'basic' ? basicQuestions : fixtures;
+      if (!questions.some(q => q.toLowerCase() === latest)) {
+        setNotice('Choose one of the listed internal test questions. General chat is not enabled yet.');
+        return;
+      }
+    }
     const full = history.filter(m => !m.imageTurn && m.text.trim() && m.status !== 'interrupted').map(m => ({ role: m.role ?? 'user', content: m.text }));
     let payload = full;
     if (groq) {
@@ -172,7 +181,14 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
     patch({ messages: [...history, { id: assistantId, text: '', role: 'assistant', status: 'streaming', attachmentNames: [] }], text: '', editId: null });
     const update = (change: (m: PreviewMessage) => PreviewMessage) => setDrafts(old => old.map(d => d.id === chatId ? { ...d, messages: d.messages.map(m => m.id === assistantId ? change(m) : m) } : d));
     try {
-      await streamVAi(token, model, payload, controller.signal, text => update(m => ({...m, text: m.text + text})));
+      if (localMode) {
+        const latest = history.at(-1)?.text ?? '';
+        const answer = await localReply(model as LocalModel, latest, controller.signal);
+        if (controller.signal.aborted) throw new Error('Response stopped.');
+        update(m => ({...m, text:answer}));
+      } else {
+        await streamVAi(token, model, payload, controller.signal, text => update(m => ({...m, text: m.text + text})));
+      }
       update(m => ({...m, status:'complete'}));
     } catch (error) {
       if (groq && (error instanceof VAiRetryError || error instanceof VAiRequestError)) {
@@ -187,18 +203,22 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
     <div data-vanta-page="v-ai" className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[var(--background)] text-[var(--text-primary)]" style={{paddingTop:'var(--vanta-edge-safe-top, env(safe-area-inset-top, 0px))',paddingBottom:'var(--vanta-visible-safe-bottom, env(safe-area-inset-bottom, 0px))',paddingLeft:'env(safe-area-inset-left, 0px)',paddingRight:'env(safe-area-inset-right, 0px)'}}>
       <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-[var(--border)] bg-[var(--header-surface)] px-2">
         <Link href="/discover" aria-label="Back to Discover" className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-[var(--surface-hover)]"><ArrowLeft size={22}/></Link>
-        <div className="flex min-w-0 flex-1 items-center gap-2"><Sparkles size={22} className="shrink-0 text-[#c9a227]"/><h1 className="truncate text-base font-semibold">V-Ai</h1><span className="text-xs text-[var(--text-secondary)]">Free</span></div>
+        <div className="flex min-w-0 flex-1 items-center gap-2"><Sparkles size={22} className="shrink-0 text-[#c9a227]"/><h1 className="truncate text-base font-semibold">V-Ai</h1><span className="text-xs text-[var(--text-secondary)]">{localMode?'On-device test':'Free'}</span></div>
         <VAiModelManagerButton/>
         <button ref={drawerToggle} type="button" aria-label="Open chat history" disabled={Boolean(tool)} aria-expanded={showHistory} aria-controls={showHistory?'vai-history':undefined} className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-[var(--surface-hover)]" onClick={()=>setShowHistory(true)}><Menu size={22}/></button>
         <button type="button" disabled={busy||Boolean(tool)} aria-label="New chat" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[#c9a227] disabled:opacity-40" onClick={newChat}><Plus size={24}/></button>
       </header>
+      {localMode && <div className="shrink-0 border-b border-[var(--border)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+        <label className="flex items-center gap-2">Model <select aria-label="Local AI model" disabled={busy} value={model} onChange={e=>{setModel(e.target.value);newChat();}} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2">{localModels.map(id=><option key={id} value={id}>V-Ai {id.charAt(0).toUpperCase()+id.slice(1)}</option>)}</select></label>
+        <p className="mt-1">Internal verification only. No cloud fallback. {model==='basic'?'Built-in help; no generative model.':'Turn off Wi-Fi and mobile data before sending a test question.'}</p>
+      </div>}
       {tool ? <section className="min-h-0 flex-1 overflow-y-auto p-3" aria-label="V-Ai tool workspace"><button type="button" className="mb-3 flex min-h-11 items-center gap-2 text-sm" onClick={()=>setTool(null)}><ArrowLeft size={18}/> Back to chat</button>{tool==='document'?<VAiDocumentWorkspace token={token} provider="groq" initialOpen/>:<VAiVoiceWorkspace key={tool} token={token} provider="groq" initialOpen dictation={tool==='dictation'} onTranscript={text=>{patch({text:(draft.text+' '+text).trim().slice(0,3000)});setTool(null);}}/>}</section>:<><div ref={messageArea} data-vai-message-scroll className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain" onScroll={e=>{const el=e.currentTarget;stickToBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<100;}}>
         <div className="mx-auto flex min-h-full w-full max-w-[820px] flex-col px-4 py-5 sm:px-6">
           {!draft.messages.length ? <div className="flex flex-1 flex-col items-center justify-center py-5 text-center">
             <div className="mb-5 grid h-16 w-16 place-items-center rounded-3xl border border-[#c9a227]/30 bg-[#c9a227]/10"><Sparkles size={34} className="text-[#c9a227]"/></div>
             <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">How can I help you?</h2>
-            <p className="mt-2 max-w-sm text-sm text-[var(--text-secondary)]">Ask a question, explore an idea or create something new.</p>
-            <div className="mt-6 grid w-full max-w-sm grid-cols-1 gap-2 sm:grid-cols-2">{[{label:'Write a caption',prompt:'Help me write a caption for '},{label:'Explain something',prompt:'Explain '},{label:'Brainstorm ideas',prompt:'Give me ideas for '},{label:'Learn something new',prompt:'Teach me about '}].map(item=><button type="button" key={item.label} className="min-h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left text-sm hover:bg-[var(--surface-hover)]" onClick={()=>{patch({text:item.prompt});input.current?.focus();}}>{item.label}</button>)}</div>
+            <p className="mt-2 max-w-sm text-sm text-[var(--text-secondary)]">{localMode?'Choose a test question below. General chat requires additional safety validation.':'Ask a question, explore an idea or create something new.'}</p>
+            <div className="mt-6 grid w-full max-w-sm grid-cols-1 gap-2 sm:grid-cols-2">{(localMode ? (model==='basic'?basicQuestions:fixtures).map(q=>({label:q,prompt:q})) : [{label:'Write a caption',prompt:'Help me write a caption for '},{label:'Explain something',prompt:'Explain '},{label:'Brainstorm ideas',prompt:'Give me ideas for '},{label:'Learn something new',prompt:'Teach me about '}]).map(item=><button type="button" key={item.label} className="min-h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left text-sm hover:bg-[var(--surface-hover)]" onClick={()=>{patch({text:item.prompt});input.current?.focus();}}>{item.label}</button>)}</div>
           </div> : <ol aria-label="V-Ai conversation" className="flex flex-col gap-6">{draft.messages.map(message=><li key={message.id} className={message.role==='assistant'?'min-w-0 break-words':'ml-auto max-w-[86%] min-w-0 break-words rounded-2xl bg-[var(--surface-secondary)] px-4 py-3'}>
             {message.role==='assistant' && <div className="mb-2 flex items-center gap-2 text-sm font-medium"><Sparkles size={17} className="text-[#c9a227]"/>V-Ai</div>}
             {message.imageUrl ? <div className="max-w-md space-y-2"><a href={message.imageUrl} target="_blank" rel="noopener noreferrer" aria-label="View generated image full size"><img src={message.imageUrl} alt="V-Ai generated image" className="w-full rounded-2xl object-contain"/></a><a href={message.imageUrl} download="v-ai-image.png" className="inline-flex min-h-11 items-center text-sm text-[#c9a227]">Save image</a></div> : message.text ? <VAiFormattedText text={message.text}/> : message.status==='streaming' ? <p role="status" className="text-sm text-[var(--text-secondary)]">{message.imageTurn?'Creating image…':'Thinking…'}</p> : null}
@@ -228,7 +248,7 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
         <div className="mt-3 min-h-0 flex-1 overflow-y-auto">{matchingDrafts.length===0&&<p className="p-2 text-sm text-[var(--text-secondary)]">No matching chats.</p>}{matchingDrafts.map(d=><div key={d.id} className={'flex items-center rounded-xl '+(d.id===activeId?'bg-[var(--surface-secondary)]':'')}><button type="button" disabled={busy} aria-current={d.id===activeId?'true':undefined} className="min-h-12 min-w-0 flex-1 truncate px-3 text-left text-sm" onClick={()=>{setActiveId(d.id);setShowHistory(false);setNotice('');setPreview(false);}}>{title(d)}</button><button type="button" disabled={busy} aria-label={'Delete '+title(d)} className="grid min-h-11 min-w-11 place-items-center text-[var(--text-secondary)]" onClick={()=>remove(d.id)}><Trash2 size={16}/></button></div>)}</div>
         <section aria-label="V-Ai privacy and usage" className="mt-2 space-y-1 border-t border-[var(--border)] pt-3 text-xs text-[var(--text-secondary)]">
           <h3 className="font-medium text-[var(--text-primary)]">Privacy &amp; usage</h3>
-          <p>Text requests may be sent to Groq. Chats are kept only in this session. Shared free usage limits apply.</p>
+          <p>{localMode?'Local test requests stay on this device; only fixed fixture IDs reach the native engine. Chats are session-only. No external inference API.':'Text requests may be sent to Groq. Chats are kept only in this session. Shared free usage limits apply.'}</p>
           {images&&<p>Image prompts go to Cloudflare and safety checks use OpenAI. Save images before leaving.</p>}
           <Link href="/privacy-center?tab=consent" className="inline-flex min-h-11 items-center text-[#c9a227] underline">Manage AI consent</Link>
         </section>
