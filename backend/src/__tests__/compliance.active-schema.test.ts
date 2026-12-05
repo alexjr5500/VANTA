@@ -22,6 +22,7 @@ jest.mock('../prisma', () => ({
   },
 }));
 
+jest.mock('../services/suspension-live.service', () => ({ revokeSuspendedLiveAccess: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../services/content-removal.service', () => ({ removeModeratedContent: jest.fn(), restoreModeratedContent: jest.fn() }));
 jest.mock('../services/cache.service', () => ({ cacheService: { delPattern: jest.fn().mockResolvedValue(undefined) } }));
 jest.mock('../services/upload.service', () => ({ uploadService: { deleteFile: jest.fn().mockResolvedValue(true), quarantineModeratedFile: jest.fn().mockResolvedValue(true), restoreModeratedFile: jest.fn().mockResolvedValue(true) } }));

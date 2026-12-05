@@ -432,6 +432,8 @@ const campaign = await prisma.$transaction(async (tx) => {
       return { available: false, reason: 'own-profile', campaign: null };
     }
 
+    const eligibleAccounts = await prisma.user.count({ where: { id: { in: [creatorId, viewerId] }, status: 'ACTIVE' } });
+    if (eligibleAccounts !== 2) return { available: false, reason: 'account-restricted', campaign: null };
     const now = new Date();
     const campaign = await prisma.followerRewardCampaign.findFirst({
       where: { creatorId, status: 'ACTIVE', expiresAt: { gt: now }, remainingAmount: { gt: 0 } },

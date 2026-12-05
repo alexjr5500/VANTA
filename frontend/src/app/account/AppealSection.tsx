@@ -13,7 +13,7 @@ import { InlineStatus } from './AccountNotice';
 export function AppealStatusPanel({ appeal }: { appeal: AppealRecord }) {
   const copy = APPEAL_STATUS_COPY[appeal.status];
   return (
-    <div className="mt-3 rounded-lg border border-white/10 p-3 text-sm" role="status">
+    <div className="mt-3 rounded-lg border border-[var(--border)] p-3 text-sm" role="status">
       <p className={appeal.status === 'APPROVED' ? "font-semibold text-emerald-300" : appeal.status === 'REJECTED' ? "font-semibold text-red-300" : "font-semibold text-amber-200"}>{copy?.label || appeal.status}</p>
       <p className="mt-1 text-[var(--text-primary)]">
         {appeal.status === 'APPROVED' && appeal.accountRestored
@@ -88,7 +88,7 @@ export function AppealForm({
         disabled={submitting}
         value={category}
         onChange={(e) => setCategory(e.target.value)}
-        className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm text-[var(--text-primary)] outline-none focus:border-[#d6a83f]/60"
+        className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm text-[var(--text-primary)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--active)]"
       >
         {APPEAL_CATEGORY_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
@@ -106,7 +106,7 @@ export function AppealForm({
         disabled={submitting}
         aria-describedby="appeal-explanation-count"
         placeholder="Tell us why you think the decision should be reviewed."
-        className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)] focus:border-[#d6a83f]/60"
+        className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)] focus-visible:ring-2 focus-visible:ring-[var(--active)]"
       />
       <p id="appeal-explanation-count" className="text-right text-xs text-[var(--text-secondary)]">{explanation.length}/4000</p>
       <label className="block text-sm font-medium text-[var(--text-primary)]" htmlFor="appeal-support">
@@ -120,13 +120,13 @@ export function AppealForm({
         maxLength={2000}
         disabled={submitting}
         placeholder="Anything else a moderator should know…"
-        className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)] focus:border-[#d6a83f]/60"
+        className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)] focus-visible:ring-2 focus-visible:ring-[var(--active)]"
       />
       {formError ? <p role="alert" className="text-sm text-red-300">{formError}</p> : null}
       <button
         type="submit"
         disabled={submitting}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--vanta-gold)] px-5 py-3 text-sm font-bold text-black transition-opacity hover:opacity-90 disabled:opacity-50"
+        className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[var(--vanta-gold)] px-5 py-3 text-sm font-bold text-black transition-opacity hover:opacity-90 disabled:opacity-50"
       >
         {submitting && <Loader2 size={15} className="animate-spin" aria-hidden />}
         {hasPreviousAppeal ? 'Submit a new appeal' : submitLabel}

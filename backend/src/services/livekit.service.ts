@@ -71,7 +71,7 @@ export class LiveKitService {
       identity,
       name: identity,
       metadata: metadata ? JSON.stringify(metadata) : undefined,
-      ttl: readOnly ? '5m' : '6h',
+      ttl: '5m',
     });
 
     at.addGrant({
@@ -82,7 +82,7 @@ export class LiveKitService {
       // publish all track sources (camera, microphone, screen share).
       canPublish: isHost,
       canSubscribe: true,
-      canPublishData: !readOnly,
+      canPublishData: isHost && !readOnly,
       hidden: !isHost,
     });
 
@@ -130,6 +130,10 @@ export class LiveKitService {
   /**
    * Close a LiveKit room
    */
+  async closeRoomStrict(roomName: string): Promise<void> {
+    await getRoomService().deleteRoom(roomName);
+  }
+
   async closeRoom(roomName: string): Promise<void> {
     try {
       await getRoomService().deleteRoom(roomName);
@@ -156,6 +160,10 @@ export class LiveKitService {
   /**
    * Remove a participant from a room
    */
+  async removeParticipantStrict(roomName: string, identity: string): Promise<void> {
+    await getRoomService().removeParticipant(roomName, identity);
+  }
+
   async removeParticipant(roomName: string, identity: string): Promise<void> {
     try {
       await getRoomService().removeParticipant(roomName, identity);

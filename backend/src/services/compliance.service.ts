@@ -1,3 +1,4 @@
+import { revokeSuspendedLiveAccess } from './suspension-live.service';
 import { disconnectRestrictedSockets } from '../security/socketSessionLifecycle';
 import { prisma } from '../prisma';
 import { auditLog } from '../security/auditLog';
@@ -840,6 +841,7 @@ For questions about your data, contact privacy@vanta.app
       if (targetId) {
         disconnectRestrictedSockets(targetId);
         await prisma.userPresence.updateMany({ where: { userId: targetId, isOnline: true }, data: { isOnline: false } });
+        await revokeSuspendedLiveAccess(targetId);
       }
     }
     if (action === 'remove') {
@@ -1474,6 +1476,7 @@ For questions about your data, contact privacy@vanta.app
     if (action === 'restrict') {
       disconnectRestrictedSockets(updated.userId);
       await prisma.userPresence.updateMany({ where: { userId: updated.userId, isOnline: true }, data: { isOnline: false } });
+      await revokeSuspendedLiveAccess(updated.userId);
     }
     await this.logComplianceAction(adminId, 'CHILD_SAFETY_FLAG_PROCESSED', 'USER', updated.userId, {
       flagId,
