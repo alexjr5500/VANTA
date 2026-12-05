@@ -117,7 +117,7 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     expect(await mockDb.ageEligibilityReview.count()).toBe(1);
     const stored=await mockDb.ageEligibilityReview.findUniqueOrThrow({where:{id}});
     expect(stored.selfie).not.toBeNull();
-    expect(Buffer.from(stored.selfie!).subarray(0,2).equals(Buffer.from([255,216]))).toBe(false);
+    expect(Buffer.from(stored.selfie!).equals(await sharp(selfie).jpeg({quality:90}).toBuffer())).toBe(false);
     expect((await call('/api/auth/age-review','other')).body.review).toBeNull();
     expect((await call('/api/auth/age-review','owner')).body.review).not.toHaveProperty('selfie');
     expect((await call('/api/test/protected','owner')).code).toBe(403);
