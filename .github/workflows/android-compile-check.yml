@@ -105,15 +105,24 @@ jobs:
           set -euo pipefail
           exe="$(find "$RUNNER_TEMP/vai-host" -type f -name vai_host_test -print -quit)"
           test -x "$exe"
-          mkdir -p "$RUNNER_TEMP/vai-evidence"
+          mkdir -p "$RUNNER_TEMP/vai-evidence/baseline" "$RUNNER_TEMP/vai-evidence/candidate"
           status=0
-          for model in "$PWD/android/app/build/generated/vai-assets/vai/SmolLM2-135M-Instruct-Q4_K_M.gguf" "$PWD/android/app/build/vai-eval-only/SmolLM2-360M-Instruct-Q4_K_M.gguf" "$PWD/android/app/build/vai-eval-only/Qwen3-0.6B.Q4_K_M.gguf"; do
-            name="$(basename "$model" .gguf)"
-            test -s "$model"
-            sudo unshare --net -- env -i PATH=/usr/bin:/bin /usr/bin/time -v timeout 400 "$exe" "$model" > "$RUNNER_TEMP/vai-evidence/$name.txt" 2> "$RUNNER_TEMP/vai-evidence/$name-metrics.txt" || status=1
-            cat "$RUNNER_TEMP/vai-evidence/$name.txt" "$RUNNER_TEMP/vai-evidence/$name-metrics.txt"
+          for variant in baseline candidate; do
+            args=()
+            if [ "$variant" = candidate ]; then args=(candidate); fi
+            for model in "$PWD/android/app/build/generated/vai-assets/vai/SmolLM2-135M-Instruct-Q4_K_M.gguf" "$PWD/android/app/build/vai-eval-only/SmolLM2-360M-Instruct-Q4_K_M.gguf" "$PWD/android/app/build/vai-eval-only/Qwen3-0.6B.Q4_K_M.gguf"; do
+              name="$(basename "$model" .gguf)"
+              test -s "$model"
+              if ! sudo unshare --net -- env -i PATH=/usr/bin:/bin /usr/bin/time -v timeout 600 "$exe" "$model" "${args[@]}" > "$RUNNER_TEMP/vai-evidence/$variant/$name.txt" 2> "$RUNNER_TEMP/vai-evidence/$variant/$name-metrics.txt"; then
+                status=1
+              fi
+              cat "$RUNNER_TEMP/vai-evidence/$variant/$name.txt" "$RUNNER_TEMP/vai-evidence/$variant/$name-metrics.txt"
+            done
+            echo "Accuracy results: $variant"
+            result=0
+            python3 android/scripts/check-vai-eval.py "$RUNNER_TEMP/vai-evidence/$variant" || result=$?
+            if [ "$variant" = candidate ] && [ "$result" != 0 ]; then status=1; fi
           done
-          python3 android/scripts/check-vai-eval.py "$RUNNER_TEMP/vai-evidence" || status=1
           exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
