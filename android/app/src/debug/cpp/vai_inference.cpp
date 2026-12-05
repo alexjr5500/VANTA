@@ -35,7 +35,8 @@ std::string smoke(const std::string & path) {
     if (!model || abort_work(&deadline)) throw std::runtime_error("model");
     const auto * vocab = llama_model_get_vocab(model.get());
     // Fixed synthetic test only. No user prompts or WebView bridge.
-    const std::string prompt = "<|im_start|>system\nYou are a helpful assistant. Answer briefly.<|im_end|>\n<|im_start|>user\nWhat is two plus two? Answer with just the number. /no_think<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
+    const bool qwen = path.find("Qwen3-") != std::string::npos;
+    const std::string prompt = "<|im_start|>system\nYou are a helpful assistant. Answer briefly.<|im_end|>\n<|im_start|>user\nWhat is two plus two? Answer with just the number.<|im_end|>\n<|im_start|>assistant\n" + std::string(qwen ? "<think>\n\n</think>\n\n" : "");
     const int n = -llama_tokenize(vocab, prompt.data(), prompt.size(), nullptr, 0, false, true);
     if (n <= 0 || n > 256) throw std::runtime_error("tokens");
     std::vector<llama_token> tokens(n);
