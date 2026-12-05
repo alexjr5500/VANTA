@@ -1,3 +1,4 @@
+import { isInteractiveMutation, isPassiveSuspensionMutation, isSuspendedSession, reportSuspendedMutation } from './suspensionActions';
 import { API_BASE_URL, authHeaders, ApiError, type ApiResponse } from './api';
 
 // In-memory request cache for GET requests
@@ -88,7 +89,12 @@ const makeRequestInternal = async <T>(
     noRetry?: boolean;
   } = {}
 ): Promise<T> => {
+  if (isSuspendedSession(options.token) && isPassiveSuspensionMutation(method, path)) {
+    // Do not claim a passive mutation succeeded or open a dialog.
+    throw new ApiError(403, 'Account suspended', { code: 'ACCOUNT_SUSPENDED', accountStatus: 'SUSPENDED' });
+  }
   const url = `${API_BASE_URL}${path}`;
+  const interactive = typeof navigator !== 'undefined' && navigator.userActivation?.isActive === true && isInteractiveMutation(method, path);
   const bodyStr = options.body ? JSON.stringify(options.body) : undefined;
   const cacheKey = getCacheKey(method, url, options.token);
   const now = Date.now();
@@ -166,6 +172,7 @@ const makeRequestInternal = async <T>(
         if (error.statusCode >= 400 && error.statusCode < 500) {
           // Public endpoint 401s (for example, a bad login password) are not
           // session expiry and must remain visible on the form.
+          reportSuspendedMutation(options.token, error.statusCode, error.data, interactive);
           if (options.token && error.statusCode === 401) handleSessionExpiry(error, options.token);
           throw error;
         }
@@ -338,6 +345,7 @@ export const apiUpload = async <T>(
   onProgress?: (percent: number) => void,
   signal?: AbortSignal
 ): Promise<T> => {
+  const interactive = typeof navigator !== 'undefined' && navigator.userActivation?.isActive === true && isInteractiveMutation(method, path);
   const url = `${API_BASE_URL}${path}`;
   invalidateCache(path.split('/').slice(1, 3).join('/'));
   
@@ -424,6 +432,7 @@ export const apiUpload = async <T>(
       if (error instanceof ApiError) {
         // Don't retry client errors (4xx)
         if (error.statusCode >= 400 && error.statusCode < 500) {
+          reportSuspendedMutation(token, error.statusCode, error.data, interactive);
           if (token && error.statusCode === 401) handleSessionExpiry(error, token);
           throw error;
         }

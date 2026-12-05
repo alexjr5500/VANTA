@@ -1,5 +1,7 @@
 'use client';
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 import Link from 'next/link';
 import { createPortal } from 'react-dom';
@@ -130,6 +132,7 @@ const [deleteConfirm, setDeleteConfirm] = useState<CommentItem | null>(null);
   };
 
   const toggleLike = async (comment: CommentItem) => {
+    if (blockSuspendedAction()) return;
     const wasLiked = Boolean(comment.liked);
     const previousCount = comment._count?.likes || 0;
     const applyLike = (items: CommentItem[], liked: boolean, likes: number): CommentItem[] =>
@@ -152,6 +155,7 @@ const [deleteConfirm, setDeleteConfirm] = useState<CommentItem | null>(null);
   };
 
   const selectCommentFiles = (files: FileList | null) => {
+    if (blockSuspendedAction()) return;
     if (!files?.length) return;
     const incoming = Array.from(files).filter(file => file.type.startsWith('image/') || file.type.startsWith('video/'));
     if (incoming.length !== files.length) toast.error('Unsupported file', 'Select images or videos only.');
@@ -168,6 +172,7 @@ const [deleteConfirm, setDeleteConfirm] = useState<CommentItem | null>(null);
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
+    if (blockSuspendedAction()) return;
     const clean = text.trim();
     if ((!clean && selectedFiles.length === 0) || submitting || submittingRef.current) return;
     submittingRef.current = true; setSubmitting(true);
@@ -205,6 +210,7 @@ const [deleteConfirm, setDeleteConfirm] = useState<CommentItem | null>(null);
     setMenu(null);
   };
   const confirmDeleteComment = async () => {
+    if (blockSuspendedAction()) return;
     if (!deleteConfirm) return;
     const comment = deleteConfirm;
     setDeleteConfirm(null);

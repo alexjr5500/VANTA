@@ -323,7 +323,7 @@ export const getViewerToken = async (req: AuthRequest, res: Response): Promise<v
       return;
     }
 
-    const token = await liveService.getViewerToken(streamId, userId);
+    const token = await liveService.getViewerToken(streamId, userId, req.accountRestricted === 'SUSPENDED');
     res.status(200).json({ token, signalingUrl: liveKitService.getSignalingUrl() });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Internal server error';
@@ -534,8 +534,11 @@ export const getGuestToken = async (req: AuthRequest, res: Response): Promise<vo
       res.status(400).json({ error: 'Stream has no live room' });
       return;
     }
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, username: true } });
-    const token = await liveKitService.generateGuestToken(stream.liveKitRoom, userId, user?.username || userId);
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, username: true, status: true } });
+    if (user?.status !== 'ACTIVE') { res.status(403).json({ error: 'Account restricted' }); return; }
+    const token = await liveKitService.generateGuestToken(stream.liveKitRoom, userId, user.username || userId);
+    const current = await prisma.user.findUnique({ where: { id: userId }, select: { status: true } });
+    if (current?.status !== 'ACTIVE') { res.status(403).json({ error: 'Account restricted' }); return; }
     res.status(200).json({ token, roomName: stream.liveKitRoom, signalingUrl: liveKitService.getSignalingUrl() });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Internal server error';

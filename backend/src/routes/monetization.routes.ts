@@ -104,7 +104,7 @@ router.get('/gifts/:id', async (req: Request, res: Response) => {
 // GET /api/monetization/wallet - Get wallet
 router.get('/wallet', authenticateJWT, async (req: AuthRequest, res: Response) => {
   try {
-    const wallet = await monetizationService.getWallet(req.user!.userId);
+    const wallet = await monetizationService.getWallet(req.user!.userId, req.accountRestricted === 'SUSPENDED');
     res.json(wallet);
   } catch (error: any) {
     res.status(400).json({ error: error.message });

@@ -1,3 +1,4 @@
+import { sweepSuspendedLiveAccess } from '../services/suspension-live.service';
 import { Server, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../prisma';
@@ -726,6 +727,7 @@ export const handleLiveSocket = (io: Server, scheduleSweep?: (work: () => Promis
   const sweep = async (): Promise<void> => {
     try {
       invitations.prune();
+      await sweepSuspendedLiveAccess().catch(() => console.warn('[LiveSweep] Suspension media enforcement will retry'));
       const ended = await liveService.sweepStaleLiveStreams();
       for (const stream of ended) {
         streamHosts.delete(stream.id);

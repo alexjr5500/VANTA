@@ -122,7 +122,7 @@ export const getChannelMessages = async (req: AuthRequest, res: Response): Promi
     if (!userId) throw new AppError(401, "UNAUTHORIZED", "Please sign in to continue.");
     const cursor = typeof req.query.cursor === "string" ? req.query.cursor : undefined;
     const limit = parseLimit(req.query.limit, 50);
-    const messages = await channelService.getMessages(req.params.id, userId, cursor, limit);
+    const messages = await channelService.getMessages(req.params.id, userId, cursor, limit, req.accountRestricted === 'SUSPENDED');
     res.status(200).json(messages);
   } catch (error) {
     sendError(res, error, { diagnostic: { action: "getChannelMessages", id: req.params.id } });

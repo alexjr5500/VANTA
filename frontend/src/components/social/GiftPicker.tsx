@@ -1,5 +1,7 @@
 'use client';
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 import MonetizationGate from '@/components/wallet/MonetizationGate';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -48,6 +50,7 @@ function GiftPickerContent({ gifts, balance, recipient, token, streamId, videoId
     return () => { body.style.overflow = overflow; body.style.paddingRight = padding; body.style.overscrollBehavior = overscroll; removeEventListener('keydown', key); };
   }, [onClose, sending]);
   const send = async () => {
+    if (blockSuspendedAction()) return;
     if (!selected || insufficient || sendingRef.current || sending || loading || loadError || !validRecipient) return;
     sendingRef.current = true; setSending(true);
     const requestId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).slice(2)}_${Math.random().toString(36).slice(2)}`;

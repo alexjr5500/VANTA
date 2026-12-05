@@ -1,3 +1,5 @@
+import { revokeSuspendedLiveAccess } from "./suspension-live.service";
+import { disconnectRestrictedSockets } from "../security/socketSessionLifecycle";
 import { prisma } from "../prisma";
 
 export class ModerationService {
@@ -116,6 +118,10 @@ export class ModerationService {
         suspendedUntil: options.until ?? null,
       },
     });
+
+    disconnectRestrictedSockets(userId);
+    await prisma.userPresence.updateMany({ where: { userId, isOnline: true }, data: { isOnline: false } });
+    await revokeSuspendedLiveAccess(userId);
 
     await prisma.notification.create({
       data: {

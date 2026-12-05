@@ -3,8 +3,8 @@
 // Shared appeal-status panel + submission form for the suspended/banned
 // screens. The parent supplies the credential (restricted session token or
 // banned appeal token) and receives the resulting appeal through onSubmitted.
-import { useState } from 'react';
-import { FileText, Loader2, Send, CheckCircle2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { APPEAL_CATEGORY_OPTIONS, APPEAL_STATUS_COPY, timeAgoShort } from '@/lib/appealUi';
 import { submitAppeal } from '@/lib/appealApi';
 import type { AppealRecord } from '@/lib/adminApi';
@@ -13,14 +13,14 @@ import { InlineStatus } from './AccountNotice';
 export function AppealStatusPanel({ appeal }: { appeal: AppealRecord }) {
   const copy = APPEAL_STATUS_COPY[appeal.status];
   return (
-    <div className="mt-3 rounded-lg border border-white/10 p-3 text-sm" role="status">
+    <div className="mt-3 rounded-lg border border-[var(--border)] p-3 text-sm" role="status">
       <p className={appeal.status === 'APPROVED' ? "font-semibold text-emerald-300" : appeal.status === 'REJECTED' ? "font-semibold text-red-300" : "font-semibold text-amber-200"}>{copy?.label || appeal.status}</p>
-      <p className="mt-1 text-white/80">
+      <p className="mt-1 text-[var(--text-primary)]">
         {appeal.status === 'APPROVED' && appeal.accountRestored
           ? 'This appeal was approved and the restriction was lifted. Check your current account status to continue.'
           : copy?.detail}
       </p>
-      <p className="mt-2 text-xs text-white/65">
+      <p className="mt-2 text-xs text-[var(--text-secondary)]">
         {appeal.status === 'PENDING' || appeal.status === 'UNDER_REVIEW'
           ? `Submitted ${timeAgoShort(appeal.createdAt)} · ${appeal.category.replace(/_/g, ' ').toLowerCase()}`
           : `Decided ${appeal.reviewedAt ? timeAgoShort(appeal.reviewedAt) : 'recently'}`}
@@ -45,14 +45,16 @@ export function AppealForm({
   const [supportingInfo, setSupportingInfo] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const submittingRef = useRef(false);
 
   const handleSubmit = async () => {
-    if (submitting) return;
+    if (submittingRef.current) return;
     setFormError('');
     if (explanation.trim().length < 20) {
       setFormError('Please explain why the decision should be reviewed (at least 20 characters).');
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const result = await submitAppeal(credential, {
@@ -71,25 +73,27 @@ export function AppealForm({
         setFormError(caught?.message || 'Could not submit your appeal. Please try again.');
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="mt-4 space-y-3">
-      <label className="block text-sm font-medium text-white/80" htmlFor="appeal-category">
-        What is this appeal about?
+    <form className="mt-5 space-y-4" onSubmit={event => { event.preventDefault(); void handleSubmit(); }}>
+      <label className="block text-sm font-medium text-[var(--text-primary)]" htmlFor="appeal-category">
+        Reason for appeal
       </label>
       <select
         id="appeal-category"
+        disabled={submitting}
         value={category}
         onChange={(e) => setCategory(e.target.value)}
-        className="w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2.5 text-sm text-white outline-none focus:border-[#d6a83f]/60"
+        className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm text-[var(--text-primary)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--active)]"
       >
         {APPEAL_CATEGORY_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
-      <label className="block text-sm font-medium text-white/80" htmlFor="appeal-explanation">
-        Why should this decision be reviewed? <span className="text-red-300">*</span>
+      <label className="block text-sm font-medium text-[var(--text-primary)]" htmlFor="appeal-explanation">
+        Explain your appeal
       </label>
       <textarea
         id="appeal-explanation"
@@ -97,11 +101,16 @@ export function AppealForm({
         onChange={(e) => setExplanation(e.target.value)}
         rows={4}
         maxLength={4000}
-        placeholder="Explain what happened and why you believe the action was made in error…"
-        className="w-full resize-y rounded-lg border border-white/15 bg-black/30 px-3 py-2.5 text-sm text-white outline-none placeholder:text-white/50 focus:border-[#d6a83f]/60"
+        required
+        minLength={20}
+        disabled={submitting}
+        aria-describedby="appeal-explanation-count"
+        placeholder="Tell us why you think the decision should be reviewed."
+        className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)] focus-visible:ring-2 focus-visible:ring-[var(--active)]"
       />
-      <label className="block text-sm font-medium text-white/80" htmlFor="appeal-support">
-        Supporting information <span className="font-normal text-white/60">(optional)</span>
+      <p id="appeal-explanation-count" className="text-right text-xs text-[var(--text-secondary)]">{explanation.length}/4000</p>
+      <label className="block text-sm font-medium text-[var(--text-primary)]" htmlFor="appeal-support">
+        Supporting information <span className="font-normal text-[var(--text-secondary)]">(optional)</span>
       </label>
       <textarea
         id="appeal-support"
@@ -109,20 +118,20 @@ export function AppealForm({
         onChange={(e) => setSupportingInfo(e.target.value)}
         rows={2}
         maxLength={2000}
+        disabled={submitting}
         placeholder="Anything else a moderator should know…"
-        className="w-full resize-y rounded-lg border border-white/15 bg-black/30 px-3 py-2.5 text-sm text-white outline-none placeholder:text-white/50 focus:border-[#d6a83f]/60"
+        className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)] focus-visible:ring-2 focus-visible:ring-[var(--active)]"
       />
       {formError ? <p role="alert" className="text-sm text-red-300">{formError}</p> : null}
       <button
-        type="button"
-        onClick={() => void handleSubmit()}
+        type="submit"
         disabled={submitting}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#d6a83f] px-5 py-3 text-sm font-bold text-black transition-opacity hover:opacity-90 disabled:opacity-50"
+        className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[var(--vanta-gold)] px-5 py-3 text-sm font-bold text-black transition-opacity hover:opacity-90 disabled:opacity-50"
       >
-        {submitting ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Send size={15} aria-hidden />}
+        {submitting && <Loader2 size={15} className="animate-spin" aria-hidden />}
         {hasPreviousAppeal ? 'Submit a new appeal' : submitLabel}
       </button>
-    </div>
+    </form>
   );
 }
 
@@ -149,21 +158,18 @@ export function AppealSection({
   };
 
   return (
-    <section aria-label={sectionLabel} className="mt-3 w-full rounded-xl border border-white/10 bg-[#151517] p-4 sm:p-6">
-      <h2 className="flex items-center gap-2 text-base font-bold text-white">
-        <FileText size={17} className="text-[#d6a83f]" aria-hidden /> Appeal this decision
-      </h2>
+    <section aria-label={sectionLabel} className="mt-6 w-full border-t border-[var(--border)] pt-5">
+      <h2 className="text-lg font-semibold text-[var(--text-primary)]">Appeal this decision</h2>
+      <p className="mt-1 text-sm text-[var(--text-secondary)]">A moderator will review your explanation and the account decision.</p>
       {notice ? (
         <InlineStatus tone="success">
-          <span className="inline-flex items-start gap-2">
-            <CheckCircle2 size={15} className="mt-0.5 shrink-0" aria-hidden /> {notice}
-          </span>
+          {notice}
         </InlineStatus>
       ) : null}
       {openAppeal ? (
         <>
           <AppealStatusPanel appeal={openAppeal} />
-          <p className="mt-3 text-sm text-white/75">
+          <p className="mt-3 text-sm text-[var(--text-secondary)]">
             Your appeal is awaiting a decision. You do not need to submit it again.
           </p>
         </>

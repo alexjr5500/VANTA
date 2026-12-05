@@ -1,5 +1,7 @@
 "use client";
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 import { useMonetizationAdmission, admissionMessage } from '@/lib/monetizationAdmission';
 
 import { useCallback, useEffect, useState, useMemo } from 'react';
@@ -140,7 +142,7 @@ export default function GiftStorePage() {
                 {balance.toLocaleString()}
               </span>
             )}
-            <button type="button" onClick={() => setShowPurchase(true)} className="flex h-9 items-center justify-center gap-1 rounded-lg bg-[var(--vanta-gold)] px-3 text-xs font-semibold text-black active:scale-[.98]">
+            <button type="button" onClick={() => { if (!blockSuspendedAction()) setShowPurchase(true); }} className="flex h-9 items-center justify-center gap-1 rounded-lg bg-[var(--vanta-gold)] px-3 text-xs font-semibold text-black active:scale-[.98]">
               <VantaCoinIcon size={13} className="text-black" /> Buy
             </button>
           </div>
@@ -210,7 +212,7 @@ export default function GiftStorePage() {
           </div>
         </header>
         <div className="mt-3 w-full min-w-0 space-y-4">
-          <div className="flex items-center justify-between gap-3"><div><h2 className="text-lg font-semibold text-[var(--vanta-gold-bright)]">Virtual gifts</h2><p className="mt-1 text-xs text-[var(--text-secondary)]">Support your favorite creators.</p></div><button type="button" onClick={() => setShowPurchase(true)} className="min-h-11 shrink-0 rounded-lg border border-[#b89446]/35 px-3 text-xs font-medium text-[var(--vanta-gold-bright)]">Buy coins</button></div>
+          <div className="flex items-center justify-between gap-3"><div><h2 className="text-lg font-semibold text-[var(--vanta-gold-bright)]">Virtual gifts</h2><p className="mt-1 text-xs text-[var(--text-secondary)]">Support your favorite creators.</p></div><button type="button" onClick={() => { if (!blockSuspendedAction()) setShowPurchase(true); }} className="min-h-11 shrink-0 rounded-lg border border-[#b89446]/35 px-3 text-xs font-medium text-[var(--vanta-gold-bright)]">Buy coins</button></div>
         {/* Search and Categories */}
         <div className="flex flex-col gap-2">
           {/* Search */}
@@ -284,7 +286,7 @@ export default function GiftStorePage() {
               {filteredGifts.map((gift) => (
                 <button
                   key={gift.id}
-                  disabled={admission !== 'allowed'} title={admission === 'allowed' ? undefined : admissionMessage(admission)} onClick={() => { if (admission !== 'allowed') return; setRecipient(null); setRecipientQuery(''); setSendingGift(gift); }}
+                  disabled={admission !== 'allowed'} title={admission === 'allowed' ? undefined : admissionMessage(admission)} onClick={() => { if (blockSuspendedAction() || admission !== 'allowed') return; setRecipient(null); setRecipientQuery(''); setSendingGift(gift); }}
                   aria-label={`Send ${gift.name} for ${gift.price.toLocaleString()} coins`}
                   className="group relative flex min-w-0 flex-col items-center gap-1.5 overflow-hidden rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-1 pb-2 pt-1 text-center transition-colors hover:border-[var(--vanta-gold)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold-bright)]"
                 >

@@ -1,5 +1,7 @@
 'use client';
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 /* Appearance Settings — accent color and display density.
    Each control is applied live to the whole app via ThemeContext and
    persisted to the account through /api/settings/privacy. */
@@ -43,6 +45,7 @@ export default function AppearanceSettingsPage() {
   }, [token]);
 
   const persistAppearance = async (patch: Record<string, string>) => {
+    if (blockSuspendedAction()) return;
     if (!token || busy.current) return;
     busy.current = true;
     setSaving(true);

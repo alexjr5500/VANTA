@@ -63,14 +63,15 @@ export class LiveKitService {
     roomName: string,
     identity: string,
     metadata?: Record<string, any>,
-    isHost: boolean = false
+    isHost: boolean = false,
+    readOnly = false
   ): Promise<string> {
     const { apiKey, apiSecret } = getCredentials();
     const at = new AccessToken(apiKey, apiSecret, {
       identity,
       name: identity,
       metadata: metadata ? JSON.stringify(metadata) : undefined,
-      ttl: '6h',
+      ttl: '5m',
     });
 
     at.addGrant({
@@ -81,7 +82,7 @@ export class LiveKitService {
       // publish all track sources (camera, microphone, screen share).
       canPublish: isHost,
       canSubscribe: true,
-      canPublishData: true,
+      canPublishData: isHost && !readOnly,
       hidden: !isHost,
     });
 
@@ -98,8 +99,8 @@ export class LiveKitService {
   /**
    * Generate a viewer token (can only subscribe)
    */
-  generateViewerToken(roomName: string, userId: string, username: string): Promise<string> {
-    return this.generateToken(roomName, userId, { username, role: 'viewer' }, false);
+  generateViewerToken(roomName: string, userId: string, username: string, readOnly = false): Promise<string> {
+    return this.generateToken(roomName, userId, { username, role: 'viewer' }, false, readOnly);
   }
 
   /**
@@ -129,6 +130,10 @@ export class LiveKitService {
   /**
    * Close a LiveKit room
    */
+  async closeRoomStrict(roomName: string): Promise<void> {
+    await getRoomService().deleteRoom(roomName);
+  }
+
   async closeRoom(roomName: string): Promise<void> {
     try {
       await getRoomService().deleteRoom(roomName);
@@ -155,6 +160,18 @@ export class LiveKitService {
   /**
    * Remove a participant from a room
    */
+  // Explicit cutoff avoids the provider's default clock-skew grace for tokens
+  // minted immediately before a suspension. Self-hosted servers without token
+  // revocation may still accept old JWTs; the periodic sweep is not a substitute.
+  async removeParticipantStrict(roomName: string, identity: string): Promise<void> {
+    await getRoomService().removeParticipant(roomName, identity, { revokeTokenTs: BigInt(Math.floor(Date.now() / 1000) + 1) });
+  }
+
+  supportsCloudTokenRevocation(): boolean {
+    try { return new URL(LIVEKIT_HOST).hostname.endsWith('.livekit.cloud'); }
+    catch { return false; }
+  }
+
   async removeParticipant(roomName: string, identity: string): Promise<void> {
     try {
       await getRoomService().removeParticipant(roomName, identity);

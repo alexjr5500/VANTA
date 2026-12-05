@@ -72,9 +72,19 @@ describe('private media membership enforcement', () => {
     expect(res.sendFile).not.toHaveBeenCalled();
   });
 
+  test('allows a suspended adult to read a visible existing message attachment', async () => {
+    (verifyPrivateMediaToken as jest.Mock).mockReturnValue('user-1');
+    (prisma.user.findUnique as jest.Mock).mockResolvedValue({ status: 'SUSPENDED', dateOfBirth: new Date('1990-01-01') });
+    (prisma.uploadedFile.findUnique as jest.Mock).mockResolvedValue({id:'file-1',category:'message',recordType:'Message',recordId:'message-1',path:'/tmp/private-uploads/secret.jpg'});
+    (prisma.message.findUnique as jest.Mock).mockResolvedValue({id:'message-1',createdAt:new Date(),conversation:{permissions:null,participants:[{userId:'user-1'}]}});
+    const res = response();
+    await getPrivateMedia(request(), res);
+    expect(res.sendFile).toHaveBeenCalled();
+  });
+
   test('denies access after the user account is deactivated', async () => {
     (verifyPrivateMediaToken as jest.Mock).mockReturnValue('user-1');
-    (prisma.user.findUnique as jest.Mock).mockResolvedValue({ status: 'SUSPENDED' });
+    (prisma.user.findUnique as jest.Mock).mockResolvedValue({ status: 'DEACTIVATED' });
     const res = response();
     await getPrivateMedia(request(), res);
     expect(res.statusCode).toBe(404);

@@ -100,7 +100,7 @@ describe('LiveService', () => {
     viewerCount: 0,
     categoryName: 'Just Chatting',
     createdAt: new Date(),
-    host: { id: 'host1', username: 'host', avatar: null },
+    host: { id: 'host1', username: 'host', avatar: null, status: 'ACTIVE' },
     category: { name: 'Just Chatting', description: 'Chat category' },
   };
 
@@ -231,7 +231,7 @@ describe('LiveService', () => {
       (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue({ ...mockStream, allowGuests: true, approvedGuests: '[]', guests: '[]' });
       (prisma.streamViewer.findUnique as jest.Mock).mockResolvedValueOnce({ userId: 'viewer1' });
       (prisma.liveStream.updateMany as jest.Mock).mockResolvedValueOnce({ count: 1 });
-      (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce({ id: 'viewer1', username: 'guest' });
+      (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce({ id: 'viewer1', username: 'guest', status: 'ACTIVE' });
       await expect(liveService.acceptGuestRequest('stream1', 'host1', 'viewer1', true)).resolves.toMatchObject({ token: 'guest-token' });
       expect(prisma.liveStream.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { guests: '[]', approvedGuests: '["viewer1"]' } }));
     });
@@ -266,11 +266,16 @@ describe('LiveService', () => {
     beforeEach(() => {
       (prisma.liveStream.findUnique as jest.Mock).mockResolvedValue(stage);
       (prisma.liveStream.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
-      (prisma.user.findUnique as jest.Mock).mockResolvedValue({ id: 'viewer1', username: 'guest' });
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue({ id: 'viewer1', username: 'guest', status: 'ACTIVE' });
     });
     test('does not reserve a guest slot if token generation fails', async () => {
       (liveKitService.generateGuestToken as jest.Mock).mockRejectedValueOnce(new Error('token unavailable'));
       await expect(liveService.acceptGuestRequest('stream1', 'host1', 'viewer1')).rejects.toThrow('token unavailable');
+      expect(prisma.liveStream.updateMany).not.toHaveBeenCalled();
+    });
+    test('does not return a guest credential or reserve a slot if suspension wins during issuance', async () => {
+      (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce({ id: 'viewer1', username: 'guest', status: 'ACTIVE' }).mockResolvedValueOnce({ status: 'SUSPENDED' });
+      await expect(liveService.acceptGuestRequest('stream1', 'host1', 'viewer1')).rejects.toThrow('Guest not eligible');
       expect(prisma.liveStream.updateMany).not.toHaveBeenCalled();
     });
     test('atomically reserves a slot against the observed guest roster', async () => {

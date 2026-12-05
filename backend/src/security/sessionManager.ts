@@ -256,7 +256,7 @@ export class SessionManager {
         token: newAccessToken,
         refreshToken: newRefreshToken,
         expiresAt: new Date(now.getTime() + accessExpiryMs),
-        lastActiveAt: now,
+        ...(session.user.status === 'ACTIVE' ? { lastActiveAt: now } : {}),
       },
     });
 

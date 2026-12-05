@@ -1,4 +1,6 @@
-﻿'use client';
+'use client';
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 
 /* Chat Settings — message notifications, previews and typing indicators are
    account-level preferences persisted to /api/settings/privacy and enforced
@@ -83,6 +85,7 @@ export default function ChatSettingsPage() {
   }, [token]);
 
   const toggle = async (key: ChatPrefKey, value: boolean) => {
+    if (blockSuspendedAction()) return;
     if (!token || loadError || pendingKeys.current.has(key)) return;
     pendingKeys.current.add(key);
     setSaving((prev) => [...prev, key]);

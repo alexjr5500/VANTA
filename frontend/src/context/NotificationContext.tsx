@@ -63,7 +63,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
   const savedCelebrationZone = useRef('');
   useEffect(() => {
-    if (!token || !userId) { savedCelebrationZone.current = ''; return; }
+    if (!token || !userId || user?.status === 'SUSPENDED') { savedCelebrationZone.current = ''; return; }
     const sync = () => {
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
       const key = userId + ':' + zone;
@@ -75,7 +75,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     };
     sync(); window.addEventListener('focus', sync);
     return () => window.removeEventListener('focus', sync);
-  }, [token, userId]);
+  }, [token, userId, user?.status]);
 
   const reconcileUnreadCount = useCallback(async () => {
     if (!token || !userId) { setUnreadCount(0); return; }
@@ -143,7 +143,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     socket.on('notifications_read', onRead);
     socket.on('notification_deleted', onDeleted);
     socket.on('profile_updated', onProfileUpdated);
-    socket.connect();
+    if (user?.status !== 'SUSPENDED') socket.connect();
     return () => {
       disposed = true;
       window.removeEventListener('focus', automaticRefresh);
@@ -158,7 +158,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       socket.off('profile_updated', onProfileUpdated);
       socket.disconnect();
     };
-  }, [reconcileUnreadCount, token, userId, scope]);
+  }, [reconcileUnreadCount, token, userId, scope, user?.status]);
 
   const value = useMemo<NotificationContextValue>(() => ({
     unreadCount,

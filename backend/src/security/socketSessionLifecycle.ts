@@ -29,11 +29,21 @@ export function disconnectRevokedSessions(userId: string, sessionId?: string, ex
   }
 }
 
+// Close realtime transports without revoking the read-only HTTP session.
+export function disconnectRestrictedSockets(userId: string) {
+  for (const namespace of namespaces) {
+    try {
+      const target = namespace.in(ownerRoom(userId));
+      target.emit('session:invalid', { reason: 'restricted' });
+      target.disconnectSockets(false);
+    } catch { /* Per-packet database authorization remains authoritative. */ }
+  }
+}
+
 export async function bindSocketSession(socket: Socket, userId: string, sessionId: string, token: string, expiresAt: Date) {
   registerSessionNamespace(socket.nsp);
   await socket.join([ownerRoom(userId), sessionRoom(sessionId)]);
   let stopped = false;
-  let checkedAt = Date.now();
   let deadline = expiresAt.getTime();
   let inFlight: Promise<boolean> | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -44,10 +54,9 @@ export async function bindSocketSession(socket: Socket, userId: string, sessionI
     socket.emit('session:invalid', { reason });
     socket.disconnect(false);
   };
-  const check = (force = false): Promise<boolean> => {
+  const check = (): Promise<boolean> => {
     if (stopped) return Promise.resolve(false);
     if (Date.now() >= deadline) { invalidate('expired'); return Promise.resolve(false); }
-    if (!force && Date.now() - checkedAt < 5000) return Promise.resolve(true);
     if (inFlight) return inFlight;
     inFlight = (async () => {
       try {
@@ -60,7 +69,6 @@ export async function bindSocketSession(socket: Socket, userId: string, sessionI
         if (session.user?.status !== 'ACTIVE' || ageEligibility(session.user.dateOfBirth) !== 'adult') { invalidate('restricted'); return false; }
         deadline = Math.min(deadline, session.expiresAt.getTime());
         if (Date.now() >= deadline) { invalidate('expired'); return false; }
-        checkedAt = Date.now();
         return true;
       } catch {
         // Do not treat an infrastructure outage as credential revocation.
@@ -76,12 +84,12 @@ export async function bindSocketSession(socket: Socket, userId: string, sessionI
   // after an expired/revoked credential or account restriction.
   const schedule = () => {
     if (stopped) return;
-    timer = setTimeout(async () => { if (await check(true)) schedule(); }, Math.max(0, Math.min(deadline - Date.now(), 25000 + Math.floor(Math.random() * 5000))));
+    timer = setTimeout(async () => { if (await check()) schedule(); }, Math.max(0, Math.min(deadline - Date.now(), 25000 + Math.floor(Math.random() * 5000))));
     timer.unref?.();
   };
   socket.use((packet, next) => {
-    const event = String(packet[0] || '');
-    void check(/gift|wallet|payment|withdraw/i.test(event)).then(valid => {
+    // Recheck every inbound event, including typing, receipts and joins.
+    void check().then(valid => {
       if (valid) next();
       else next(new Error('Session unavailable'));
     });

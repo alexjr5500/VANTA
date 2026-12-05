@@ -57,7 +57,7 @@ export function accountStatusError(status: string): AccountStatusErrorBody {
 // Suspended-account restricted allowlist
 // ----------------------------------------------------------------------------
 // A suspended account keeps a valid session so it can sign in, read the
-// suspension notice, submit/track an appeal and sign out — and NOTHING else.
+// suspension notice, submit/track an appeal, sign out and browse approved resources.
 // Every other authenticated endpoint (posts, likes, comments, messages,
 // follows, profile edits, admin, ...) is denied with 403 ACCOUNT_SUSPENDED,
 // so restrictions cannot be bypassed by calling the API directly.
@@ -70,8 +70,6 @@ const SUSPENDED_ALLOWED_ROUTES: readonly string[] = [
   'GET /api/auth/me',
   'POST /api/auth/logout',
   // Read-only own profile (suspended screen / own profile may render, never write)
-  'GET /api/profiles/me',
-  'GET /api/profiles/me/*',
   // Appeal submission + status (restricted scope, no admin data)
   'POST /api/appeals',
   'GET /api/appeals/mine',
@@ -115,10 +113,41 @@ export function isDeactivatedAllowedRequest(method: string, path: string): boole
   });
 }
 
+// Only audited browsing endpoints are admitted. Never allow all GET requests:
+ // some GET handlers issue credentials or perform privileged operations.
+const SUSPENDED_BROWSE_PATHS: readonly RegExp[] = [
+  /^\/api\/feed(?:\/(?:home|trending|explore|saved|followers|following))?$/,
+  /^\/api\/feed\/[A-Za-z0-9_-]+(?:\/comments(?:\/[A-Za-z0-9_-]+\/replies)?)?$/,
+  /^\/api\/reels(?:\/[A-Za-z0-9_-]+(?:\/comments)?)?$/,
+  /^\/api\/search(?:\/(?:suggestions|trending))?$/,
+  /^\/api\/profiles\/public\/[A-Za-z0-9_.-]+(?:\/(?:posts|media|reels|reposts|livestreams))?$/,
+  /^\/api\/profiles\/discover$/,
+  /^\/api\/profiles\/[A-Za-z0-9_.-]+\/(?:followers|following)$/,
+  /^\/api\/messages(?:\/unread\/count|\/[A-Za-z0-9_-]+(?:\/search)?|\/message\/[A-Za-z0-9_-]+\/comments)?$/,
+  /^\/api\/notifications(?:\/unread-count|\/unread\/count)?$/,
+  /^\/api\/profiles\/me(?:\/(?:posts|media|replies|likes|reels|reposts|livestreams|followers|following|pinned|wallet-preview))?$/,
+  /^\/api\/stories(?:\/[A-Za-z0-9_-]+(?:\/comments)?)?$/,
+  /^\/api\/groups(?:\/[A-Za-z0-9_-]+(?:\/messages)?)?$/,
+  /^\/api\/channels(?:\/[A-Za-z0-9_-]+(?:\/messages)?)?$/,
+  /^\/api\/communities(?:\/discover(?:\/[A-Za-z0-9_-]+)?|\/[A-Za-z0-9_-]+(?:\/posts)?)?$/,
+  /^\/api\/homes(?:\/(?:property-types|rent-periods|mine|saved))?$/,
+  /^\/api\/settings\/(?:privacy|notifications|sessions|blocked|muted|security-logs)$/,
+  /^\/api\/wallets\/(?:me|balance|packages|shop-capabilities)$/,
+  /^\/api\/monetization\/(?:wallet|wallet\/transactions|gift-history|earnings|gifts|packages|premium\/plans)$/,
+  /^\/api\/live(?:\/(?:categories|discover|trending|recently-ended|popular-creators|history|scheduled|following))?$/,
+  /^\/api\/live\/[A-Za-z0-9_-]+(?:\/(?:chat|viewer-token|replay|guests))?$/,
+
+];
+
+export function isSuspendedBrowseRequest(method: string, path: string): boolean {
+  return method.toUpperCase() === 'GET' &&
+    SUSPENDED_BROWSE_PATHS.some(pattern => pattern.test(normalizeRequestPath(path)));
+}
+
 export function isSuspendedAllowedRequest(method: string, path: string): boolean {
   const normalizedMethod = (method || 'GET').toUpperCase();
   const normalizedPath = normalizeRequestPath(path);
-  return SUSPENDED_ALLOWED_ROUTES.some((route) => {
+  return isSuspendedBrowseRequest(normalizedMethod, normalizedPath) || SUSPENDED_ALLOWED_ROUTES.some((route) => {
     const [routeMethod, routePath] = route.split(' ');
     if (routeMethod !== normalizedMethod) return false;
     if (routePath.endsWith('/*')) {

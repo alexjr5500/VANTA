@@ -1,5 +1,7 @@
 'use client';
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 import BookmarkIcon from '@/components/ui/BookmarkIcon';
 
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
@@ -94,18 +96,19 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
   }, [id, token, retryKey]);
 
   useEffect(() => {
-    if (!token || !post?.id) return;
+    if (user?.status === 'SUSPENDED' || !token || !post?.id) return;
     const timer = window.setTimeout(() => {
       void apiPost<{ counted: boolean; views: number }>(`/api/feed/${encodeURIComponent(post.id)}/views`, {}, token)
         .then(result => setPost(current => current?.id === post.id ? { ...current, views: result.views } : current))
         .catch(() => undefined);
     }, 1000);
     return () => window.clearTimeout(timer);
-  }, [post?.id, token]);
+  }, [post?.id, token, user?.status]);
 
   const loadPost = () => setRetryKey(key => key + 1);
 
   const toggleLike = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !post) return;
     const before = post;
     const nowLiked = Boolean(post.liked ?? post.isLiked);
@@ -116,6 +119,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
   };
 
   const toggleSave = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !post) return;
     const before = post;
     setPost({ ...post, saved: !savedState });
@@ -126,6 +130,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
   };
 
   const share = async (destination: string) => {
+    if (blockSuspendedAction()) return;
     if (!post || !token) return;
     const url = `${window.location.origin}/post/${encodeURIComponent(post.id)}`;
     try {
@@ -156,6 +161,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
   }, [post?.id]);
 
   const confirmDelete = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !post || deleting) return;
     setDeleting(true);
     try {

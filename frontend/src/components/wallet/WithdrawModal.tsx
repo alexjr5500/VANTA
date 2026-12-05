@@ -1,5 +1,7 @@
 'use client';
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 import MonetizationGate from '@/components/wallet/MonetizationGate';
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -65,6 +67,7 @@ function WithdrawModalContent({ open, balance, hideBalance = false, walletAddres
   }, [open, walletAddress]);
 
   const handleNext = () => {
+    if (blockSuspendedAction()) return;
     if (!Number.isFinite(amount) || amount <= 0) { setError('Enter a valid amount'); return; }
     if (!Number.isSafeInteger(Math.round(amount * 100)) || Number(amount.toFixed(2)) !== amount) { setError('Enter an amount with at most two decimal places.'); return; }
     if (amount < 10) { setError('Minimum withdrawal amount is $10.00'); return; }
@@ -75,6 +78,7 @@ function WithdrawModalContent({ open, balance, hideBalance = false, walletAddres
   };
 
   const handleWithdraw = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || sending || uncertain || submitLock.current || twoFactorEnabled === null) return;
     if (!/^\d{4,6}$/.test(pinCode)) { setError('Enter your 4-6 digit wallet PIN.'); return; }
     if (twoFactorEnabled && !twoFactorCode.trim()) { setError('Enter your authenticator or backup code.'); return; }

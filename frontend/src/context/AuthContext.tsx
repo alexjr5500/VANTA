@@ -7,6 +7,7 @@ import { authGetMe, authRefreshToken, authLogout } from '@/lib/authApi';
 import type { AuthUser } from '@/lib/authApi';
 import { ApiError } from '@/lib/api';
 import { apiGet, invalidateCache } from '@/lib/apiClient';
+import { disconnectAllSockets } from '@/lib/socketClient';
 import { unregisterDeviceByToken } from '@/lib/pushApi';
 import { unsubscribeAndUnregister } from '@/lib/pushClient';
 import { emitProfileMediaUpdate, versionMediaUrl } from '@/lib/profileMedia';
@@ -460,6 +461,34 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     };
   }, [refreshAccessToken]);
 
+  // Refresh moderation state independently of token rotation.
+  useEffect(() => {
+    if (!token) return;
+    let checking = false;
+    const check = () => {
+      if (checking || document.hidden || !navigator.onLine) return;
+      checking = true;
+      void revalidateAccount().catch(() => {}).finally(() => { checking = false; });
+    };
+    const restricted = (event: Event) => {
+      if ((event as CustomEvent<{ token?: string }>).detail?.token === tokenRef.current) check();
+    };
+    const timer = window.setInterval(check, 30000);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('vanta-auth-restricted', restricted);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('vanta-auth-restricted', restricted);
+    };
+  }, [token, revalidateAccount]);
+
+  useEffect(() => {
+    if (user?.status === 'SUSPENDED') disconnectAllSockets();
+  }, [user?.status]);
+
   // Set up token refresh interval
   useEffect(() => {
     if (!token || !refreshToken) return;
@@ -486,11 +515,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       return;
     }
 
-    // A suspended session is valid but restricted: keep the user on the
-    // dedicated suspended screen and out of the normal app shell (including
-    // the login page, which would otherwise bounce them to /reels).
-    if (accountStatus === 'SUSPENDED' && !accountRoute) {
-      router.push('/account/suspended');
+    // Eligible suspended adults may browse the normal shell. Keep age-restricted
+    // accounts on the notice/recovery surface rather than granting app access.
+    if (accountStatus === 'SUSPENDED' && user?.ageEligibility !== 'adult' && !accountRoute && !['/terms', '/privacy', '/community-guidelines'].includes(pathname)) {
+      router.replace('/account/suspended');
       return;
     }
 
@@ -513,7 +541,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     // a temporary API/dev-server outage into a logout while recovery retries.
     if (!token && !refreshToken && !isPublicRoute) {
       if (!accountRoute) router.push('/login');
-    } else if (token && entryRoutes.includes(pathname) && accountStatus !== 'SUSPENDED') {
+    } else if (token && entryRoutes.includes(pathname) && (accountStatus !== 'SUSPENDED' || user?.ageEligibility === 'adult')) {
       const params = new URLSearchParams(window.location.search);
       const destination = params.get('redirect') || params.get('next') || '';
       // Match only the existing public invitation path, not arbitrary URLs.

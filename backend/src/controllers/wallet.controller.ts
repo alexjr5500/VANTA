@@ -25,7 +25,7 @@ export const getWallet = async (req: AuthRequest, res: Response): Promise<void> 
   try {
     const userId = req.user?.userId;
     if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
-    const wallet = await walletService.getWallet(userId);
+    const wallet = await walletService.getWallet(userId, req.accountRestricted === 'SUSPENDED');
     res.status(200).json(wallet);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Internal server error';
@@ -37,7 +37,7 @@ export const getBalance = async (req: AuthRequest, res: Response): Promise<void>
   try {
     const userId = req.user?.userId;
     if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
-    const balance = await walletService.getBalance(userId);
+    const balance = await walletService.getBalance(userId, req.accountRestricted === 'SUSPENDED');
     res.status(200).json(balance);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Internal server error';

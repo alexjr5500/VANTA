@@ -286,8 +286,9 @@ export class WalletService {
   // WALLET & BALANCE
   // ============================================================
 
-  async getWallet(userId: string) {
-    const wallet = await this.ensureWallet(userId);
+  async getWallet(userId: string, readOnly = false) {
+    const wallet = readOnly ? await prisma.wallet.findUnique({ where: { userId } }) : await this.ensureWallet(userId);
+    if (!wallet) throw new Error('No existing wallet');
     const transferLimit = await prisma.transferLimit.findUnique({
       where: { walletId: wallet.id },
     });
@@ -346,8 +347,9 @@ export class WalletService {
     };
   }
 
-  async getBalance(userId: string) {
-    const wallet = await this.ensureWallet(userId);
+  async getBalance(userId: string, readOnly = false) {
+    const wallet = readOnly ? await prisma.wallet.findUnique({ where: { userId } }) : await this.ensureWallet(userId);
+    if (!wallet) throw new Error('No existing wallet');
     return {
       coinBalance: wallet.coinBalance,
       availableCoins: resolveAvailableCoins(wallet),

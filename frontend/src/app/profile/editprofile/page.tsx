@@ -1,5 +1,7 @@
 'use client';
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Camera, Check, ImagePlus, Loader2, Save, UserRound, X } from 'lucide-react';
@@ -85,14 +87,17 @@ export default function EditProfilePage() {
     return () => { active = false; window.clearTimeout(timer); usernameCheck.current += 1; };
   }, [form.username, original.username, token]);
 
-  const setField = (field: keyof Form, value: string) => { setSuccess(''); setError(''); setForm(current => ({ ...current, [field]: value })); };
+  const setField = (field: keyof Form, value: string) => {
+    if (blockSuspendedAction()) return; setSuccess(''); setError(''); setForm(current => ({ ...current, [field]: value })); };
   const selectImage = (kind: 'avatar' | 'cover', event: ChangeEvent<HTMLInputElement>) => {
+    if (blockSuspendedAction()) return;
     const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
     const validation = validateFile(file, { maxSize: kind === 'avatar' ? MAX_AVATAR_SIZE : MAX_BANNER_SIZE, allowedTypes: types, fieldName: kind === 'avatar' ? 'Profile photo' : 'Cover photo' });
     if (validation) { setError(validation); return; }
     setCropTarget({ kind, file });
   };
   const applyCrop = (file: File) => {
+    if (blockSuspendedAction()) return;
     if (!cropTarget) return;
     const setter = cropTarget.kind === 'avatar' ? setAvatar : setCover;
     setter({ file, preview: URL.createObjectURL(file) });
@@ -115,7 +120,8 @@ export default function EditProfilePage() {
     return '';
   };
   const submit = async (event: FormEvent) => {
-    event.preventDefault(); if (!token || saving || saveInFlight.current || !dirty) return; const validation = validate(); if (validation) { setError(validation); return; }
+    event.preventDefault();
+    if (blockSuspendedAction()) return; if (!token || saving || saveInFlight.current || !dirty) return; const validation = validate(); if (validation) { setError(validation); return; }
     saveInFlight.current = true;
     setSaving(true); setError(''); setSuccess('');
     try {

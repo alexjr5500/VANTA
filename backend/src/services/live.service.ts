@@ -128,9 +128,9 @@ export class LiveService {
     // must not leave a room that no session owns.
     const host = await prisma.user.findUnique({
       where: { id: hostId },
-      select: { id: true, username: true, fullName: true, avatar: true },
+      select: { id: true, username: true, fullName: true, avatar: true, status: true },
     });
-    if (!host) throw new Error('Host not found');
+    if (!host || host.status !== 'ACTIVE') throw new Error('Host not eligible');
 
     const roomName = liveKitService.generateRoomName(hostId);
     await liveKitService.createRoom(roomName);
@@ -950,7 +950,7 @@ export class LiveService {
     });
   }
 
-  async getViewerToken(streamId: string, userId: string) {
+  async getViewerToken(streamId: string, userId: string, readOnly = false) {
     const stream = await prisma.liveStream.findUnique({ 
       where: { id: streamId, moderationRemovedAt: null },
       select: { liveKitRoom: true, active: true, status: true, bannedUsers: true },
@@ -966,7 +966,7 @@ export class LiveService {
       select: { username: true },
     });
 
-    return liveKitService.generateViewerToken(stream.liveKitRoom, userId, user?.username || userId);
+    return liveKitService.generateViewerToken(stream.liveKitRoom, userId, user?.username || userId, readOnly);
   }
 
   async getHostToken(streamId: string, hostId: string) {
@@ -979,10 +979,14 @@ export class LiveService {
 
     const user = await prisma.user.findUnique({
       where: { id: hostId },
-      select: { username: true },
+      select: { username: true, status: true },
     });
+    if (user?.status !== 'ACTIVE') throw new Error('Host not eligible');
 
-    return liveKitService.generateHostToken(stream.liveKitRoom, hostId, user?.username || hostId);
+    const token = await liveKitService.generateHostToken(stream.liveKitRoom, hostId, user.username || hostId);
+    const current = await prisma.user.findUnique({ where: { id: hostId }, select: { status: true } });
+    if (current?.status !== 'ACTIVE') throw new Error('Host not eligible');
+    return token;
   }
 
   async likeStream(streamId: string) {
@@ -1382,9 +1386,11 @@ export class LiveService {
       if (approved.includes(viewerId)) throw new Error('User is already approved');
       if (approved.length >= LiveService.MAX_GUESTS) throw new Error('The guest stage is full');
       if (!stream.liveKitRoom) throw new Error('Stream has no live room');
-      const user = await prisma.user.findUnique({ where: { id: viewerId }, select: { id: true, username: true } });
-      if (!user) throw new Error('User not found');
+      const user = await prisma.user.findUnique({ where: { id: viewerId }, select: { id: true, username: true, status: true } });
+      if (!user || user.status !== 'ACTIVE') throw new Error('Guest not eligible');
       const token = await liveKitService.generateGuestToken(stream.liveKitRoom, user.id, user.username || user.id);
+      const current = await prisma.user.findUnique({ where: { id: viewerId }, select: { status: true } });
+      if (current?.status !== 'ACTIVE') throw new Error('Guest not eligible');
       return {
         pending: pending.filter(id => id !== viewerId),
         approved: [...approved, viewerId],

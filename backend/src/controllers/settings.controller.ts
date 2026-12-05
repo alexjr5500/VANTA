@@ -24,7 +24,8 @@ export const getPrivacySettings = async (req: AuthRequest, res: Response): Promi
   try {
     const userId = req.user?.userId;
     if (!userId) return handleUnauthorized(res);
-    const settings = await userService.getUserSettings(userId);
+    const settings = req.accountRestricted === 'SUSPENDED' ? await prisma.userSettings.findUnique({ where: { userId } }) : await userService.getUserSettings(userId);
+    if (!settings) { res.status(404).json({ error: 'No saved settings' }); return; }
     res.status(200).json(settings);
   } catch (error) {
     handleError(res, error, 404);
@@ -46,7 +47,8 @@ export const getNotificationPreferences = async (req: AuthRequest, res: Response
   try {
     const userId = req.user?.userId;
     if (!userId) return handleUnauthorized(res);
-    const preferences = await userService.getNotificationPreferences(userId);
+    const preferences = req.accountRestricted === 'SUSPENDED' ? await prisma.notificationPreferences.findUnique({ where: { userId } }) : await userService.getNotificationPreferences(userId);
+    if (!preferences) { res.status(404).json({ error: 'No saved preferences' }); return; }
     res.status(200).json(preferences);
   } catch (error) {
     handleError(res, error, 404);

@@ -1,4 +1,6 @@
-﻿'use client';
+'use client';
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 
 import ScreenFeedback from '@/components/ui/ScreenFeedback';
 
@@ -286,7 +288,7 @@ export default function HomePage() {
   }, [fetchFeed, sectionReady, token]);
   useEffect(() => { const on = () => setOnline(true); const off = () => setOnline(false); setOnline(navigator.onLine); addEventListener('online', on); addEventListener('offline', off); return () => { removeEventListener('online', on); removeEventListener('offline', off); }; }, []);
   useEffect(() => {
-    if (!token) return;
+    if (!token || user?.status === 'SUSPENDED') return;
     const socket = createSocket(token, 'home-social');
     const update = (data: any) => setItems(previous => previous.map(item => item.id === data.postId ? {
       ...item,
@@ -299,7 +301,7 @@ export default function HomePage() {
     } : item));
     socket.on('social:post-updated', update); socket.on('social:comment-created', update); socket.connect();
     return () => { socket.off('social:post-updated', update); socket.off('social:comment-created', update); socket.disconnect(); };
-  }, [token, user?.id]);
+  }, [token, user?.id, user?.status]);
   useEffect(() => {
     if (!token) { setLive([]); return; }
     // Clear previous account's discovery data, then refresh only while visible/online.
@@ -324,6 +326,7 @@ export default function HomePage() {
   // Delete a post/reel from the â€¢â€¢â€¢ menu (own content only). Removes the item
   // from the local feed immediately after the server confirms.
   const confirmDeletePost = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !deletePostFor || deletePostSending) return;
     const item = deletePostFor;
     const endpoint = isVideoItem(item) ? `/api/reels/${cleanId(item)}` : `/api/feed/${cleanId(item)}`;
@@ -343,9 +346,11 @@ export default function HomePage() {
   };
 
   const openPostMore = (item: Item) => setMoreFor(item);
-  const requestDelete = (item: Item) => { setMoreFor(undefined); setDeletePostFor(item); };
+  const requestDelete = (item: Item) => {
+    if (blockSuspendedAction()) return; setMoreFor(undefined); setDeletePostFor(item); };
 
   const optimistic = async (item: Item, mode: 'like' | 'save') => {
+    if (blockSuspendedAction()) return;
     if (!token || item.type === 'live') return;
     const id = cleanId(item);
     const actionKey = `${mode}:${id}`;
@@ -376,6 +381,7 @@ export default function HomePage() {
     }
   };
   const follow = async (item: Item) => {
+    if (blockSuspendedAction()) return;
     if (!token) return;
     const creator = getAuthor(item);
     if (!creator.id || !creator.username) {
@@ -401,6 +407,7 @@ export default function HomePage() {
     }
   };
   const followSuggested = async (profile: Item) => {
+    if (blockSuspendedAction()) return;
     if (!token || !profile.id || !profile.username) return;
     const actionKey = `follow:${profile.id}`;
     if (pendingActionsRef.current.has(actionKey)) return;
@@ -426,8 +433,10 @@ export default function HomePage() {
     catch (reason: any) { setGifts([]); setGiftError(reason?.message || 'The gift service is unavailable.'); }
     finally { setGiftLoading(false); }
   };
-  const openGift = (item: Item) => { if (!token) return; setGiftFor(item); setGifts([]); setGiftError(''); void loadGiftData(); };
+  const openGift = (item: Item) => {
+    if (blockSuspendedAction()) return; if (!token) return; setGiftFor(item); setGifts([]); setGiftError(''); void loadGiftData(); };
   const share = async (destination: string, target?: Item) => {
+    if (blockSuspendedAction()) return;
     if (!target || !token) return;
     const id = cleanId(target);
     const isReel = isVideoItem(target);
@@ -456,6 +465,7 @@ export default function HomePage() {
     catch (reason: any) { toast.error('Share failed', reason?.message); }
   };
   const repost = async (target: Item) => {
+    if (blockSuspendedAction()) return;
     if (!token) return;
     try {
       let patch: any;
@@ -465,7 +475,8 @@ export default function HomePage() {
       setRepostFor(undefined);
     } catch (reason: any) { toast.error('Repost failed', reason?.message); }
   };
-  const quote = (target: Item) => { setRepostFor(undefined); openQuotePost({ kind: isVideoItem(target) ? 'reel' : 'post', id: cleanId(target), url: `${location.origin}${detailPathFor(target)}`, path: detailPathFor(target) }); };
+  const quote = (target: Item) => {
+    if (blockSuspendedAction()) return; setRepostFor(undefined); openQuotePost({ kind: isVideoItem(target) ? 'reel' : 'post', id: cleanId(target), url: `${location.origin}${detailPathFor(target)}`, path: detailPathFor(target) }); };
   const visible = useMemo(() => { const base = items.filter(item => item.type !== 'suggested_creator'); if (tab === 'latest') return [...base].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()); return base; }, [items, tab]);
 
 

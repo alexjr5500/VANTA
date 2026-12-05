@@ -1,5 +1,7 @@
 'use client';
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 /* ═══════════════════════════════════════════════════════════════
    Privacy Settings — redesigned
    Account privacy + messaging/follow rules, presence toggles and
@@ -115,6 +117,7 @@ export default function PrivacySettingsPage() {
   }, [token]);
 
   const updatePrivacy = async (key: keyof PrivacySettings, value: string | boolean) => {
+    if (blockSuspendedAction()) return;
     if (!token || loadError || pendingKeys.current.has(key)) return;
     pendingKeys.current.add(key);
     setSaving((prev) => [...prev, key]);
@@ -135,6 +138,7 @@ export default function PrivacySettingsPage() {
   };
 
   const addBlocked = async () => {
+    if (blockSuspendedAction()) return;
     const username = blockTarget.trim();
     if (!username || !token || loadError || busy) return;
     setBusy('block');

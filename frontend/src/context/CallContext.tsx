@@ -63,7 +63,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // navigation. It connects as soon as the user is signed in and disconnects on
   // logout, exactly like the chat/notification sockets.
   useEffect(() => {
-    if (!token || !user?.id) {
+    if (!token || !user?.id || user.status === 'SUSPENDED') {
       setSocket(null);
       return;
     }
@@ -73,7 +73,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     return () => {
       socket.disconnect();
     };
-  }, [token, user?.id]);
+  }, [token, user?.id, user?.status]);
 
   const chatCalls = useChatCalls({
     socket,

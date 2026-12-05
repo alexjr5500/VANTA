@@ -1,5 +1,7 @@
 'use client';
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 import ChannelPostEngagement from '@/components/messages/ChannelPostEngagement';
 import ChatReactionPicker from '@/components/messages/ChatReactionPicker';
@@ -1246,6 +1248,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const startVoiceRecording = async () => {
+    if (blockSuspendedAction()) return;
     if (recordingState !== 'idle' || !activeConversation || recordingStartingRef.current || recordingOwnerRef.current) return;
     setRecordingError(null);
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
@@ -1368,6 +1371,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const sendVoiceNote = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !user || !activeConversation || recordingState !== 'ready' ||
         recordingSendingRef.current || recordingOwnerRef.current !== activeConversation) return;
     const generation = recordingGenerationRef.current;
@@ -1436,7 +1440,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   useEffect(() => {
-    if (!token || !user?.id) return;
+    if (!token || !user?.id || user.status === 'SUSPENDED') { socketRef.current = null; return; }
     const socket = createSocket(token, `messages-page-${user.id}`);
     socketRef.current = socket;
     // Realtime bursts (message, receipt and conversation refresh) share one
@@ -1582,7 +1586,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     socket.on('connect', onConnect);
     socket.connect();
     return () => { disposed = true; socket.off('connect', onConnect); if (readTimer !== null) clearTimeout(readTimer); if (receiptTimer !== null) clearTimeout(receiptTimer); if (refreshTimer !== null) clearTimeout(refreshTimer); socket.off('message:new', onMessage); socket.off('message:updated', onUpdated); socket.off('message:deleted', onUpdated); socket.off('messages:read', onRead); socket.off('presence:changed', onPresence); socket.off('typing:changed', onTyping); socket.off('conversations:refresh', scheduleConversationRefresh); socket.disconnect(); stopOutgoingTyping(); };
-  }, [token, user?.id, fetchConversations, fetchMessages, normalizeMessage]);
+  }, [token, user?.id, user?.status, fetchConversations, fetchMessages, normalizeMessage]);
 
   // Global cleanups when the chat screen unmounts.
   useEffect(() => () => {
@@ -1770,6 +1774,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       detailsOpen, editEntityOpen, memberBrowserOpen, activeConversation, searchParams, closeChatSubview, handleCloseConversation]);
 
   const handleLeaveActiveConversation = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !activeConv || activeConv.type === 'direct') return;
     const entityId = activeConv.entityId || activeConv.id;
     setIsLeaving(true);
@@ -1835,6 +1840,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   }, [conversations, searchParams]);
 
   const sendCurrentMessage = async (content = messageInput.trim(), attachments: any[] = []) => {
+    if (blockSuspendedAction()) return;
     if (!token || !user || !activeConversation || (!content && !attachments.length)) return;
     stopOutgoingTyping();
     clearTypingFor(activeConversation);
@@ -1857,6 +1863,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const reactToMessage = async (message: Message, reaction: string): Promise<boolean> => {
+    if (blockSuspendedAction()) return false;
     if (!token || message.pending || message.deletedAt) return false;
     try {
       const result = await apiPut<any>(`/api/messages/message/${message.id}/reaction`, { reaction }, token);
@@ -1869,6 +1876,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   // Telegram-style rich messages (location / poll / contact / wallet) travel as
   // typed messages with a JSON payload in `content`. Rendering is client-side.
   const sendSpecialMessage = async (type: string, payload: any, pendingLabel: string, attachments: any[] = []): Promise<boolean> => {
+    if (blockSuspendedAction()) return false;
     if (!token || !user || !activeConversation || specialSendLockRef.current) return false;
     specialSendLockRef.current = true;
     setSpecialSending(true);
@@ -1893,6 +1901,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const sendLocationMessage = async () => {
+    if (blockSuspendedAction()) return;
     if (typeof window !== 'undefined' && window.isSecureContext === false) {
       showToast?.({ type: 'error', title: 'Location unavailable', message: 'Location sharing requires a secure connection.' });
       return;
@@ -1943,11 +1952,13 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const openWallet = () => {
+    if (blockSuspendedAction()) return;
     setShowAttachmentSheet(false);
     router.push('/balance');
   };
 
   const submitPoll = async () => {
+    if (blockSuspendedAction()) return;
     if (!pollDraft || !token || !activeConversation || pollSubmitLockRef.current || specialSendLockRef.current) return;
     const draft = pollDraft;
     const conversationId = activeConversation;
@@ -1982,6 +1993,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const voteOnPoll = async (message: Message, optionIndex: number) => {
+    if (blockSuspendedAction()) return;
     if (!token || !message.id || message.pending || message.failed) return;
     try {
       const result = await apiPost<any>(`/api/messages/poll/${encodeURIComponent(message.id)}/vote`, { optionIndex }, token);
@@ -2019,6 +2031,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const sendContactMessage = async (person: any) => {
+    if (blockSuspendedAction()) return;
     if (!token || !person?.username || contactSendInFlightRef.current) return;
     contactSendInFlightRef.current = true;
     setContactSearching(true);
@@ -2058,6 +2071,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const handleMusicAttachment = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (blockSuspendedAction()) return;
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file || !token || !activeConversation) return;
@@ -2085,6 +2099,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const toggleMessagePin = async (message: Message) => {
+    if (blockSuspendedAction()) return;
     if (!token) return;
     try {
       const result = await apiPut<any>(`/api/messages/message/${message.id}/pin`, { pinned: !message.pinnedAt }, token);
@@ -2094,6 +2109,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const toggleMute = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !activeConv) return;
     try {
       await apiPut(`/api/messages/${activeConv.id}/mute`, { muted: !activeConv.muted }, token);
@@ -2133,6 +2149,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const confirmBlockActiveUser = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !activeConv?.partnerId) return;
     const conversationId = activeConv.id;
     setBlockConfirmOpen(false);
@@ -2156,6 +2173,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const handleAttachment = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (blockSuspendedAction()) return;
     const files = Array.from(event.target.files ?? []);
     event.target.value = '';
     if (files.length === 0) return;
@@ -2204,6 +2222,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
    * the same single-send pipeline as images and videos.
    */
   const handleDocumentAttachment = (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (blockSuspendedAction()) return;
     const files = Array.from(event.target.files ?? []);
     event.target.value = '';
     if (files.length === 0) return;
@@ -2268,6 +2287,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
   /** Open the native device camera for a photo or video. */
   const openCamera = () => {
+    if (blockSuspendedAction()) return;
     setShowAttachmentSheet(false);
     // A hidden `<input type="file" capture>` opens the OS camera app and requests
     // camera permission at the OS level — no custom/photo-picker fallback.
@@ -2314,6 +2334,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
    * is swapped for the saved server message.
    */
   const uploadAndSendMedia = async (drafts: AttachmentDraft[], content: string, replyToId?: string, preserveComposer = false): Promise<void> => {
+    if (blockSuspendedAction()) return;
     if (!token || !user || !activeConversation || !drafts.length) return;
     const sendConv = activeConversation;
     const pendingId = `pending-media-${typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`}`;
@@ -2401,6 +2422,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
    * Message model carries many Attachment children).
    */
   const uploadAllAndSend = async (): Promise<void> => {
+    if (blockSuspendedAction()) return;
     if (!token || !activeConversation || !attachmentDrafts.length) return;
     const draftsToSend = attachmentDrafts.filter(item => item.status === 'ready' || item.status === 'failed');
     if (!draftsToSend.length) return;
@@ -2451,6 +2473,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const sendChatPanelMedia = async (media: ChatPanelMedia) => {
+    if (blockSuspendedAction()) return;
     if (!token || !user || !activeConversation || activeConv?.type !== 'direct' || editingMessage ||
       recordingState !== 'idle' || isUploadingAttachment || uploadAbortRef.current ||
       expressionSendingRef.current || hasBusyDraft(attachmentDrafts)) return;
@@ -2469,6 +2492,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const sendComposer = () => {
+    if (blockSuspendedAction()) return;
     if (!activeConversation || (!messageInput.trim() && !attachmentDrafts.length)) return;
     const hasReadyOrFailed = attachmentDrafts.some(item => item.status === 'ready' || item.status === 'failed');
     if (hasReadyOrFailed) {
@@ -2493,11 +2517,13 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const editExistingMessage = (message: Message) => {
+    if (blockSuspendedAction()) return;
     if (!token || !message.isOwn || message.deletedAt) return;
     setEditingMessage(message); setMessageInput(message.text);
   };
 
   const saveEditedMessage = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !editingMessage) return;
     const content = messageInput.trim();
     if (!content || content === editingMessage.text) { setEditingMessage(null); setMessageInput(''); return; }
@@ -2510,12 +2536,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const deleteExistingMessage = (message: Message) => {
+    if (blockSuspendedAction()) return;
     if (!token || !canDeleteMessage(message)) return;
     setDeleteForEveryone(false);
     setDeleteConfirmMessage(message);
   };
 
   const confirmDeleteMessage = async () => {
+    if (blockSuspendedAction()) return;
     const message = deleteConfirmMessage;
     if (!token || !message || !canDeleteMessage(message)) return;
     setDeleteConfirmMessage(null);
@@ -2540,6 +2568,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const confirmDeleteSelectedMessages = async () => {
+    if (blockSuspendedAction()) return;
     if (!token) return;
     const selected = messages.filter(message => selectedMessageIds.has(message.id));
     const deletable = selected.every(canDeleteMessage) ? selected : [];
@@ -2671,6 +2700,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const forwardSelectedMessages = async () => {
+    if (blockSuspendedAction()) return;
     const selected = messages.filter(message => selectedMessageIds.has(message.id));
     const content = selected.map(message => message.text || (message.attachments?.length ? '[Attachment]' : '')).filter(Boolean).join('\n\n');
     if (!content) return;
@@ -2725,6 +2755,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const handleOpenCreateModal = (type: 'group' | 'channel') => {
+    if (blockSuspendedAction()) return;
     setCreateType(type);
     setCreateStep('details');
     setCreateModalOpen(true);
@@ -2832,6 +2863,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     else void handleCreateEntity();
   };
   const handleCreateEntity = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !createType) return;
     if (!createName.trim()) {
       setCreateValidationError(`Please give your new ${createType} a name.`);
@@ -3589,7 +3621,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                               type="button"
                               onClick={() => {
                                 setCallMenuOpen(false);
-                                void chatCalls.startCall('voice');
+                                if (!blockSuspendedAction()) void chatCalls.startCall('voice');
                               }}
                               className="vanta-direct-dropdown-item"
                             >
@@ -3600,7 +3632,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                               type="button"
                               onClick={() => {
                                 setCallMenuOpen(false);
-                                void chatCalls.startCall('video');
+                                if (!blockSuspendedAction()) void chatCalls.startCall('video');
                               }}
                               className="vanta-direct-dropdown-item"
                             >
@@ -4201,6 +4233,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     onClick={e => mentions.syncCaret(e.currentTarget)}
                     onKeyUp={e => mentions.syncCaret(e.currentTarget)}
                     onChange={e => {
+                      if (blockSuspendedAction()) return;
                       setMessageInput(e.target.value);
                       mentions.syncCaret(e.currentTarget);
                       // Auto-expand vertically up to a sensible max height, then
@@ -4323,7 +4356,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           onBack={closeProfileToChat} onSearch={openProfileSearch}
           onProfile={() => { if (activeConv.username) router.push(`/profile/${encodeURIComponent(activeConv.username)}`); }}
           onMute={toggleMute} onBlock={blockActiveUser} onReport={() => void reportActiveConversation()}
-          onCall={kind => { closeProfileToChat(); void chatCalls.startCall(kind); }}
+          onCall={kind => { closeProfileToChat(); if (!blockSuspendedAction()) void chatCalls.startCall(kind); }}
           onMedia={attachment => openMediaViewer({ ...attachment, album: directArchive.media, initialIndex: directArchive.media.indexOf(attachment) })}
           onLoadMore={() => void loadOlderMessages()} onRetry={() => void fetchMessages(activeConv.id)}
         />

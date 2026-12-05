@@ -161,6 +161,7 @@ router.get('/realtime', requireAuth, analyticsRateLimit, async (req: Request, re
       where: {
         expiresAt: { gt: new Date() },
         lastActiveAt: { gte: activeSince },
+        user: { status: 'ACTIVE' },
       },
       distinct: ['userId'],
       select: { userId: true },

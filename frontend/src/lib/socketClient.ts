@@ -1,5 +1,6 @@
 import { io, Socket, ManagerOptions, SocketOptions } from 'socket.io-client';
 import { SOCKET_BASE_URL } from './api';
+import { isSuspendedSession } from './suspensionActions';
 
 // Socket connection pool for reusing connections
 const socketPool = new Map<string, Socket>();
@@ -111,10 +112,16 @@ export const createSocket = (token?: string, namespace?: string, poolKey?: strin
   socket.on('session:invalid', (event: { reason?: string }) => {
     invalid = true; cancelRetry();
     if (event?.reason === 'expired' || event?.reason === 'revoked') notifyExpired(token);
+    if (event?.reason === 'restricted' && token && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('vanta-auth-restricted', { detail: { token } }));
+    }
   });
   socket.on('connect_error', (error) => {
     if (/^Session expired$|^Session invalid or revoked$|^Invalid token$/i.test(error.message)) {
       invalid = true; cancelRetry(); notifyExpired(token);
+    } else if (error.message === 'Session invalid or account restricted') {
+      invalid = true; cancelRetry();
+      if (token && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('vanta-auth-restricted', { detail: { token } }));
     } else if (error.message === 'Authentication temporarily unavailable' && !socket.active) {
       recover();
     }
@@ -137,6 +144,9 @@ export const createSocket = (token?: string, namespace?: string, poolKey?: strin
     if (socketPool.get(key) === socket) { socketPool.delete(key); poolTokens.delete(key); }
     return disconnect();
   };
+  const connect = socket.connect.bind(socket);
+  socket.connect = () => isSuspendedSession(token) ? socket : connect();
+  socket.open = socket.connect;
   socketPool.set(key, socket);
   poolTokens.set(key, token);
 

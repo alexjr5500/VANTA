@@ -1,5 +1,7 @@
 'use client';
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 /**
  * VANTA GO LIVE — full-screen capture + live room
  * ----------------------------------------------
@@ -276,6 +278,23 @@ function RoundChip({ onPress, active, label, children, className }: { onPress: (
 }
 
 export default function GoLivePage() {
+  const { user, isLoading } = useAuth();
+  const router = useRouter();
+  if (isLoading) return null;
+  if (user?.status === 'SUSPENDED') return (
+    <div className="grid h-full place-items-center p-6 text-center text-[var(--text-primary)]">
+      <div>
+        <h1 className="text-lg font-semibold">Live streaming is restricted</h1>
+        <p className="mt-2 text-sm text-[var(--text-secondary)]">You can browse VANTA while your account is suspended.</p>
+        <button type="button" onClick={() => blockSuspendedAction()} className="mt-4 min-h-11 px-4 font-semibold text-[var(--vanta-gold)]">Go live</button>
+        <button type="button" onClick={() => router.replace('/live')} className="mt-4 min-h-11 px-4">Back to Live</button>
+      </div>
+    </div>
+  );
+  return <GoLiveContent />;
+}
+
+function GoLiveContent() {
   const router = useRouter();
   const toast = useToast();
   const { user, token } = useAuth();
@@ -436,6 +455,7 @@ export default function GoLivePage() {
   }, [addReaction]);
 
   const sendReaction = useCallback(async (emoji: string) => {
+    if (blockSuspendedAction()) return;
     const sid = streamIdRef.current;
     const sock = hostSocketRef.current;
     if (!sock?.connected || !sid) return;
@@ -468,6 +488,7 @@ export default function GoLivePage() {
 
   /** GO LIVE: start the real stream only after camera/mic + LiveKit verify. */
   const startLive = useCallback(async () => {
+    if (blockSuspendedAction()) return;
     if (!token || startingRef.current || backgroundRef.current) return;
     if (phaseRef.current !== 'CAMERA_PREVIEW' && phaseRef.current !== 'CONFIGURING_LIVE' && phaseRef.current !== 'ERROR') return;
     if (phaseRef.current !== 'ERROR' && !cam.getStream()) {

@@ -1,5 +1,7 @@
 'use client';
 
+
+import { blockSuspendedAction } from '@/lib/suspensionActions';
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -223,6 +225,7 @@ export default function CreatorHubPage({ username }: { username?: string }) {
     } catch (reason: any) { toast.error('Could not start chat', reason?.message); }
   };
   const follow = async () => {
+    if (blockSuspendedAction()) return;
     if (!profile || own || followPending || followInFlightRef.current) return;
     if (!token) return router.push(`/login?next=${encodeURIComponent(`/profile/${profile.username}`)}`);
     const wasFollowing = !!profile.isFollowing;
@@ -250,6 +253,7 @@ export default function CreatorHubPage({ username }: { username?: string }) {
   };
   const updatePost = (targetTab: ProfileTab, id: string, patch: ProfileItem) => setContent(current => ({ ...current, [targetTab]: current[targetTab].map(item => cleanPostId(item) === id ? { ...item, ...patch } : item) }));
   const togglePost = async (item: ProfileItem, mode: 'like' | 'save') => {
+    if (blockSuspendedAction()) return;
     if (!token) return;
     const targetTab = tab;
     const id = cleanPostId(item);
@@ -280,10 +284,12 @@ export default function CreatorHubPage({ username }: { username?: string }) {
     }
   };
   const deletePost = async (item: ProfileItem) => {
+    if (blockSuspendedAction()) return;
     if (!token) return;
     setDeletePostFor(item);
   };
   const confirmDeletePost = async () => {
+    if (blockSuspendedAction()) return;
     if (!token || !deletePostFor || deleteInFlightRef.current) return;
     deleteInFlightRef.current = true;
     const item = deletePostFor;
@@ -314,6 +320,7 @@ export default function CreatorHubPage({ username }: { username?: string }) {
     finally { deleteInFlightRef.current = false; }
   };
   const openGift = async (item: ProfileItem) => {
+    if (blockSuspendedAction()) return;
     if (!token) {
       router.push(`/login?next=${encodeURIComponent(`/profile/${profile?.username || ''}`)}`);
       return;
