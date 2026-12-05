@@ -29,5 +29,6 @@ export function isAgeRecoveryRequest(method: string, url: string, eligibility: A
   const path = url.split('?')[0].split('#')[0].replace(/\/$/, '');
   const key = method.toUpperCase() + ' ' + path;
   return ['GET /api/auth/me', 'POST /api/auth/logout', 'POST /api/auth/data/export', 'POST /api/auth/account/deletion'].includes(key) ||
-    (eligibility === 'required' && key === 'POST /api/auth/age-declaration');
+    (eligibility === 'required' && key === 'POST /api/auth/age-declaration') ||
+    (eligibility === 'underage' && ['GET /api/auth/age-review', 'POST /api/auth/age-review'].includes(key));
 }
