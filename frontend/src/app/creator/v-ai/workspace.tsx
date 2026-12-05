@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowUp, AudioLines, Copy, FileText, Globe, Image, Menu, Mic, Paperclip, Pencil, Plus, RotateCcw, Search, Sparkles, Square, Trash2, X } from 'lucide-react';
 import { VAiFormattedText } from './format';
+import VAiModelManagerButton from './model-manager-button';
 import VAiVoiceWorkspace from './voice-workspace';
 import VAiDocumentWorkspace from './document-workspace';
 import { streamVAi, VAiRetryError, VAiRequestError } from '@/lib/vAiStream';
@@ -187,6 +188,7 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
       <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-[var(--border)] bg-[var(--header-surface)] px-2">
         <Link href="/discover" aria-label="Back to Discover" className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-[var(--surface-hover)]"><ArrowLeft size={22}/></Link>
         <div className="flex min-w-0 flex-1 items-center gap-2"><Sparkles size={22} className="shrink-0 text-[#c9a227]"/><h1 className="truncate text-base font-semibold">V-Ai</h1><span className="text-xs text-[var(--text-secondary)]">Free</span></div>
+        <VAiModelManagerButton/>
         <button ref={drawerToggle} type="button" aria-label="Open chat history" disabled={Boolean(tool)} aria-expanded={showHistory} aria-controls={showHistory?'vai-history':undefined} className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-[var(--surface-hover)]" onClick={()=>setShowHistory(true)}><Menu size={22}/></button>
         <button type="button" disabled={busy||Boolean(tool)} aria-label="New chat" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[#c9a227] disabled:opacity-40" onClick={newChat}><Plus size={24}/></button>
       </header>
