@@ -119,7 +119,9 @@ async function main(){
     if(hosted){
       res.setHeader('Cache-Control','no-store, private, max-age=0');
       res.setHeader('X-Content-Type-Options','nosniff');
-      res.setHeader('Referrer-Policy','no-referrer');
+      // Same-origin form POSTs must retain their Origin in Chromium/WebView.
+      // Still suppress referrers to every other origin and reject null/foreign Origin.
+      res.setHeader('Referrer-Policy','same-origin');
       res.setHeader('X-Frame-Options','DENY');
       res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'");
       if(req.url==='/__health'&&req.method==='GET'){
@@ -169,7 +171,7 @@ async function main(){
     const port=hosted&&req.url?.startsWith('/api/')?5000:3001;
     const upstream=request({hostname:'127.0.0.1',port,path:req.url,method:req.method,headers:{...req.headers,host:'127.0.0.1:'+port,cookie:''}},reply=>{
       const headers={...reply.headers};
-      if(hosted){headers['cache-control']='no-store, private, max-age=0';delete headers['set-cookie'];delete headers['content-security-policy'];}
+      if(hosted){headers['cache-control']='no-store, private, max-age=0';headers['referrer-policy']='same-origin';delete headers['set-cookie'];delete headers['content-security-policy'];}
       res.writeHead(reply.statusCode||502,headers);reply.pipe(res);
     });
     upstream.on('error',()=>{res.writeHead(502);res.end('QA frontend not ready');});req.pipe(upstream);
