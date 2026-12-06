@@ -110,7 +110,7 @@ async function main(env){
         const path=join(scratch,'database.dump.age');
         // pg_dump uses a consistent transaction snapshot; no table SHARE fence
         // or media claim. Ordinary DML can continue. DDL may contend briefly.
-        return {path,...await captureEncryptedArtifact({producer:'pg_dump',args:['--format=custom','--no-owner','--no-acl','--lock-wait-timeout=5s','--dbname',db],producerEnv:pgEnv,recipient:env.VANTA_BACKUP_AGE_RECIPIENT,output:path,maxBytes,timeoutMs:600000})};
+        return {path,...await captureEncryptedArtifact({producer:'pg_dump',args:['--format=custom','--no-owner','--no-acl','--exclude-table-data=public."AgeEligibilityReview"','--lock-wait-timeout=5s','--dbname',db],producerEnv:pgEnv,recipient:env.VANTA_BACKUP_AGE_RECIPIENT,output:path,maxBytes,timeoutMs:600000})};
       },
       upload:(kind,file,maxBytes)=>uploadEncryptedArtifact({client:s3,sdk,bucket:'vanta-backups',scope:'production-db',runId,kind,file,maxBytes}),
       marker:async args=>{const output=join(scratch,'manifest.json.age');const bytes=signDatabaseMarker({...args,privateKey:env.VANTA_DB_BACKUP_SIGNER_PRIVATE_KEY});
