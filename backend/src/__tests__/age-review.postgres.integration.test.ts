@@ -12,7 +12,7 @@ let mockDb: PrismaClient;
 jest.mock('../prisma', () => ({ get prisma() { return mockDb; } }));
 import { authenticate, requireAdminTwoFactorVerified, requirePermission, requireRole } from '../security/authMiddleware';
 import { Permission, Role } from '../security/rbac';
-import { reviewUpload, submitAgeReview, ownAgeReview, adminAgeReviews, adminAgeEvidence, decideAgeReview, sweepAgeReviews, placeAgeEvidenceHold, releaseAgeEvidenceHold, ownerAgeEvidenceCopy, adminAgeEvidenceCopy, monitorAgeEvidenceHolds, adminAgeEvidenceHolds } from '../services/age-review.service';
+import { reviewUpload, submitAgeReview, ownAgeReview, adminAgeReviews, adminAgeEvidence, decideAgeReview, sweepAgeReviews, placeAgeEvidenceHold, releaseAgeEvidenceHold, ownerAgeEvidenceCopy, adminAgeEvidenceCopy, monitorAgeEvidenceHolds, adminAgeEvidenceHolds, adminHeldEvidenceAccess } from '../services/age-review.service';
 import { ageEligibility } from '../security/ageEligibility';
 
 const url = process.env.VANTA_AGE_REVIEW_CI_DATABASE_URL;
@@ -21,7 +21,7 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
   let admin: Pool, pool: Pool, schema: string, server: Server, base: string;
   const key = randomBytes(32).toString('hex');
   const secret = randomBytes(32).toString('hex');
-  const envNames = ['JWT_SECRET', 'VANTA_AGE_REVIEW_KEY', 'VANTA_AGE_REVIEW_ENABLED', 'VANTA_AGE_EVIDENCE_COPY_ENABLED'] as const;
+  const envNames = ['JWT_SECRET', 'VANTA_AGE_REVIEW_KEY', 'VANTA_AGE_REVIEW_ENABLED', 'VANTA_AGE_EVIDENCE_COPY_ENABLED', 'VANTA_AGE_HELD_ACCESS_ENABLED'] as const;
   const originalEnv = envNames.map(name => process.env[name]);
   const tokens: Record<string,string> = {};
   const child = new Date();
@@ -70,6 +70,7 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261206120000_age_review_evidence_hold/migration.sql'),'utf8'));
     await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261206130000_age_review_evidence_copy/migration.sql'),'utf8'));
     await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261206140000_age_review_hold_monitor/migration.sql'),'utf8'));
+    await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261206150000_age_review_held_access/migration.sql'),'utf8'));
     for (const [name,role,dob,mfa] of [
       ['owner','USER',child,false], ['other','USER',child,false], ['reviewer','ADMIN',new Date(adult),true], ['reviewer2','ADMIN',new Date(adult),true], ['nomfa','ADMIN',new Date(adult),false], ['moderator','MODERATOR',new Date(adult),true], ['custodian','CEO',new Date(adult),true], ['custodian2','SUPER_ADMIN',new Date(adult),true],
     ] as const) {
@@ -82,6 +83,9 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     const alternateSession='session-owner-alternate';
     tokens.ownerAlternate=jwt.sign({userId:'owner',sessionId:alternateSession,type:'access'},secret,{expiresIn:'1h'});
     await pool.query('INSERT INTO "Session"(id,"userId",token,"expiresAt") VALUES ($1,$2,$3,$4)',[alternateSession,'owner',tokens.ownerAlternate,new Date(Date.now()+3600000)]);
+    const altCustodian='session-custodian-alternate';
+    tokens.custodianAlternate=jwt.sign({userId:'custodian',sessionId:altCustodian,type:'access'},secret,{expiresIn:'1h'});
+    await pool.query('INSERT INTO "Session"(id,"userId",token,"expiresAt","adminTwoFactorVerifiedAt") VALUES ($1,$2,$3,$4,$5)',[altCustodian,'custodian',tokens.custodianAlternate,new Date(Date.now()+3600000),new Date()]);
     // Fictional geometric images, not real people or government-issued credentials.
     selfie=await sharp({create:{width:320,height:320,channels:3,background:'#225588'}}).png().toBuffer();
     idImage=await sharp({create:{width:480,height:320,channels:3,background:'#ddddaa'}}).png().toBuffer();
@@ -98,6 +102,7 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     reviewer.post('/:id/decision',decideAgeReview);
     reviewer.post('/:id/hold',requireRole(Role.CEO,Role.SUPER_ADMIN),placeAgeEvidenceHold);
     reviewer.post('/:id/hold/release',requireRole(Role.CEO,Role.SUPER_ADMIN),releaseAgeEvidenceHold);
+    reviewer.post('/:id/hold/access',requireRole(Role.CEO,Role.SUPER_ADMIN),adminHeldEvidenceAccess);
     reviewer.post('/:id/evidence-copy',requireRole(Role.CEO,Role.SUPER_ADMIN),adminAgeEvidenceCopy);
     app.use('/api/admin/age-reviews',reviewer);
     server=await new Promise<Server>(r=>{const instance=app.listen(0,'127.0.0.1',()=>r(instance));});
@@ -106,6 +111,7 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
   beforeEach(async()=>{
     process.env.VANTA_AGE_REVIEW_ENABLED='true';
     process.env.VANTA_AGE_EVIDENCE_COPY_ENABLED='true';
+    process.env.VANTA_AGE_HELD_ACCESS_ENABLED='true';
     await pool.query('TRUNCATE "AgeEligibilityReview","SecurityLog"');
     await pool.query('UPDATE "User" SET status=\'ACTIVE\',"dateOfBirth"=$1 WHERE id IN (\'owner\',\'other\')',[child]);
   });
@@ -200,6 +206,51 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     expect(await mockDb.ageEligibilityReview.findUnique({where:{id}})).toMatchObject({holdReference:null,heldSelfie:null,heldIdentityDocument:null});
     expect(await eligible('owner')).toBe('underage');
     expect((await submit()).code).toBe(201);
+  });
+  test('held evidence requires distinct senior approval, same session and one-time access after ordinary expiry',async()=>{
+    const submitted=await submit();expect(submitted.code).toBe(201);
+    const id=submitted.body.review.id;
+    const holdPath='/api/admin/age-reviews/'+id+'/hold';
+    const placed=await call(holdPath,'custodian',{reason:'LEGAL_CLAIM',confirmed:true});expect(placed.code).toBe(201);
+    const reference=placed.body.reference;
+    const access=holdPath+'/access';
+    const request={action:'request',reference,purpose:'LEGAL_CLAIM',confirmed:true};
+    await mockDb.ageEligibilityReview.update({where:{id},data:{expiresAt:new Date(0)},select:{id:true}});
+    await sweepAgeReviews();
+    process.env.VANTA_AGE_REVIEW_ENABLED='false';
+    process.env.VANTA_AGE_HELD_ACCESS_ENABLED='false';
+    expect((await call(access,'custodian',request)).code).toBe(503);
+    process.env.VANTA_AGE_HELD_ACCESS_ENABLED='true';
+    expect((await call(access,'reviewer',request)).code).toBe(403);
+    expect((await call(access,'nomfa',request)).code).toBe(403);
+    expect((await call(access,'custodian',{...request,purpose:'REGULATORY_REQUEST'})).code).toBe(409);
+    const grant=await call(access,'custodian',request);expect(grant.code).toBe(200);
+    const requestId=grant.body.requestId;
+    const approve={action:'approve',reference,requestId,confirmed:true};
+    const redeem={action:'redeem',reference,requestId,confirmed:true};
+    expect((await call(access,'custodian',approve)).code).toBe(409);
+    expect((await call(access,'custodian',redeem)).code).toBe(409);
+    expect((await call(access,'custodian2',approve)).code).toBe(200);
+    expect((await call(access,'custodian2',redeem)).code).toBe(409);
+    expect((await call(access,'custodianAlternate',redeem)).code).toBe(409);
+    const result=await Promise.all([call(access,'custodian',redeem),call(access,'custodian',redeem)]);
+    expect(result.map(x=>x.code).sort()).toEqual([200,409]);
+    const delivered=result.find(x=>x.code===200)!;expect(delivered.cache).toContain('no-store');
+    expect((await sharp(Buffer.from(delivered.body.selfie,'base64')).metadata()).format).toBe('jpeg');
+    const stored=await mockDb.ageEligibilityReview.findUniqueOrThrow({where:{id}});
+    expect(stored.heldSelfie).not.toBeNull();expect(stored.selfie).toBeNull();
+    expect(stored.heldAccessId).toBeNull();
+    expect(await mockDb.securityLog.count({where:{action:'AGE_HELD_ACCESS_VIEWED'}})).toBe(1);
+    const next=await call(access,'custodian',request);expect(next.code).toBe(200);
+    expect((await call(access,'custodian2',{...approve,requestId:next.body.requestId})).code).toBe(200);
+    await mockDb.ageEligibilityReview.update({where:{id},data:{heldAccessExpiresAt:new Date(0)},select:{id:true}});
+    expect((await call(access,'custodian',{...redeem,requestId:next.body.requestId})).code).toBe(409);
+    const final=await call(access,'custodian',request);expect(final.code).toBe(200);
+    expect((await call(access,'custodian2',{...approve,requestId:final.body.requestId})).code).toBe(200);
+    expect((await call(holdPath+'/release','custodian2',{reference,confirmed:true})).code).toBe(200);
+    expect((await call(access,'custodian',{...redeem,requestId:final.body.requestId})).code).toBe(409);
+    expect(await mockDb.ageEligibilityReview.findUnique({where:{id}})).toMatchObject({heldSelfie:null,heldAccessId:null,heldAccessApprovedBy:null});
+    expect(await eligible('owner')).toBe('underage');
   });
   test('overdue hold monitoring is durable, concurrent-safe, private and never erases held evidence',async()=>{
     const submitted=await submit();expect(submitted.code).toBe(201);
