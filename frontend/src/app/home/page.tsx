@@ -495,10 +495,17 @@ export default function HomePage() {
         <LiveStrip streams={live} openStream={stream => router.push(`/live/${cleanId(stream)}`)} openAll={() => router.push('/live')}/>
         <HomeFeedNavigation tab={tab} onChange={setTab} />
         {user?.status === 'SUSPENDED' && (
-          <section aria-labelledby="home-suspension-title" className="border-b border-[var(--border)] px-4 py-7 sm:px-6 sm:py-8">
-            <h2 id="home-suspension-title" className="text-[25px] font-bold leading-tight tracking-tight text-[var(--text-primary)]">Your account has been suspended</h2>
-            <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">Your account is currently in read-only mode. You can browse VANTA, but you cannot post, repost, like, send messages or change your account while suspended. If you think we made a mistake, you can <Link href="/account/suspended" className="font-medium text-[var(--vanta-gold)] hover:underline">submit an appeal</Link>.</p>
-          </section>
+          <aside data-testid="home-suspension-notice" aria-labelledby="home-suspension-heading" className="mb-1 border-b border-[var(--border)] px-2 py-4 sm:px-3">
+            <h2 id="home-suspension-heading" className="max-w-[28rem] text-xl font-bold leading-tight text-[var(--text-primary)]">
+              Your account has been suspended
+            </h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
+              Your account is in read-only mode. You can browse VANTA, but cannot interact, publish content or change your account. If you believe this decision is incorrect, you can{' '}
+              <Link href="/account/suspended" className="font-medium text-[var(--active)] hover:underline focus-visible:underline">
+                submit an appeal
+              </Link>.
+            </p>
+          </aside>
         )}
         <button type="button" onClick={openPostModal} className="mb-4 hidden w-full items-center gap-3 rounded-lg border border-white/[.08] bg-[#0d0d0f] px-4 py-3 text-left text-sm text-[#666] transition hover:border-white/[.14] hover:bg-[#151517] hover:text-[#b8b8b8] "><Avatar src={user?.avatar || user?.avatarUrl || (user?.profile as any)?.avatar || (user?.profile as any)?.avatarUrl} alt={user?.username || 'You'} size="md"/><span className="flex-1">Share something with VANTA...</span><span className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[.08] text-[#b8b8b8]"><ImageIcon size={17}/></span></button>
         {!online && <div className="mb-4 flex items-center gap-2 rounded-lg border border-white/[.08] bg-[var(--surface)] px-3 py-2.5 text-xs text-[#b8b8b8]"><WifiOff size={14}/>You are offline. Some actions are unavailable.</div>}
