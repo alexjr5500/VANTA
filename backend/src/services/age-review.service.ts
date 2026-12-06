@@ -130,13 +130,14 @@ export async function submitAgeReview(req: AuthenticatedRequest, res: Response):
     res.status(201).json({ review: result });
   } catch { res.status(503).json({ error: 'Could not securely submit review. Try again.' }); }
 }
-export async function adminAgeReviews(_req: AuthenticatedRequest, res: Response): Promise<void> {
+export async function adminAgeReviews(req: AuthenticatedRequest, res: Response): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
   try {
-    if (!ageReviewEnabled()) { res.json({ enabled: false, evidenceCopyEnabled: ageEvidenceCopyEnabled(), reviews: [] }); return; }
+    const holdMonitoringAllowed = ['CEO', 'SUPER_ADMIN'].includes(req.user?.role || '');
+    if (!ageReviewEnabled()) { res.json({ enabled: false, evidenceCopyEnabled: ageEvidenceCopyEnabled(), holdMonitoringAllowed, reviews: [] }); return; }
     const now = new Date();
     const rows = await prisma.ageEligibilityReview.findMany({ where: { ...pending(now), user: activeUnderage(now) }, orderBy: { createdAt: 'asc' }, take: 100, select: { ...metadata, claimedDob: true, user: { select: { id: true, username: true } } } });
-    res.json({ enabled: ageReviewEnabled(), evidenceCopyEnabled: ageEvidenceCopyEnabled(), reviews: rows });
+    res.json({ enabled: ageReviewEnabled(), evidenceCopyEnabled: ageEvidenceCopyEnabled(), holdMonitoringAllowed, reviews: rows });
   } catch { res.status(503).json({ error: 'Review queue unavailable.' }); }
 }
 export async function adminAgeEvidence(req: AuthenticatedRequest, res: Response): Promise<void> {
