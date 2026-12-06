@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { apiGet, apiPost } from '@/lib/apiClient';
+import HeldEvidenceAccess from './HeldEvidenceAccess';
 
 type Review = { id: string; claimedDob: string; createdAt: string; expiresAt: string; user: { id: string; username: string } };
 type Evidence = { selfie: string; identityDocument: string };
@@ -11,6 +12,8 @@ export default function AgeReviewQueue({ token }: { token: string }) {
   const [enabled,setEnabled] = useState(false);
   const [copyEnabled,setCopyEnabled] = useState(false);
   const [holdAllowed,setHoldAllowed] = useState(false);
+  const [heldAccessEnabled,setHeldAccessEnabled] = useState(false);
+  const [openHold,setOpenHold] = useState<string|null>(null);
   const [holdQueue,setHoldQueue] = useState<HoldQueue|null>(null);
   const [holdError,setHoldError] = useState('');
   const [copyReviewId,setCopyReviewId] = useState('');
@@ -26,9 +29,9 @@ export default function AgeReviewQueue({ token }: { token: string }) {
   const refresh = useCallback(async () => {
     setError('');
     try {
-      const data = await apiGet<{enabled:boolean;evidenceCopyEnabled?:boolean;holdMonitoringAllowed?:boolean;reviews:Review[]}>('/api/admin/age-reviews',token,{skipCache:true});
-      setRows(data.reviews); setEnabled(data.enabled); setCopyEnabled(data.evidenceCopyEnabled===true); setHoldAllowed(data.holdMonitoringAllowed===true);
-    } catch { setRows([]); setEnabled(false); setCopyEnabled(false); setHoldAllowed(false); setError('Unable to load the age review queue. Verify your admin session and permissions.'); }
+      const data = await apiGet<{enabled:boolean;evidenceCopyEnabled?:boolean;holdMonitoringAllowed?:boolean;heldAccessEnabled?:boolean;reviews:Review[]}>('/api/admin/age-reviews',token,{skipCache:true});
+      setRows(data.reviews); setEnabled(data.enabled); setCopyEnabled(data.evidenceCopyEnabled===true); setHoldAllowed(data.holdMonitoringAllowed===true); setHeldAccessEnabled(data.heldAccessEnabled===true);
+    } catch { setRows([]); setEnabled(false); setCopyEnabled(false); setHoldAllowed(false); setHeldAccessEnabled(false); setOpenHold(null); setError('Unable to load the age review queue. Verify your admin session and permissions.'); }
   },[token]);
   useEffect(() => { void refresh(); },[refresh]);
   const refreshHolds=useCallback(async()=>{
@@ -91,6 +94,8 @@ export default function AgeReviewQueue({ token }: { token: string }) {
           <p>{hold.holdReason==='LEGAL_CLAIM'?'Legal claim':'Regulatory request'}</p>
           <p className="break-all">Review: {hold.id}</p><p className="break-all">Hold: {hold.holdReference}</p>
           {hold.holdOverdueNotifiedAt && <p>Audit reminder recorded {new Date(hold.holdOverdueNotifiedAt).toLocaleString()}</p>}
+          {heldAccessEnabled && <button type="button" className="underline" onClick={()=>setOpenHold(openHold===hold.id?null:hold.id)}>{openHold===hold.id?'Close custody access':'Custody access'}</button>}
+          {heldAccessEnabled && openHold===hold.id && <HeldEvidenceAccess key={hold.holdReference} token={token} reviewId={hold.id} reference={hold.holdReference} reason={hold.holdReason} />}
         </div>)}
       </>}
     </section>}
