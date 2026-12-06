@@ -6,6 +6,9 @@ on:
       - 'backend/scripts/age-review-android-qa.ts'
       - '.github/workflows/age-review-android-qa.yml'
       - 'android/**'
+      - 'Dockerfile.age-qa'
+      - 'scripts/start-hosted-age-qa.sh'
+      - 'scripts/age-review-android-fixture-smoke.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -55,6 +58,21 @@ jobs:
           for attempt in $(seq 1 90); do
             if curl --fail --silent http://127.0.0.1:3000/account/age-eligibility >/dev/null; then break; fi
             if ! kill -0 "$fixture" 2>/dev/null; then echo "Local QA server exited"; exit 1; fi
+            sleep 2
+          done
+          node scripts/age-review-android-fixture-smoke.mjs
+      - name: Exercise hosted gate and synthetic-only upload restrictions
+        env:
+          VANTA_HOSTED_AGE_QA: 'true'
+        run: |
+          set -euo pipefail
+          export VANTA_AGE_QA_ACCESS_CODE="$(openssl rand -hex 32)"
+          ./backend/node_modules/.bin/ts-node --project backend/tsconfig.json --transpile-only backend/scripts/age-review-android-qa.ts > /tmp/age-qa-hosted.log 2>&1 &
+          fixture=$!
+          trap 'kill "$fixture" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:3000/__health >/dev/null; then break; fi
+            if ! kill -0 "$fixture" 2>/dev/null; then echo "Hosted QA server exited"; exit 1; fi
             sleep 2
           done
           node scripts/age-review-android-fixture-smoke.mjs
