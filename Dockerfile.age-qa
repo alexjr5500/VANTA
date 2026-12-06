@@ -4,7 +4,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY . .
 RUN npm ci && npm --prefix backend install
 RUN cd backend && DATABASE_URL=postgresql://qa@127.0.0.1:5432/vanta_age_android_test npx --no-install prisma generate
-RUN NEXT_PUBLIC_API_URL=https://age-qa-https-qa.up.railway.app NEXT_PUBLIC_SOCKET_URL=https://age-qa-https-qa.up.railway.app NEXT_TELEMETRY_DISABLED=1 npm --prefix frontend run build
+RUN NEXT_PUBLIC_VANTA_SYNTHETIC_AGE_QA=true NEXT_PUBLIC_API_URL=https://age-qa-https-qa.up.railway.app NEXT_PUBLIC_SOCKET_URL=https://age-qa-https-qa.up.railway.app NEXT_TELEMETRY_DISABLED=1 npm --prefix frontend run build
 
 FROM postgres:18-bookworm
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
