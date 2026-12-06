@@ -4177,6 +4177,13 @@ model AgeEligibilityReview {
   reviewedAt       DateTime?
   createdAt        DateTime  @default(now())
   expiresAt        DateTime
+  // Restricted preservation copy; never returned by the ordinary review API.
+  holdReference    String?
+  holdReason       String?
+  holdPlacedBy     String?
+  holdReviewAt     DateTime?
+  heldSelfie       Bytes?
+  heldIdentityDocument Bytes?
 
   @@index([status, expiresAt])
 }
