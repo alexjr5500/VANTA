@@ -2602,13 +2602,55 @@ export class WalletService {
     if (!wallet) throw new Error('Wallet not found');
     const txns = await tx.walletTransaction.findMany({
       where: { userId, currency: { in: ["VANTA", "USD"] } },
-      select: { type: true, amount: true, currency: true, metadata: true, status: true },
+      select: { id: true, type: true, amount: true, currency: true, metadata: true, status: true },
     });
 
+    // An administrative reversal marks the original REVERSED and writes an
+    // opposite ledger movement. Count both, or the compensation is counted
+    // twice. Legacy unlinked REVERSED rows retain their historical treatment.
+    const byId = new Map(txns.map(t => [t.id, t]));
+    const compensated = new Set<string>();
+    const reversalParents = new Map<string, string>();
+    for (const t of txns) {
+      if (t.currency !== "VANTA" || ![TX_TYPES.ADMIN_CREDIT, TX_TYPES.ADMIN_DEBIT].includes(t.type as any)) continue;
+      if (t.status !== "COMPLETED" && t.status !== "REVERSED") continue;
+      const metadata = readWalletTransactionMetadata(t.metadata);
+      const originalId = metadata?.originalTransactionId;
+      if (originalId === undefined) continue;
+      const original = typeof originalId === 'string' ? byId.get(originalId) : undefined;
+      const delta = resolveWalletTransactionDelta(t);
+      const originalDelta = original ? resolveWalletTransactionDelta(original) : null;
+      if (!original || original.id === t.id || original.currency !== "VANTA" ||
+          original.status !== "REVERSED" || compensated.has(original.id) ||
+          delta === null || originalDelta === null || !Number.isSafeInteger(delta) ||
+          !Number.isSafeInteger(originalDelta) || delta === 0 || delta !== -originalDelta) {
+        throw new Error('Ambiguous wallet reversal evidence; manual reconciliation required');
+      }
+      compensated.add(original.id);
+      reversalParents.set(t.id, original.id);
+    }
+    // Reversal chains must terminate at an original movement. A reversed
+    // compensation must itself have an explicit successor.
+    const verified = new Set<string>();
+    for (const id of reversalParents.keys()) {
+      if (byId.get(id)?.status === "REVERSED" && !compensated.has(id)) {
+        throw new Error('Ambiguous wallet reversal evidence; manual reconciliation required');
+      }
+      const chain = new Set<string>();
+      let current: string | undefined = id;
+      while (current !== undefined && !verified.has(current)) {
+        if (chain.has(current)) throw new Error('Ambiguous wallet reversal evidence; manual reconciliation required');
+        chain.add(current);
+        current = reversalParents.get(current);
+      }
+      for (const member of chain) verified.add(member);
+    }
+
     const ledgerBalance = txns.reduce((sum, t) => {
-      // Reversed/failed rows are historical evidence, not current balance
-      // movements. Legacy rows without a status are retained for compatibility.
-      if (t.status && t.status !== "COMPLETED") return sum;
+      // Count linked original movements with their explicit compensation;
+      // exclude failed and legacy unlinked reversed rows.
+      if (t.status && t.status !== "COMPLETED" &&
+          !(t.status === "REVERSED" && compensated.has(t.id))) return sum;
       // USD-denominated earnings and legacy cash gift rows must never be
       // applied to the VANTA Coin balance.
       if (t.currency === "USD" || isLegacyCashGiftCredit(t)) return sum;

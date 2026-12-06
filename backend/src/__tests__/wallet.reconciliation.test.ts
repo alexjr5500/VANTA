@@ -103,6 +103,53 @@ describe('WalletService.reconcileWallet', () => {
     expect(result.ledgerBalance).toBe(-20);
   });
 
+  test.each([
+    ['PURCHASE', 'ADMIN_DEBIT'],
+    ['GIFT_SENT', 'ADMIN_CREDIT'],
+  ])('counts original %s and compensating %s exactly once', async (sourceType, reversalType) => {
+    (prisma.walletTransaction.findMany as jest.Mock).mockResolvedValue([
+      { id: 'base', type: 'PURCHASE', amount: 1000, currency: 'VANTA', status: 'COMPLETED' },
+      { id: 'source', type: sourceType, amount: 200, currency: 'VANTA', status: 'REVERSED' },
+      { id: 'reversal', type: reversalType, amount: 200, currency: 'VANTA', status: 'COMPLETED', metadata: JSON.stringify({ originalTransactionId: 'source' }) },
+    ]);
+    const result = await walletService.reconcileWallet('user1');
+    expect(result.ledgerBalance).toBe(1000);
+    expect(result.status).toBe('MATCH');
+  });
+
+  test('handles a reversal that was itself reversed', async () => {
+    (prisma.walletTransaction.findMany as jest.Mock).mockResolvedValue([
+      { id: 'source', type: 'PURCHASE', amount: 1000, currency: 'VANTA', status: 'REVERSED' },
+      { id: 'first', type: 'ADMIN_DEBIT', amount: 1000, currency: 'VANTA', status: 'REVERSED', metadata: JSON.stringify({ originalTransactionId: 'source' }) },
+      { id: 'second', type: 'ADMIN_CREDIT', amount: 1000, currency: 'VANTA', status: 'COMPLETED', metadata: JSON.stringify({ originalTransactionId: 'first' }) },
+    ]);
+    const result = await walletService.reconcileWallet('user1');
+    expect(result.status).toBe('MATCH');
+    expect(result.ledgerBalance).toBe(1000);
+  });
+
+  test.each(['missing', 'wrongAmount', 'duplicate', 'wrongStatus'])('rejects ambiguous reversal evidence: %s', async kind => {
+    const source = { id: 'source', type: 'PURCHASE', amount: 200, currency: 'VANTA', status: kind === 'wrongStatus' ? 'COMPLETED' : 'REVERSED' };
+    const reversal = { id: 'reversal', type: 'ADMIN_DEBIT', amount: kind === 'wrongAmount' ? 199 : 200, currency: 'VANTA', status: 'COMPLETED', metadata: JSON.stringify({ originalTransactionId: 'source' }) };
+    (prisma.walletTransaction.findMany as jest.Mock).mockResolvedValue([
+      ...(kind === 'missing' ? [] : [source]), reversal,
+      ...(kind === 'duplicate' ? [{ ...reversal, id: 'duplicate' }] : []),
+    ]);
+    await expect(walletService.reconcileWallet('user1')).rejects.toThrow('Ambiguous wallet reversal evidence');
+    expect(prisma.walletReconciliationLog.create).not.toHaveBeenCalled();
+    expect(prisma.wallet.updateMany).not.toHaveBeenCalled();
+  });
+
+  test.each(['cycle', 'incomplete'])('rejects %s reversal chains', async kind => {
+    const first = { id: 'first', type: 'ADMIN_DEBIT', amount: 200, currency: 'VANTA', status: 'REVERSED', metadata: JSON.stringify({ originalTransactionId: 'source' }) };
+    const source = kind === 'cycle'
+      ? { id: 'source', type: 'ADMIN_CREDIT', amount: 200, currency: 'VANTA', status: 'REVERSED', metadata: JSON.stringify({ originalTransactionId: 'first' }) }
+      : { id: 'source', type: 'PURCHASE', amount: 200, currency: 'VANTA', status: 'REVERSED' };
+    (prisma.walletTransaction.findMany as jest.Mock).mockResolvedValue([source, first]);
+    await expect(walletService.reconcileWallet('user1')).rejects.toThrow('Ambiguous wallet reversal evidence');
+    expect(prisma.walletReconciliationLog.create).not.toHaveBeenCalled();
+  });
+
   test('reports DISCREPANCY, audits it, and never mutates the stored balance', async () => {
     (prisma.walletTransaction.findMany as jest.Mock).mockResolvedValue([
       { type: 'PURCHASE', amount: 500 },
