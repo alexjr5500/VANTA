@@ -28,3 +28,9 @@ PR #415 excludes the entire AgeEligibilityReview table data from logical backups
 - Explicit production activation and rollback approval; verify enabled status using synthetic cases only. Never collect real documents for QA.
 
 If any gate fails, keep VANTA_AGE_REVIEW_ENABLED=false. Preserve existing age restrictions and offer the published privacy-support contact without soliciting documents.
+
+## Preservation implementation candidate
+
+The candidate migration keeps a separately encrypted preservation copy in the same backup-excluded age-review table. Senior CEO/SUPER_ADMIN roles with verified admin MFA and verification permission can place a hold for a legal claim or regulatory request using the dedicated endpoint. The system generates an opaque reference and a 30-day review date; that date is an operational review deadline, not permission to automatically destroy held material. Release requires another authorized senior administrator, the exact reference and confirmation. Both actions append tamper-evident audit events. Ordinary review APIs never select the held columns; ordinary review decisions and expiry erase the active evidence, not the preserved copy. Anonymization removes the ordinary evidence while retaining the held row; the database refuses deletion of a held row. Release removes the preservation copy and deletes the remaining review if the account was anonymized. Resubmission is blocked while a hold exists to avoid overwriting the preserved case. An approved reviewer may still complete an existing valid review.
+
+This is a candidate, not an approved legal procedure. Outstanding: designated custodian approval, a secure evidence-copy delivery/custodian access mechanism, an overdue-hold review queue and independent operational acceptance. Ensure database administrator access is appropriately restricted; the deletion trigger does not constrain privileged DDL/TRUNCATE or physical backup retention.
