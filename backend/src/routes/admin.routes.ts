@@ -1,6 +1,6 @@
 import { setContentSensitivity } from '../controllers/sensitive-content.controller';
 import { Router } from 'express';
-import { adminAgeReviews, adminAgeEvidence, decideAgeReview, placeAgeEvidenceHold, releaseAgeEvidenceHold } from '../services/age-review.service';
+import { adminAgeReviews, adminAgeEvidence, decideAgeReview, placeAgeEvidenceHold, releaseAgeEvidenceHold, adminAgeEvidenceCopy } from '../services/age-review.service';
 import { getWiseSandboxPayoutQuote,wiseSandboxEnabled } from '../services/wise-payout-quote.service';
 import { financeLimits } from '../services/finance-admission.service';
 import { paystackMode } from '../services/paystack-provider.service';
@@ -270,6 +270,7 @@ router.post('/age-reviews/:id/evidence', requirePermission(Permission.MANAGE_VER
 router.post('/age-reviews/:id/decision', requirePermission(Permission.MANAGE_VERIFICATION), rateLimiter.createLimiter({ windowMs: 60_000, max: 10, failClosed: true, message: 'Try again later.' }), decideAgeReview);
 router.post('/age-reviews/:id/hold', requireRole(Role.CEO, Role.SUPER_ADMIN), requirePermission(Permission.MANAGE_VERIFICATION), rateLimiter.createLimiter({ windowMs: 60_000, max: 5, failClosed: true, message: 'Try again later.' }), placeAgeEvidenceHold);
 router.post('/age-reviews/:id/hold/release', requireRole(Role.CEO, Role.SUPER_ADMIN), requirePermission(Permission.MANAGE_VERIFICATION), rateLimiter.createLimiter({ windowMs: 60_000, max: 5, failClosed: true, message: 'Try again later.' }), releaseAgeEvidenceHold);
+router.post('/age-reviews/:id/evidence-copy', requireRole(Role.CEO, Role.SUPER_ADMIN), requirePermission(Permission.MANAGE_VERIFICATION), rateLimiter.createLimiter({ windowMs: 60_000, max: 5, failClosed: true, message: 'Try again later.' }), adminAgeEvidenceCopy);
 router.get('/appeals', requirePermission(Permission.VIEW_REPORTS), getAppeals);
 router.get('/appeals/user/:userId', requirePermission(Permission.VIEW_REPORTS), getAppealsForUser);
 router.post('/appeals/:appealId/under-review', requirePermission(Permission.RESOLVE_REPORTS), reviewAppealStatus);
