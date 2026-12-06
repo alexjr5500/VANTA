@@ -14,9 +14,10 @@ In a separate terminal from repo root:
 
 ```sh
 npm ci
-(cd backend && npx prisma generate)
+npm --prefix backend install
+(cd backend && DATABASE_URL=postgresql://qa:qa-local-only@127.0.0.1:5432/vanta_age_android_test npx --no-install prisma generate)
 NEXT_PUBLIC_API_URL=http://127.0.0.1:5000 NEXT_PUBLIC_SOCKET_URL=http://127.0.0.1:5000 npm --prefix frontend run build
-VANTA_LOCAL_AGE_QA=true VANTA_AGE_QA_DATABASE_URL=postgresql://qa:qa-local-only@127.0.0.1:5432/vanta_age_android_test ./node_modules/.bin/ts-node --project backend/tsconfig.json --transpile-only backend/scripts/age-review-android-qa.ts
+VANTA_LOCAL_AGE_QA=true VANTA_AGE_QA_DATABASE_URL=postgresql://qa:qa-local-only@127.0.0.1:5432/vanta_age_android_test ./backend/node_modules/.bin/ts-node --project backend/tsconfig.json --transpile-only backend/scripts/age-review-android-qa.ts
 ```
 
 Fixture server uses actual age-review service and auth middleware, a disposable PostgreSQL schema and fresh random JWT/evidence keys. It does not start the complete production API, sockets, external providers or all production middleware. Synthetic MFA is seeded for authorized test reviewers. The launcher exposes only ephemeral local test sessions; never expose it through a tunnel, proxy or LAN. Two labeled geometric images are written to qa-age-android-images. They are not government documents. A separate CI smoke test verifies actual submission, ownership, approval and rejection without a physical device. Restart the fixture for new synthetic accounts if needed.
