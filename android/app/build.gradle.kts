@@ -23,6 +23,8 @@ val releaseVersionCode = providers.gradleProperty("vantaReleaseVersionCode")
 // Set with -PvantaDebugOrigin=https://<preview>-vanta-73db.vercel.app
 // or VANTA_DEBUG_ORIGIN. Do not trust arbitrary preview owners: the WebView
 // exposes first-party Android bridges to its configured origin.
+val ageReviewLocalQa = providers.gradleProperty("vantaAgeReviewLocalQa").orNull == "true"
+require(!ageReviewLocalQa || gradle.startParameter.taskNames.all { !it.contains("release", ignoreCase = true) }) { "Local age QA cannot build a release" }
 val vantaDebugOrigin = providers.gradleProperty("vantaDebugOrigin")
     .orElse(providers.environmentVariable("VANTA_DEBUG_ORIGIN"))
     .orNull
@@ -95,6 +97,8 @@ android {
         targetSdk = 36
         versionCode = releaseVersionCode
         versionName = "0.1.$releaseVersionCode"
+        manifestPlaceholders["vantaCleartext"] = "false"
+        buildConfigField("boolean", "AGE_REVIEW_LOCAL_QA", "false")
         buildConfigField("String", "VANTA_ORIGIN", "\"https://vanta-nu.vercel.app\"")
     }
 
@@ -111,7 +115,14 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
-            if (vantaDebugOrigin != null) {
+            if (ageReviewLocalQa) {
+                require(vantaDebugOrigin == null) { "Local QA and preview origin are mutually exclusive" }
+                applicationIdSuffix = ".ageqa"
+                versionNameSuffix = "-ageqa"
+                manifestPlaceholders["vantaCleartext"] = "true"
+                buildConfigField("boolean", "AGE_REVIEW_LOCAL_QA", "true")
+                buildConfigField("String", "VANTA_ORIGIN", "\"http://127.0.0.1:3000\"")
+            } else if (vantaDebugOrigin != null) {
                 buildConfigField("String", "VANTA_ORIGIN", "\"$vantaDebugOrigin\"")
             }
         }
