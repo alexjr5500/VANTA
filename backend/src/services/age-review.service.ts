@@ -10,6 +10,7 @@ import { adultBirthDateCutoff, ageEligibility, parseBirthDate } from '../securit
 const MAX_BYTES = 5 * 1024 * 1024;
 const RETENTION_MS = 7 * 86400_000;
 const RETRY_MS = 86400_000;
+const clearCopy = { copyRequestId: null, copySessionId: null, copyExpiresAt: null, copyApprovedBy: null } as const;
 const metadata = { id: true, status: true, createdAt: true, expiresAt: true, reviewedAt: true } as const;
 // Date eligibility is calculated by UTC calendar day, including old records
 // whose stored timestamp was not normalized to midnight.
@@ -72,7 +73,8 @@ export async function sweepAgeReviews(): Promise<void> {
   await prisma.$executeRaw`
     UPDATE "AgeEligibilityReview" AS r
     SET "status" = 'EXPIRED', "selfie" = NULL,
-        "identityDocument" = NULL, "viewedBy" = NULL
+        "identityDocument" = NULL, "viewedBy" = NULL,
+        "copyRequestId" = NULL, "copySessionId" = NULL, "copyExpiresAt" = NULL, "copyApprovedBy" = NULL
     FROM "User" AS u
     WHERE r."userId" = u."id" AND r."status" = 'PENDING'
       AND (r."expiresAt" <= ${now}
@@ -177,7 +179,7 @@ export async function decideAgeReview(req: AuthenticatedRequest, res: Response):
       const dob = decision === 'APPROVED' ? verifiedAdultDob(row.claimedDob, req.body?.verifiedDob) : null;
       if (decision === 'APPROVED' && !dob) return false;
       const now = new Date();
-      const updated = await tx.ageEligibilityReview.updateMany({ where: { id: row.id, ...pending(now), viewedBy: actor, selfie: { not: null }, identityDocument: { not: null } }, data: { status: decision, reviewedBy: actor, reviewedAt: now, selfie: null, identityDocument: null, viewedBy: null } });
+      const updated = await tx.ageEligibilityReview.updateMany({ where: { id: row.id, ...pending(now), viewedBy: actor, selfie: { not: null }, identityDocument: { not: null } }, data: { status: decision, reviewedBy: actor, reviewedAt: now, selfie: null, identityDocument: null, viewedBy: null, ...clearCopy } });
       if (updated.count !== 1) return false;
       if (dob) {
         const birthday = dob.toISOString().slice(5, 10);
@@ -252,4 +254,112 @@ export async function releaseAgeEvidenceHold(req: AuthenticatedRequest, res: Res
     if (!released) { res.status(409).json({ error: 'Preservation changed or independent release is required.' }); return; }
     res.json({ released: true });
   } catch { res.status(503).json({ error: 'Release unavailable.' }); }
+}
+
+/** Owner evidence delivery is separate from ordinary review and preservation.
+ * A request is tied to the authenticated session, approved by a senior MFA
+ * reviewer after independent identity/ownership checks, then consumed once.
+ * No URL, bearer grant, saved plaintext, or held evidence is returned.
+ */
+export function ageEvidenceCopyEnabled(): boolean {
+  return process.env.VANTA_AGE_EVIDENCE_COPY_ENABLED === 'true' && !!evidenceKey();
+}
+const copyWindowMs = 10 * 60_000;
+function privateCopyResponse(res: Response): void {
+  res.setHeader('Cache-Control', 'no-store, private, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+}
+export async function ownerAgeEvidenceCopy(req: AuthenticatedRequest, res: Response): Promise<void> {
+  privateCopyResponse(res);
+  const key = evidenceKey();
+  if (!ageEvidenceCopyEnabled() || !key) { res.status(503).json({ error: 'Secure evidence copy unavailable.' }); return; }
+  const { userId, sessionId } = req.user!;
+  const action = req.body?.action;
+  if (!['request','status','redeem','cancel'].includes(action)) { res.status(400).json({ error: 'Invalid evidence-copy action.' }); return; }
+  try {
+    const result = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+      // Lock the evidence row as well: the expiry sweep does not lock User.
+      await tx.$queryRaw`SELECT id FROM "AgeEligibilityReview" WHERE "userId" = ${userId} FOR UPDATE`;
+      const now = new Date();
+      const row = await tx.ageEligibilityReview.findUnique({ where: { userId }, select: {
+        id: true, status: true, expiresAt: true, originalDob: true, selfie: true, identityDocument: true,
+        copyRequestId: true, copySessionId: true, copyExpiresAt: true, copyApprovedBy: true,
+        user: { select: { status: true, dateOfBirth: true } },
+      } });
+      const session = await tx.session.findFirst({ where: { id: sessionId, userId, expiresAt: { gt: now } }, select: { id: true } });
+      if (!session || !row || row.user.status !== 'ACTIVE' || row.status !== 'PENDING' ||
+          row.expiresAt <= now || !row.selfie || !row.identityDocument ||
+          row.user.dateOfBirth?.getTime() !== row.originalDob.getTime() || ageEligibility(row.originalDob, now) !== 'underage') return null;
+      const live = !!row.copyRequestId && !!row.copyExpiresAt && row.copyExpiresAt > now;
+      const own = live && row.copySessionId === sessionId;
+      if (action === 'request') {
+        if (own) return { requestId: row.copyRequestId, expiresAt: row.copyExpiresAt, approved: !!row.copyApprovedBy };
+        if (live) return null;
+        const requestId = randomUUID();
+        const expiresAt = new Date(Math.min(now.getTime() + copyWindowMs, row.expiresAt.getTime()));
+        await tx.ageEligibilityReview.updateMany({ where: { id: row.id }, data: { copyRequestId: requestId, copySessionId: sessionId, copyExpiresAt: expiresAt, copyApprovedBy: null } });
+        await appendAuditLog(tx, { userId, action: 'AGE_EVIDENCE_COPY_REQUESTED', metadata: { reviewId: row.id, requestId } });
+        return { requestId, expiresAt, approved: false };
+      }
+      if (action === 'status') return own ? { requestId: row.copyRequestId, expiresAt: row.copyExpiresAt, approved: !!row.copyApprovedBy } : { requestId: null, approved: false };
+      if (!own || req.body?.requestId !== row.copyRequestId) return null;
+      if (action === 'cancel') {
+        await tx.ageEligibilityReview.updateMany({ where: { id: row.id }, data: clearCopy });
+        await appendAuditLog(tx, { userId, action: 'AGE_EVIDENCE_COPY_CANCELLED', metadata: { reviewId: row.id, requestId: row.copyRequestId } });
+        return { cancelled: true };
+      }
+      if (!row.copyApprovedBy) return null;
+      const selfie = decryptAgeEvidence(row.selfie, key, row.id + ':selfie').toString('base64');
+      const identityDocument = decryptAgeEvidence(row.identityDocument, key, row.id + ':id').toString('base64');
+      // Consume before delivery. If the response is lost, require a new approval.
+      await tx.ageEligibilityReview.updateMany({ where: { id: row.id }, data: clearCopy });
+      await appendAuditLog(tx, { userId, action: 'AGE_EVIDENCE_COPY_DELIVERED', metadata: { reviewId: row.id, requestId: row.copyRequestId } });
+      return { selfie, identityDocument };
+    });
+    if (!result) { res.status(409).json({ error: 'Evidence or authorization unavailable.' }); return; }
+    res.json(result);
+  } catch { res.status(503).json({ error: 'Secure evidence copy unavailable.' }); }
+}
+
+export async function adminAgeEvidenceCopy(req: AuthenticatedRequest, res: Response): Promise<void> {
+  privateCopyResponse(res);
+  if (!ageEvidenceCopyEnabled()) { res.status(503).json({ error: 'Secure evidence copy unavailable.' }); return; }
+  const actor = req.user!.userId;
+  const { action, requestId, confirmed } = req.body || {};
+  if (!['approve','revoke'].includes(action) || typeof requestId !== 'string' || confirmed !== true) {
+    res.status(400).json({ error: 'Confirm the verified recipient or revocation.' }); return;
+  }
+  try {
+    const result = await prisma.$transaction(async tx => {
+      const target = await tx.ageEligibilityReview.findUnique({ where: { id: req.params.id }, select: { userId: true } });
+      if (!target || target.userId === actor) return false;
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${target.userId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "AgeEligibilityReview" WHERE id = ${req.params.id} FOR UPDATE`;
+      const now = new Date();
+      const row = await tx.ageEligibilityReview.findUnique({ where: { id: req.params.id }, select: {
+        id: true, userId: true, status: true, originalDob: true, expiresAt: true, copyRequestId: true,
+        copySessionId: true, copyExpiresAt: true, copyApprovedBy: true,
+        user: { select: { status: true, dateOfBirth: true } },
+      } });
+      if (!row || row.copyRequestId !== requestId) return false;
+      if (action === 'approve') {
+        if (row.copyApprovedBy || !row.copySessionId || !row.copyExpiresAt || row.copyExpiresAt <= now ||
+            row.status !== 'PENDING' || row.expiresAt <= now || row.user.status !== 'ACTIVE' ||
+            row.user.dateOfBirth?.getTime() !== row.originalDob.getTime() || ageEligibility(row.originalDob, now) !== 'underage') return false;
+        const session = await tx.session.findFirst({ where: { id: row.copySessionId, userId: row.userId, expiresAt: { gt: now } }, select: { id: true } });
+        if (!session) return false;
+      }
+      const changed = await tx.ageEligibilityReview.updateMany({
+        where: { id: row.id, copyRequestId: requestId, ...(action === 'approve' ? { selfie: { not: null }, identityDocument: { not: null } } : {}) },
+        data: action === 'approve' ? { copyApprovedBy: actor } : clearCopy,
+      });
+      if (changed.count !== 1) return false;
+      await appendAuditLog(tx, { userId: actor, action: action === 'approve' ? 'AGE_EVIDENCE_COPY_APPROVED' : 'AGE_EVIDENCE_COPY_REVOKED', metadata: { reviewId: row.id, requestId } });
+      return true;
+    });
+    if (!result) { res.status(409).json({ error: 'Evidence-copy request unavailable.' }); return; }
+    res.json({ success: true });
+  } catch { res.status(503).json({ error: 'Evidence-copy authorization unavailable.' }); }
 }
