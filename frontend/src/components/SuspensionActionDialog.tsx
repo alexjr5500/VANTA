@@ -41,8 +41,8 @@ export default function SuspensionActionDialog() {
   return (
     <dialog ref={dialog} aria-labelledby="suspension-action-title" aria-describedby="suspension-action-copy"
       onCancel={() => setOpen(false)} onClose={() => setOpen(false)}
-      className="m-auto max-h-[calc(100dvh_-_32px)] w-[82%] max-w-[420px] overflow-y-auto rounded-[28px] border-0 bg-[var(--surface)] px-6 pb-5 pt-6 text-[var(--text-primary)] shadow-none backdrop:bg-black/70">
-      <h2 id="suspension-action-title" className="text-base font-semibold">Suspended</h2>
+      className="m-auto max-h-[calc(100dvh_-_32px)] w-[82%] max-w-[400px] overflow-y-auto rounded-[32px] border-0 bg-[var(--surface)] px-6 pb-5 pt-6 text-[var(--text-primary)] shadow-none backdrop:bg-black/70">
+      <h2 id="suspension-action-title" className="text-base font-bold">Suspended</h2>
       <p id="suspension-action-copy" className="mt-4 text-sm leading-relaxed text-[var(--text-secondary)]">Your account{user?.username ? ` (@${user.username})` : ''} is currently suspended. You can browse VANTA, but cannot perform this action. For more information, view the notice or submit an appeal.</p>
       <div className="mt-6 flex flex-wrap justify-end gap-2">
         <button type="button" autoFocus onClick={() => setOpen(false)} className="min-h-11 rounded-lg px-3 text-sm font-semibold">Dismiss</button>

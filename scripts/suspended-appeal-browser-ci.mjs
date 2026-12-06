@@ -85,12 +85,17 @@ try {
   await until(() => evaluate('Boolean(document.querySelector("[data-vanta-suspension-notice]"))'), 'inline suspension notice');
   // Simulate the Android edge-to-edge status-bar inset without modifying native chrome.
   await evaluate('document.documentElement.classList.add("vanta-native-global-edge");document.documentElement.style.setProperty("--vanta-edge-safe-top","28px")');
+  // The story tray animates its padding over 300ms; measure after the actual
+  // simulated native inset has propagated and the transition has settled.
+  await until(() => evaluate('parseFloat(getComputedStyle(document.querySelector(".vanta-story-tray")).paddingTop) >= 31'), 'story tray native inset applied');
+  await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
   const homeReport = await evaluate(`(() => {
     const notice = document.querySelector('[data-vanta-suspension-notice]');
     const filters = document.querySelector('nav[aria-label="Feed filters"]');
     const story = document.querySelector('.vanta-story-tray');
     return { noticeTop: notice.getBoundingClientRect().top, filtersBottom: filters.getBoundingClientRect().bottom, storyTop: story.getBoundingClientRect().top, storyContentTop: story.firstElementChild.getBoundingClientRect().top, count: document.querySelectorAll('[data-vanta-suspension-notice]').length, inFeed: Boolean(notice.closest('[data-vanta-page="home"]')) };
   })()`);
+  console.log('SUSPENDED_HOME_GEOMETRY ' + JSON.stringify(homeReport));
   assert.equal(homeReport.count, 1);
   assert.ok(homeReport.inFeed && homeReport.noticeTop >= homeReport.filtersBottom - 1, 'notice must sit below feed filters');
   assert.ok(homeReport.storyContentTop >= 28 && homeReport.noticeTop >= 28, 'status bar inset');
