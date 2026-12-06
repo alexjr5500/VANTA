@@ -111,7 +111,11 @@ async function main(){
       res.setHeader('X-Content-Type-Options','nosniff');
       res.setHeader('Referrer-Policy','no-referrer');
       res.setHeader('X-Frame-Options','DENY');
-      if(req.url==='/__health'&&req.method==='GET'){res.end('ok');return;}
+      res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'");
+      if(req.url==='/__health'&&req.method==='GET'){
+        try{const ready=await fetch('http://127.0.0.1:3001/account/age-eligibility',{signal:AbortSignal.timeout(3000)});res.statusCode=ready.ok?200:503;}catch{res.statusCode=503;}
+        res.end(res.statusCode===200?'ok':'starting');return;
+      }
       if(req.headers.host!==new URL(origin).host){res.writeHead(403);res.end('Wrong QA origin');return;}
       if(req.method!=='GET'&&req.method!=='HEAD'&&req.headers.origin!==origin){res.writeHead(403);res.end('Wrong request origin');return;}
       if(req.url==='/__qa_login'&&req.method==='POST'){
@@ -138,6 +142,16 @@ async function main(){
       }
     }
     if(req.url==='/'||req.url==='/__age_qa'){
+      if(hosted){
+        for(const [name,a] of Object.entries(accounts)){
+          const id='qa-'+name, sessionId='session-'+id;
+          const current=await prisma.session.findUnique({where:{id:sessionId},select:{expiresAt:true}});
+          if(current&&current.expiresAt.getTime()-Date.now()<5*60_000){
+            const token=jwt.sign({userId:id,sessionId,type:'access'},process.env.JWT_SECRET!,{expiresIn:'2h'});
+            await prisma.session.update({where:{id:sessionId},data:{token,expiresAt:new Date(Date.now()+7200000),adminTwoFactorVerifiedAt:a.user.role==='USER'?null:new Date()}});a.token=token;
+          }
+        }
+      }
       res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('Cache-Control','no-store');
       res.end('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>VANTA isolated age QA</title><h1>VANTA synthetic QA only</h1><p>Never submit real identity documents. Use the two marked fixture PNGs.</p>'+ (hosted?'<p><a href="/__qa_image/selfie" download>Download synthetic selfie</a> · <a href="/__qa_image/id" download>Download synthetic ID</a></p>':'') + '<div id="accounts"></div><script>const accounts='+JSON.stringify(accounts).replace(/</g,'\\u003c')+';for(const [name,a] of Object.entries(accounts)){const b=document.createElement("button");b.textContent="Open "+name;b.style.cssText="display:block;margin:16px;padding:12px";b.onclick=()=>{localStorage.clear();sessionStorage.clear();localStorage.setItem("vanta_token",a.token);localStorage.setItem("vanta_user",JSON.stringify(a.user));location.replace(a.user.role==="USER"?"/account/age-eligibility":"/admin/compliance")};document.getElementById("accounts").append(b)}</script>');
       return;
@@ -145,7 +159,7 @@ async function main(){
     const port=hosted&&req.url?.startsWith('/api/')?5000:3001;
     const upstream=request({hostname:'127.0.0.1',port,path:req.url,method:req.method,headers:{...req.headers,host:'127.0.0.1:'+port,cookie:''}},reply=>{
       const headers={...reply.headers};
-      if(hosted){headers['cache-control']='no-store, private, max-age=0';delete headers['set-cookie'];}
+      if(hosted){headers['cache-control']='no-store, private, max-age=0';delete headers['set-cookie'];delete headers['content-security-policy'];}
       res.writeHead(reply.statusCode||502,headers);reply.pipe(res);
     });
     upstream.on('error',()=>{res.writeHead(502);res.end('QA frontend not ready');});req.pipe(upstream);
