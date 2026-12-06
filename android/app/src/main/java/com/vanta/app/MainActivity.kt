@@ -358,9 +358,12 @@ class MainActivity : Activity() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                     if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA) {
                         val uri = request.url
-                        if (uri.scheme in setOf("http", "https") &&
-                            !(uri.scheme == "http" && uri.host == "127.0.0.1" &&
-                                uri.port in setOf(3000, 5000) && uri.userInfo == null)) {
+                        val allowed = if (BuildConfig.AGE_REVIEW_HOSTED_QA) {
+                            uri.scheme == "https" && uri.host in VANTA_HOSTS && (uri.port == -1 || uri.port == 443) && uri.userInfo == null
+                        } else {
+                            uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port in setOf(3000, 5000) && uri.userInfo == null
+                        }
+                        if (uri.scheme in setOf("http", "https") && !allowed) {
                             return WebResourceResponse("text/plain", "utf-8", 403, "Blocked QA request", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
                         }
                     }
@@ -973,7 +976,7 @@ class MainActivity : Activity() {
     private fun isTrustedPage(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
         val uri = Uri.parse(url)
-        if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA) return uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port == 3000 && uri.userInfo == null
+        if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA && !BuildConfig.AGE_REVIEW_HOSTED_QA) return uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port == 3000 && uri.userInfo == null
         return uri.scheme == "https" && uri.host in VANTA_HOSTS && uri.userInfo == null && (uri.port == -1 || uri.port == 443)
     }
 
