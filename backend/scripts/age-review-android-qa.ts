@@ -1,6 +1,7 @@
 // Local-only disposable Android QA fixture. Never start against a production DB.
-import { existsSync, readFileSync, mkdirSync } from 'fs';
+import { existsSync, readFileSync, mkdirSync, mkdtempSync, rmSync } from 'fs';
 import { resolve } from 'path';
+import { tmpdir } from 'os';
 import { randomBytes, randomUUID, createHash, timingSafeEqual } from 'crypto';
 import { Pool } from 'pg';
 import express from 'express';
@@ -71,7 +72,9 @@ async function main(){
     await pool.query('INSERT INTO "Session"(id,"userId",token,"expiresAt","adminTwoFactorVerifiedAt") VALUES ($1,$2,$3,$4,$5)',[sessionId,id,token,new Date(Date.now()+7200000),mfa?new Date():null]);
   }
   startupStage='synthetic images';
-  const fixtureDir=resolve(root,'qa-age-android-images');mkdirSync(fixtureDir,{recursive:true});
+  const fixtureDir=hosted?mkdtempSync(resolve(tmpdir(),'vanta-age-qa-images-')):resolve(root,'qa-age-android-images');
+  if(!hosted)mkdirSync(fixtureDir,{recursive:true,mode:0o700});
+  if(hosted)process.once('exit',()=>{try{rmSync(fixtureDir,{recursive:true,force:true});}catch{/* disposable container */}});
   for(const [name,width,height,background] of [['synthetic-selfie',320,320,'#225588'],['synthetic-id',480,320,'#ddddaa']] as const){
     const svg=Buffer.from('<svg width="'+width+'" height="'+height+'"><text x="12" y="45" font-size="20" fill="black">SYNTHETIC QA ONLY</text></svg>');
     await sharp({create:{width,height,channels:3,background}}).composite([{input:svg}]).png().toFile(resolve(fixtureDir,name+'.png'));
