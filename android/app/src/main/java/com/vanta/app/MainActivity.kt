@@ -356,6 +356,14 @@ class MainActivity : Activity() {
                 }
 
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                    if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA) {
+                        val uri = request.url
+                        if (uri.scheme in setOf("http", "https") &&
+                            !(uri.scheme == "http" && uri.host == "127.0.0.1" &&
+                                uri.port in setOf(3000, 5000) && uri.userInfo == null)) {
+                            return WebResourceResponse("text/plain", "utf-8", 403, "Blocked QA request", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+                        }
+                    }
                     // Ordinary assets and API calls never need MediaStore permission
                     // checks or initialization of the native gallery.
                     if (!NativeStatusGallery.isGalleryPath(request.url.path)) return null
@@ -370,6 +378,7 @@ class MainActivity : Activity() {
                     val uri = request.url
                     if (isTrustedPage(uri.toString())) return false
 
+                    if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA) return true
                     if (uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null) {
                         openExternalWebsite(uri)
                     }
@@ -963,6 +972,7 @@ class MainActivity : Activity() {
     private fun isTrustedPage(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
         val uri = Uri.parse(url)
+        if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA) return uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port == 3000 && uri.userInfo == null
         return uri.scheme == "https" && uri.host in VANTA_HOSTS && uri.userInfo == null && (uri.port == -1 || uri.port == 443)
     }
 
