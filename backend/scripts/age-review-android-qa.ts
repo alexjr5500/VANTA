@@ -10,6 +10,7 @@ import sharp from 'sharp';
 import { createServer, request } from 'http';
 import { spawn } from 'child_process';
 
+let startupStage='configuration';
 async function main(){
   const root=resolve(__dirname,'../..');
   const hosted=process.env.VANTA_HOSTED_AGE_QA==='true';
@@ -26,6 +27,7 @@ async function main(){
   const url=new URL(raw);
   if(!['postgresql:','postgres:'].includes(url.protocol)||url.hostname!=='127.0.0.1'||url.pathname!=='/vanta_age_android_test'||url.search||url.hash)throw Error('Refusing nonlocal or non-QA database');
   const schema='age_android_'+randomUUID().replace(/-/g,'');
+  startupStage='disposable database';
   const admin=new Pool({connectionString:raw,max:1});
   await admin.query('CREATE SCHEMA "'+schema+'"');
   const pool=new Pool({connectionString:raw,max:2,options:'-c search_path='+schema});
@@ -38,11 +40,13 @@ async function main(){
   process.env.VANTA_AGE_EVIDENCE_COPY_ENABLED='true';
   process.env.VANTA_AGE_HELD_ACCESS_ENABLED='true';
   process.env.NODE_ENV='test';
+  startupStage='backend imports';
   const {prisma}=require('../src/prisma') as typeof import('../src/prisma');
   const {authenticate,requireAdminTwoFactorVerified,requireRole,requirePermission}=require('../src/security/authMiddleware') as typeof import('../src/security/authMiddleware');
   const {Role,Permission}=require('../src/security/rbac') as typeof import('../src/security/rbac');
   const service=require('../src/services/age-review.service') as typeof import('../src/services/age-review.service');
   const {ageEligibility}=require('../src/security/ageEligibility') as typeof import('../src/security/ageEligibility');
+    startupStage='schema migrations';
     await pool.query(`
       CREATE TABLE "User"(id text PRIMARY KEY,username text NOT NULL,status text NOT NULL,role text NOT NULL,"dateOfBirth" timestamp,age int,"suspendedAt" timestamp,"suspendedUntil" timestamp,"updatedAt" timestamp NOT NULL DEFAULT now());
       CREATE TABLE "Session"(id text PRIMARY KEY,"userId" text NOT NULL,token text UNIQUE NOT NULL,"refreshToken" text,"deviceFingerprint" text,"isTrusted" boolean DEFAULT false NOT NULL,"expiresAt" timestamp NOT NULL,"refreshExpiresAt" timestamp,"userAgent" text,"ipAddress" text,"lastActiveAt" timestamp,"createdAt" timestamp DEFAULT now() NOT NULL,"oauthExchangeCode" text,"oauthExchangeExpiresAt" timestamp,"adminTwoFactorVerifiedAt" timestamp);
@@ -54,6 +58,7 @@ async function main(){
     await pool.query(readFileSync(resolve(__dirname,'../prisma/migrations/20261206140000_age_review_hold_monitor/migration.sql'),'utf8'));
     await pool.query(readFileSync(resolve(__dirname,'../prisma/migrations/20261206150000_age_review_held_access/migration.sql'),'utf8'));
 
+  startupStage='synthetic sessions';
   const accounts:Record<string,{token:string;user:Record<string,unknown>}>={};
   const child=new Date();child.setUTCFullYear(child.getUTCFullYear()-12);child.setUTCHours(0,0,0,0);
   const adult=new Date('1990-01-02T00:00:00Z');
@@ -65,11 +70,13 @@ async function main(){
     await pool.query('INSERT INTO "User"(id,username,status,role,"dateOfBirth") VALUES ($1,$1,$2,$3,$4)',[id,'ACTIVE',role,dob]);
     await pool.query('INSERT INTO "Session"(id,"userId",token,"expiresAt","adminTwoFactorVerifiedAt") VALUES ($1,$2,$3,$4,$5)',[sessionId,id,token,new Date(Date.now()+7200000),mfa?new Date():null]);
   }
+  startupStage='synthetic images';
   const fixtureDir=resolve(root,'qa-age-android-images');mkdirSync(fixtureDir,{recursive:true});
   for(const [name,width,height,background] of [['synthetic-selfie',320,320,'#225588'],['synthetic-id',480,320,'#ddddaa']] as const){
     const svg=Buffer.from('<svg width="'+width+'" height="'+height+'"><text x="12" y="45" font-size="20" fill="black">SYNTHETIC QA ONLY</text></svg>');
     await sharp({create:{width,height,channels:3,background}}).composite([{input:svg}]).png().toFile(resolve(fixtureDir,name+'.png'));
   }
+  startupStage='HTTP services';
   const app=express();app.use(cors({origin,credentials:true}));app.use(express.json({limit:'32kb'}));app.use((_req,res,next)=>{res.setHeader('Cache-Control','no-store');next();});
   app.get('/api/auth/me',authenticate,async(req:import('../src/security/authMiddleware').AuthenticatedRequest,res)=>{
     const current=await prisma.user.findUnique({where:{id:req.user!.userId},select:{dateOfBirth:true,status:true,role:true}});
@@ -164,10 +171,14 @@ async function main(){
     });
     upstream.on('error',()=>{res.writeHead(502);res.end('QA frontend not ready');});req.pipe(upstream);
   });
-  proxy.listen(3000,hosted?'0.0.0.0':'127.0.0.1',()=>console.log(hosted?'HOSTED_AGE_QA_READY: gated synthetic fixture':'LOCAL_AGE_QA_READY: loopback ports 3000/5000; images in qa-age-android-images'));
+  const listenPort=hosted&&process.env.PORT?Number(process.env.PORT):3000;
+  if(!Number.isInteger(listenPort)||listenPort<1024||listenPort>65535||[3001,5000,5432].includes(listenPort))throw Error('Invalid QA gateway port');
+  proxy.on('error',()=>{console.error('QA gateway bind failed');process.exit(1);});
+  api.on('error',()=>{console.error('QA internal API bind failed');process.exit(1);});
+  proxy.listen(listenPort,hosted?'0.0.0.0':'127.0.0.1',()=>console.log(hosted?'HOSTED_AGE_QA_READY: gated synthetic fixture':'LOCAL_AGE_QA_READY: loopback ports 3000/5000; images in qa-age-android-images'));
   let stopping=false;
   async function stop(){if(stopping)return;stopping=true;proxy.close();api.close();frontend.kill();await prisma.$disconnect();await pool.end();await admin.query('DROP SCHEMA IF EXISTS "'+schema+'" CASCADE');await admin.end();process.exit(0);}
   process.on('SIGINT',()=>void stop());process.on('SIGTERM',()=>void stop());
   frontend.on('exit',()=>void stop());
 }
-main().catch(()=>{console.error('Local QA startup failed; check disposable database and clean checkout.');process.exit(1);});
+main().catch((error:unknown)=>{const name=error instanceof Error?error.name:'UnknownError';const code=(error as {code?:unknown})?.code;console.error('QA startup failed at '+startupStage+'; error type='+name+(typeof code==='string'&&/^[A-Z0-9_]{1,24}$/.test(code)?'; code='+code:''));process.exit(1);});
