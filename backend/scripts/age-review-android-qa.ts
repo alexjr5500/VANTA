@@ -1,7 +1,7 @@
 // Local-only disposable Android QA fixture. Never start against a production DB.
 import { existsSync, readFileSync, mkdirSync } from 'fs';
 import { resolve } from 'path';
-import { randomBytes, randomUUID } from 'crypto';
+import { randomBytes, randomUUID, createHash, timingSafeEqual } from 'crypto';
 import { Pool } from 'pg';
 import express from 'express';
 import cors from 'cors';
@@ -12,6 +12,14 @@ import { spawn } from 'child_process';
 
 async function main(){
   const root=resolve(__dirname,'../..');
+  const hosted=process.env.VANTA_HOSTED_AGE_QA==='true';
+  const origin=hosted?'https://age-qa-https-qa.up.railway.app':'http://127.0.0.1:3000';
+  const code=process.env.VANTA_AGE_QA_ACCESS_CODE||'';
+  if(hosted && !/^[a-f0-9]{64}$/.test(code))throw Error('Hosted QA requires a dedicated random 32-byte hex access code.');
+  const digest=(value:string)=>createHash('sha256').update(value).digest();
+  const sessions=new Map<string,number>();
+  let attempts=0, resetAt=Date.now()+60_000;
+  const cookieName='__Host-vanta-age-qa';
   if(process.env.VANTA_LOCAL_AGE_QA!=='true' || [resolve(root,'.env'),resolve(root,'backend/.env'),resolve(process.cwd(),'.env'),resolve(root,'frontend/.env'),resolve(root,'frontend/.env.local'),resolve(root,'frontend/.env.production'),resolve(root,'frontend/.env.production.local')].some(existsSync)) throw Error('Use a clean checkout with explicit local QA configuration and no environment files.');
   const raw=process.env.VANTA_AGE_QA_DATABASE_URL;
   if(!raw)throw Error('Disposable QA database URL required');
@@ -62,7 +70,7 @@ async function main(){
     const svg=Buffer.from('<svg width="'+width+'" height="'+height+'"><text x="12" y="45" font-size="20" fill="black">SYNTHETIC QA ONLY</text></svg>');
     await sharp({create:{width,height,channels:3,background}}).composite([{input:svg}]).png().toFile(resolve(fixtureDir,name+'.png'));
   }
-  const app=express();app.use(cors({origin:'http://127.0.0.1:3000',credentials:true}));app.use(express.json({limit:'32kb'}));app.use((_req,res,next)=>{res.setHeader('Cache-Control','no-store');next();});
+  const app=express();app.use(cors({origin,credentials:true}));app.use(express.json({limit:'32kb'}));app.use((_req,res,next)=>{res.setHeader('Cache-Control','no-store');next();});
   app.get('/api/auth/me',authenticate,async(req:import('../src/security/authMiddleware').AuthenticatedRequest,res)=>{
     const current=await prisma.user.findUnique({where:{id:req.user!.userId},select:{dateOfBirth:true,status:true,role:true}});
     const account=Object.values(accounts).find(a=>a.user.id===req.user!.userId);
@@ -70,7 +78,16 @@ async function main(){
     res.json({user:{...account.user,status:current.status,role:current.role,ageEligibility:ageEligibility(current.dateOfBirth)}});
   });
   app.get('/api/auth/age-review',authenticate,service.ownAgeReview);
-  app.post('/api/auth/age-review',authenticate,service.reviewUpload,service.submitAgeReview);
+  app.post('/api/auth/age-review',authenticate,service.reviewUpload,(req,res,next)=>{
+    if(hosted){
+      const files=req.files as Record<string,Express.Multer.File[]>|undefined;
+      if(!files?.selfie?.[0]?.buffer.equals(readFileSync(resolve(fixtureDir,'synthetic-selfie.png')))||
+         !files?.identityDocument?.[0]?.buffer.equals(readFileSync(resolve(fixtureDir,'synthetic-id.png')))){
+        res.status(400).json({error:'QA only: use the two exact provided synthetic PNG files. Real identity documents are not accepted.'});return;
+      }
+    }
+    next();
+  },service.submitAgeReview);
   app.post('/api/auth/age-review/evidence-copy',authenticate,service.ownerAgeEvidenceCopy);
   app.get('/api/test/protected',authenticate,(_req,res)=>res.json({allowed:true}));
   app.get('/api/settings/privacy',authenticate,(_req,res)=>res.json({accent:'gold',density:'comfortable',language:'en'}));
@@ -87,17 +104,53 @@ async function main(){
   app.use('/api/admin/age-reviews',reviewer);
   app.use((_req,res)=>res.status(404).json({error:'Not available in local QA'}));
   const api=app.listen(5000,'127.0.0.1');
-  const frontend=spawn('npm',['--prefix','frontend','run','start','--','--hostname','127.0.0.1','--port','3001'],{cwd:root,stdio:'inherit',env:{PATH:process.env.PATH,HOME:process.env.HOME,NODE_ENV:'production',NEXT_PUBLIC_API_URL:'http://127.0.0.1:5000',NEXT_PUBLIC_SOCKET_URL:'http://127.0.0.1:5000'}});
-  const proxy=createServer((req,res)=>{
+  const frontend=spawn('npm',['--prefix','frontend','run','start','--','--hostname','127.0.0.1','--port','3001'],{cwd:root,stdio:'inherit',env:{PATH:process.env.PATH,HOME:process.env.HOME,NODE_ENV:'production',NEXT_PUBLIC_API_URL:hosted?origin:'http://127.0.0.1:5000',NEXT_PUBLIC_SOCKET_URL:hosted?origin:'http://127.0.0.1:5000'}});
+  const proxy=createServer(async(req,res)=>{
+    if(hosted){
+      res.setHeader('Cache-Control','no-store, private, max-age=0');
+      res.setHeader('X-Content-Type-Options','nosniff');
+      res.setHeader('Referrer-Policy','no-referrer');
+      res.setHeader('X-Frame-Options','DENY');
+      if(req.url==='/__health'&&req.method==='GET'){res.end('ok');return;}
+      if(req.headers.host!==new URL(origin).host){res.writeHead(403);res.end('Wrong QA origin');return;}
+      if(req.method!=='GET'&&req.method!=='HEAD'&&req.headers.origin!==origin){res.writeHead(403);res.end('Wrong request origin');return;}
+      if(req.url==='/__qa_login'&&req.method==='POST'){
+        if(Date.now()>resetAt){attempts=0;resetAt=Date.now()+60_000;}
+        if(++attempts>12){res.writeHead(429);res.end('Too many attempts. Try again later.');return;}
+        let body='';
+        for await(const chunk of req){body+=chunk;if(body.length>512){res.writeHead(413);res.end();return;}}
+        const submitted=new URLSearchParams(body).get('code')||'';
+        if(!timingSafeEqual(digest(submitted),digest(code))){res.writeHead(403);res.end('Invalid QA access code');return;}
+        const now=Date.now();for(const [id,expiry] of sessions)if(expiry<=now)sessions.delete(id);
+        if(sessions.size>=20){res.writeHead(429);res.end('QA session limit reached');return;}
+        const id=randomBytes(32).toString('hex');sessions.set(id,now+2*3600_000);
+        res.writeHead(303,{'Set-Cookie':cookieName+'='+id+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=7200',Location:'/'});res.end();return;
+      }
+      const token=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1)||'';
+      if((sessions.get(token)||0)<=Date.now()){
+        if(req.url?.startsWith('/api/')||req.method!=='GET'){res.writeHead(401,{'Content-Type':'application/json'});res.end('{"error":"QA login required"}');return;}
+        res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"});
+        res.end('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Private VANTA Age QA</title><body style="background:#111827;color:white;font:18px sans-serif;padding:24px"><h1>VANTA Age QA</h1><p>Synthetic testing only. Enter the dedicated QA access code.</p><form method="post" action="/__qa_login"><input type="password" name="code" required autocomplete="off" style="width:95%;padding:12px"><button style="margin-top:12px;padding:12px">Open QA</button></form></body>');return;
+      }
+      if(req.url==='/__qa_logout'&&req.method==='POST'){sessions.delete(token);res.writeHead(303,{'Set-Cookie':cookieName+'=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0',Location:'/'});res.end();return;}
+      if(req.method==='GET'&&['/__qa_image/selfie','/__qa_image/id'].includes(req.url||'')){
+        res.writeHead(200,{'Content-Type':'image/png','Content-Disposition':'attachment; filename="'+(req.url!.endsWith('selfie')?'synthetic-selfie.png':'synthetic-id.png')+'"'});res.end(readFileSync(resolve(fixtureDir,req.url!.endsWith('selfie')?'synthetic-selfie.png':'synthetic-id.png')));return;
+      }
+    }
     if(req.url==='/'||req.url==='/__age_qa'){
       res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('Cache-Control','no-store');
-      res.end('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>VANTA isolated age QA</title><h1>VANTA synthetic QA only</h1><p>Never submit real identity documents. Use the two marked fixture PNGs.</p><div id="accounts"></div><script>const accounts='+JSON.stringify(accounts).replace(/</g,'\\u003c')+';for(const [name,a] of Object.entries(accounts)){const b=document.createElement("button");b.textContent="Open "+name;b.style.cssText="display:block;margin:16px;padding:12px";b.onclick=()=>{localStorage.clear();sessionStorage.clear();localStorage.setItem("vanta_token",a.token);localStorage.setItem("vanta_user",JSON.stringify(a.user));location.replace(a.user.role==="USER"?"/account/age-eligibility":"/admin/compliance")};document.getElementById("accounts").append(b)}</script>');
+      res.end('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>VANTA isolated age QA</title><h1>VANTA synthetic QA only</h1><p>Never submit real identity documents. Use the two marked fixture PNGs.</p>'+ (hosted?'<p><a href="/__qa_image/selfie" download>Download synthetic selfie</a> · <a href="/__qa_image/id" download>Download synthetic ID</a></p>':'') + '<div id="accounts"></div><script>const accounts='+JSON.stringify(accounts).replace(/</g,'\\u003c')+';for(const [name,a] of Object.entries(accounts)){const b=document.createElement("button");b.textContent="Open "+name;b.style.cssText="display:block;margin:16px;padding:12px";b.onclick=()=>{localStorage.clear();sessionStorage.clear();localStorage.setItem("vanta_token",a.token);localStorage.setItem("vanta_user",JSON.stringify(a.user));location.replace(a.user.role==="USER"?"/account/age-eligibility":"/admin/compliance")};document.getElementById("accounts").append(b)}</script>');
       return;
     }
-    const upstream=request({hostname:'127.0.0.1',port:3001,path:req.url,method:req.method,headers:{...req.headers,host:'127.0.0.1:3001'}},reply=>{res.writeHead(reply.statusCode||502,reply.headers);reply.pipe(res);});
+    const port=hosted&&req.url?.startsWith('/api/')?5000:3001;
+    const upstream=request({hostname:'127.0.0.1',port,path:req.url,method:req.method,headers:{...req.headers,host:'127.0.0.1:'+port,cookie:''}},reply=>{
+      const headers={...reply.headers};
+      if(hosted){headers['cache-control']='no-store, private, max-age=0';delete headers['set-cookie'];}
+      res.writeHead(reply.statusCode||502,headers);reply.pipe(res);
+    });
     upstream.on('error',()=>{res.writeHead(502);res.end('QA frontend not ready');});req.pipe(upstream);
   });
-  proxy.listen(3000,'127.0.0.1',()=>console.log('LOCAL_AGE_QA_READY: loopback ports 3000/5000; images in qa-age-android-images'));
+  proxy.listen(3000,hosted?'0.0.0.0':'127.0.0.1',()=>console.log(hosted?'HOSTED_AGE_QA_READY: gated synthetic fixture':'LOCAL_AGE_QA_READY: loopback ports 3000/5000; images in qa-age-android-images'));
   let stopping=false;
   async function stop(){if(stopping)return;stopping=true;proxy.close();api.close();frontend.kill();await prisma.$disconnect();await pool.end();await admin.query('DROP SCHEMA IF EXISTS "'+schema+'" CASCADE');await admin.end();process.exit(0);}
   process.on('SIGINT',()=>void stop());process.on('SIGTERM',()=>void stop());
