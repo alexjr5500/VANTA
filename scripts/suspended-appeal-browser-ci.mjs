@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 const origin = 'http://127.0.0.1:3000';
 const user = { id: 'appeal-qa-user', username: 'appeal_qa', email: 'appeal@example.invalid', status: 'SUSPENDED', ageEligibility: 'adult', suspendedReason: 'Synthetic QA restriction', suspendedAt: '2026-12-01T12:00:00.000Z', suspendedUntil: '2026-12-30T12:00:00.000Z' };
 let appeal = null, submissions = 0;
+let ageReviewStatus = null, ageReviewAvailable = true;
 const requests = [];
 const api = createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', origin);
@@ -23,6 +24,7 @@ const api = createServer(async (req, res) => {
   requests.push(req.method + ' ' + path);
   const send = (status, data) => { res.writeHead(status); res.end(JSON.stringify(data)); };
   if (path === '/api/auth/me') return send(200, { user });
+  if (path === '/api/auth/age-review') return ageReviewAvailable ? send(200, { enabled: true, review: ageReviewStatus }) : send(503, { error: 'Synthetic review outage' });
   if (path === '/api/appeals/account') return send(200, { account: user, appeal });
   if (path === '/api/appeals' && req.method === 'POST') {
     let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > 12000) return send(413, {}); }
@@ -156,6 +158,27 @@ try {
   await evaluate('window.dispatchEvent(new Event("focus"))');
   await until(() => evaluate('location.pathname === "/reels"'), 'restored session navigation');
   console.log('SUSPENDED_APPEAL_BROWSER_QA ' + JSON.stringify({ ...report, singleSubmission: true, pendingState: true, restoredNavigation: true }));
+  // The same disposable account now exercises age-specific recovery. The
+  // injected cached profile is intentionally stale; /me controls eligibility.
+  user.ageEligibility = 'underage';
+  ageReviewStatus = { status: 'PENDING', expiresAt: new Date(Date.now() + 86400000).toISOString() };
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true });
+  await cdp('Page.navigate', { url: origin + '/discover' });
+  await until(() => evaluate('location.pathname === "/account/age-eligibility" && document.body.innerText.includes("Access is restricted")'), 'underage recovery redirect');
+  assert.equal(await evaluate('Boolean(document.querySelector("nav[aria-label=\\"Mobile navigation\\"]"))'), false, 'no product tabs on age recovery');
+  await evaluate('Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="Request age review").click()');
+  await until(() => evaluate('document.body.innerText.includes("Pending review")'), 'age review pending');
+  assert.equal(await evaluate('location.pathname'), '/account/age-eligibility');
+  await screenshot('age-review-pending');
+  await cdp('Page.navigate', { url: origin + '/home' });
+  await until(() => evaluate('location.pathname === "/account/age-eligibility"'), 'direct route remains restricted');
+  // Approval / natural adulthood must recover from /me even if the review
+  // endpoint is unavailable. No client-side DOB or status is changed.
+  ageReviewAvailable = false;
+  user.ageEligibility = 'adult';
+  await evaluate('window.dispatchEvent(new Event("focus"))');
+  await until(() => evaluate('location.pathname === "/reels"'), 'adult recovery independent of review service');
+  console.log('AGE_REVIEW_NAVIGATION_QA ' + JSON.stringify({ restrictedRedirect: true, noProductTabs: true, pendingRestricted: true, adultRecovery: true }));
 } finally {
   ws?.close();
   if (browser && browser.exitCode === null) browser.kill('SIGTERM');
