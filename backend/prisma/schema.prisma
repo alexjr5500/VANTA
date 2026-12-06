@@ -4184,6 +4184,11 @@ model AgeEligibilityReview {
   holdReviewAt     DateTime?
   heldSelfie       Bytes?
   heldIdentityDocument Bytes?
+  // One-time owner evidence delivery, bound to the requesting session.
+  copyRequestId    String?
+  copySessionId    String?
+  copyExpiresAt    DateTime?
+  copyApprovedBy   String?
 
   @@index([status, expiresAt])
 }
