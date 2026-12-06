@@ -83,12 +83,12 @@ jobs:
         with:
           packages: platform-tools
       - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
-      - name: Build separately installed loopback-only QA APK
+      - name: Build separately installed HTTPS QA APK
         working-directory: android
-        run: gradle --no-daemon -PvantaAgeReviewLocalQa=true assembleDebug
+        run: gradle --no-daemon -PvantaAgeReviewHostedQa=true assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: age-review-loopback-qa-apk-NOT-FOR-PRODUCTION
+          name: age-review-https-qa-apk-NOT-FOR-PRODUCTION
           path: android/app/build/outputs/apk/debug/*.apk
           retention-days: 7
           if-no-files-found: error
