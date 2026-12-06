@@ -148,9 +148,9 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     const id=first.body.review.id;
     const other=await submit('other');expect(other.code).toBe(201);
     const changedDob=new Date(child);changedDob.setUTCDate(changedDob.getUTCDate()-1);
-    await mockDb.user.update({where:{id:'other'},data:{dateOfBirth:changedDob}});
+    await mockDb.user.update({where:{id:'other'},data:{dateOfBirth:changedDob},select:{id:true}});
     expect((await evidence(other.body.review.id)).code).toBe(404);
-    await mockDb.user.update({where:{id:'owner'},data:{dateOfBirth:new Date(adult)}});
+    await mockDb.user.update({where:{id:'owner'},data:{dateOfBirth:new Date(adult)},select:{id:true}});
     expect(await eligible('owner')).toBe('adult');
     expect((await evidence(id)).code).toBe(404);
     const queue=await call('/api/admin/age-reviews','reviewer');
