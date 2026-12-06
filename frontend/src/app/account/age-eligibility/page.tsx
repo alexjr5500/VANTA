@@ -25,19 +25,38 @@ export default function AgeEligibilityPage() {
   const refreshReview = useCallback(async () => {
     if (!token) return;
     setReviewError('');
+    // Account eligibility is authoritative even when the review service is
+    // disabled, unavailable, or the user has since reached adulthood.
     try {
-      const result = await apiGet<{enabled:boolean;review:{status:string;expiresAt:string}|null}>('/api/auth/age-review', token, {skipCache:true});
-      setEnabled(result.enabled); setReview(result.review); setLoaded(true);
       const current = await revalidateAccount();
-      if (current?.ageEligibility === 'adult' && current.status === 'ACTIVE') router.replace('/reels');
-    } catch { setReviewError('Unable to check review status. Try again.'); setEnabled(false); }
+      if (!current) return;
+      if (current.status === 'ACTIVE' && current.ageEligibility === 'adult') {
+        router.replace('/reels');
+        return;
+      }
+      if (current.status !== 'ACTIVE' || current.ageEligibility !== 'underage') return;
+      const result = await apiGet<{enabled:boolean;review:{status:string;expiresAt:string}|null}>('/api/auth/age-review', token, {skipCache:true});
+      setEnabled(result.enabled); setReview(result.review);
+    } catch {
+      setReviewError('Unable to check account or review status. Try again.');
+      setEnabled(false);
+    } finally { setLoaded(true); }
   }, [token, revalidateAccount, router]);
   useEffect(() => {
-    if (user?.ageEligibility !== 'underage' || !token) return;
+    if (!token || user?.status !== 'ACTIVE') return;
     void refreshReview();
-    const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void refreshReview(); }, 30000);
-    return () => window.clearInterval(interval);
-  }, [token, user?.ageEligibility, refreshReview]);
+    const checkVisible = () => { if (document.visibilityState === 'visible') void refreshReview(); };
+    const interval = window.setInterval(checkVisible, 30000);
+    window.addEventListener('focus', checkVisible);
+    window.addEventListener('online', checkVisible);
+    document.addEventListener('visibilitychange', checkVisible);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', checkVisible);
+      window.removeEventListener('online', checkVisible);
+      document.removeEventListener('visibilitychange', checkVisible);
+    };
+  }, [token, user?.id, user?.status, user?.ageEligibility, refreshReview]);
   const submitReview = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!token || !enabled || reviewBusy || !selfie || !identityDocument || !acknowledged || !claimedDob) return;
@@ -81,12 +100,12 @@ export default function AgeEligibilityPage() {
           {error && <p role="alert" className="text-red-300">{error}</p>}
           <button disabled={busy || !dateOfBirth} className="w-full rounded-lg bg-[#d6b45a] p-3 font-semibold text-black disabled:opacity-50">{busy ? 'Submitting…' : 'Confirm date of birth'}</button>
         </form>
-      </> : status === 'underage' ? <p className="text-[var(--text-secondary)]">Your recorded date of birth does not meet the minimum age requirement. Access is restricted. Your account has not been deleted.</p> : status === 'adult' ? <Link href="/reels">Continue to VANTA</Link> : <p>Account eligibility could not be determined. Sign in again or contact support.</p>}
+      </> : status === 'underage' ? <p className="text-[var(--text-secondary)]">Your recorded date of birth does not meet the minimum age requirement. Access is restricted. Your account has not been deleted.</p> : status === 'adult' && user.status === 'ACTIVE' ? <button type="button" onClick={() => void refreshReview()}>Continue to VANTA</button> : <p>Account eligibility could not be determined. Sign in again or contact support.</p>}
       {status === 'underage' && (
         <section aria-label="Date of birth review" className="space-y-3 border-t border-[var(--border)] pt-4">
           <p className="text-sm text-[var(--text-secondary)]">If your recorded date of birth is incorrect, you can request an age eligibility review if you meet the minimum age requirement. VANTA remains restricted until your age is confirmed.</p>
           <button type="button" aria-expanded={showAgeReview} aria-controls="age-review-details" onClick={() => setShowAgeReview(value => !value)} className="w-full rounded-lg bg-[var(--vanta-gold)] p-3 font-semibold text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vanta-gold)]">
-            {showAgeReview ? 'Close review details' : 'Submit review'}
+            {showAgeReview ? 'Close review details' : 'Request age review'}
           </button>
           {showAgeReview && (
             <div id="age-review-details" className="space-y-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 text-sm text-[var(--text-primary)] shadow-none">
@@ -95,7 +114,7 @@ export default function AgeEligibilityPage() {
               {review && <p role="status" className="font-medium">Review status: {review.status === 'PENDING' ? 'Pending review' : review.status === 'REJECTED' ? 'Rejected — access remains restricted' : review.status === 'EXPIRED' ? 'Expired — you may submit again' : 'Approved — checking account eligibility'}</p>}
               <button type="button" className="underline" onClick={() => void refreshReview()}>Refresh review status</button>
               {reviewError && <p role="alert" className="text-red-400">{reviewError}</p>}
-              {!loaded ? <p>Checking review availability…</p> : !enabled ? <p role="status">Secure identity-document submission is temporarily unavailable. Do not send documents by email.</p> : review?.status === 'PENDING' || review?.status === 'APPROVED' ? <p>We will update your account only after confirming that you meet the minimum age requirement.</p> : (
+              {!loaded ? <p>Checking review availability…</p> : reviewError ? <p>Review availability could not be confirmed. Use Refresh review status to try again.</p> : !enabled ? <p role="status">Secure identity-document submission is temporarily unavailable. Do not send documents by email.</p> : review?.status === 'PENDING' || review?.status === 'APPROVED' ? <p>We will update your account only after confirming that you meet the minimum age requirement.</p> : (
                 <form onSubmit={submitReview} className="space-y-4">
                   <label className="block">Correct date of birth<input required type="date" max={new Date().toISOString().slice(0,10)} value={claimedDob} onChange={e => setClaimedDob(e.target.value)} className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-transparent p-3" /></label>
                   <label className="block">Current selfie<input required type="file" accept="image/jpeg,image/png,image/webp" capture="user" onChange={e => setSelfie(e.target.files?.[0] || null)} className="mt-1 block w-full text-sm" /></label>
