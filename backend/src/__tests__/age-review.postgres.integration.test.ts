@@ -12,7 +12,7 @@ let mockDb: PrismaClient;
 jest.mock('../prisma', () => ({ get prisma() { return mockDb; } }));
 import { authenticate, requireAdminTwoFactorVerified, requirePermission, requireRole } from '../security/authMiddleware';
 import { Permission, Role } from '../security/rbac';
-import { reviewUpload, submitAgeReview, ownAgeReview, adminAgeReviews, adminAgeEvidence, decideAgeReview, sweepAgeReviews } from '../services/age-review.service';
+import { reviewUpload, submitAgeReview, ownAgeReview, adminAgeReviews, adminAgeEvidence, decideAgeReview, sweepAgeReviews, placeAgeEvidenceHold, releaseAgeEvidenceHold } from '../services/age-review.service';
 import { ageEligibility } from '../security/ageEligibility';
 
 const url = process.env.VANTA_AGE_REVIEW_CI_DATABASE_URL;
@@ -67,8 +67,9 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
       CREATE TABLE "SecurityLog"(id text PRIMARY KEY,"userId" text,action text NOT NULL,"ipAddress" text,"userAgent" text,metadata text,"previousHash" text,hash text,"createdAt" timestamp NOT NULL DEFAULT now());
     `);
     await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261205190000_age_eligibility_review/migration.sql'),'utf8'));
+    await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261206120000_age_review_evidence_hold/migration.sql'),'utf8'));
     for (const [name,role,dob,mfa] of [
-      ['owner','USER',child,false], ['other','USER',child,false], ['reviewer','ADMIN',new Date(adult),true], ['reviewer2','ADMIN',new Date(adult),true], ['nomfa','ADMIN',new Date(adult),false], ['moderator','MODERATOR',new Date(adult),true],
+      ['owner','USER',child,false], ['other','USER',child,false], ['reviewer','ADMIN',new Date(adult),true], ['reviewer2','ADMIN',new Date(adult),true], ['nomfa','ADMIN',new Date(adult),false], ['moderator','MODERATOR',new Date(adult),true], ['custodian','CEO',new Date(adult),true], ['custodian2','SUPER_ADMIN',new Date(adult),true],
     ] as const) {
       const sessionId='session-'+name;
       const token=jwt.sign({userId:name,sessionId,type:'access'},secret,{expiresIn:'1h'});
@@ -88,6 +89,8 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     reviewer.get('/',adminAgeReviews);
     reviewer.post('/:id/evidence',adminAgeEvidence);
     reviewer.post('/:id/decision',decideAgeReview);
+    reviewer.post('/:id/hold',requireRole(Role.CEO,Role.SUPER_ADMIN),placeAgeEvidenceHold);
+    reviewer.post('/:id/hold/release',requireRole(Role.CEO,Role.SUPER_ADMIN),releaseAgeEvidenceHold);
     app.use('/api/admin/age-reviews',reviewer);
     server=await new Promise<Server>(r=>{const instance=app.listen(0,'127.0.0.1',()=>r(instance));});
     base='http://127.0.0.1:'+(server.address() as AddressInfo).port;
@@ -165,6 +168,30 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     expect((await call('/api/test/protected','other')).code).toBe(403);
   });
 
+  test('authorized hold survives expiry, blocks replacement and requires independent release',async()=>{
+    const submitted=await submit();expect(submitted.code).toBe(201);
+    const id=submitted.body.review.id;
+    const holdPath='/api/admin/age-reviews/'+id+'/hold';
+    expect((await call(holdPath,'reviewer',{reason:'LEGAL_CLAIM',confirmed:true})).code).toBe(403);
+    const placed=await call(holdPath,'custodian',{reason:'LEGAL_CLAIM',confirmed:true});
+    expect(placed.code).toBe(201);
+    expect(placed.body).not.toHaveProperty('heldSelfie');
+    const stored=await mockDb.ageEligibilityReview.findUniqueOrThrow({where:{id}});
+    expect(stored.heldSelfie).toEqual(stored.selfie);
+    expect(stored.heldIdentityDocument).toEqual(stored.identityDocument);
+    await mockDb.ageEligibilityReview.update({where:{id},data:{expiresAt:new Date(0)},select:{id:true}});
+    await sweepAgeReviews();
+    expect((await evidence(id)).code).toBe(404);
+    expect((await submit()).code).toBe(409);
+    expect(await mockDb.ageEligibilityReview.findUnique({where:{id}})).toMatchObject({status:'EXPIRED',selfie:null,identityDocument:null,heldSelfie:stored.heldSelfie});
+    await expect(mockDb.ageEligibilityReview.deleteMany({where:{id}})).rejects.toThrow();
+    const release={reference:placed.body.reference,confirmed:true};
+    expect((await call(holdPath+'/release','custodian',release)).code).toBe(409);
+    expect((await call(holdPath+'/release','custodian2',release)).code).toBe(200);
+    expect(await mockDb.ageEligibilityReview.findUnique({where:{id}})).toMatchObject({holdReference:null,heldSelfie:null,heldIdentityDocument:null});
+    expect(await eligible('owner')).toBe('underage');
+    expect((await submit()).code).toBe(201);
+  });
   test('reject and expire erase evidence without restoring access; rollout fails closed',async()=>{
     process.env.VANTA_AGE_REVIEW_ENABLED='false';
     expect((await submit()).code).toBe(503);
