@@ -215,7 +215,7 @@ export async function placeAgeEvidenceHold(req: AuthenticatedRequest, res: Respo
       const reviewAt = new Date(Date.now() + 30 * 86400_000);
       const changed = await tx.$executeRaw`
         UPDATE "AgeEligibilityReview" SET "holdReference" = ${reference},
-          "holdReason" = ${reason}, "holdPlacedBy" = ${actor}, "holdReviewAt" = ${reviewAt},
+          "holdReason" = ${reason}, "holdPlacedBy" = ${actor}, "holdReviewAt" = ${reviewAt}, "holdOverdueNotifiedAt" = NULL,
           "heldSelfie" = "selfie", "heldIdentityDocument" = "identityDocument"
         WHERE "id" = ${req.params.id} AND "status" = 'PENDING'
           AND "holdReference" IS NULL AND "selfie" IS NOT NULL AND "identityDocument" IS NOT NULL
@@ -244,7 +244,7 @@ export async function releaseAgeEvidenceHold(req: AuthenticatedRequest, res: Res
       if (!row?.holdReference || row.holdReference !== req.body.reference || row.holdPlacedBy === actor) return false;
       const changed = await tx.ageEligibilityReview.updateMany({
         where: { id: req.params.id, holdReference: row.holdReference },
-        data: { holdReference: null, holdReason: null, holdPlacedBy: null, holdReviewAt: null, heldSelfie: null, heldIdentityDocument: null },
+        data: { holdReference: null, holdReason: null, holdPlacedBy: null, holdReviewAt: null, holdOverdueNotifiedAt: null, heldSelfie: null, heldIdentityDocument: null },
       });
       if (changed.count !== 1) return false;
       if (row.user.status === 'DELETED') await tx.ageEligibilityReview.deleteMany({ where: { id: req.params.id, holdReference: null } });
@@ -362,4 +362,46 @@ export async function adminAgeEvidenceCopy(req: AuthenticatedRequest, res: Respo
     if (!result) { res.status(409).json({ error: 'Evidence-copy request unavailable.' }); return; }
     res.json({ success: true });
   } catch { res.status(503).json({ error: 'Evidence-copy authorization unavailable.' }); }
+}
+
+/** Durable, bounded reminder: every overdue hold is audited once per review
+ * deadline. Multiple workers may run concurrently; row locks and the durable
+ * marker prevent duplicates. The monitor never releases or reads evidence.
+ */
+export async function monitorAgeEvidenceHolds(now = new Date()): Promise<number> {
+  return prisma.$transaction(async tx => {
+    const rows = await tx.$queryRaw<Array<{id:string; holdReference:string}>>`
+      SELECT id, "holdReference" FROM "AgeEligibilityReview"
+      WHERE "holdReference" IS NOT NULL AND "holdReviewAt" <= ${now}
+        AND "holdOverdueNotifiedAt" IS NULL
+      ORDER BY "holdReviewAt", id LIMIT 20 FOR UPDATE SKIP LOCKED
+    `;
+    for (const row of rows) {
+      const changed = await tx.ageEligibilityReview.updateMany({
+        where: { id: row.id, holdReference: row.holdReference, holdReviewAt: { lte: now }, holdOverdueNotifiedAt: null },
+        data: { holdOverdueNotifiedAt: now },
+      });
+      if (changed.count !== 1) throw new Error('Hold changed during monitoring');
+      await appendAuditLog(tx, { action: 'AGE_REVIEW_HOLD_OVERDUE', severity: 'WARNING', metadata: { reviewId: row.id, reference: row.holdReference } });
+    }
+    return rows.length;
+  }, { timeout: 30_000 });
+}
+
+/** Metadata only; never return identity images, DOB or requester identity. */
+export async function adminAgeEvidenceHolds(_req: AuthenticatedRequest, res: Response): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store, private, max-age=0');
+  try {
+    const now = new Date();
+    const [total, overdue, rows] = await prisma.$transaction([
+      prisma.ageEligibilityReview.count({ where: { holdReference: { not: null } } }),
+      prisma.ageEligibilityReview.count({ where: { holdReference: { not: null }, holdReviewAt: { lte: now } } }),
+      prisma.ageEligibilityReview.findMany({
+        where: { holdReference: { not: null } },
+        orderBy: [{ holdReviewAt: 'asc' }, { id: 'asc' }], take: 100,
+        select: { id: true, holdReference: true, holdReason: true, holdReviewAt: true, holdOverdueNotifiedAt: true },
+      }),
+    ]);
+    res.json({ total, overdue, checkedAt: now, holds: rows.map(row => ({ ...row, overdue: !!row.holdReviewAt && row.holdReviewAt <= now })) });
+  } catch { res.status(503).json({ error: 'Evidence-hold monitoring unavailable.' }); }
 }
