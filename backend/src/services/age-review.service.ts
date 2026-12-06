@@ -89,7 +89,7 @@ export async function ownAgeReview(req: AuthenticatedRequest, res: Response): Pr
   res.setHeader('Cache-Control', 'no-store');
   try {
     const row = await prisma.ageEligibilityReview.findUnique({ where: { userId: req.user!.userId }, select: metadata });
-    res.json({ enabled: ageReviewEnabled(), review: safeStatus(row) });
+    res.json({ enabled: ageReviewEnabled(), evidenceCopyEnabled: ageEvidenceCopyEnabled(), review: safeStatus(row) });
   } catch { res.status(503).json({ error: 'Age review unavailable.' }); }
 }
 export async function submitAgeReview(req: AuthenticatedRequest, res: Response): Promise<void> {
