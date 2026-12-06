@@ -4182,6 +4182,7 @@ model AgeEligibilityReview {
   holdReason       String?
   holdPlacedBy     String?
   holdReviewAt     DateTime?
+  holdOverdueNotifiedAt DateTime?
   heldSelfie       Bytes?
   heldIdentityDocument Bytes?
   // One-time owner evidence delivery, bound to the requesting session.
