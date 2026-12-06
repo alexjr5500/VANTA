@@ -100,7 +100,16 @@ jobs:
           test "$code" = 401
           code="$(curl --proto '=https' --tlsv1.2 --max-time 20 --silent --show-error -o /dev/null -w '%{http_code}' -H 'Origin: https://example.invalid' -d 'code=invalid' "$origin/__qa_login")"
           test "$code" = 403
-          echo 'LIVE_AGE_QA_HTTPS_GATE: TLS, health, anonymous denial and wrong-origin rejection passed'
+          # Allow the pinned Railway revision to finish rolling out.
+          for attempt in $(seq 1 24); do
+            if curl --proto '=https' --tlsv1.2 --max-time 15 --fail --silent --show-error "$origin/" -D "$tmp/headers" -o "$tmp/login" && grep -iq '^referrer-policy: same-origin' "$tmp/headers"; then break; fi
+            sleep 10
+          done
+          grep -iq '^referrer-policy: same-origin' "$tmp/headers"
+          code="$(curl --proto '=https' --tlsv1.2 --max-time 20 --silent --show-error -o "$tmp/denial" -w '%{http_code}' -H "Origin: $origin" -d 'code=invalid' "$origin/__qa_login")"
+          test "$code" = 403
+          test "$(cat "$tmp/denial")" = 'Invalid QA access code'
+          echo 'LIVE_AGE_QA_HTTPS_GATE: TLS, health, anonymous denial, same-origin login and wrong-origin rejection passed'
       - uses: actions/upload-artifact@v4
         if: matrix.mode == 'local'
         with:
