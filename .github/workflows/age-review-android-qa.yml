@@ -83,6 +83,24 @@ jobs:
           done
           curl --fail --silent http://127.0.0.1:3000/__health >/dev/null || { echo 'Hosted QA readiness timed out'; exit 1; }
           node scripts/age-review-android-fixture-smoke.mjs
+      - name: Verify live HTTPS and anonymous tester restrictions
+        if: matrix.mode == 'hosted'
+        run: |
+          set -euo pipefail
+          origin=https://age-qa-https-qa.up.railway.app
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl --proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 20 --retry 3 --fail --silent --show-error "$origin/__health" -o "$tmp/health"
+          test "$(cat "$tmp/health")" = ok
+          curl --proto '=https' --tlsv1.2 --max-time 20 --fail --silent --show-error "$origin/" -D "$tmp/headers" -o "$tmp/login"
+          grep -Fq 'Private VANTA Age QA' "$tmp/login"
+          ! grep -Fq 'const accounts=' "$tmp/login" || exit 1
+          grep -iq '^cache-control:.*no-store' "$tmp/headers"
+          code="$(curl --proto '=https' --tlsv1.2 --max-time 20 --silent --show-error -o /dev/null -w '%{http_code}' "$origin/api/auth/age-review")"
+          test "$code" = 401
+          code="$(curl --proto '=https' --tlsv1.2 --max-time 20 --silent --show-error -o /dev/null -w '%{http_code}' -H 'Origin: https://example.invalid' -d 'code=invalid' "$origin/__qa_login")"
+          test "$code" = 403
+          echo 'LIVE_AGE_QA_HTTPS_GATE: TLS, health, anonymous denial and wrong-origin rejection passed'
       - uses: actions/upload-artifact@v4
         if: matrix.mode == 'local'
         with:
