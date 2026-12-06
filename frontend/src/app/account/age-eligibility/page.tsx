@@ -7,6 +7,8 @@ import AgeEvidenceCopy from '@/components/AgeEvidenceCopy';
 import { useAuth } from '@/context/AuthContext';
 import { apiPost, apiGet, apiUpload } from '@/lib/apiClient';
 
+const syntheticAgeQa = process.env.NEXT_PUBLIC_VANTA_SYNTHETIC_AGE_QA === 'true';
+
 export default function AgeEligibilityPage() {
   const { user, token, updateUser, logout, isLoading, revalidateAccount } = useAuth();
   const router = useRouter();
@@ -120,7 +122,8 @@ export default function AgeEligibilityPage() {
               {!loaded ? <p>Checking review availability…</p> : !enabled && reviewError ? <p>Review availability could not be confirmed. Use Refresh review status to try again.</p> : !enabled ? <p role="status">Secure identity-document submission is temporarily unavailable. Do not send documents by email.</p> : review?.status === 'PENDING' || review?.status === 'APPROVED' ? <p>We will update your account only after confirming that you meet the minimum age requirement.</p> : (
                 <form onSubmit={submitReview} className="space-y-4">
                   <label className="block">Correct date of birth<input required type="date" max={new Date().toISOString().slice(0,10)} value={claimedDob} onChange={e => setClaimedDob(e.target.value)} className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-transparent p-3" /></label>
-                  <label className="block">Current selfie<input required type="file" accept="image/jpeg,image/png,image/webp" capture="user" onChange={e => setSelfie(e.target.files?.[0] || null)} className="mt-1 block w-full text-sm" /></label>
+                  {syntheticAgeQa && <p role="note" className="text-amber-400">Synthetic QA only: select the exact selfie and ID PNGs downloaded from the QA launcher. Never use real photos or documents.</p>}
+                  <label className="block">Current selfie<input required type="file" accept="image/jpeg,image/png,image/webp" capture={syntheticAgeQa ? undefined : "user"} onChange={e => setSelfie(e.target.files?.[0] || null)} className="mt-1 block w-full text-sm" /></label>
                   <label className="block">Government-issued photo ID showing date of birth<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setIdentityDocument(e.target.files?.[0] || null)} className="mt-1 block w-full text-sm" /></label>
                   <p className="text-[var(--text-secondary)]">JPEG, PNG or WebP, up to 5 MB each. Evidence is encrypted, restricted to authorized reviewers and removed from active storage after a decision or seven days. Review records are kept separately. See the Privacy Policy.</p>
                   <label className="flex items-start gap-2"><input type="checkbox" required checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} />I confirm these are my own documents and understand they will be used to review my age eligibility.</label>

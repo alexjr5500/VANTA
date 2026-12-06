@@ -225,7 +225,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4111)
         }
-        FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+        if (!(BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA)) FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
             getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE).edit()
                 .putString(VantaFirebaseMessagingService.KEY_FCM_TOKEN, token).apply()
             publishNativeFcmToken(token)
@@ -356,6 +356,17 @@ class MainActivity : Activity() {
                 }
 
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                    if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA) {
+                        val uri = request.url
+                        val allowed = if (BuildConfig.AGE_REVIEW_HOSTED_QA) {
+                            uri.scheme == "https" && uri.host in VANTA_HOSTS && (uri.port == -1 || uri.port == 443) && uri.userInfo == null
+                        } else {
+                            uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port in setOf(3000, 5000) && uri.userInfo == null
+                        }
+                        if (uri.scheme in setOf("http", "https") && !allowed) {
+                            return WebResourceResponse("text/plain", "utf-8", 403, "Blocked QA request", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+                        }
+                    }
                     // Ordinary assets and API calls never need MediaStore permission
                     // checks or initialization of the native gallery.
                     if (!NativeStatusGallery.isGalleryPath(request.url.path)) return null
@@ -370,6 +381,7 @@ class MainActivity : Activity() {
                     val uri = request.url
                     if (isTrustedPage(uri.toString())) return false
 
+                    if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA) return true
                     if (uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null) {
                         openExternalWebsite(uri)
                     }
@@ -554,6 +566,11 @@ class MainActivity : Activity() {
                     val accepted = acceptedFileTypes
                     val mediaOnly = accepted.isNotEmpty() && accepted.all { it.startsWith("image/") || it.startsWith("video/") }
                     when {
+                        // The synthetic fixture validates exact PNG bytes. Use the system
+                        // document picker (including Downloads), never camera capture or
+                        // a media picker that could transform the synthetic image.
+                        BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA &&
+                            Uri.parse(view.url).path == "/account/age-eligibility" && mediaOnly -> launchAgeQaImageFile()
                         statusMediaPicker -> launchPhotos(maxItems = 7)
                         reelVideoPicker -> openReelVideoChooser()
                         mediaOnly && fileChooserParams.isCaptureEnabled -> launchCamera()
@@ -567,6 +584,7 @@ class MainActivity : Activity() {
     }
 
     private fun publishNativeFcmToken(tokenOverride: String? = null) {
+        if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA) return
         if (isDestroyed || isFinishing || !::webView.isInitialized || webView.url.isNullOrBlank() || !isTrustedPage(webView.url)) return
         val token = tokenOverride ?: getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE)
             .getString(VantaFirebaseMessagingService.KEY_FCM_TOKEN, null)
@@ -963,6 +981,7 @@ class MainActivity : Activity() {
     private fun isTrustedPage(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
         val uri = Uri.parse(url)
+        if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA && !BuildConfig.AGE_REVIEW_HOSTED_QA) return uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port == 3000 && uri.userInfo == null
         return uri.scheme == "https" && uri.host in VANTA_HOSTS && uri.userInfo == null && (uri.port == -1 || uri.port == 443)
     }
 
@@ -1530,6 +1549,16 @@ class MainActivity : Activity() {
                 putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             }
+        }
+        launchIntent(intent, FILE_CHOOSER_REQUEST)
+    }
+
+    private fun launchAgeQaImageFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/png"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         launchIntent(intent, FILE_CHOOSER_REQUEST)
     }
