@@ -8,6 +8,10 @@ type Evidence = { selfie: string; identityDocument: string };
 export default function AgeReviewQueue({ token }: { token: string }) {
   const [rows,setRows] = useState<Review[]>([]);
   const [enabled,setEnabled] = useState(false);
+  const [copyEnabled,setCopyEnabled] = useState(false);
+  const [copyReviewId,setCopyReviewId] = useState('');
+  const [copyRequestId,setCopyRequestId] = useState('');
+  const [copyConfirmed,setCopyConfirmed] = useState(false);
   const [selected,setSelected] = useState<Review|null>(null);
   const [evidence,setEvidence] = useState<Evidence|null>(null);
   const [dob,setDob] = useState('');
@@ -18,9 +22,9 @@ export default function AgeReviewQueue({ token }: { token: string }) {
   const refresh = useCallback(async () => {
     setError('');
     try {
-      const data = await apiGet<{enabled:boolean;reviews:Review[]}>('/api/admin/age-reviews',token,{skipCache:true});
-      setRows(data.reviews); setEnabled(data.enabled);
-    } catch { setRows([]); setEnabled(false); setError('Unable to load the age review queue. Verify your admin session and permissions.'); }
+      const data = await apiGet<{enabled:boolean;evidenceCopyEnabled?:boolean;reviews:Review[]}>('/api/admin/age-reviews',token,{skipCache:true});
+      setRows(data.reviews); setEnabled(data.enabled); setCopyEnabled(data.evidenceCopyEnabled===true);
+    } catch { setRows([]); setEnabled(false); setCopyEnabled(false); setError('Unable to load the age review queue. Verify your admin session and permissions.'); }
   },[token]);
   useEffect(() => { void refresh(); },[refresh]);
   const close = () => { setSelected(null); setEvidence(null); setDob(''); setConfirmed(false); };
@@ -41,6 +45,16 @@ export default function AgeReviewQueue({ token }: { token: string }) {
     } catch { setError('Unable to finalize review. Check the verified DOB, account state and evidence expiry.'); }
     finally { setBusy(false); }
   };
+  const authorizeCopy=async(action:'approve'|'revoke')=>{
+    if(busy || !copyConfirmed || !copyReviewId.trim() || !copyRequestId.trim())return;
+    setBusy(true);setError('');setNotice('');
+    try{
+      await apiPost('/api/admin/age-reviews/'+encodeURIComponent(copyReviewId.trim())+'/evidence-copy',{action,requestId:copyRequestId.trim(),confirmed:true},token,undefined,{noRetry:true});
+      setNotice(action==='approve'?'Evidence copy authorized for the original requesting session.':'Evidence copy authorization revoked.');
+      setCopyConfirmed(false);setCopyRequestId('');setCopyReviewId('');
+    }catch{setError('Copy authorization unavailable. Senior administrator permissions, verified MFA and a valid request are required.');}
+    finally{setBusy(false);}
+  };
   return <section className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-semibold">Age eligibility reviews</h2><button type="button" disabled={busy} onClick={() => {close(); void refresh();}} className="rounded-lg border border-[var(--border)] px-3 py-2">Refresh</button></div>
     <p className="text-sm text-[var(--text-secondary)]">Private identity evidence. Verify the person matches their government-issued photo ID and read the actual date of birth. Do not save, share or copy the images. Only approve a confirmed adult.</p>
@@ -48,6 +62,14 @@ export default function AgeReviewQueue({ token }: { token: string }) {
     {notice && <p role="status">{notice}</p>}
     {!enabled && <p role="status">Age review is not enabled or secure evidence storage is unavailable.</p>}
     {rows.length===0 && enabled && <p>No pending reviews.</p>}
+    {copyEnabled && <section className="space-y-3 rounded-lg border border-[var(--border)] p-3">
+      <h3 className="font-semibold">Privacy evidence-copy authorization</h3>
+      <p className="text-sm">Senior administrators only. Use the references provided by the independently verified requester. Do not approve based on the references alone or request documents by email.</p>
+      <label className="block">Review reference<input value={copyReviewId} onChange={e=>{setCopyReviewId(e.target.value);setCopyConfirmed(false);}} className="block w-full rounded border border-[var(--border)] bg-transparent p-2" /></label>
+      <label className="block">Request reference<input value={copyRequestId} onChange={e=>{setCopyRequestId(e.target.value);setCopyConfirmed(false);}} className="block w-full rounded border border-[var(--border)] bg-transparent p-2" /></label>
+      <label className="flex items-start gap-2"><input type="checkbox" checked={copyConfirmed} onChange={e=>setCopyConfirmed(e.target.checked)} />I independently verified the recipient and request before approval, or confirmed the need for revocation.</label>
+      <div className="flex gap-3"><button type="button" disabled={busy||!copyConfirmed||!copyReviewId.trim()||!copyRequestId.trim()} onClick={()=>void authorizeCopy('approve')} className="underline">Authorize copy</button><button type="button" disabled={busy||!copyConfirmed||!copyReviewId.trim()||!copyRequestId.trim()} onClick={()=>void authorizeCopy('revoke')} className="underline">Revoke</button></div>
+    </section>}
     {rows.map(row => <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border)] p-3">
       <div><p className="font-medium">@{row.user.username}</p><p className="text-xs text-[var(--text-secondary)]">Submitted {new Date(row.createdAt).toLocaleString()} · Expires {new Date(row.expiresAt).toLocaleString()}</p></div>
       <button type="button" disabled={!enabled||busy} onClick={() => void inspect(row)} className="rounded-lg bg-[var(--vanta-gold)] px-3 py-2 font-semibold text-black disabled:opacity-50">Review evidence</button>
