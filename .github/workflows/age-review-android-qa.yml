@@ -6,6 +6,7 @@ on:
       - 'backend/scripts/age-review-android-qa.ts'
       - '.github/workflows/age-review-android-qa.yml'
       - 'android/**'
+      - 'frontend/src/app/account/age-eligibility/page.tsx'
       - 'Dockerfile.age-qa'
       - 'scripts/start-hosted-age-qa.sh'
       - 'scripts/age-review-android-fixture-smoke.mjs'
@@ -32,6 +33,7 @@ jobs:
           - 5432:5432
         options: --health-cmd "pg_isready -U qa -d vanta_age_android_test" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
+      NEXT_PUBLIC_VANTA_SYNTHETIC_AGE_QA: 'true'
       NEXT_PUBLIC_API_URL: http://127.0.0.1:5000
       NEXT_PUBLIC_SOCKET_URL: http://127.0.0.1:5000
       VANTA_LOCAL_AGE_QA: 'true'
