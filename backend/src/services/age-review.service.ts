@@ -113,7 +113,8 @@ export async function submitAgeReview(req: AuthenticatedRequest, res: Response):
       const user = await tx.user.findUnique({ where: { id: userId }, select: { dateOfBirth: true, status: true } });
       if (!user || user.status !== 'ACTIVE' || !user.dateOfBirth || ageEligibility(user.dateOfBirth) !== 'underage') return null;
       const now = new Date();
-      const existing = await tx.ageEligibilityReview.findUnique({ where: { userId }, select: metadata });
+      const existing = await tx.ageEligibilityReview.findUnique({ where: { userId }, select: { ...metadata, holdReference: true } });
+      if (existing?.holdReference) return null;
       if (existing?.status === 'PENDING' && existing.expiresAt > now) return existing;
       if (existing?.status === 'APPROVED' || (existing?.reviewedAt && now.getTime() - existing.reviewedAt.getTime() < RETRY_MS)) return null;
       const id = randomUUID();
@@ -190,4 +191,65 @@ export async function decideAgeReview(req: AuthenticatedRequest, res: Response):
     if (!result) { res.status(409).json({ error: 'Review changed, evidence was not opened, or the confirmed date is ineligible.' }); return; }
     res.json({ status: decision });
   } catch { res.status(503).json({ error: 'Could not finalize review.' }); }
+}
+
+/** Preservation is independent of appeal rollout; no image is returned.
+ * The caller must be an MFA-verified, explicitly designated senior admin.
+ * Both operations serialize with account erasure and review decisions.
+ */
+export async function placeAgeEvidenceHold(req: AuthenticatedRequest, res: Response): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
+  const actor = req.user!.userId;
+  const reason = req.body?.reason;
+  if (!['LEGAL_CLAIM', 'REGULATORY_REQUEST'].includes(reason) || req.body?.confirmed !== true) {
+    res.status(400).json({ error: 'Confirm an authorized preservation reason.' }); return;
+  }
+  try {
+    const result = await prisma.$transaction(async tx => {
+      const target = await tx.ageEligibilityReview.findUnique({ where: { id: req.params.id }, select: { userId: true } });
+      if (!target || target.userId === actor) return null;
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${target.userId} FOR UPDATE`;
+      const reference = randomUUID();
+      const reviewAt = new Date(Date.now() + 30 * 86400_000);
+      const changed = await tx.$executeRaw`
+        UPDATE "AgeEligibilityReview" SET "holdReference" = ${reference},
+          "holdReason" = ${reason}, "holdPlacedBy" = ${actor}, "holdReviewAt" = ${reviewAt},
+          "heldSelfie" = "selfie", "heldIdentityDocument" = "identityDocument"
+        WHERE "id" = ${req.params.id} AND "status" = 'PENDING'
+          AND "holdReference" IS NULL AND "selfie" IS NOT NULL AND "identityDocument" IS NOT NULL
+      `;
+      if (changed !== 1) return null;
+      await appendAuditLog(tx, { userId: actor, action: 'AGE_REVIEW_HOLD_PLACED', metadata: { reviewId: req.params.id, reference, reason, reviewAt: reviewAt.toISOString() } });
+      return { reference, reviewAt };
+    });
+    if (!result) { res.status(409).json({ error: 'Evidence is no longer available or already preserved.' }); return; }
+    res.status(201).json(result);
+  } catch { res.status(503).json({ error: 'Preservation unavailable.' }); }
+}
+
+export async function releaseAgeEvidenceHold(req: AuthenticatedRequest, res: Response): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
+  const actor = req.user!.userId;
+  if (req.body?.confirmed !== true || typeof req.body?.reference !== 'string') {
+    res.status(400).json({ error: 'Confirm the preservation reference.' }); return;
+  }
+  try {
+    const released = await prisma.$transaction(async tx => {
+      const target = await tx.ageEligibilityReview.findUnique({ where: { id: req.params.id }, select: { userId: true } });
+      if (!target || target.userId === actor) return false;
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${target.userId} FOR UPDATE`;
+      const row = await tx.ageEligibilityReview.findUnique({ where: { id: req.params.id }, select: { holdReference: true, holdPlacedBy: true, user: { select: { status: true } } } });
+      if (!row?.holdReference || row.holdReference !== req.body.reference || row.holdPlacedBy === actor) return false;
+      const changed = await tx.ageEligibilityReview.updateMany({
+        where: { id: req.params.id, holdReference: row.holdReference },
+        data: { holdReference: null, holdReason: null, holdPlacedBy: null, holdReviewAt: null, heldSelfie: null, heldIdentityDocument: null },
+      });
+      if (changed.count !== 1) return false;
+      if (row.user.status === 'DELETED') await tx.ageEligibilityReview.deleteMany({ where: { id: req.params.id, holdReference: null } });
+      await appendAuditLog(tx, { userId: actor, action: 'AGE_REVIEW_HOLD_RELEASED', metadata: { reviewId: req.params.id, reference: row.holdReference } });
+      return true;
+    });
+    if (!released) { res.status(409).json({ error: 'Preservation changed or independent release is required.' }); return; }
+    res.json({ released: true });
+  } catch { res.status(503).json({ error: 'Release unavailable.' }); }
 }
