@@ -81,6 +81,35 @@ try {
   await cdp('Page.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'if(location.origin === ' + JSON.stringify(origin) + '){localStorage.setItem("vanta_token","synthetic-qa-session");localStorage.setItem("vanta_user",' + JSON.stringify(JSON.stringify(user)) + ');localStorage.setItem("vanta_accent","gold");}' });
   await cdp('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true });
+  await cdp('Page.navigate', { url: origin + '/home' });
+  await until(() => evaluate('Boolean(document.querySelector("[data-vanta-suspension-notice]"))'), 'inline suspension notice');
+  // Simulate the Android edge-to-edge status-bar inset without modifying native chrome.
+  await evaluate('document.documentElement.classList.add("vanta-native-global-edge");document.documentElement.style.setProperty("--vanta-edge-safe-top","28px")');
+  // The story tray animates its padding over 300ms; measure after the actual
+  // simulated native inset has propagated and the transition has settled.
+  await until(() => evaluate('parseFloat(getComputedStyle(document.querySelector(".vanta-story-tray")).paddingTop) >= 31'), 'story tray native inset applied');
+  await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  const homeReport = await evaluate(`(() => {
+    const notice = document.querySelector('[data-vanta-suspension-notice]');
+    const filters = document.querySelector('nav[aria-label="Feed filters"]');
+    const story = document.querySelector('.vanta-story-tray');
+    return { noticeTop: notice.getBoundingClientRect().top, filtersBottom: filters.getBoundingClientRect().bottom, storyTop: story.getBoundingClientRect().top, storyContentTop: story.firstElementChild.getBoundingClientRect().top, count: document.querySelectorAll('[data-vanta-suspension-notice]').length, inFeed: Boolean(notice.closest('[data-vanta-page="home"]')) };
+  })()`);
+  console.log('SUSPENDED_HOME_GEOMETRY ' + JSON.stringify(homeReport));
+  assert.equal(homeReport.count, 1);
+  assert.ok(homeReport.inFeed && homeReport.noticeTop >= homeReport.filtersBottom - 1, 'notice must sit below feed filters');
+  assert.ok(homeReport.storyContentTop >= 28 && homeReport.noticeTop >= 28, 'status bar inset');
+  await mkdir('qa-appeal-screenshots', { recursive: true });
+  const homeScreenshot = await cdp('Page.captureScreenshot', { format: 'png' });
+  await writeFile('qa-appeal-screenshots/suspended-home-mobile.png', Buffer.from(homeScreenshot.data, 'base64'));
+  await evaluate('document.querySelector("button[aria-label=Create]").click()');
+  await until(() => evaluate('Boolean(document.querySelector("dialog[open][aria-labelledby=suspension-action-title]"))'), 'suspended action dialog');
+  assert.equal(await evaluate('document.getElementById("suspension-action-title").textContent'), 'Suspended');
+  const dialogScreenshot = await cdp('Page.captureScreenshot', { format: 'png' });
+  await writeFile('qa-appeal-screenshots/suspended-dialog-mobile.png', Buffer.from(dialogScreenshot.data, 'base64'));
+  await evaluate('Array.from(document.querySelectorAll("dialog[open] button")).find(b=>b.textContent==="Dismiss").click()');
+  await until(() => evaluate('!document.querySelector("dialog[open][aria-labelledby=suspension-action-title]")'), 'dismiss action restriction');
+  console.log('SUSPENDED_HOME_BROWSER_QA ' + JSON.stringify(homeReport));
   await cdp('Page.navigate', { url: origin + '/account/suspended' });
   try {
     await until(() => evaluate('Boolean(document.querySelector("#appeal-explanation"))'), 'rendered appeal form');
