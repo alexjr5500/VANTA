@@ -5,27 +5,31 @@ import GiftArtwork from './GiftArtwork';
 
 export type GiftEvent = { id?: string; giftId?: string; giftName?: string; giftSlug?: string; streamId?: string; artworkType?: string; amount?: number; quantity?: number; comboCount?: number; animationDuration?: number; animationType?: string; effectProfile?: string; impactLevel?: number; tier?: string; rarity?: string; glowColor?: string; particleColor?: string; animationUrl?: string; thumbnailUrl?: string; senderId?: string; senderName?: string; receiverId?: string; isAnon?: boolean; isSuper?: boolean; isLegendary?: boolean; createdAt?: string; receivedAt?: number };
 
-export type GiftTier = 'normal' | 'premium' | 'luxury';
+export type GiftTier = 'normal' | 'premium' | 'luxury' | 'legendary';
 
-// Derive the celebration tier from server-authored gift metadata (tier / rarity /
-// impactLevel / price) so Normal, Premium and Luxury gifts feel distinct.
+// Animation tiers follow the unit gift price, not the total combo spend.
+ // Catalog rarity flags are kept intact and remain a fallback for older events.
 export function resolveGiftTier(event: GiftEvent): GiftTier {
+  const count = Math.max(1, event.comboCount || event.quantity || 1);
+  const price = Number(event.amount) / count;
+  if (Number.isFinite(price) && price > 0) {
+    if (price > 100000) return 'legendary';
+    if (price > 5000) return 'luxury';
+    if (price > 500) return 'premium';
+    return 'normal';
+  }
   const rarity = (event.rarity || '').toLowerCase();
-  const tier = (event.tier || '').toLowerCase();
-  const impact = event.impactLevel || 0;
-  const amount = event.amount || 0;
-  if (event.isLegendary || rarity === 'mythic' || rarity === 'legendary' || tier === 'high' || impact >= 4 || amount >= 1000) return 'luxury';
-  if (rarity === 'rare' || impact === 3 || amount >= 250) return 'premium';
+  if (rarity === 'mythic') return 'legendary';
+  if (event.isLegendary || rarity === 'legendary' || event.tier === 'high' || (event.impactLevel || 0) >= 4) return 'luxury';
+  if (rarity === 'rare' || (event.impactLevel || 0) === 3) return 'premium';
   return 'normal';
 }
 
-// Single source of truth for how long a gift animation lives on screen. Shared
-// with the queue so cleanup timing and the visual transition never drift.
-// Normal ~1.2-2.5s, Premium ~2-4s, Luxury ~4-8s (task animation hierarchy).
+// Keep queue cleanup and presentation on the same duration policy.
 export function giftAnimationDurationMs(event: GiftEvent): number {
   const tier = resolveGiftTier(event);
   const configured = event.animationDuration && event.animationDuration > 0 ? event.animationDuration * 1000 : 0;
-  const [min, max, fallback] = tier === 'luxury' ? [4000, 8000, 6000] : tier === 'premium' ? [2000, 4000, 3000] : [1200, 2500, 1800];
+  const [min, max, fallback] = tier === 'legendary' ? [8000, 12000, 10000] : tier === 'luxury' ? [5000, 7000, 6000] : tier === 'premium' ? [3000, 4000, 3500] : [1000, 2000, 1800];
   return Math.min(max, Math.max(min, configured || fallback));
 }
 
@@ -35,6 +39,7 @@ const TIER_CONFIG: Record<GiftTier, { size: number; particles: number; ring: num
   normal: { size: 120, particles: 6, ring: 60, glow: 0.2, peak: 1, spin: 0, rise: '-18vh', label: 'text-[12px]' },
   premium: { size: 186, particles: 12, ring: 78, glow: 0.34, peak: 1.08, spin: 4, rise: '-22vh', label: 'text-[13px]' },
   luxury: { size: 264, particles: 22, ring: 96, glow: 0.52, peak: 1.16, spin: 9, rise: '-26vh', label: 'text-sm' },
+  legendary: { size: 320, particles: 28, ring: 124, glow: 0.58, peak: 1.12, spin: 6, rise: '-18vh', label: 'text-sm' },
 };
 
 type EffectFamily = 'petal' | 'flight' | 'ocean' | 'fire' | 'cosmic' | 'crystal' | 'celebration';
@@ -74,8 +79,9 @@ export default function GiftAnimationOverlay({ events, live = false }: { events:
     const tier = resolveGiftTier(event);
     const cfg = TIER_CONFIG[tier];
     const family = resolveGiftEffect(event.giftSlug || event.giftName?.toLowerCase().replace(/\s+/g, '-'));
-    const heroSize = live ? Math.min(cfg.size, 184) : tier === 'luxury' && (event.impactLevel || 0) >= 5 ? 300 : cfg.size;
-    const particles = live ? Math.min(cfg.particles, tier === 'luxury' ? 8 : 4) : cfg.particles;
+    const cinematic = tier === 'luxury' || tier === 'legendary';
+    const heroSize = live ? Math.min(cfg.size, cinematic && active.length === 1 ? 248 : 184) : cfg.size;
+    const particles = live ? Math.min(cfg.particles, cinematic ? 8 : 4) : cfg.particles;
     const durationS = giftAnimationDurationMs(event) / 1000;
     const glow = event.glowColor || '#d6a83f';
     const particle = event.particleColor || '#f2c75c';
@@ -91,7 +97,7 @@ export default function GiftAnimationOverlay({ events, live = false }: { events:
       transition={{ duration: durationS, times: [0, 0.18, 0.66, 1], ease: 'easeInOut' }}
       className={`absolute top-1/2 ${live ? (active.length === 1 ? 'left-1/2' : i === 0 ? 'left-[30%]' : 'left-[70%]') : lanes[i % lanes.length]} flex flex-col items-center`}
     >
-      {!live && !reducedMotion && tier === 'luxury' && <motion.div className="pointer-events-none fixed inset-0 -z-10" initial={{ opacity: 0 }} animate={{ opacity: [0, 0.55, 0.4, 0] }} transition={{ duration: durationS, times: [0, 0.2, 0.7, 1] }} style={{ background: `radial-gradient(circle at 50% 44%, ${glow}55, transparent 62%)` }} />}
+      {!live && !reducedMotion && cinematic && <motion.div className="pointer-events-none fixed inset-0 -z-10" initial={{ opacity: 0 }} animate={{ opacity: [0, 0.55, 0.4, 0] }} transition={{ duration: durationS, times: [0, 0.2, 0.7, 1] }} style={{ background: `radial-gradient(circle at 50% 44%, ${glow}55, transparent 62%)` }} />}
       <div className="relative">
         {!live && !reducedMotion && <div className="absolute inset-0 scale-150 rounded-full blur-3xl" style={{ background: glow, opacity: cfg.glow }} />}
         {!reducedMotion && Array.from({ length: particles }, (_, n) => {
@@ -102,11 +108,11 @@ export default function GiftAnimationOverlay({ events, live = false }: { events:
             animate={{ ...particleMotion(family, n, particles, cfg.ring + (n % 3) * 14), opacity: [0, .85, 0], scale: [.3, 1, .2] }}
             transition={{ duration: Math.min(durationS, 3.5), delay: (n % 5) * .06, ease: 'easeOut' }} />;
         })}
-        <GiftArtwork slug={event.giftSlug} name={event.giftName} artworkType={event.artworkType} assetUrl={asset} size={heroSize} animate={!reducedMotion && (!live || tier === 'luxury')} quality={giftVisualQuality({ price: event.amount, rarity: event.rarity, impactLevel: event.impactLevel, isLegendary: event.isLegendary })} />
+        <GiftArtwork slug={event.giftSlug} name={event.giftName} artworkType={event.artworkType} assetUrl={asset} size={heroSize} animate={!reducedMotion && (!live || cinematic)} quality={giftVisualQuality({ price: event.amount, rarity: event.rarity, impactLevel: event.impactLevel, isLegendary: event.isLegendary })} />
       </div>
       <div className={`mt-3 rounded-full border border-white/12 bg-black/75 px-3 py-1.5 text-center ${live ? "max-w-[44vw]" : "max-w-[calc(100vw-24px)] shadow-xl backdrop-blur-md"}`}>
         <b className={`block truncate font-semibold text-white ${cfg.label}`}>
-          {event.senderName || 'Someone'} <span className="font-normal text-white/60">sent</span> {event.giftName || 'a gift'}
+          {event.isAnon ? 'Anonymous' : event.senderName || 'Someone'} <span className="font-normal text-white/60">sent</span> {event.giftName || 'a gift'}
           {combo > 1 && <strong className="ml-1.5 text-[var(--vanta-gold-bright)]">×{combo}</strong>}
         </b>
       </div>
