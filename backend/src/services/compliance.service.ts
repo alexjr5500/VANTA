@@ -605,7 +605,10 @@ For questions about your data, contact privacy@vanta.app
           await tx.profile.deleteMany({ where: { userId } });
           await tx.photo.deleteMany({ where: { userId } });
           await tx.verificationRequest.deleteMany({ where: { userId } });
-          await tx.ageEligibilityReview.deleteMany({ where: { userId } });
+          // Erase ordinary evidence; only the separately authorized preservation
+          // copy survives anonymization, inaccessible to ordinary reviewers.
+          await tx.ageEligibilityReview.updateMany({ where: { userId, holdReference: { not: null } }, data: { status: 'EXPIRED', selfie: null, identityDocument: null, viewedBy: null } });
+          await tx.ageEligibilityReview.deleteMany({ where: { userId, holdReference: null } });
           await tx.follow.deleteMany({ where: { OR: [{ followerId: userId }, { followingId: userId }] } });
           await tx.postLike.deleteMany({ where: { userId } });
           await tx.postComment.deleteMany({ where: { userId } });
