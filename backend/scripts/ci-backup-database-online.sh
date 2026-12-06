@@ -30,6 +30,8 @@ psql_fixture() { docker exec -i "$1" psql -U fixture_admin -d recovery_ci -X -v 
 psql_fixture "$src" <<'SQL'
 CREATE TABLE fixture (id integer PRIMARY KEY, value text NOT NULL);
 INSERT INTO fixture VALUES (1,'committed-before-dump');
+CREATE TABLE "AgeEligibilityReview" (id text PRIMARY KEY, "identityDocument" bytea);
+INSERT INTO "AgeEligibilityReview" VALUES ('synthetic-review', decode('abcd','hex'));
 CREATE ROLE vanta_backup_reader LOGIN PASSWORD 'fixture_reader_password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 GRANT pg_read_all_data TO vanta_backup_reader;
 ALTER ROLE vanta_backup_reader SET default_transaction_read_only=on;
@@ -61,7 +63,7 @@ import {backupPrefix} from "./backend/scripts/backup-r2-multipart.mjs";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFile,writeFile} from "node:fs/promises";
 const output="/scratch/database.dump.age";
-const result=await captureEncryptedArtifact({producer:"pg_dump",args:["--format=custom","--no-owner","--no-acl","--lock-wait-timeout=5s","--dbname","recovery_ci"],producerEnv:{PATH:process.env.PATH,HOME:"/scratch",PGHOST:"source",PGPORT:"5432",PGUSER:"vanta_backup_reader",PGPASSWORD:"fixture_reader_password",PGCONNECT_TIMEOUT:"5",PGOPTIONS:"-c default_transaction_read_only=on"},recipient:process.env.RECIPIENT,output,maxBytes:16*1024*1024,timeoutMs:30000});
+const result=await captureEncryptedArtifact({producer:"pg_dump",args:["--format=custom","--no-owner","--no-acl","--exclude-table-data=public.\"AgeEligibilityReview\"","--lock-wait-timeout=5s","--dbname","recovery_ci"],producerEnv:{PATH:process.env.PATH,HOME:"/scratch",PGHOST:"source",PGPORT:"5432",PGUSER:"vanta_backup_reader",PGPASSWORD:"fixture_reader_password",PGCONNECT_TIMEOUT:"5",PGOPTIONS:"-c default_transaction_read_only=on"},recipient:process.env.RECIPIENT,output,maxBytes:16*1024*1024,timeoutMs:30000});
 const now=Date.now(),runId=dailyRunId(now),sha256=createHash("sha256").update(await readFile(output)).digest("hex");
 const {privateKey,publicKey}=generateKeyPairSync("ed25519");
 const fingerprint=createHash("sha256").update(publicKey.export({format:"der",type:"spki"})).digest("hex");
@@ -77,5 +79,7 @@ JS
 # A separate target without a network restores the committed snapshot.
 sudo cat "$scratch/database.dump" | docker exec -i "$dst" pg_restore -U fixture_admin -d recovery_ci --no-owner --no-acl --exit-on-error --single-transaction
 [[ "$(psql_fixture "$dst" <<< 'SELECT id || chr(58) || value FROM fixture ORDER BY id;')" == '1:committed-before-dump' ]]
+[[ "$(psql_fixture "$dst" <<< 'SELECT count(*) FROM "AgeEligibilityReview";')" == 0 ]]
+[[ "$(psql_fixture "$src" <<< 'SELECT count(*) FROM "AgeEligibilityReview";')" == 1 ]]
 [[ "$(psql_fixture "$src" <<< "SELECT count(*) FROM pg_stat_activity WHERE wait_event='PgSleep' AND query LIKE 'BEGIN; INSERT INTO fixture%';")" == 1 ]]
 echo '{"event":"vanta.ci.online_database_recovery","status":"passed","readerWriteRejected":true,"activeWriter":true,"committedSnapshotRestored":true,"mediaIncluded":false}'
