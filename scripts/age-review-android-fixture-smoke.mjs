@@ -36,10 +36,13 @@ let cookie='';
 if(hosted){
   assert.equal((await qaFetch(origin,{headers:{...gateHeaders,Host:'wrong.example.invalid'}})).status,403);
   const unauth=await qaFetch(origin,{headers:gateHeaders});assert.equal(unauth.status,200);
+  assert.equal(unauth.headers.get('referrer-policy'),'same-origin');
   assert.ok(!(await unauth.text()).includes('const accounts='));
   assert.equal((await qaFetch(origin+'/api/auth/age-review',{headers:gateHeaders})).status,401);
   assert.equal((await qaFetch(origin+'/__qa_image/id',{headers:gateHeaders})).headers.get('content-type'),'text/html; charset=utf-8');
   assert.equal((await qaFetch(origin+'/__qa_login',{method:'POST',headers:gateHeaders,body:'code=wrong'})).status,403);
+  const nullOrigin=await qaFetch(origin+'/__qa_login',{method:'POST',headers:{...gateHeaders,Origin:'null'},body:'code=wrong'});
+  assert.equal(nullOrigin.status,403);assert.equal(await nullOrigin.text(),'Wrong request origin');
   const login=await qaFetch(origin+'/__qa_login',{method:'POST',headers:{...gateHeaders,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({code:process.env.VANTA_AGE_QA_ACCESS_CODE}),redirect:'manual'});
   assert.equal(login.status,303);
   const setCookie=login.headers.get('set-cookie');assert.ok(setCookie.includes('Secure')&&setCookie.includes('HttpOnly')&&setCookie.includes('SameSite=Strict'));
