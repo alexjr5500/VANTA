@@ -5,13 +5,21 @@ import sharp from 'sharp';
 import { prisma } from '../prisma';
 import { AuthenticatedRequest } from '../security';
 import { appendAuditLog } from '../security/auditLog';
-import { ageEligibility, parseBirthDate } from '../security/ageEligibility';
+import { adultBirthDateCutoff, ageEligibility, parseBirthDate } from '../security/ageEligibility';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const RETENTION_MS = 7 * 86400_000;
 const RETRY_MS = 86400_000;
 const metadata = { id: true, status: true, createdAt: true, expiresAt: true, reviewedAt: true } as const;
+// Date eligibility is calculated by UTC calendar day, including old records
+// whose stored timestamp was not normalized to midnight.
+function adultCutoffExclusive(now: Date): Date {
+  const cutoff = adultBirthDateCutoff(now);
+  cutoff.setUTCDate(cutoff.getUTCDate() + 1);
+  return cutoff;
+}
 const pending = (now: Date) => ({ status: 'PENDING', expiresAt: { gt: now } });
+const activeUnderage = (now: Date) => ({ status: 'ACTIVE', dateOfBirth: { gte: adultCutoffExclusive(now), lte: now } });
 export function evidenceKey(): Buffer | null {
   const key = process.env.VANTA_AGE_REVIEW_KEY;
   return key && /^[a-fA-F0-9]{64}$/.test(key) ? Buffer.from(key, 'hex') : null;
@@ -58,7 +66,15 @@ export function reviewUpload(req: Request, res: Response, next: NextFunction): v
 }
 export async function sweepAgeReviews(): Promise<void> {
   const now = new Date();
-  await prisma.ageEligibilityReview.updateMany({ where: { status: 'PENDING', expiresAt: { lte: now } }, data: { status: 'EXPIRED', selfie: null, identityDocument: null, viewedBy: null } });
+  // Once an account reaches adulthood, a pending review serves no purpose.
+  // Clean it up even when submissions are disabled. Retain only case metadata.
+  await prisma.ageEligibilityReview.updateMany({
+    where: { status: 'PENDING', OR: [
+      { expiresAt: { lte: now } },
+      { user: { dateOfBirth: { lt: adultCutoffExclusive(now) } } },
+    ] },
+    data: { status: 'EXPIRED', selfie: null, identityDocument: null, viewedBy: null },
+  });
 }
 function safeStatus(row: { status: string; expiresAt: Date } | null) {
   return row && row.status === 'PENDING' && row.expiresAt <= new Date() ? { ...row, status: 'EXPIRED' } : row;
@@ -111,7 +127,8 @@ export async function adminAgeReviews(_req: AuthenticatedRequest, res: Response)
   res.setHeader('Cache-Control', 'no-store');
   try {
     if (!ageReviewEnabled()) { res.json({ enabled: false, reviews: [] }); return; }
-    const rows = await prisma.ageEligibilityReview.findMany({ where: { ...pending(new Date()), user: { status: 'ACTIVE' } }, orderBy: { createdAt: 'asc' }, take: 100, select: { ...metadata, claimedDob: true, user: { select: { id: true, username: true } } } });
+    const now = new Date();
+    const rows = await prisma.ageEligibilityReview.findMany({ where: { ...pending(now), user: activeUnderage(now) }, orderBy: { createdAt: 'asc' }, take: 100, select: { ...metadata, claimedDob: true, user: { select: { id: true, username: true } } } });
     res.json({ enabled: ageReviewEnabled(), reviews: rows });
   } catch { res.status(503).json({ error: 'Review queue unavailable.' }); }
 }
@@ -121,8 +138,13 @@ export async function adminAgeEvidence(req: AuthenticatedRequest, res: Response)
   if (!ageReviewEnabled() || !key) { res.status(503).json({ error: 'Evidence unavailable.' }); return; }
   try {
     const evidence = await prisma.$transaction(async tx => {
-      const row = await tx.ageEligibilityReview.findFirst({ where: { id: req.params.id, ...pending(new Date()), user: { status: 'ACTIVE' } }, select: { id: true, selfie: true, identityDocument: true } });
-      if (!row?.selfie || !row.identityDocument) return null;
+      const target = await tx.ageEligibilityReview.findUnique({ where: { id: req.params.id }, select: { userId: true } });
+      if (!target || target.userId === req.user!.userId) return null;
+      // Serialize with DOB correction and account erasure before releasing evidence.
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${target.userId} FOR UPDATE`;
+      const now = new Date();
+      const row = await tx.ageEligibilityReview.findFirst({ where: { id: req.params.id, ...pending(now), user: activeUnderage(now) }, select: { id: true, originalDob: true, selfie: true, identityDocument: true, user: { select: { dateOfBirth: true } } } });
+      if (!row?.selfie || !row.identityDocument || row.user.dateOfBirth?.getTime() !== row.originalDob.getTime()) return null;
       const selfie = decryptAgeEvidence(row.selfie, key, row.id + ':selfie').toString('base64');
       const identityDocument = decryptAgeEvidence(row.identityDocument, key, row.id + ':id').toString('base64');
       const changed = await tx.ageEligibilityReview.updateMany({ where: { id: row.id, ...pending(new Date()) }, data: { viewedBy: req.user!.userId } });
