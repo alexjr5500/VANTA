@@ -143,6 +143,27 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     expect(events.map(e=>e.action).sort()).toEqual(['AGE_REVIEW_APPROVED','AGE_REVIEW_EVIDENCE_VIEWED','AGE_REVIEW_SUBMITTED']);
     expect(events.every(e=>e.hash&&!e.metadata?.includes(adult))).toBe(true);
   });
+  test('natural adulthood or changed DOB fences evidence access; obsolete evidence is erased even with rollout disabled',async()=>{
+    const first=await submit();expect(first.code).toBe(201);
+    const id=first.body.review.id;
+    const other=await submit('other');expect(other.code).toBe(201);
+    const changedDob=new Date(child);changedDob.setUTCDate(changedDob.getUTCDate()-1);
+    await mockDb.user.update({where:{id:'other'},data:{dateOfBirth:changedDob}});
+    expect((await evidence(other.body.review.id)).code).toBe(404);
+    await mockDb.user.update({where:{id:'owner'},data:{dateOfBirth:new Date(adult)}});
+    expect(await eligible('owner')).toBe('adult');
+    expect((await evidence(id)).code).toBe(404);
+    const queue=await call('/api/admin/age-reviews','reviewer');
+    expect(queue.code).toBe(200);
+    expect(queue.body.reviews.some((row:{id:string})=>row.id===id)).toBe(false);
+    process.env.VANTA_AGE_REVIEW_ENABLED='false';
+    await sweepAgeReviews();
+    expect(await mockDb.ageEligibilityReview.findUnique({where:{id}})).toMatchObject({status:'EXPIRED',selfie:null,identityDocument:null,viewedBy:null});
+    expect(await eligible('owner')).toBe('adult');
+    expect(await eligible('other')).toBe('underage');
+    expect((await call('/api/test/protected','other')).code).toBe(403);
+  });
+
   test('reject and expire erase evidence without restoring access; rollout fails closed',async()=>{
     process.env.VANTA_AGE_REVIEW_ENABLED='false';
     expect((await submit()).code).toBe(503);
