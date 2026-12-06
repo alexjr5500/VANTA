@@ -133,10 +133,10 @@ export async function submitAgeReview(req: AuthenticatedRequest, res: Response):
 export async function adminAgeReviews(_req: AuthenticatedRequest, res: Response): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
   try {
-    if (!ageReviewEnabled()) { res.json({ enabled: false, reviews: [] }); return; }
+    if (!ageReviewEnabled()) { res.json({ enabled: false, evidenceCopyEnabled: ageEvidenceCopyEnabled(), reviews: [] }); return; }
     const now = new Date();
     const rows = await prisma.ageEligibilityReview.findMany({ where: { ...pending(now), user: activeUnderage(now) }, orderBy: { createdAt: 'asc' }, take: 100, select: { ...metadata, claimedDob: true, user: { select: { id: true, username: true } } } });
-    res.json({ enabled: ageReviewEnabled(), reviews: rows });
+    res.json({ enabled: ageReviewEnabled(), evidenceCopyEnabled: ageEvidenceCopyEnabled(), reviews: rows });
   } catch { res.status(503).json({ error: 'Review queue unavailable.' }); }
 }
 export async function adminAgeEvidence(req: AuthenticatedRequest, res: Response): Promise<void> {
