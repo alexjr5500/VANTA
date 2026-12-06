@@ -4185,6 +4185,13 @@ model AgeEligibilityReview {
   holdOverdueNotifiedAt DateTime?
   heldSelfie       Bytes?
   heldIdentityDocument Bytes?
+  // One-time access to a preserved copy, separate from ordinary review.
+  heldAccessId       String?
+  heldAccessBy       String?
+  heldAccessSession  String?
+  heldAccessPurpose  String?
+  heldAccessExpiresAt DateTime?
+  heldAccessApprovedBy String?
   // One-time owner evidence delivery, bound to the requesting session.
   copyRequestId    String?
   copySessionId    String?
