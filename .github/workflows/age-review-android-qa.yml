@@ -38,12 +38,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: cd backend && npx prisma generate
+      - name: Install backend dependencies (separate from frontend workspace)
+        run: npm --prefix backend install
+      - name: Generate backend Prisma client
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://qa:qa-local-only@127.0.0.1:5432/vanta_age_android_test
+        run: npx --no-install prisma generate
       - run: npm --prefix frontend run build
       - name: Exercise local synthetic server
         run: |
           set -euo pipefail
-          ./node_modules/.bin/ts-node --project backend/tsconfig.json --transpile-only backend/scripts/age-review-android-qa.ts > /tmp/age-qa.log 2>&1 &
+          ./backend/node_modules/.bin/ts-node --project backend/tsconfig.json --transpile-only backend/scripts/age-review-android-qa.ts > /tmp/age-qa.log 2>&1 &
           fixture=$!
           trap 'kill "$fixture" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 90); do
