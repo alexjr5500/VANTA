@@ -225,7 +225,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4111)
         }
-        FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+        if (!(BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA)) FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
             getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE).edit()
                 .putString(VantaFirebaseMessagingService.KEY_FCM_TOKEN, token).apply()
             publishNativeFcmToken(token)
@@ -576,6 +576,7 @@ class MainActivity : Activity() {
     }
 
     private fun publishNativeFcmToken(tokenOverride: String? = null) {
+        if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA) return
         if (isDestroyed || isFinishing || !::webView.isInitialized || webView.url.isNullOrBlank() || !isTrustedPage(webView.url)) return
         val token = tokenOverride ?: getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE)
             .getString(VantaFirebaseMessagingService.KEY_FCM_TOKEN, null)
