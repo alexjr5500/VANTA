@@ -66,15 +66,19 @@ export function reviewUpload(req: Request, res: Response, next: NextFunction): v
 }
 export async function sweepAgeReviews(): Promise<void> {
   const now = new Date();
-  // Once an account reaches adulthood, a pending review serves no purpose.
-  // Clean it up even when submissions are disabled. Retain only case metadata.
-  await prisma.ageEligibilityReview.updateMany({
-    where: { status: 'PENDING', OR: [
-      { expiresAt: { lte: now } },
-      { user: { dateOfBirth: { lt: adultCutoffExclusive(now) } } },
-    ] },
-    data: { status: 'EXPIRED', selfie: null, identityDocument: null, viewedBy: null },
-  });
+  // Obsolete evidence cannot be used after a DOB change or natural adulthood.
+  // Compare the recorded and current DOB in the database, not in a stale
+  // application snapshot. Keep the cleanup active even when rollout is off.
+  await prisma.$executeRaw`
+    UPDATE "AgeEligibilityReview" AS r
+    SET "status" = 'EXPIRED', "selfie" = NULL,
+        "identityDocument" = NULL, "viewedBy" = NULL
+    FROM "User" AS u
+    WHERE r."userId" = u."id" AND r."status" = 'PENDING'
+      AND (r."expiresAt" <= ${now}
+        OR u."dateOfBirth" < ${adultCutoffExclusive(now)}
+        OR u."dateOfBirth" IS DISTINCT FROM r."originalDob")
+  `;
 }
 function safeStatus(row: { status: string; expiresAt: Date } | null) {
   return row && row.status === 'PENDING' && row.expiresAt <= new Date() ? { ...row, status: 'EXPIRED' } : row;
