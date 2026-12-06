@@ -16,11 +16,12 @@
 
     <application
         android:allowBackup="false"
-        android:label="VANTA"
+        android:label="${vantaAppLabel}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="${vantaCleartext}"
         android:theme="@style/Theme.Vanta">
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="${vantaFcmAutoInit}" />
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_vanta_notification" />
         <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="vanta_notifications" />
         <activity
