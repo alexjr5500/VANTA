@@ -12,7 +12,7 @@ let mockDb: PrismaClient;
 jest.mock('../prisma', () => ({ get prisma() { return mockDb; } }));
 import { authenticate, requireAdminTwoFactorVerified, requirePermission, requireRole } from '../security/authMiddleware';
 import { Permission, Role } from '../security/rbac';
-import { reviewUpload, submitAgeReview, ownAgeReview, adminAgeReviews, adminAgeEvidence, decideAgeReview, sweepAgeReviews, placeAgeEvidenceHold, releaseAgeEvidenceHold } from '../services/age-review.service';
+import { reviewUpload, submitAgeReview, ownAgeReview, adminAgeReviews, adminAgeEvidence, decideAgeReview, sweepAgeReviews, placeAgeEvidenceHold, releaseAgeEvidenceHold, ownerAgeEvidenceCopy, adminAgeEvidenceCopy } from '../services/age-review.service';
 import { ageEligibility } from '../security/ageEligibility';
 
 const url = process.env.VANTA_AGE_REVIEW_CI_DATABASE_URL;
@@ -21,7 +21,7 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
   let admin: Pool, pool: Pool, schema: string, server: Server, base: string;
   const key = randomBytes(32).toString('hex');
   const secret = randomBytes(32).toString('hex');
-  const envNames = ['JWT_SECRET', 'VANTA_AGE_REVIEW_KEY', 'VANTA_AGE_REVIEW_ENABLED'] as const;
+  const envNames = ['JWT_SECRET', 'VANTA_AGE_REVIEW_KEY', 'VANTA_AGE_REVIEW_ENABLED', 'VANTA_AGE_EVIDENCE_COPY_ENABLED'] as const;
   const originalEnv = envNames.map(name => process.env[name]);
   const tokens: Record<string,string> = {};
   const child = new Date();
@@ -68,6 +68,7 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     `);
     await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261205190000_age_eligibility_review/migration.sql'),'utf8'));
     await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261206120000_age_review_evidence_hold/migration.sql'),'utf8'));
+    await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261206130000_age_review_evidence_copy/migration.sql'),'utf8'));
     for (const [name,role,dob,mfa] of [
       ['owner','USER',child,false], ['other','USER',child,false], ['reviewer','ADMIN',new Date(adult),true], ['reviewer2','ADMIN',new Date(adult),true], ['nomfa','ADMIN',new Date(adult),false], ['moderator','MODERATOR',new Date(adult),true], ['custodian','CEO',new Date(adult),true], ['custodian2','SUPER_ADMIN',new Date(adult),true],
     ] as const) {
@@ -77,12 +78,16 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
       await pool.query('INSERT INTO "User"(id,username,status,role,"dateOfBirth") VALUES ($1,$1,\'ACTIVE\',$2,$3)',[name,role,dob]);
       await pool.query('INSERT INTO "Session"(id,"userId",token,"expiresAt","adminTwoFactorVerifiedAt") VALUES ($1,$2,$3,$4,$5)',[sessionId,name,token,new Date(Date.now()+3600000),mfa?new Date():null]);
     }
+    const alternateSession='session-owner-alternate';
+    tokens.ownerAlternate=jwt.sign({userId:'owner',sessionId:alternateSession,type:'access'},secret,{expiresIn:'1h'});
+    await pool.query('INSERT INTO "Session"(id,"userId",token,"expiresAt") VALUES ($1,$2,$3,$4)',[alternateSession,'owner',tokens.ownerAlternate,new Date(Date.now()+3600000)]);
     // Fictional geometric images, not real people or government-issued credentials.
     selfie=await sharp({create:{width:320,height:320,channels:3,background:'#225588'}}).png().toBuffer();
     idImage=await sharp({create:{width:480,height:320,channels:3,background:'#ddddaa'}}).png().toBuffer();
     const app=express();app.use(express.json());
     app.get('/api/auth/age-review',authenticate,ownAgeReview);
     app.post('/api/auth/age-review',authenticate,reviewUpload,submitAgeReview);
+    app.post('/api/auth/age-review/evidence-copy',authenticate,ownerAgeEvidenceCopy);
     app.get('/api/test/protected',authenticate,(_req,res)=>{res.json({allowed:true});});
     const reviewer=express.Router();
     reviewer.use(authenticate,requireRole(Role.ADMIN,Role.CEO,Role.SUPER_ADMIN,Role.MODERATOR),requireAdminTwoFactorVerified,requirePermission(Permission.MANAGE_VERIFICATION));
@@ -91,12 +96,14 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     reviewer.post('/:id/decision',decideAgeReview);
     reviewer.post('/:id/hold',requireRole(Role.CEO,Role.SUPER_ADMIN),placeAgeEvidenceHold);
     reviewer.post('/:id/hold/release',requireRole(Role.CEO,Role.SUPER_ADMIN),releaseAgeEvidenceHold);
+    reviewer.post('/:id/evidence-copy',requireRole(Role.CEO,Role.SUPER_ADMIN),adminAgeEvidenceCopy);
     app.use('/api/admin/age-reviews',reviewer);
     server=await new Promise<Server>(r=>{const instance=app.listen(0,'127.0.0.1',()=>r(instance));});
     base='http://127.0.0.1:'+(server.address() as AddressInfo).port;
   });
   beforeEach(async()=>{
     process.env.VANTA_AGE_REVIEW_ENABLED='true';
+    process.env.VANTA_AGE_EVIDENCE_COPY_ENABLED='true';
     await pool.query('TRUNCATE "AgeEligibilityReview","SecurityLog"');
     await pool.query('UPDATE "User" SET status=\'ACTIVE\',"dateOfBirth"=$1 WHERE id IN (\'owner\',\'other\')',[child]);
   });
@@ -191,6 +198,62 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     expect(await mockDb.ageEligibilityReview.findUnique({where:{id}})).toMatchObject({holdReference:null,heldSelfie:null,heldIdentityDocument:null});
     expect(await eligible('owner')).toBe('underage');
     expect((await submit()).code).toBe(201);
+  });
+  test('evidence delivery requires verified senior approval, same session and one-time consumption',async()=>{
+    const submitted=await submit();expect(submitted.code).toBe(201);
+    const id=submitted.body.review.id;
+    const ownerPath='/api/auth/age-review/evidence-copy';
+    const adminPath='/api/admin/age-reviews/'+id+'/evidence-copy';
+    process.env.VANTA_AGE_EVIDENCE_COPY_ENABLED='false';
+    expect((await call(ownerPath,'owner',{action:'request'})).code).toBe(503);
+    process.env.VANTA_AGE_EVIDENCE_COPY_ENABLED='true';
+    expect((await call(ownerPath,undefined,{action:'request'})).code).toBe(401);
+    const requested=await call(ownerPath,'owner',{action:'request'});
+    expect(requested.code).toBe(200);expect(requested.body.approved).toBe(false);
+    expect(requested.body).not.toHaveProperty('selfie');
+    const requestId=requested.body.requestId;
+    const redeem={action:'redeem',requestId};
+    const approve={action:'approve',requestId,confirmed:true};
+    expect((await call(ownerPath,'owner',redeem)).code).toBe(409);
+    expect((await call(adminPath,'reviewer',approve)).code).toBe(403);
+    expect((await call(adminPath,'nomfa',approve)).code).toBe(403);
+    expect((await call(adminPath,'custodian',approve)).code).toBe(200);
+    expect((await call(ownerPath,'other',redeem)).code).toBe(409);
+    expect((await call(ownerPath,'ownerAlternate',redeem)).code).toBe(409);
+    expect((await call(ownerPath,'ownerAlternate',{action:'status'})).body.requestId).toBeNull();
+    const copies=await Promise.all([call(ownerPath,'owner',redeem),call(ownerPath,'owner',redeem)]);
+    expect(copies.map(x=>x.code).sort()).toEqual([200,409]);
+    const delivered=copies.find(x=>x.code===200)!;
+    expect(delivered.cache).toContain('no-store');
+    expect((await sharp(Buffer.from(delivered.body.selfie,'base64')).metadata()).format).toBe('jpeg');
+    expect((await sharp(Buffer.from(delivered.body.identityDocument,'base64')).metadata()).format).toBe('jpeg');
+    expect(await eligible('owner')).toBe('underage');
+    expect((await call('/api/test/protected','owner')).code).toBe(403);
+    const events=await mockDb.securityLog.findMany({where:{action:{startsWith:'AGE_EVIDENCE_COPY_'}},select:{action:true,metadata:true}});
+    expect(events.filter(e=>e.action==='AGE_EVIDENCE_COPY_DELIVERED')).toHaveLength(1);
+    expect(events.every(e=>!e.metadata?.includes(delivered.body.selfie))).toBe(true);
+  });
+  test('evidence copy expires, can be revoked, and cannot outlive a review decision',async()=>{
+    const submitted=await submit();const id=submitted.body.review.id;
+    const ownerPath='/api/auth/age-review/evidence-copy';
+    const adminPath='/api/admin/age-reviews/'+id+'/evidence-copy';
+    async function requestAndApprove(){
+      const r=await call(ownerPath,'owner',{action:'request'});expect(r.code).toBe(200);
+      const requestId=r.body.requestId;
+      expect((await call(adminPath,'custodian',{action:'approve',requestId,confirmed:true})).code).toBe(200);
+      return requestId;
+    }
+    let requestId=await requestAndApprove();
+    await mockDb.ageEligibilityReview.update({where:{id},data:{copyExpiresAt:new Date(0)},select:{id:true}});
+    expect((await call(ownerPath,'owner',{action:'redeem',requestId})).code).toBe(409);
+    requestId=await requestAndApprove();
+    expect((await call(adminPath,'custodian',{action:'revoke',requestId,confirmed:true})).code).toBe(200);
+    expect((await call(ownerPath,'owner',{action:'redeem',requestId})).code).toBe(409);
+    requestId=await requestAndApprove();
+    expect((await evidence(id)).code).toBe(200);
+    expect((await decide(id,'reviewer','REJECTED')).code).toBe(200);
+    expect((await call(ownerPath,'owner',{action:'redeem',requestId})).code).toBe(409);
+    expect(await mockDb.ageEligibilityReview.findUnique({where:{id}})).toMatchObject({copyRequestId:null,copySessionId:null,copyApprovedBy:null,selfie:null,identityDocument:null});
   });
   test('reject and expire erase evidence without restoring access; rollout fails closed',async()=>{
     process.env.VANTA_AGE_REVIEW_ENABLED='false';
