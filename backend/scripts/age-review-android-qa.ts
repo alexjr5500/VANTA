@@ -87,7 +87,7 @@ async function main(){
   app.use('/api/admin/age-reviews',reviewer);
   app.use((_req,res)=>res.status(404).json({error:'Not available in local QA'}));
   const api=app.listen(5000,'127.0.0.1');
-  const frontend=spawn('npm',['--prefix','frontend','run','start','--','--hostname','127.0.0.1','--port','3001'],{cwd:root,stdio:'inherit',env:{...process.env,NEXT_PUBLIC_API_URL:'http://127.0.0.1:5000',NEXT_PUBLIC_SOCKET_URL:'http://127.0.0.1:5000'}});
+  const frontend=spawn('npm',['--prefix','frontend','run','start','--','--hostname','127.0.0.1','--port','3001'],{cwd:root,stdio:'inherit',env:{PATH:process.env.PATH,HOME:process.env.HOME,NODE_ENV:'production',NEXT_PUBLIC_API_URL:'http://127.0.0.1:5000',NEXT_PUBLIC_SOCKET_URL:'http://127.0.0.1:5000'}});
   const proxy=createServer((req,res)=>{
     if(req.url==='/'||req.url==='/__age_qa'){
       res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('Cache-Control','no-store');
