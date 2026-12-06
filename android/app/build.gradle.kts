@@ -83,9 +83,17 @@ tasks.named("preBuild").configure {
     dependsOn(installVantaLauncherIcons)
 }
 
+val vaiNativePrototype = providers.gradleProperty("vaiNativePrototype").orNull == "true"
+
 android {
     namespace = "com.vanta.app"
     compileSdk = 36
+    if (vaiNativePrototype) {
+        sourceSets.getByName("debug").assets.srcDir(layout.buildDirectory.dir("generated/vai-assets"))
+        androidResources { noCompress += "gguf" }
+        ndkVersion = "28.2.13676358"
+        externalNativeBuild { cmake { path = file("src/debug/cpp/CMakeLists.txt"); version = "3.22.1" } }
+    }
 
     buildFeatures { buildConfig = true }
 
@@ -109,6 +117,10 @@ android {
 
     buildTypes {
         debug {
+            if (vaiNativePrototype) {
+                ndk { abiFilters += "arm64-v8a" }
+                externalNativeBuild { cmake { targets += "vai_inference"; arguments += "-DANDROID_STL=c++_static" } }
+            }
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             if (vantaDebugOrigin != null) {
@@ -133,8 +145,15 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 
+// An opt-in prototype build must never produce a release variant.
+if (vaiNativePrototype) {
+    androidComponents { beforeVariants(selector().withBuildType("release")) { it.enable = false } }
+}
+
 dependencies {
     implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.webkit:webkit:1.12.1")
+    testImplementation("junit:junit:4.13.2")
     // CallStyle requires AndroidX Core 1.10+; do not rely on the browser transitive dependency.
     implementation("androidx.core:core:1.15.0")
     implementation(platform("com.google.firebase:firebase-bom:34.5.0"))
