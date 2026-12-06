@@ -5,10 +5,14 @@ import { apiGet, apiPost } from '@/lib/apiClient';
 
 type Review = { id: string; claimedDob: string; createdAt: string; expiresAt: string; user: { id: string; username: string } };
 type Evidence = { selfie: string; identityDocument: string };
+type HoldQueue = { total:number; overdue:number; checkedAt:string; holds:{id:string;holdReference:string;holdReason:string;holdReviewAt:string;holdOverdueNotifiedAt:string|null;overdue:boolean}[] };
 export default function AgeReviewQueue({ token }: { token: string }) {
   const [rows,setRows] = useState<Review[]>([]);
   const [enabled,setEnabled] = useState(false);
   const [copyEnabled,setCopyEnabled] = useState(false);
+  const [holdAllowed,setHoldAllowed] = useState(false);
+  const [holdQueue,setHoldQueue] = useState<HoldQueue|null>(null);
+  const [holdError,setHoldError] = useState('');
   const [copyReviewId,setCopyReviewId] = useState('');
   const [copyRequestId,setCopyRequestId] = useState('');
   const [copyConfirmed,setCopyConfirmed] = useState(false);
@@ -22,11 +26,23 @@ export default function AgeReviewQueue({ token }: { token: string }) {
   const refresh = useCallback(async () => {
     setError('');
     try {
-      const data = await apiGet<{enabled:boolean;evidenceCopyEnabled?:boolean;reviews:Review[]}>('/api/admin/age-reviews',token,{skipCache:true});
-      setRows(data.reviews); setEnabled(data.enabled); setCopyEnabled(data.evidenceCopyEnabled===true);
-    } catch { setRows([]); setEnabled(false); setCopyEnabled(false); setError('Unable to load the age review queue. Verify your admin session and permissions.'); }
+      const data = await apiGet<{enabled:boolean;evidenceCopyEnabled?:boolean;holdMonitoringAllowed?:boolean;reviews:Review[]}>('/api/admin/age-reviews',token,{skipCache:true});
+      setRows(data.reviews); setEnabled(data.enabled); setCopyEnabled(data.evidenceCopyEnabled===true); setHoldAllowed(data.holdMonitoringAllowed===true);
+    } catch { setRows([]); setEnabled(false); setCopyEnabled(false); setHoldAllowed(false); setError('Unable to load the age review queue. Verify your admin session and permissions.'); }
   },[token]);
   useEffect(() => { void refresh(); },[refresh]);
+  const refreshHolds=useCallback(async()=>{
+    try {
+      setHoldQueue(await apiGet<HoldQueue>('/api/admin/age-reviews/holds',token,{skipCache:true}));
+      setHoldError('');
+    } catch { setHoldQueue(null); setHoldError('Hold monitoring unavailable. Check authorization or retry.'); }
+  },[token]);
+  useEffect(()=>{
+    if(!holdAllowed){setHoldQueue(null);return;}
+    void refreshHolds();
+    const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refreshHolds();},60_000);
+    return ()=>window.clearInterval(timer);
+  },[holdAllowed,refreshHolds]);
   const close = () => { setSelected(null); setEvidence(null); setDob(''); setConfirmed(false); };
   const inspect = async (row:Review) => {
     close(); setBusy(true); setError(''); setNotice('');
@@ -62,6 +78,22 @@ export default function AgeReviewQueue({ token }: { token: string }) {
     {notice && <p role="status">{notice}</p>}
     {!enabled && <p role="status">Age review is not enabled or secure evidence storage is unavailable.</p>}
     {rows.length===0 && enabled && <p>No pending reviews.</p>}
+    {holdAllowed && <section className="space-y-3 rounded-lg border border-[var(--border)] p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Evidence-hold monitoring</h3><button type="button" onClick={()=>void refreshHolds()} className="underline">Refresh holds</button></div>
+      <p className="text-sm text-[var(--text-secondary)]">Overdue holds require a documented review by the authorized custodian. Monitoring never releases or deletes held evidence.</p>
+      {holdError && <p role="alert" className="text-red-400">{holdError}</p>}
+      {holdQueue && <>
+        <p role="status">{holdQueue.total} active · {holdQueue.overdue} overdue · Checked {new Date(holdQueue.checkedAt).toLocaleString()}</p>
+        {holdQueue.total>holdQueue.holds.length && <p>Showing the first {holdQueue.holds.length} holds, oldest deadline first.</p>}
+        {holdQueue.holds.map(hold=><div key={hold.id} className="space-y-1 rounded border border-[var(--border)] p-2 text-sm">
+          <p className={hold.overdue?'font-semibold text-red-400':'font-medium'}>{hold.overdue?'Overdue — review required':'Review scheduled'}</p>
+          <p>Review by {new Date(hold.holdReviewAt).toLocaleString()}</p>
+          <p>{hold.holdReason==='LEGAL_CLAIM'?'Legal claim':'Regulatory request'}</p>
+          <p className="break-all">Review: {hold.id}</p><p className="break-all">Hold: {hold.holdReference}</p>
+          {hold.holdOverdueNotifiedAt && <p>Audit reminder recorded {new Date(hold.holdOverdueNotifiedAt).toLocaleString()}</p>}
+        </div>)}
+      </>}
+    </section>}
     {copyEnabled && <section className="space-y-3 rounded-lg border border-[var(--border)] p-3">
       <h3 className="font-semibold">Privacy evidence-copy authorization</h3>
       <p className="text-sm">Senior administrators only. Use the references provided by the independently verified requester. Do not approve based on the references alone or request documents by email.</p>
