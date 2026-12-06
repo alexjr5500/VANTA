@@ -809,6 +809,11 @@ async function startServer() {
     backgroundDrain.schedule(async () => {
       try { const { sweepAgeReviews } = await import('./services/age-review.service'); await sweepAgeReviews(); }
       catch { console.warn('[AgeReviewRetention] Sweep failed; will retry'); }
+      try {
+        const { monitorAgeEvidenceHolds } = await import('./services/age-review.service');
+        const overdue = await monitorAgeEvidenceHolds();
+        if (overdue) console.warn('[AgeReviewHoldMonitor] Newly overdue evidence holds:', overdue);
+      } catch { console.warn('[AgeReviewHoldMonitor] Monitor failed; will retry'); }
     }, 5 * 60_000);
     // Retention stays active after rollout is turned off; expired content is
     // hidden on reads even if the bounded cleanup is temporarily unavailable.
