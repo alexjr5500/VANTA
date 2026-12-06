@@ -24,7 +24,9 @@ val releaseVersionCode = providers.gradleProperty("vantaReleaseVersionCode")
 // or VANTA_DEBUG_ORIGIN. Do not trust arbitrary preview owners: the WebView
 // exposes first-party Android bridges to its configured origin.
 val ageReviewLocalQa = providers.gradleProperty("vantaAgeReviewLocalQa").orNull == "true"
-require(!ageReviewLocalQa || gradle.startParameter.taskNames.all { !it.contains("release", ignoreCase = true) }) { "Local age QA cannot build a release" }
+val ageReviewHostedQa = providers.gradleProperty("vantaAgeReviewHostedQa").orNull == "true"
+require(!(ageReviewLocalQa && ageReviewHostedQa)) { "Choose exactly one QA mode" }
+require(!(ageReviewLocalQa || ageReviewHostedQa) || gradle.startParameter.taskNames.all { !it.contains("release", ignoreCase = true) }) { "Local age QA cannot build a release" }
 val vantaDebugOrigin = providers.gradleProperty("vantaDebugOrigin")
     .orElse(providers.environmentVariable("VANTA_DEBUG_ORIGIN"))
     .orNull
@@ -101,6 +103,7 @@ android {
         manifestPlaceholders["vantaFcmAutoInit"] = "true"
         manifestPlaceholders["vantaAppLabel"] = "VANTA"
         buildConfigField("boolean", "AGE_REVIEW_LOCAL_QA", "false")
+        buildConfigField("boolean", "AGE_REVIEW_HOSTED_QA", "false")
         buildConfigField("String", "VANTA_ORIGIN", "\"https://vanta-nu.vercel.app\"")
     }
 
@@ -117,15 +120,16 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
-            if (ageReviewLocalQa) {
+            if (ageReviewLocalQa || ageReviewHostedQa) {
                 require(vantaDebugOrigin == null) { "Local QA and preview origin are mutually exclusive" }
                 applicationIdSuffix = ".ageqa"
                 versionNameSuffix = "-ageqa"
-                manifestPlaceholders["vantaCleartext"] = "true"
+                manifestPlaceholders["vantaCleartext"] = ageReviewLocalQa.toString()
                 manifestPlaceholders["vantaFcmAutoInit"] = "false"
                 manifestPlaceholders["vantaAppLabel"] = "VANTA Age QA"
                 buildConfigField("boolean", "AGE_REVIEW_LOCAL_QA", "true")
-                buildConfigField("String", "VANTA_ORIGIN", "\"http://127.0.0.1:3000\"")
+                buildConfigField("boolean", "AGE_REVIEW_HOSTED_QA", ageReviewHostedQa.toString())
+                buildConfigField("String", "VANTA_ORIGIN", if (ageReviewHostedQa) "\"https://age-qa-https-qa.up.railway.app\"" else "\"http://127.0.0.1:3000\"")
             } else if (vantaDebugOrigin != null) {
                 buildConfigField("String", "VANTA_ORIGIN", "\"$vantaDebugOrigin\"")
             }
