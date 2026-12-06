@@ -159,6 +159,7 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     process.env.VANTA_AGE_REVIEW_ENABLED='false';
     await sweepAgeReviews();
     expect(await mockDb.ageEligibilityReview.findUnique({where:{id}})).toMatchObject({status:'EXPIRED',selfie:null,identityDocument:null,viewedBy:null});
+    expect(await mockDb.ageEligibilityReview.findUnique({where:{id:other.body.review.id}})).toMatchObject({status:'EXPIRED',selfie:null,identityDocument:null,viewedBy:null});
     expect(await eligible('owner')).toBe('adult');
     expect(await eligible('other')).toBe('underage');
     expect((await call('/api/test/protected','other')).code).toBe(403);
