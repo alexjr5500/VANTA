@@ -3,5 +3,5 @@ export const REFERENCE_GIFT_SLUGS = ["rose","heart","crown","panda","dragon","li
 const referenceSlugs = new Set<string>(REFERENCE_GIFT_SLUGS);
 export function giftArtworkAsset(slug?: string, name?: string): string | undefined {
   const key = (slug || name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-  return referenceSlugs.has(key) ? '/gifts/reference/' + key + '.webp' : undefined;
+  return referenceSlugs.has(key) ? '/gifts/transparent-v1/' + key + '.webp' : undefined;
 }

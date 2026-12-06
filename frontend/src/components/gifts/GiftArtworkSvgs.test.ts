@@ -20,7 +20,7 @@ describe('GiftArtworkSvgs — complete premium artwork coverage', () => {
   it('maps every approved gift to a distinct, exact reference asset', () => {
     expect(initialGiftCatalog).toHaveLength(70);
     const paths = initialGiftCatalog.map(gift => giftArtworkAsset(gift.slug, gift.name));
-    expect(paths).toEqual(initialGiftCatalog.map(gift => '/gifts/reference/' + gift.slug + '.webp'));
+    expect(paths).toEqual(initialGiftCatalog.map(gift => '/gifts/transparent-v1/' + gift.slug + '.webp'));
     expect(new Set(paths).size).toBe(70);
     expect(giftArtworkAsset('unknown-custom-gift')).toBeUndefined();
   });

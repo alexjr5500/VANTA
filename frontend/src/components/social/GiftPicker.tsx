@@ -23,7 +23,7 @@ function Visual({ gift, preview = false, size = 68 }: { gift: GiftCatalogItem; p
   const asset = preview ? gift.previewAssetUrl || gift.animationUrl || gift.image || gift.thumbnailUrl : gift.thumbnailUrl || gift.image;
   // One renderer for every gift surface: old remote thumbnails must not
   // bypass the approved catalog artwork or reduced-motion preference.
-  return <GiftArtwork slug={gift.slug} name={gift.name} artworkType={gift.artworkType} assetUrl={asset} size={size} responsive={!preview} blendReferenceBackground animate={preview} quality={giftVisualQuality(gift)} />;
+  return <GiftArtwork slug={gift.slug} name={gift.name} artworkType={gift.artworkType} assetUrl={asset} size={size} responsive={!preview} animate={preview} quality={giftVisualQuality(gift)} />;
 }
 
 function GiftPickerContent({ gifts, balance, recipient, token, streamId, videoId, initialGift, live = false, loading = false, loadError, onRetry, onClose, onSent }: { gifts: GiftCatalogItem[]; balance: number; recipient: Recipient; token: string; streamId?: string; videoId?: string; initialGift?: GiftCatalogItem | null; live?: boolean; loading?: boolean; loadError?: string; onRetry?: () => void; onClose: () => void; onSent: (_balance: number, _amount: number, _gift: GiftCatalogItem, _quantity?: number) => void }) {

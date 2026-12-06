@@ -282,16 +282,16 @@ export default function GiftStorePage() {
             )}
 
             {/* Reference-led collectible cards; backend prices stay authoritative. */}
-            <div className="grid w-full min-w-0 grid-cols-3 gap-2 min-[380px]:grid-cols-4 sm:grid-cols-5 sm:gap-2.5 md:grid-cols-7 lg:grid-cols-8 xl:grid-cols-10">
+            <div className="grid w-full min-w-0 grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8">
               {filteredGifts.map((gift) => (
                 <button
                   key={gift.id}
                   disabled={admission !== 'allowed'} title={admission === 'allowed' ? undefined : admissionMessage(admission)} onClick={() => { if (blockSuspendedAction() || admission !== 'allowed') return; setRecipient(null); setRecipientQuery(''); setSendingGift(gift); }}
                   aria-label={`Send ${gift.name} for ${gift.price.toLocaleString()} coins`}
-                  className="group relative flex min-w-0 flex-col items-center gap-1.5 overflow-hidden rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-1 pb-2 pt-1 text-center transition-colors hover:border-[var(--vanta-gold)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold-bright)]"
+                  className="group relative flex min-w-0 flex-col items-center gap-1 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2 pb-2.5 pt-2 text-center transition-colors hover:border-[var(--vanta-gold)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold-bright)]"
                 >
-                  <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden">
-                    <GiftArtwork slug={gift.slug} name={gift.name} artworkType={gift.artworkType} assetUrl={gift.thumbnailUrl || gift.image} size={112} responsive blendReferenceBackground animate={false} quality={giftVisualQuality(gift)} />
+                  <div className="relative flex aspect-square w-full items-center justify-center">
+                    <GiftArtwork slug={gift.slug} name={gift.name} artworkType={gift.artworkType} assetUrl={gift.thumbnailUrl || gift.image} size={112} responsive animate={false} quality={giftVisualQuality(gift)} />
                     {(gift.isLegendary || gift.isLimited) && (
                       <span
                         title={gift.isLegendary ? 'Exclusive' : 'Limited'}
@@ -302,7 +302,7 @@ export default function GiftStorePage() {
                       </span>
                     )}
                   </div>
-                  <h3 className="flex min-h-[2.2em] w-full items-center justify-center break-words text-[11px] font-medium leading-tight text-[var(--text-primary)] sm:text-xs">{gift.name}</h3>
+                  <h3 className="flex min-h-[2.2em] w-full items-center justify-center break-words text-xs font-medium leading-tight text-[var(--text-primary)]">{gift.name}</h3>
                   <span className="flex min-w-0 flex-wrap items-center justify-center gap-1 text-[11px] font-medium tabular-nums">
                     <VantaCoinIcon size={13} decorative />
                     <span className="truncate text-[var(--text-primary)]">{gift.price.toLocaleString()}</span>
