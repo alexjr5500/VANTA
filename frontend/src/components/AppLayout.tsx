@@ -588,7 +588,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     setMobileMenuOpen(false);
   }, [logout]);
 
-  if (isAuthPage || pathname === '/account/suspended' || pathname === '/account/banned') {
+  // Recovery pages must never expose product navigation or mount product content
+  // while the authentication redirect is catching up with the current route.
+  const isAccountRecovery = Boolean(pathname?.startsWith('/account/'));
+  const ageRestricted = user?.ageEligibility === 'required' || user?.ageEligibility === 'underage';
+  const needsRecovery = (user?.status === 'ACTIVE' && ageRestricted) ||
+    (user?.status === 'SUSPENDED' && user.ageEligibility !== 'adult') ||
+    user?.status === 'DEACTIVATED' || user?.status === 'SCHEDULED_FOR_DELETION';
+  if (needsRecovery && !isAccountRecovery && !['/terms', '/privacy', '/community-guidelines'].includes(pathname || '')) {
+    return <div className="vanta-edge-auth-shell"><main role="status" className="p-6 text-[var(--text-primary)]">Checking account access…</main></div>;
+  }
+  if (isAuthPage || isAccountRecovery) {
     return <div className="vanta-edge-auth-shell">{children}</div>;
   }
 
