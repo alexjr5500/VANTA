@@ -566,6 +566,11 @@ class MainActivity : Activity() {
                     val accepted = acceptedFileTypes
                     val mediaOnly = accepted.isNotEmpty() && accepted.all { it.startsWith("image/") || it.startsWith("video/") }
                     when {
+                        // The synthetic fixture validates exact PNG bytes. Use the system
+                        // document picker (including Downloads), never camera capture or
+                        // a media picker that could transform the synthetic image.
+                        BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA &&
+                            Uri.parse(view.url).path == "/account/age-eligibility" && mediaOnly -> launchAgeQaImageFile()
                         statusMediaPicker -> launchPhotos(maxItems = 7)
                         reelVideoPicker -> openReelVideoChooser()
                         mediaOnly && fileChooserParams.isCaptureEnabled -> launchCamera()
@@ -1544,6 +1549,16 @@ class MainActivity : Activity() {
                 putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             }
+        }
+        launchIntent(intent, FILE_CHOOSER_REQUEST)
+    }
+
+    private fun launchAgeQaImageFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/png"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         launchIntent(intent, FILE_CHOOSER_REQUEST)
     }
