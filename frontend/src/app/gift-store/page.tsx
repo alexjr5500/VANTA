@@ -291,7 +291,7 @@ export default function GiftStorePage() {
                   className="group relative flex min-w-0 flex-col items-center gap-1 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2 pb-2.5 pt-2 text-center transition-colors hover:border-[var(--vanta-gold)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold-bright)]"
                 >
                   <div className="relative flex aspect-square w-full items-center justify-center">
-                    <GiftArtwork slug={gift.slug} name={gift.name} artworkType={gift.artworkType} assetUrl={gift.thumbnailUrl || gift.image} size={112} responsive blendReferenceBackground animate={false} quality={giftVisualQuality(gift)} />
+                    <GiftArtwork slug={gift.slug} name={gift.name} artworkType={gift.artworkType} assetUrl={gift.thumbnailUrl || gift.image} size={112} responsive animate={false} quality={giftVisualQuality(gift)} />
                     {(gift.isLegendary || gift.isLimited) && (
                       <span
                         title={gift.isLegendary ? 'Exclusive' : 'Limited'}
