@@ -370,7 +370,7 @@ describe('compliance account lifecycle transactions', () => {
       blockedUser: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       mutedUser: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       verificationRequest: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-      ageEligibilityReview: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      ageEligibilityReview: { updateMany: jest.fn().mockResolvedValue({ count: 0 }), deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
       propertyVerification: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       post: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       video: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
@@ -404,7 +404,8 @@ describe('compliance account lifecycle transactions', () => {
       }),
     }));
     expect(tx.session.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
-    expect(tx.ageEligibilityReview.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
+    expect(tx.ageEligibilityReview.updateMany).toHaveBeenCalledWith({ where: { userId: 'user-1', holdReference: { not: null } }, data: { status: 'EXPIRED', selfie: null, identityDocument: null, viewedBy: null, copyRequestId: null, copySessionId: null, copyExpiresAt: null, copyApprovedBy: null } });
+    expect(tx.ageEligibilityReview.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1', holdReference: null } });
     expect(tx.providerAccount.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
     expect(tx.pushDevice.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
     expect(tx.profile.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1' } });

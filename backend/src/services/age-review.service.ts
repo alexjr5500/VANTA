@@ -10,6 +10,8 @@ import { adultBirthDateCutoff, ageEligibility, parseBirthDate } from '../securit
 const MAX_BYTES = 5 * 1024 * 1024;
 const RETENTION_MS = 7 * 86400_000;
 const RETRY_MS = 86400_000;
+const clearHeldAccess = { heldAccessId: null, heldAccessBy: null, heldAccessSession: null, heldAccessPurpose: null, heldAccessExpiresAt: null, heldAccessApprovedBy: null } as const;
+const clearCopy = { copyRequestId: null, copySessionId: null, copyExpiresAt: null, copyApprovedBy: null } as const;
 const metadata = { id: true, status: true, createdAt: true, expiresAt: true, reviewedAt: true } as const;
 // Date eligibility is calculated by UTC calendar day, including old records
 // whose stored timestamp was not normalized to midnight.
@@ -72,7 +74,8 @@ export async function sweepAgeReviews(): Promise<void> {
   await prisma.$executeRaw`
     UPDATE "AgeEligibilityReview" AS r
     SET "status" = 'EXPIRED', "selfie" = NULL,
-        "identityDocument" = NULL, "viewedBy" = NULL
+        "identityDocument" = NULL, "viewedBy" = NULL,
+        "copyRequestId" = NULL, "copySessionId" = NULL, "copyExpiresAt" = NULL, "copyApprovedBy" = NULL
     FROM "User" AS u
     WHERE r."userId" = u."id" AND r."status" = 'PENDING'
       AND (r."expiresAt" <= ${now}
@@ -87,7 +90,7 @@ export async function ownAgeReview(req: AuthenticatedRequest, res: Response): Pr
   res.setHeader('Cache-Control', 'no-store');
   try {
     const row = await prisma.ageEligibilityReview.findUnique({ where: { userId: req.user!.userId }, select: metadata });
-    res.json({ enabled: ageReviewEnabled(), review: safeStatus(row) });
+    res.json({ enabled: ageReviewEnabled(), evidenceCopyEnabled: ageEvidenceCopyEnabled(), review: safeStatus(row) });
   } catch { res.status(503).json({ error: 'Age review unavailable.' }); }
 }
 export async function submitAgeReview(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -113,7 +116,8 @@ export async function submitAgeReview(req: AuthenticatedRequest, res: Response):
       const user = await tx.user.findUnique({ where: { id: userId }, select: { dateOfBirth: true, status: true } });
       if (!user || user.status !== 'ACTIVE' || !user.dateOfBirth || ageEligibility(user.dateOfBirth) !== 'underage') return null;
       const now = new Date();
-      const existing = await tx.ageEligibilityReview.findUnique({ where: { userId }, select: metadata });
+      const existing = await tx.ageEligibilityReview.findUnique({ where: { userId }, select: { ...metadata, holdReference: true } });
+      if (existing?.holdReference) return null;
       if (existing?.status === 'PENDING' && existing.expiresAt > now) return existing;
       if (existing?.status === 'APPROVED' || (existing?.reviewedAt && now.getTime() - existing.reviewedAt.getTime() < RETRY_MS)) return null;
       const id = randomUUID();
@@ -127,13 +131,14 @@ export async function submitAgeReview(req: AuthenticatedRequest, res: Response):
     res.status(201).json({ review: result });
   } catch { res.status(503).json({ error: 'Could not securely submit review. Try again.' }); }
 }
-export async function adminAgeReviews(_req: AuthenticatedRequest, res: Response): Promise<void> {
+export async function adminAgeReviews(req: AuthenticatedRequest, res: Response): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
   try {
-    if (!ageReviewEnabled()) { res.json({ enabled: false, reviews: [] }); return; }
+    const holdMonitoringAllowed = ['CEO', 'SUPER_ADMIN'].includes(req.user?.role || '');
+    if (!ageReviewEnabled()) { res.json({ enabled: false, evidenceCopyEnabled: ageEvidenceCopyEnabled(), heldAccessEnabled: holdMonitoringAllowed && heldEvidenceAccessEnabled(), holdMonitoringAllowed, reviews: [] }); return; }
     const now = new Date();
     const rows = await prisma.ageEligibilityReview.findMany({ where: { ...pending(now), user: activeUnderage(now) }, orderBy: { createdAt: 'asc' }, take: 100, select: { ...metadata, claimedDob: true, user: { select: { id: true, username: true } } } });
-    res.json({ enabled: ageReviewEnabled(), reviews: rows });
+    res.json({ enabled: ageReviewEnabled(), evidenceCopyEnabled: ageEvidenceCopyEnabled(), holdMonitoringAllowed, reviews: rows });
   } catch { res.status(503).json({ error: 'Review queue unavailable.' }); }
 }
 export async function adminAgeEvidence(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -176,7 +181,7 @@ export async function decideAgeReview(req: AuthenticatedRequest, res: Response):
       const dob = decision === 'APPROVED' ? verifiedAdultDob(row.claimedDob, req.body?.verifiedDob) : null;
       if (decision === 'APPROVED' && !dob) return false;
       const now = new Date();
-      const updated = await tx.ageEligibilityReview.updateMany({ where: { id: row.id, ...pending(now), viewedBy: actor, selfie: { not: null }, identityDocument: { not: null } }, data: { status: decision, reviewedBy: actor, reviewedAt: now, selfie: null, identityDocument: null, viewedBy: null } });
+      const updated = await tx.ageEligibilityReview.updateMany({ where: { id: row.id, ...pending(now), viewedBy: actor, selfie: { not: null }, identityDocument: { not: null } }, data: { status: decision, reviewedBy: actor, reviewedAt: now, selfie: null, identityDocument: null, viewedBy: null, ...clearCopy } });
       if (updated.count !== 1) return false;
       if (dob) {
         const birthday = dob.toISOString().slice(5, 10);
@@ -190,4 +195,297 @@ export async function decideAgeReview(req: AuthenticatedRequest, res: Response):
     if (!result) { res.status(409).json({ error: 'Review changed, evidence was not opened, or the confirmed date is ineligible.' }); return; }
     res.json({ status: decision });
   } catch { res.status(503).json({ error: 'Could not finalize review.' }); }
+}
+
+/** Preservation is independent of appeal rollout; no image is returned.
+ * The caller must be an MFA-verified, explicitly designated senior admin.
+ * Both operations serialize with account erasure and review decisions.
+ */
+export async function placeAgeEvidenceHold(req: AuthenticatedRequest, res: Response): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
+  const actor = req.user!.userId;
+  const reason = req.body?.reason;
+  if (!['LEGAL_CLAIM', 'REGULATORY_REQUEST'].includes(reason) || req.body?.confirmed !== true) {
+    res.status(400).json({ error: 'Confirm an authorized preservation reason.' }); return;
+  }
+  try {
+    const result = await prisma.$transaction(async tx => {
+      const target = await tx.ageEligibilityReview.findUnique({ where: { id: req.params.id }, select: { userId: true } });
+      if (!target || target.userId === actor) return null;
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${target.userId} FOR UPDATE`;
+      const reference = randomUUID();
+      const reviewAt = new Date(Date.now() + 30 * 86400_000);
+      const changed = await tx.$executeRaw`
+        UPDATE "AgeEligibilityReview" SET "holdReference" = ${reference},
+          "holdReason" = ${reason}, "holdPlacedBy" = ${actor}, "holdReviewAt" = ${reviewAt}, "holdOverdueNotifiedAt" = NULL,
+          "heldSelfie" = "selfie", "heldIdentityDocument" = "identityDocument"
+        WHERE "id" = ${req.params.id} AND "status" = 'PENDING'
+          AND "holdReference" IS NULL AND "selfie" IS NOT NULL AND "identityDocument" IS NOT NULL
+      `;
+      if (changed !== 1) return null;
+      await appendAuditLog(tx, { userId: actor, action: 'AGE_REVIEW_HOLD_PLACED', metadata: { reviewId: req.params.id, reference, reason, reviewAt: reviewAt.toISOString() } });
+      return { reference, reviewAt };
+    });
+    if (!result) { res.status(409).json({ error: 'Evidence is no longer available or already preserved.' }); return; }
+    res.status(201).json(result);
+  } catch { res.status(503).json({ error: 'Preservation unavailable.' }); }
+}
+
+export async function releaseAgeEvidenceHold(req: AuthenticatedRequest, res: Response): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
+  const actor = req.user!.userId;
+  if (req.body?.confirmed !== true || typeof req.body?.reference !== 'string') {
+    res.status(400).json({ error: 'Confirm the preservation reference.' }); return;
+  }
+  try {
+    const released = await prisma.$transaction(async tx => {
+      const target = await tx.ageEligibilityReview.findUnique({ where: { id: req.params.id }, select: { userId: true } });
+      if (!target || target.userId === actor) return false;
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${target.userId} FOR UPDATE`;
+      const row = await tx.ageEligibilityReview.findUnique({ where: { id: req.params.id }, select: { holdReference: true, holdPlacedBy: true, user: { select: { status: true } } } });
+      if (!row?.holdReference || row.holdReference !== req.body.reference || row.holdPlacedBy === actor) return false;
+      const changed = await tx.ageEligibilityReview.updateMany({
+        where: { id: req.params.id, holdReference: row.holdReference },
+        data: { holdReference: null, holdReason: null, holdPlacedBy: null, holdReviewAt: null, holdOverdueNotifiedAt: null, heldSelfie: null, heldIdentityDocument: null, ...clearHeldAccess },
+      });
+      if (changed.count !== 1) return false;
+      if (row.user.status === 'DELETED') await tx.ageEligibilityReview.deleteMany({ where: { id: req.params.id, holdReference: null } });
+      await appendAuditLog(tx, { userId: actor, action: 'AGE_REVIEW_HOLD_RELEASED', metadata: { reviewId: req.params.id, reference: row.holdReference } });
+      return true;
+    });
+    if (!released) { res.status(409).json({ error: 'Preservation changed or independent release is required.' }); return; }
+    res.json({ released: true });
+  } catch { res.status(503).json({ error: 'Release unavailable.' }); }
+}
+
+/** Owner evidence delivery is separate from ordinary review and preservation.
+ * A request is tied to the authenticated session, approved by a senior MFA
+ * reviewer after independent identity/ownership checks, then consumed once.
+ * No URL, bearer grant, saved plaintext, or held evidence is returned.
+ */
+export function ageEvidenceCopyEnabled(): boolean {
+  return process.env.VANTA_AGE_EVIDENCE_COPY_ENABLED === 'true' && !!evidenceKey();
+}
+const copyWindowMs = 10 * 60_000;
+function privateCopyResponse(res: Response): void {
+  res.setHeader('Cache-Control', 'no-store, private, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+}
+export async function ownerAgeEvidenceCopy(req: AuthenticatedRequest, res: Response): Promise<void> {
+  privateCopyResponse(res);
+  const key = evidenceKey();
+  if (!ageEvidenceCopyEnabled() || !key) { res.status(503).json({ error: 'Secure evidence copy unavailable.' }); return; }
+  const { userId, sessionId } = req.user!;
+  const action = req.body?.action;
+  if (!['request','status','redeem','cancel'].includes(action)) { res.status(400).json({ error: 'Invalid evidence-copy action.' }); return; }
+  try {
+    const result = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+      // Lock the evidence row as well: the expiry sweep does not lock User.
+      await tx.$queryRaw`SELECT id FROM "AgeEligibilityReview" WHERE "userId" = ${userId} FOR UPDATE`;
+      const now = new Date();
+      const row = await tx.ageEligibilityReview.findUnique({ where: { userId }, select: {
+        id: true, status: true, expiresAt: true, originalDob: true, selfie: true, identityDocument: true,
+        copyRequestId: true, copySessionId: true, copyExpiresAt: true, copyApprovedBy: true,
+        user: { select: { status: true, dateOfBirth: true } },
+      } });
+      const session = await tx.session.findFirst({ where: { id: sessionId, userId, expiresAt: { gt: now } }, select: { id: true } });
+      if (!session || !row || row.user.status !== 'ACTIVE' || row.status !== 'PENDING' ||
+          row.expiresAt <= now || !row.selfie || !row.identityDocument ||
+          row.user.dateOfBirth?.getTime() !== row.originalDob.getTime() || ageEligibility(row.originalDob, now) !== 'underage') return null;
+      const live = !!row.copyRequestId && !!row.copyExpiresAt && row.copyExpiresAt > now;
+      const own = live && row.copySessionId === sessionId;
+      if (action === 'request') {
+        if (own) return { requestId: row.copyRequestId, expiresAt: row.copyExpiresAt, approved: !!row.copyApprovedBy };
+        if (live) return null;
+        const requestId = randomUUID();
+        const expiresAt = new Date(Math.min(now.getTime() + copyWindowMs, row.expiresAt.getTime()));
+        await tx.ageEligibilityReview.updateMany({ where: { id: row.id }, data: { copyRequestId: requestId, copySessionId: sessionId, copyExpiresAt: expiresAt, copyApprovedBy: null } });
+        await appendAuditLog(tx, { userId, action: 'AGE_EVIDENCE_COPY_REQUESTED', metadata: { reviewId: row.id, requestId } });
+        return { requestId, expiresAt, approved: false };
+      }
+      if (action === 'status') return own ? { requestId: row.copyRequestId, expiresAt: row.copyExpiresAt, approved: !!row.copyApprovedBy } : { requestId: null, approved: false };
+      if (!own || req.body?.requestId !== row.copyRequestId) return null;
+      if (action === 'cancel') {
+        await tx.ageEligibilityReview.updateMany({ where: { id: row.id }, data: clearCopy });
+        await appendAuditLog(tx, { userId, action: 'AGE_EVIDENCE_COPY_CANCELLED', metadata: { reviewId: row.id, requestId: row.copyRequestId } });
+        return { cancelled: true };
+      }
+      if (!row.copyApprovedBy) return null;
+      const selfie = decryptAgeEvidence(row.selfie, key, row.id + ':selfie').toString('base64');
+      const identityDocument = decryptAgeEvidence(row.identityDocument, key, row.id + ':id').toString('base64');
+      // Consume before delivery. If the response is lost, require a new approval.
+      await tx.ageEligibilityReview.updateMany({ where: { id: row.id }, data: clearCopy });
+      await appendAuditLog(tx, { userId, action: 'AGE_EVIDENCE_COPY_DELIVERED', metadata: { reviewId: row.id, requestId: row.copyRequestId } });
+      return { selfie, identityDocument };
+    });
+    if (!result) { res.status(409).json({ error: 'Evidence or authorization unavailable.' }); return; }
+    res.json(result);
+  } catch { res.status(503).json({ error: 'Secure evidence copy unavailable.' }); }
+}
+
+export async function adminAgeEvidenceCopy(req: AuthenticatedRequest, res: Response): Promise<void> {
+  privateCopyResponse(res);
+  if (!ageEvidenceCopyEnabled()) { res.status(503).json({ error: 'Secure evidence copy unavailable.' }); return; }
+  const actor = req.user!.userId;
+  const { action, requestId, confirmed } = req.body || {};
+  if (!['approve','revoke'].includes(action) || typeof requestId !== 'string' || confirmed !== true) {
+    res.status(400).json({ error: 'Confirm the verified recipient or revocation.' }); return;
+  }
+  try {
+    const result = await prisma.$transaction(async tx => {
+      const target = await tx.ageEligibilityReview.findUnique({ where: { id: req.params.id }, select: { userId: true } });
+      if (!target || target.userId === actor) return false;
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${target.userId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "AgeEligibilityReview" WHERE id = ${req.params.id} FOR UPDATE`;
+      const now = new Date();
+      const row = await tx.ageEligibilityReview.findUnique({ where: { id: req.params.id }, select: {
+        id: true, userId: true, status: true, originalDob: true, expiresAt: true, copyRequestId: true,
+        copySessionId: true, copyExpiresAt: true, copyApprovedBy: true,
+        user: { select: { status: true, dateOfBirth: true } },
+      } });
+      if (!row || row.copyRequestId !== requestId) return false;
+      if (action === 'approve') {
+        if (row.copyApprovedBy || !row.copySessionId || !row.copyExpiresAt || row.copyExpiresAt <= now ||
+            row.status !== 'PENDING' || row.expiresAt <= now || row.user.status !== 'ACTIVE' ||
+            row.user.dateOfBirth?.getTime() !== row.originalDob.getTime() || ageEligibility(row.originalDob, now) !== 'underage') return false;
+        const session = await tx.session.findFirst({ where: { id: row.copySessionId, userId: row.userId, expiresAt: { gt: now } }, select: { id: true } });
+        if (!session) return false;
+      }
+      const changed = await tx.ageEligibilityReview.updateMany({
+        where: { id: row.id, copyRequestId: requestId, ...(action === 'approve' ? { selfie: { not: null }, identityDocument: { not: null } } : {}) },
+        data: action === 'approve' ? { copyApprovedBy: actor } : clearCopy,
+      });
+      if (changed.count !== 1) return false;
+      await appendAuditLog(tx, { userId: actor, action: action === 'approve' ? 'AGE_EVIDENCE_COPY_APPROVED' : 'AGE_EVIDENCE_COPY_REVOKED', metadata: { reviewId: row.id, requestId } });
+      return true;
+    });
+    if (!result) { res.status(409).json({ error: 'Evidence-copy request unavailable.' }); return; }
+    res.json({ success: true });
+  } catch { res.status(503).json({ error: 'Evidence-copy authorization unavailable.' }); }
+}
+
+/** Durable, bounded reminder: every overdue hold is audited once per review
+ * deadline. Multiple workers may run concurrently; row locks and the durable
+ * marker prevent duplicates. The monitor never releases or reads evidence.
+ */
+export async function monitorAgeEvidenceHolds(now = new Date()): Promise<number> {
+  return prisma.$transaction(async tx => {
+    const rows = await tx.$queryRaw<Array<{id:string; holdReference:string}>>`
+      SELECT id, "holdReference" FROM "AgeEligibilityReview"
+      WHERE "holdReference" IS NOT NULL AND "holdReviewAt" <= ${now}
+        AND "holdOverdueNotifiedAt" IS NULL
+      ORDER BY "holdReviewAt", id LIMIT 20 FOR UPDATE SKIP LOCKED
+    `;
+    for (const row of rows) {
+      const changed = await tx.ageEligibilityReview.updateMany({
+        where: { id: row.id, holdReference: row.holdReference, holdReviewAt: { lte: now }, holdOverdueNotifiedAt: null },
+        data: { holdOverdueNotifiedAt: now },
+      });
+      if (changed.count !== 1) throw new Error('Hold changed during monitoring');
+      await appendAuditLog(tx, { action: 'AGE_REVIEW_HOLD_OVERDUE', severity: 'WARNING', metadata: { reviewId: row.id, reference: row.holdReference } });
+    }
+    return rows.length;
+  }, { timeout: 30_000 });
+}
+
+/** Metadata only; never return identity images, DOB or requester identity. */
+export async function adminAgeEvidenceHolds(_req: AuthenticatedRequest, res: Response): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store, private, max-age=0');
+  try {
+    const now = new Date();
+    const [total, overdue, rows] = await prisma.$transaction([
+      prisma.ageEligibilityReview.count({ where: { holdReference: { not: null } } }),
+      prisma.ageEligibilityReview.count({ where: { holdReference: { not: null }, holdReviewAt: { lte: now } } }),
+      prisma.ageEligibilityReview.findMany({
+        where: { holdReference: { not: null } },
+        orderBy: [{ holdReviewAt: 'asc' }, { id: 'asc' }], take: 100,
+        select: { id: true, holdReference: true, holdReason: true, holdReviewAt: true, holdOverdueNotifiedAt: true },
+      }),
+    ]);
+    res.json({ total, overdue, checkedAt: now, holds: rows.map(row => ({ ...row, overdue: !!row.holdReviewAt && row.holdReviewAt <= now })) });
+  } catch { res.status(503).json({ error: 'Evidence-hold monitoring unavailable.' }); }
+}
+
+/** Preserved evidence has its own rollout and two-person, session-bound grant.
+ * Only a confirmed custodian purpose is allowed. This does not release a hold,
+ * approve an appeal, or authorize onward disclosure.
+ */
+export function heldEvidenceAccessEnabled(): boolean {
+  return process.env.VANTA_AGE_HELD_ACCESS_ENABLED === 'true' && !!evidenceKey();
+}
+export async function adminHeldEvidenceAccess(req: AuthenticatedRequest, res: Response): Promise<void> {
+  privateCopyResponse(res);
+  const key = evidenceKey();
+  if (!heldEvidenceAccessEnabled() || !key) { res.status(503).json({ error: 'Held-evidence access unavailable.' }); return; }
+  const { userId: actor, sessionId } = req.user!;
+  const { action, reference, requestId, purpose, confirmed } = req.body || {};
+  if (!['request','status','approve','revoke','redeem'].includes(action) ||
+      typeof reference !== 'string' || (action !== 'status' && confirmed !== true)) {
+    res.status(400).json({ error: 'Confirm the preservation reference and authorized action.' }); return;
+  }
+  try {
+    const result = await prisma.$transaction(async tx => {
+      const target = await tx.ageEligibilityReview.findUnique({ where: { id: req.params.id }, select: { userId: true } });
+      if (!target || target.userId === actor) return null;
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${target.userId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "AgeEligibilityReview" WHERE id = ${req.params.id} FOR UPDATE`;
+      const now = new Date();
+      const row = await tx.ageEligibilityReview.findUnique({ where: { id: req.params.id }, select: {
+        id: true, holdReference: true, holdReason: true, heldAccessId: true, heldAccessBy: true,
+        heldAccessSession: true, heldAccessPurpose: true, heldAccessExpiresAt: true, heldAccessApprovedBy: true,
+      } });
+      if (!row?.holdReference || row.holdReference !== reference) return null;
+      const session = await tx.session.findFirst({ where: { id: sessionId, userId: actor, expiresAt: { gt: now } }, select: { id: true } });
+      if (!session) return null;
+      const live = !!row.heldAccessId && !!row.heldAccessExpiresAt && row.heldAccessExpiresAt > now;
+      const own = live && row.heldAccessBy === actor && row.heldAccessSession === sessionId;
+      const status = () => ({
+        requestId: live ? row.heldAccessId : null, expiresAt: live ? row.heldAccessExpiresAt : null,
+        purpose: live ? row.heldAccessPurpose : null, approved: live && !!row.heldAccessApprovedBy,
+        own, canApprove: live && row.heldAccessBy !== actor && !row.heldAccessApprovedBy,
+      });
+      if (action === 'status') return status();
+      if (action === 'request') {
+        if (purpose !== row.holdReason && purpose !== 'PRIVACY_ACCESS_REVIEW') return null;
+        if (own) return status();
+        if (live) return null;
+        const id = randomUUID(), expiresAt = new Date(now.getTime() + 5 * 60_000);
+        await tx.ageEligibilityReview.updateMany({ where: { id: row.id }, data: {
+          heldAccessId: id, heldAccessBy: actor, heldAccessSession: sessionId, heldAccessPurpose: purpose,
+          heldAccessExpiresAt: expiresAt, heldAccessApprovedBy: null,
+        } });
+        await appendAuditLog(tx, { userId: actor, action: 'AGE_HELD_ACCESS_REQUESTED', metadata: { reviewId: row.id, reference, requestId: id, purpose } });
+        return { requestId: id, expiresAt, purpose, approved: false, own: true, canApprove: false };
+      }
+      if (!live || requestId !== row.heldAccessId) return null;
+      if (action === 'approve') {
+        if (row.heldAccessBy === actor || row.heldAccessApprovedBy || !row.heldAccessSession || !row.heldAccessBy) return null;
+        const requester = await tx.user.findFirst({ where: { id: row.heldAccessBy, status: 'ACTIVE', role: { in: ['CEO','SUPER_ADMIN'] } }, select: { id: true } });
+        const requesterSession = await tx.session.findFirst({ where: { id: row.heldAccessSession, userId: row.heldAccessBy, expiresAt: { gt: now } }, select: { id: true } });
+        if (!requester || !requesterSession) return null;
+        await tx.ageEligibilityReview.updateMany({ where: { id: row.id }, data: { heldAccessApprovedBy: actor } });
+        await appendAuditLog(tx, { userId: actor, action: 'AGE_HELD_ACCESS_APPROVED', metadata: { reviewId: row.id, reference, requestId } });
+        return { success: true };
+      }
+      if (action === 'revoke') {
+        await tx.ageEligibilityReview.updateMany({ where: { id: row.id }, data: clearHeldAccess });
+        await appendAuditLog(tx, { userId: actor, action: 'AGE_HELD_ACCESS_REVOKED', metadata: { reviewId: row.id, reference, requestId } });
+        return { success: true };
+      }
+      if (!own || !row.heldAccessApprovedBy || row.heldAccessApprovedBy === actor) return null;
+      const approver = await tx.user.findFirst({ where: { id: row.heldAccessApprovedBy, status: 'ACTIVE', role: { in: ['CEO','SUPER_ADMIN'] } }, select: { id: true } });
+      if (!approver) return null;
+      const bytes = await tx.ageEligibilityReview.findUnique({ where: { id: row.id }, select: { heldSelfie: true, heldIdentityDocument: true } });
+      if (!bytes?.heldSelfie || !bytes.heldIdentityDocument) return null;
+      const selfie = decryptAgeEvidence(bytes.heldSelfie, key, row.id + ':selfie').toString('base64');
+      const identityDocument = decryptAgeEvidence(bytes.heldIdentityDocument, key, row.id + ':id').toString('base64');
+      await tx.ageEligibilityReview.updateMany({ where: { id: row.id }, data: clearHeldAccess });
+      await appendAuditLog(tx, { userId: actor, action: 'AGE_HELD_ACCESS_VIEWED', metadata: { reviewId: row.id, reference, requestId } });
+      return { selfie, identityDocument };
+    });
+    if (!result) { res.status(409).json({ error: 'Held evidence or authorization unavailable.' }); return; }
+    res.json(result);
+  } catch { res.status(503).json({ error: 'Held-evidence access unavailable.' }); }
 }

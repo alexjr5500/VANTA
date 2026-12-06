@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import AgeEvidenceCopy from '@/components/AgeEvidenceCopy';
 import { useAuth } from '@/context/AuthContext';
 import { apiPost, apiGet, apiUpload } from '@/lib/apiClient';
 
@@ -13,8 +14,9 @@ export default function AgeEligibilityPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [showAgeReview, setShowAgeReview] = useState(false);
-  const [review, setReview] = useState<{status:string; expiresAt:string} | null>(null);
+  const [review, setReview] = useState<{id:string; status:string; expiresAt:string} | null>(null);
   const [enabled, setEnabled] = useState(false);
+  const [copyEnabled, setCopyEnabled] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [claimedDob, setClaimedDob] = useState('');
   const [selfie, setSelfie] = useState<File | null>(null);
@@ -35,11 +37,11 @@ export default function AgeEligibilityPage() {
         return;
       }
       if (current.status !== 'ACTIVE' || current.ageEligibility !== 'underage') return;
-      const result = await apiGet<{enabled:boolean;review:{status:string;expiresAt:string}|null}>('/api/auth/age-review', token, {skipCache:true});
-      setEnabled(result.enabled); setReview(result.review);
+      const result = await apiGet<{enabled:boolean;evidenceCopyEnabled?:boolean;review:{id:string;status:string;expiresAt:string}|null}>('/api/auth/age-review', token, {skipCache:true});
+      setEnabled(result.enabled); setCopyEnabled(result.evidenceCopyEnabled === true); setReview(result.review);
     } catch {
       setReviewError('Unable to check account or review status. Try again.');
-      setEnabled(false);
+      setEnabled(false); setCopyEnabled(false);
     } finally { setLoaded(true); }
   }, [token, revalidateAccount, router]);
   useEffect(() => {
@@ -67,7 +69,7 @@ export default function AgeEligibilityPage() {
       form.append('acknowledged', 'true');
       form.append('selfie', selfie);
       form.append('identityDocument', identityDocument);
-      const result = await apiUpload<{review:{status:string;expiresAt:string}}>('/api/auth/age-review', form, token);
+      const result = await apiUpload<{review:{id:string;status:string;expiresAt:string}}>('/api/auth/age-review', form, token);
       setReview(result.review);
       setSelfie(null); setIdentityDocument(null); setClaimedDob(''); setAcknowledged(false);
     } catch (err) { setReviewError(err instanceof Error ? err.message : 'Unable to submit review.'); }
@@ -113,6 +115,7 @@ export default function AgeEligibilityPage() {
               <p className="text-[var(--text-secondary)]">Only submit your own documents if your recorded date of birth is incorrect. An authorized reviewer checks them manually; uploads do not unlock your account.</p>
               {review && <p role="status" className="font-medium">Review status: {review.status === 'PENDING' ? 'Pending review' : review.status === 'REJECTED' ? 'Rejected — access remains restricted' : review.status === 'EXPIRED' ? 'Expired — you may submit again' : 'Approved — checking account eligibility'}</p>}
               <button type="button" className="underline" onClick={() => void refreshReview()}>Refresh review status</button>
+              {copyEnabled && review?.status === 'PENDING' && <AgeEvidenceCopy key={user.id+':'+review.id} token={token} reviewId={review.id} />}
               {reviewError && <p role="alert" className="text-red-400">{reviewError}</p>}
               {!loaded ? <p>Checking review availability…</p> : !enabled && reviewError ? <p>Review availability could not be confirmed. Use Refresh review status to try again.</p> : !enabled ? <p role="status">Secure identity-document submission is temporarily unavailable. Do not send documents by email.</p> : review?.status === 'PENDING' || review?.status === 'APPROVED' ? <p>We will update your account only after confirming that you meet the minimum age requirement.</p> : (
                 <form onSubmit={submitReview} className="space-y-4">

@@ -4177,6 +4177,26 @@ model AgeEligibilityReview {
   reviewedAt       DateTime?
   createdAt        DateTime  @default(now())
   expiresAt        DateTime
+  // Restricted preservation copy; never returned by the ordinary review API.
+  holdReference    String?
+  holdReason       String?
+  holdPlacedBy     String?
+  holdReviewAt     DateTime?
+  holdOverdueNotifiedAt DateTime?
+  heldSelfie       Bytes?
+  heldIdentityDocument Bytes?
+  // One-time access to a preserved copy, separate from ordinary review.
+  heldAccessId       String?
+  heldAccessBy       String?
+  heldAccessSession  String?
+  heldAccessPurpose  String?
+  heldAccessExpiresAt DateTime?
+  heldAccessApprovedBy String?
+  // One-time owner evidence delivery, bound to the requesting session.
+  copyRequestId    String?
+  copySessionId    String?
+  copyExpiresAt    DateTime?
+  copyApprovedBy   String?
 
   @@index([status, expiresAt])
 }

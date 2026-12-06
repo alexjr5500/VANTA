@@ -10,6 +10,10 @@ describe('private age review controls', () => {
     expect(isAgeRecoveryRequest('POST','/api/auth/age-review','underage')).toBe(true);
     expect(isAgeRecoveryRequest('POST','/api/auth/age-review','required')).toBe(false);
     expect(isAgeRecoveryRequest('POST','/api/auth/age-review/extra','underage')).toBe(false);
+    expect(isAgeRecoveryRequest('POST','/api/auth/age-review/evidence-copy','underage')).toBe(true);
+    expect(isAgeRecoveryRequest('GET','/api/auth/age-review/evidence-copy','underage')).toBe(false);
+    expect(isAgeRecoveryRequest('POST','/api/auth/age-review/evidence-copy/extra','underage')).toBe(false);
+    expect(isAgeRecoveryRequest('POST','/api/auth/age-review/evidence-copy','required')).toBe(false);
     expect(isAgeRecoveryRequest('POST','/api/uploads','underage')).toBe(false);
     expect(isAgeRecoveryRequest('POST','/api/admin/age-reviews/test/decision','underage')).toBe(false);
     expect(isAgeRecoveryRequest('POST','/api/auth/age-declaration','underage')).toBe(false);
