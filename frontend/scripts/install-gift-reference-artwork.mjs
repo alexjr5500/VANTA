@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
@@ -9,10 +11,10 @@ const manifest = fs.readFileSync(path.join(root, 'src/components/gifts/giftArtwo
 const slugList = manifest.match(/REFERENCE_GIFT_SLUGS\s*=\s*(\[[^\]]+\])\s*as const/);
 if (!slugList) throw Error('Reference gift manifest not found');
 const expected = new Set(JSON.parse(slugList[1]));
-const archive = path.join(root, 'assets', 'vanta-gift-reference-artwork.zip');
-const output = path.join(root, 'public', 'gifts', 'reference');
+const archive = path.join(root, 'assets', 'vanta-gift-transparent-artwork.zip');
+const output = path.join(root, 'public', 'gifts', 'transparent-v1');
 if (expected.size !== 70 || !fs.existsSync(archive)) {
-  throw Error('The approved 70-gift reference artwork archive must be installed before building.');
+  throw Error('The approved transparent 70-gift artwork archive is missing. Add frontend/assets/vanta-gift-transparent-artwork.zip before building.');
 }
 const zip = fs.readFileSync(archive);
 if (zip.length > 8 * 1024 * 1024 || zip.length < 22) throw Error('Invalid gift archive size');
@@ -46,6 +48,14 @@ for (let i = 0; i < count; i++) {
   assets.set(slug, bytes);
 }
 if (assets.size !== expected.size) throw Error('All 70 reference gifts are required');
-fs.mkdirSync(output, { recursive: true });
-for (const [slug, bytes] of assets) fs.writeFileSync(path.join(output, slug + '.webp'), bytes);
-console.log('Installed ' + assets.size + ' approved reference gift artworks.');
+// Validate decoded pixel transparency before publishing any new files.
+const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'vanta-transparent-gifts-'));
+try {
+  for (const [slug, bytes] of assets) fs.writeFileSync(path.join(stage, slug + '.webp'), bytes);
+  execFileSync(process.execPath, [path.join(root, 'scripts', 'verify-gift-transparent-artwork.mjs'), stage], { stdio: 'inherit' });
+  fs.mkdirSync(output, { recursive: true });
+  for (const slug of assets.keys()) fs.copyFileSync(path.join(stage, slug + '.webp'), path.join(output, slug + '.webp'));
+  console.log('Installed ' + assets.size + ' validated transparent gift artworks.');
+} finally {
+  fs.rmSync(stage, { recursive: true, force: true });
+}
