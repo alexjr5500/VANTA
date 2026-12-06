@@ -18,6 +18,12 @@ if(hosted){
   assert.equal((await fetch(origin+'/__qa_login',{method:'POST',headers:{...gateHeaders,Origin:'https://example.invalid'},body:'code=wrong'})).status,403);
 }
 const headers={...gateHeaders,...(cookie?{Cookie:cookie}:{})};
+async function fixtureImage(name){
+  if(!hosted)return readFile('qa-age-android-images/'+name+'.png');
+  const response=await fetch(origin+'/__qa_image/'+(name==='synthetic-selfie'?'selfie':'id'),{headers});
+  assert.equal(response.status,200);assert.equal(response.headers.get('content-type'),'image/png');
+  return Buffer.from(await response.arrayBuffer());
+}
 const page=await (await fetch(origin,{headers})).text();
 const match=page.match(/const accounts=(.*?);for\(const/);
 assert.ok(match,'Local QA launcher missing');
@@ -29,13 +35,13 @@ async function call(who,path,body){
 async function submit(who){
   const form=new FormData();form.append('dateOfBirth','1990-01-02');form.append('acknowledged','true');
   for(const [field,name] of [['selfie','synthetic-selfie'],['identityDocument','synthetic-id']]){
-    form.append(field,new Blob([await readFile('qa-age-android-images/'+name+'.png')],{type:'image/png'}),name+'.png');
+    form.append(field,new Blob([await fixtureImage(name)],{type:'image/png'}),name+'.png');
   }
   const r=await call(who,'/api/auth/age-review',form);assert.equal(r.code,201);return r.body.review.id;
 }
 assert.equal((await fetch(origin+'/account/age-eligibility',{headers})).status,200);
 if(hosted){
-  const bad=new FormData();bad.append('dateOfBirth','1990-01-02');bad.append('acknowledged','true');bad.append('selfie',new Blob([Buffer.from('not approved fixture')],{type:'image/png'}),'bad.png');bad.append('identityDocument',new Blob([await readFile('qa-age-android-images/synthetic-id.png')],{type:'image/png'}),'synthetic-id.png');
+  const bad=new FormData();bad.append('dateOfBirth','1990-01-02');bad.append('acknowledged','true');bad.append('selfie',new Blob([await fixtureImage('synthetic-id')],{type:'image/png'}),'bad.png');bad.append('identityDocument',new Blob([await fixtureImage('synthetic-id')],{type:'image/png'}),'synthetic-id.png');
   assert.equal((await call('owner','/api/auth/age-review',bad)).code,400);
 }
 assert.equal((await call('owner','/api/test/protected')).code,403);
