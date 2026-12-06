@@ -28,3 +28,9 @@ The checklist below remains the acceptance standard, not a claim of completed QA
 7. Retention and deletion tests demonstrate private evidence cleanup and fail-closed behavior; use synthetic documents only in QA.
 
 Do not enable production submissions or represent this feature as production-verified until these gates pass.
+
+## Logical backup evidence isolation (PR #415)
+
+The daily online and offline production logical database dump commands exclude data in `public."AgeEligibilityReview"` while retaining the table definition. This intentionally excludes the whole review row, including metadata, rather than copying encrypted identity evidence into long-lived backup sets. Verified DOB corrections on User and audit records remain covered by ordinary backups. A restored account that is still underage may need to submit a fresh review; never restore access from a missing review. The encrypted online capture CI rehearses restoration with a synthetic review row and checks that the source row remains intact while the restored table is empty.
+
+This does not erase older backups, PostgreSQL WAL/PITR, replicas or provider volume snapshots. Before enabling real submissions, verify the deployed backup runner revision, inventory older snapshots and backup copies, determine their retention and hold policies, and ensure restoration cannot reopen obsolete cases. Do not delete existing backups or legally held evidence to satisfy this gate. A separate approved hold process, evidence access/export procedure, notice/retention policy, and physical Android reviewer/owner acceptance remain required. Keep VANTA_AGE_REVIEW_ENABLED=false until these are verified; a dedicated key alone is not approval to collect identity documents.

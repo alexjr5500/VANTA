@@ -154,7 +154,7 @@ async function main() {
         capture:async(kind,maxBytes)=>{
           const output=join(scratch,kind), isDb=kind==='database.dump.age';
           const result=await captureEncryptedArtifact({producer:isDb?'pg_dump':'tar',
-            args:isDb?['--format=custom','--no-owner','--no-acl','--dbname',database]:
+            args:isDb?['--format=custom','--no-owner','--no-acl','--exclude-table-data=public."AgeEligibilityReview"','--dbname',database]:
               ['--one-file-system','--exclude=./'+controlName,'--exclude=./.vanta-media-backup-control','-C',mediaRoot,'-cf','-','.'],
             producerEnv:isDb?pgEnv:{PATH:env.PATH,HOME:scratch},recipient,output,maxBytes,timeoutMs:600000});
           if(!isDb){const after=await mediaInventory();check(after.digest===beforeMedia?.digest,'Media changed during capture');}
