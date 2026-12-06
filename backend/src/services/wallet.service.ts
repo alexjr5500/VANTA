@@ -2610,6 +2610,7 @@ export class WalletService {
     // twice. Legacy unlinked REVERSED rows retain their historical treatment.
     const byId = new Map(txns.map(t => [t.id, t]));
     const compensated = new Set<string>();
+    const reversalParents = new Map<string, string>();
     for (const t of txns) {
       if (t.currency !== "VANTA" || ![TX_TYPES.ADMIN_CREDIT, TX_TYPES.ADMIN_DEBIT].includes(t.type as any)) continue;
       if (t.status !== "COMPLETED" && t.status !== "REVERSED") continue;
@@ -2626,6 +2627,23 @@ export class WalletService {
         throw new Error('Ambiguous wallet reversal evidence; manual reconciliation required');
       }
       compensated.add(original.id);
+      reversalParents.set(t.id, original.id);
+    }
+    // Reversal chains must terminate at an original movement. A reversed
+    // compensation must itself have an explicit successor.
+    const verified = new Set<string>();
+    for (const id of reversalParents.keys()) {
+      if (byId.get(id)?.status === "REVERSED" && !compensated.has(id)) {
+        throw new Error('Ambiguous wallet reversal evidence; manual reconciliation required');
+      }
+      const chain = new Set<string>();
+      let current: string | undefined = id;
+      while (current !== undefined && !verified.has(current)) {
+        if (chain.has(current)) throw new Error('Ambiguous wallet reversal evidence; manual reconciliation required');
+        chain.add(current);
+        current = reversalParents.get(current);
+      }
+      for (const member of chain) verified.add(member);
     }
 
     const ledgerBalance = txns.reduce((sum, t) => {
