@@ -209,6 +209,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             refreshTokenRef.current = response.refreshToken;
             await storage.setItem(REFRESH_TOKEN_STORAGE_KEY, response.refreshToken);
           }
+          // Token rotation is not proof of current account eligibility. Reload
+          // the owner profile without using cached eligibility or changing the
+          // outcome of a successful token refresh during a temporary outage.
+          try {
+            const current = await apiGet<{ user: AuthUser }>('/api/auth/me', response.token, { skipCache: true });
+            if (stillCurrent() && tokenRef.current === response.token && current.user &&
+                (!currentUserId || current.user.id === currentUserId)) {
+              userRef.current = current.user;
+              setUser(current.user);
+              await storage.setItem(USER_STORAGE_KEY, JSON.stringify(current.user));
+            }
+          } catch { /* recovery screen and subsequent refresh can retry */ }
           return response.token;
         } catch (error) {
           // Only a definitive 401 from the refresh endpoint invalidates the
