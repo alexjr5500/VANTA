@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { API_BASE_URL } from '@/lib/api';
 
@@ -15,12 +15,13 @@ function recordGoMineDownloadClick() {
     }).catch(() => {});
   } catch { /* Never interrupt the APK download. */ }
 }
-import { Download, ShieldCheck, Smartphone } from 'lucide-react';
+import { Download, ShieldCheck, ChevronLeft, ChevronRight, ArrowUpRight } from 'lucide-react';
 import VantaLogo from '@/components/ui/VantaLogo';
 import { useNativeSettings } from '@/lib/nativeSettings';
 import type { AndroidRelease } from '@/lib/androidRelease';
 
 import Image from 'next/image';
+import styles from './AndroidDownload.module.css';
 import splashPreview from '../../../public/download-previews/splash.webp';
 import homePreview from '../../../public/download-previews/home.webp';
 import discoverPreview from '../../../public/download-previews/discover.webp';
@@ -50,66 +51,99 @@ export default function AndroidDownload({ release }: { release: AndroidRelease |
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
   }, []);
   const current = android && settings && release && settings.versionCode >= release.versionCode;
-  return <main className="landing-page min-h-screen bg-[#08090c] px-4 py-8 text-white sm:px-8 sm:py-12">
-    <div className="mx-auto max-w-6xl space-y-10 sm:space-y-16">
-      <Link href="/" className="inline-flex items-center gap-2 text-sm" aria-label="VANTA home"><VantaLogo size={28} /><strong>VANTA</strong></Link>
-      <section aria-label="Official VANTA Android download" className="grid items-center gap-8 overflow-hidden rounded-3xl border border-[#c9a227]/30 bg-[radial-gradient(ellipse_at_top_right,_#3b2c12_0%,_#111113_52%,_#090a0d_100%)] p-5 sm:p-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)] lg:p-12">
-        <div className="min-w-0 space-y-5">
-        <Smartphone className="text-[#c9a227]" size={32} aria-hidden="true" />
-        <p className="eyebrow">OFFICIAL ANDROID DOWNLOAD</p>
-        <h1 className="text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">Your world.<br /><span className="text-[#e9bf48]">Your VANTA.</span></h1>
-        <p className="text-sm leading-relaxed text-white/70">Create. Connect. Live. Discover a new space for content, conversations and community. VANTA accounts are for adults aged 18 and over.</p>
-        {release && <div className="space-y-2 text-sm text-white/80">
-          <p className="flex items-center gap-2"><ShieldCheck size={18} className="text-[#c9a227]" aria-hidden="true" /> Official production release</p>
-          <p>Version {release.version} · {(release.bytes / 1048576).toFixed(1)} MiB</p>
-          <p>Released {new Date(release.publishedAt).toISOString().slice(0, 10)} (UTC)</p>
-        </div>}
-        {apple ? <p role="status" className="text-sm text-white/80">APK files are for Android only. Continue using VANTA on the web on your Apple device.</p>
-          : current ? <p role="status" className="text-sm text-white/80">Your installed VANTA app is up to date.</p>
-          : release ? <a className="gold-button w-full" href={release.url} onClick={recordGoMineDownloadClick} referrerPolicy="no-referrer"><Download size={18} aria-hidden="true" />{android ? 'Download latest Android update' : 'Download VANTA for Android'}</a>
-          : <p role="status" className="text-sm text-white/80">An approved Android release is currently unavailable. Please check again later or continue on the web.</p>}
-        <Link className="secondary-button w-full" href="/login">Continue on the web</Link>
-        {goMine && <p className="text-sm">Joining from GoMine? Enter the optional campaign code <strong>GOMINE</strong> when creating your account in VANTA.</p>}
-        {release && <details className="text-xs text-white/70">
-          <summary className="cursor-pointer">Verify APK SHA-256 checksum</summary>
-          <code className="mt-2 block break-all">{release.sha256}</code>
-        </details>}
+  const gallery = useRef<HTMLDivElement>(null);
+  function moveGallery(direction: number) {
+    const track = gallery.current;
+    if (!track) return;
+    const first = track.firstElementChild;
+    if (!first) return;
+    const gap = Number.parseFloat(getComputedStyle(track).columnGap) || 0;
+    track.scrollBy({ left: direction * (first.getBoundingClientRect().width + gap), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+  return (
+    <main className={styles.page}>
+      <header className={styles.header}>
+        <Link href="/" className={styles.brand} aria-label="VANTA home"><VantaLogo size={32} /><span>VANTA</span></Link>
+        <Link href="/login" className={styles.webLink}>Open web app <ArrowUpRight size={15} aria-hidden="true" /></Link>
+      </header>
+      <section aria-labelledby="download-title" className={styles.hero}>
+        <div className={styles.heroCopy}>
+          <p className={styles.kicker}>THE VANTA APP · ANDROID</p>
+          <h1 id="download-title">Create.<br />Connect. <em>Live.</em></h1>
+          <p className={styles.lead}>Your feed, your people, your creativity. Discover a new way to experience social.</p>
+          <div className={styles.actions}>
+            {apple ? <p role="status" className={styles.notice}>APK files are for Android only. Continue using VANTA on the web on your Apple device.</p>
+              : current ? <p role="status" className={styles.notice}>Your installed VANTA app is up to date.</p>
+              : release ? <a className={styles.download} href={release.url} onClick={recordGoMineDownloadClick} referrerPolicy="no-referrer"><Download size={20} aria-hidden="true" />{android ? 'Download latest Android update' : 'Download for Android'}</a>
+              : <p role="status" className={styles.notice}>An approved Android release is currently unavailable. Please check again later or continue on the web.</p>}
+            {apple || !release || current ? <Link className={styles.download} href="/login">Continue on the web <ArrowUpRight size={18} aria-hidden="true" /></Link> : null}
+          </div>
+          {release && <p className={styles.releaseMeta}><ShieldCheck size={16} aria-hidden="true" /> Official production APK <span>·</span> v{release.version} <span>·</span> {(release.bytes / 1048576).toFixed(1)} MiB</p>}
+          <p className={styles.ageNote}>VANTA accounts are for adults aged 18 and over.</p>
+          {goMine && <p className={styles.notice}>Joining from GoMine? Enter the optional campaign code <strong>GOMINE</strong> when creating your account in VANTA.</p>}
         </div>
-        <figure className="mx-auto w-full max-w-[300px] overflow-hidden rounded-2xl border border-[#c9a227]/25">
-          <Image src={splashPreview} alt="VANTA mobile welcome screen with the gold winged logo and Create. Connect. Live. tagline" priority unoptimized className="block h-auto w-full" sizes="(max-width: 640px) 260px, 300px" />
-        </figure>
+        <div className={styles.heroVisual}>
+          <Image src={splashPreview} alt="VANTA mobile welcome screen with the gold winged logo and Create. Connect. Live. tagline" priority unoptimized className={styles.heroImage} sizes="(max-width: 767px) 230px, 340px" />
+        </div>
       </section>
-      <section aria-labelledby="preview-heading" className="space-y-5">
-        <div className="space-y-2">
-          <p className="eyebrow text-[#e9bf48]">THE VANTA EXPERIENCE</p>
-          <h2 id="preview-heading" className="text-3xl font-bold tracking-tight sm:text-4xl">See what&apos;s inside.</h2>
-          <p className="max-w-2xl text-sm leading-relaxed text-white/70 sm:text-base">Explore VANTA through these mobile previews. Swipe through the screens on mobile.</p>
+      <div className={styles.featureLine} aria-label="VANTA features"><span>POSTS</span><span>REELS</span><span>LIVE</span><span>CHAT</span><span>COMMUNITIES</span></div>
+      <section aria-labelledby="preview-heading" className={styles.showcase}>
+        <div className={styles.showcaseHeading}>
+          <div>
+            <p className={styles.kicker}>EXPLORE VANTA</p>
+            <h2 id="preview-heading">Made for the way<br />you connect.</h2>
+            <p className={styles.sectionDescription}>Get a closer look at the app.</p>
+          </div>
+          <div className={styles.galleryControls}>
+            <button type="button" aria-label="Previous app preview" onClick={() => moveGallery(-1)}><ChevronLeft size={23} aria-hidden="true" /></button>
+            <button type="button" aria-label="Next app preview" onClick={() => moveGallery(1)}><ChevronRight size={23} aria-hidden="true" /></button>
+          </div>
         </div>
-        <div role="region" aria-label="VANTA app previews" tabIndex={0} className="grid auto-cols-[minmax(0,80%)] grid-flow-col snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain pb-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#e9bf48] sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-2 sm:overflow-visible sm:snap-none lg:grid-cols-4">
-          {appPreviews.map(({ image, title, description }) => (
-            <figure key={title} className="min-w-0 snap-start overflow-hidden rounded-2xl border border-white/10 bg-[#111318]">
-              <Image src={image} alt={`VANTA mobile preview: ${title}`} unoptimized loading="lazy" className="block h-auto w-full" sizes="(max-width: 639px) 80vw, (max-width: 1023px) 45vw, 25vw" />
-              <figcaption className="space-y-1 p-4">
-                <h3 className="font-semibold text-[#e9bf48]">{title}</h3>
-                <p className="text-sm leading-relaxed text-white/70">{description}</p>
+        <p className={styles.swipeHint}>Swipe to explore · 7 app screens</p>
+        <div ref={gallery} role="region" aria-label="VANTA app previews" tabIndex={0} className={styles.gallery}>
+          {appPreviews.map(({ image, title, description }, index) => (
+            <figure key={title} className={styles.slide}>
+              <div className={styles.slideVisual}>
+                <Image src={image} alt={`VANTA mobile preview: ${title}`} unoptimized loading="lazy" className={styles.slideImage} sizes="(max-width: 639px) 78vw, (max-width: 1023px) 45vw, 30vw" />
+              </div>
+              <figcaption className={styles.slideCaption}>
+                <p className={styles.slideNumber}>{String(index + 1).padStart(2, '0')} / 07</p>
+                <h3>{title}</h3>
+                <p>{description}</p>
               </figcaption>
             </figure>
           ))}
         </div>
       </section>
-      {!apple && <section className="space-y-3 rounded-2xl border border-white/15 bg-[#111318] p-6 sm:p-8">
-        <h2 className="text-lg font-semibold">How to install on Android</h2>
-        <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-white/75">
-          <li>Download the official APK above using your Android browser.</li>
-          <li>Open the downloaded file. If Android requests permission, allow installation from that browser temporarily.</li>
-          <li>Follow Android&apos;s installation prompt. Keep Play Protect enabled and do not bypass security warnings.</li>
-          <li>Turn off the temporary installation permission, then open VANTA and sign in or create an account.</li>
-        </ol>
-        <p className="text-sm text-white/70">For an update, install over your existing VANTA app. If Android rejects the update, do not uninstall or bypass the warning; contact support.</p>
-      </section>}
-      <nav aria-label="Download help" className="flex flex-wrap gap-4 text-sm text-[#d6ba60]">
-        <Link href="/terms">Terms</Link><Link href="/privacy">Privacy</Link><Link href="/contact">Support</Link>
-      </nav>
-    </div>
-  </main>;
+      <section className={styles.install} aria-labelledby="install-title">
+        <div>
+          <p className={styles.kicker}>GET STARTED</p>
+          <h2 id="install-title">Ready when you are.</h2>
+          <p className={styles.sectionDescription}>Official Android release and installation guidance.</p>
+        </div>
+        <div className={styles.installDetails}>
+          {!apple && <details>
+            <summary>How to install on Android</summary>
+            <ol>
+              <li>Download the official APK above using your Android browser.</li>
+              <li>Open the downloaded file. If Android requests permission, allow installation from that browser temporarily.</li>
+              <li>Follow Android&apos;s installation prompt. Keep Play Protect enabled and do not bypass security warnings.</li>
+              <li>Turn off the temporary installation permission, then open VANTA and sign in or create an account.</li>
+            </ol>
+            <p>For an update, install over your existing VANTA app. If Android rejects the update, do not uninstall or bypass the warning; contact support.</p>
+          </details>}
+          {release && <details>
+            <summary>Release information &amp; SHA-256 checksum</summary>
+            <p>Version {release.version} · {(release.bytes / 1048576).toFixed(1)} MiB · Released {new Date(release.publishedAt).toISOString().slice(0, 10)} (UTC)</p>
+            <code>{release.sha256}</code>
+          </details>}
+          <Link className={styles.supportLink} href="/contact">Need help? Contact support <ArrowUpRight size={15} aria-hidden="true" /></Link>
+        </div>
+      </section>
+      <footer className={styles.footer}>
+        <Link href="/" className={styles.brand} aria-label="VANTA home"><VantaLogo size={26} /><span>VANTA</span></Link>
+        <nav aria-label="Download help"><Link href="/terms">Terms</Link><Link href="/privacy">Privacy</Link><Link href="/contact">Support</Link></nav>
+      </footer>
+    </main>
+  );
 }
