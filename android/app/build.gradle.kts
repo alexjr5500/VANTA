@@ -98,6 +98,8 @@ android {
         versionCode = releaseVersionCode
         versionName = "0.1.$releaseVersionCode"
         manifestPlaceholders["vantaCleartext"] = "false"
+        manifestPlaceholders["vantaFcmAutoInit"] = "true"
+        manifestPlaceholders["vantaAppLabel"] = "VANTA"
         buildConfigField("boolean", "AGE_REVIEW_LOCAL_QA", "false")
         buildConfigField("String", "VANTA_ORIGIN", "\"https://vanta-nu.vercel.app\"")
     }
@@ -120,6 +122,8 @@ android {
                 applicationIdSuffix = ".ageqa"
                 versionNameSuffix = "-ageqa"
                 manifestPlaceholders["vantaCleartext"] = "true"
+                manifestPlaceholders["vantaFcmAutoInit"] = "false"
+                manifestPlaceholders["vantaAppLabel"] = "VANTA Age QA"
                 buildConfigField("boolean", "AGE_REVIEW_LOCAL_QA", "true")
                 buildConfigField("String", "VANTA_ORIGIN", "\"http://127.0.0.1:3000\"")
             } else if (vantaDebugOrigin != null) {
