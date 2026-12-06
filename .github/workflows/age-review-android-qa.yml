@@ -17,6 +17,10 @@ jobs:
     if: github.head_ref == 'qa/isolated-android-age-review' || github.ref == 'refs/heads/qa/isolated-android-age-review'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [local, hosted]
     services:
       postgres:
         image: postgres:18
@@ -50,6 +54,7 @@ jobs:
         run: npx --no-install prisma generate
       - run: npm --prefix frontend run build
       - name: Exercise local synthetic server
+        if: matrix.mode == 'local'
         run: |
           set -euo pipefail
           ./backend/node_modules/.bin/ts-node --project backend/tsconfig.json --transpile-only backend/scripts/age-review-android-qa.ts > /tmp/age-qa.log 2>&1 &
@@ -62,6 +67,7 @@ jobs:
           done
           node scripts/age-review-android-fixture-smoke.mjs
       - name: Exercise hosted gate and synthetic-only upload restrictions
+        if: matrix.mode == 'hosted'
         env:
           VANTA_HOSTED_AGE_QA: 'true'
         run: |
@@ -75,14 +81,17 @@ jobs:
             if ! kill -0 "$fixture" 2>/dev/null; then grep -E "QA startup failed at|QA .* bind failed" /tmp/age-qa-hosted.log || true; echo "Hosted QA server exited"; exit 1; fi
             sleep 2
           done
+          curl --fail --silent http://127.0.0.1:3000/__health >/dev/null || { echo 'Hosted QA readiness timed out'; exit 1; }
           node scripts/age-review-android-fixture-smoke.mjs
       - uses: actions/upload-artifact@v4
+        if: matrix.mode == 'local'
         with:
           name: age-review-synthetic-images
           path: qa-age-android-images/*.png
           retention-days: 7
           if-no-files-found: error
   qa-apk:
+    needs: isolated-fixture
     if: github.head_ref == 'qa/isolated-android-age-review' || github.ref == 'refs/heads/qa/isolated-android-age-review'
     runs-on: ubuntu-latest
     timeout-minutes: 30
