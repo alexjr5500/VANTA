@@ -71,6 +71,7 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261206130000_age_review_evidence_copy/migration.sql'),'utf8'));
     await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261206140000_age_review_hold_monitor/migration.sql'),'utf8'));
     await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261206150000_age_review_held_access/migration.sql'),'utf8'));
+    await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261208193000_age_review_metadata_retention/migration.sql'),'utf8'));
     for (const [name,role,dob,mfa] of [
       ['owner','USER',child,false], ['other','USER',child,false], ['reviewer','ADMIN',new Date(adult),true], ['reviewer2','ADMIN',new Date(adult),true], ['nomfa','ADMIN',new Date(adult),false], ['moderator','MODERATOR',new Date(adult),true], ['custodian','CEO',new Date(adult),true], ['custodian2','SUPER_ADMIN',new Date(adult),true],
     ] as const) {
@@ -362,4 +363,54 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     expect(await mockDb.ageEligibilityReview.findUnique({where:{id:otherId}})).toMatchObject({status:'EXPIRED',selfie:null,identityDocument:null});
     expect(await eligible('other')).toBe('underage');
   });
+
+  test('90-day metadata cleanup purges old decisions, keeps recent cases, DOB and audit',async()=>{
+    const first=await submit();expect(first.code).toBe(201);
+    const id=first.body.review.id;
+    expect((await evidence(id)).code).toBe(200);
+    expect((await decide(id)).code).toBe(200);
+    const recent=await submit('other');expect(recent.code).toBe(201);
+    const recentId=recent.body.review.id;
+    expect((await evidence(recentId)).code).toBe(200);
+    expect((await decide(recentId,'reviewer','REJECTED')).code).toBe(200);
+    const old=new Date(Date.now()-91*86400_000);
+    await mockDb.ageEligibilityReview.update({where:{id},data:{closedAt:old,reviewedAt:old}});
+    process.env.VANTA_AGE_REVIEW_ENABLED='false';
+    await Promise.all([sweepAgeReviews(),sweepAgeReviews()]);
+    expect(await mockDb.ageEligibilityReview.findUnique({where:{id}})).toBeNull();
+    expect(await eligible('owner')).toBe('adult');
+    expect(await mockDb.ageEligibilityReview.findUnique({where:{id:recentId}})).toMatchObject({status:'REJECTED',selfie:null,identityDocument:null});
+    expect(await mockDb.securityLog.count({where:{action:'AGE_REVIEW_APPROVED'}})).toBe(1);
+    await mockDb.ageEligibilityReview.update({where:{id:recentId},data:{closedAt:old,reviewedAt:old}});
+    await sweepAgeReviews();
+    expect(await mockDb.ageEligibilityReview.count()).toBe(0);
+    expect(await eligible('other')).toBe('underage');
+  });
+  test('expiry ages from the deadline and legal hold overrides purge until independent release',async()=>{
+    const first=await submit();expect(first.code).toBe(201);
+    const id=first.body.review.id;
+    const second=await submit('other');expect(second.code).toBe(201);
+    const held=second.body.review.id;
+    const h=await call('/api/admin/age-reviews/'+held+'/hold','custodian',{reason:'LEGAL_CLAIM',confirmed:true});
+    expect(h.code).toBe(201);
+    const old=new Date(Date.now()-91*86400_000);
+    await mockDb.ageEligibilityReview.updateMany({where:{id:{in:[id,held]}},data:{expiresAt:old}});
+    await Promise.all([sweepAgeReviews(),sweepAgeReviews()]);
+    expect(await mockDb.ageEligibilityReview.findUnique({where:{id}})).toBeNull();
+    expect(await mockDb.ageEligibilityReview.findUnique({where:{id:held}})).toMatchObject({status:'EXPIRED',closedAt:old,selfie:null,identityDocument:null,holdReference:h.body.reference});
+    expect((await call('/api/admin/age-reviews/'+held+'/hold/release','custodian',{reference:h.body.reference,confirmed:true})).code).toBe(409);
+    expect((await call('/api/admin/age-reviews/'+held+'/hold/release','custodian2',{reference:h.body.reference,confirmed:true})).code).toBe(200);
+    await sweepAgeReviews();
+    expect(await mockDb.ageEligibilityReview.count()).toBe(0);
+  });
+  test('purge preserves pending reviews and fails closed on anomalous evidence-bearing closed rows',async()=>{
+    const first=await submit();expect(first.code).toBe(201);
+    const second=await submit('other');expect(second.code).toBe(201);
+    const old=new Date(Date.now()-91*86400_000);
+    await mockDb.ageEligibilityReview.update({where:{id:second.body.review.id},data:{status:'REJECTED',closedAt:old,reviewedAt:old}});
+    await sweepAgeReviews();
+    expect(await mockDb.ageEligibilityReview.findUnique({where:{id:first.body.review.id}})).toMatchObject({status:'PENDING'});
+    expect((await mockDb.ageEligibilityReview.findUniqueOrThrow({where:{id:second.body.review.id}})).selfie).not.toBeNull();
+  });
+
 });

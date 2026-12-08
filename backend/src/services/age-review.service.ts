@@ -10,6 +10,8 @@ import { adultBirthDateCutoff, ageEligibility, parseBirthDate } from '../securit
 const MAX_BYTES = 5 * 1024 * 1024;
 const RETENTION_MS = 7 * 86400_000;
 const RETRY_MS = 86400_000;
+const METADATA_RETENTION_MS = 90 * 86400_000;
+const METADATA_PURGE_BATCH = 100;
 const clearHeldAccess = { heldAccessId: null, heldAccessBy: null, heldAccessSession: null, heldAccessPurpose: null, heldAccessExpiresAt: null, heldAccessApprovedBy: null } as const;
 const clearCopy = { copyRequestId: null, copySessionId: null, copyExpiresAt: null, copyApprovedBy: null } as const;
 const metadata = { id: true, status: true, createdAt: true, expiresAt: true, reviewedAt: true } as const;
@@ -73,7 +75,7 @@ export async function sweepAgeReviews(): Promise<void> {
   // application snapshot. Keep the cleanup active even when rollout is off.
   await prisma.$executeRaw`
     UPDATE "AgeEligibilityReview" AS r
-    SET "status" = 'EXPIRED', "selfie" = NULL,
+    SET "status" = 'EXPIRED', "closedAt" = LEAST(r."expiresAt", ${now}), "selfie" = NULL,
         "identityDocument" = NULL, "viewedBy" = NULL,
         "copyRequestId" = NULL, "copySessionId" = NULL, "copyExpiresAt" = NULL, "copyApprovedBy" = NULL
     FROM "User" AS u
@@ -81,6 +83,25 @@ export async function sweepAgeReviews(): Promise<void> {
       AND (r."expiresAt" <= ${now}
         OR u."dateOfBirth" < ${adultCutoffExclusive(now)}
         OR u."dateOfBirth" IS DISTINCT FROM r."originalDob")
+  `;
+  // Delete only closed, evidence-free, unheld rows. Bounded row locks serialize
+  // with other workers and hold/release. Do not modify account DOB or audit logs.
+  const cutoff = new Date(now.getTime() - METADATA_RETENTION_MS);
+  await prisma.$executeRaw`
+    WITH candidates AS (
+      SELECT r."id" FROM "AgeEligibilityReview" AS r
+      WHERE r."status" IN ('APPROVED', 'REJECTED', 'EXPIRED')
+        AND r."closedAt" <= ${cutoff}
+        AND r."holdReference" IS NULL
+        AND r."selfie" IS NULL AND r."identityDocument" IS NULL
+        AND r."heldSelfie" IS NULL AND r."heldIdentityDocument" IS NULL
+        AND r."copyRequestId" IS NULL AND r."heldAccessId" IS NULL
+      ORDER BY r."closedAt", r."id"
+      LIMIT ${METADATA_PURGE_BATCH}
+      FOR UPDATE SKIP LOCKED
+    )
+    DELETE FROM "AgeEligibilityReview" AS r
+    USING candidates AS c WHERE r."id" = c."id"
   `;
 }
 function safeStatus(row: { status: string; expiresAt: Date } | null) {
@@ -181,7 +202,7 @@ export async function decideAgeReview(req: AuthenticatedRequest, res: Response):
       const dob = decision === 'APPROVED' ? verifiedAdultDob(row.claimedDob, req.body?.verifiedDob) : null;
       if (decision === 'APPROVED' && !dob) return false;
       const now = new Date();
-      const updated = await tx.ageEligibilityReview.updateMany({ where: { id: row.id, ...pending(now), viewedBy: actor, selfie: { not: null }, identityDocument: { not: null } }, data: { status: decision, reviewedBy: actor, reviewedAt: now, selfie: null, identityDocument: null, viewedBy: null, ...clearCopy } });
+      const updated = await tx.ageEligibilityReview.updateMany({ where: { id: row.id, ...pending(now), viewedBy: actor, selfie: { not: null }, identityDocument: { not: null } }, data: { status: decision, reviewedBy: actor, reviewedAt: now, closedAt: now, selfie: null, identityDocument: null, viewedBy: null, ...clearCopy } });
       if (updated.count !== 1) return false;
       if (dob) {
         const birthday = dob.toISOString().slice(5, 10);
