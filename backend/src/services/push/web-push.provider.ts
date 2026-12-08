@@ -119,7 +119,7 @@ export const webPushProvider: PushProvider = {
 
     try {
       await webpush.sendNotification(subscription, body, {
-        ttl: payload.ttlSeconds ?? DEFAULT_TTL_SECONDS,
+        TTL: payload.ttlSeconds ?? DEFAULT_TTL_SECONDS,
         urgency: payload.priority === "high" ? "high" : payload.priority === "low" ? "low" : "normal",
         topic: deriveTopic(payload),
         timeout: REQUEST_TIMEOUT_MS,
