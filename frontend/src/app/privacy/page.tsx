@@ -71,6 +71,28 @@ export default function PrivacyPage() {
               <li>Verification information where applicable.</li>
             </ul>
 
+            <h4 className="text-base font-semibold text-white/90 mb-3">Manual age eligibility review</h4>
+            <p>
+              If you are at least 18 and believe the date of birth on your restricted account is incorrect, you may
+              request an age review when the secure submission feature is available. Submit only your own current
+              selfie, government-issued photo ID showing your date of birth, and correct date of birth.
+              An authorized human reviewer checks the evidence. We do not use these documents for advertising,
+              public profiles, badge verification, or automated facial recognition. Submitting evidence does not
+              automatically restore account access.
+            </p>
+            <p>
+              Active evidence is encrypted, access is restricted to authorized reviewers, and access is audited.
+              We remove active evidence when a decision is made or when a pending review reaches seven days.
+              Closed review metadata is subject to a 90-day retention limit, except where lawful preservation or
+              separate legal and audit obligations apply. Verified account information and required security audit
+              records have separate retention purposes. Legally preserved evidence is restricted separately.
+            </p>
+            <p>
+              For privacy requests, including access, correction or deletion, contact the privacy email in section 1.
+              Do not send identity documents through email, Telegram or ordinary messages. We will assess your request
+              and verify ownership through an appropriate secure procedure. Evidence already erased cannot be recreated.
+            </p>
+
             <h4 className="text-base font-semibold text-white/90 mb-3">Content</h4>
             <p>When you use VANTA, you may provide:</p>
             <ul className="list-disc pl-6 space-y-2">
