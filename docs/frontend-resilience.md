@@ -1,0 +1,12 @@
+# Production frontend resilience
+
+Primary: https://vanta-nu.vercel.app
+Independent fallback: https://vanta-frontend-production-26cc360d.up.railway.app
+
+Both frontends use the existing production API and database. The fallback is a separate browser origin: sign in normally; never transfer tokens, cookies or reset links between origins. Do not add the fallback to Android's native bridge origin allowlist. No automatic failover or credential migration is implemented. Existing OAuth callbacks may still return to the primary; verify supported login methods, private-page protection, API and Socket.IO CORS, uploads and logout before advertising fallback. Verify the Railway frontend runtime and build-time public API configuration, TLS, static assets and successful browser rendering. No change to the primary alias or database.
+
+Custom domain is pending verified ownership of a DNS zone. Proposed `backup.<owned-domain>`: attach to the existing frontend, create only Railway-provided DNS records, verify certificate, add exact origin to API CORS and check auth/Socket.IO. Do not assume vanta.app is owned because of metadata. No domain purchases or paid monitoring are authorized.
+
+Android: main-frame network errors, TLS failures and transient HTTP errors produce a native recovery screen. A 25-second watchdog covers stalled page navigation before commit; retry is an explicit GET without query or fragment, not automatic replay. Backup opens in external browser only. Existing renderer crash behavior preserved. Test airplane mode, DNS failure, unreachable host, slow navigation, normal login, invalid TLS rejection, subresource failure, retry, activity recreation, back, and isolated QA; compile signed release candidate and physical-device acceptance before release. A successful document commit is not proof of frontend JavaScript hydration; subsequent API/render errors require separate testing.
+
+Regional monitoring: scheduled public HEAD measurements from Nigeria, US, UK and Singapore, targeting primary and fallback /login and backend /health/ready. No credentials or private paths sent. Globalping probe availability varies; a missing probe or monitoring API error is unknown, not proof of outage. GitHub Actions failed checks flag unhealthy/unobserved measurements; configure GitHub Actions notification preferences and confirm actual scheduled executions. GitHub schedules can be delayed. No guaranteed alert SLA or automatic DNS switching.
