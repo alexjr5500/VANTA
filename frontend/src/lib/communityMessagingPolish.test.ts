@@ -64,3 +64,14 @@ describe('Full-screen chat creation contracts', () => {
     expect(css).toContain('.vanta-entity-create textarea { resize: none; }');
   });
 });
+
+
+describe('Community administration access', () => {
+  it('limits management UI to owners and administrators', () => {
+    expect(chat).toContain("const canEditEntity = Boolean(isGroupPrivileged || isChannelPrivileged)");
+    expect(chat).toContain("editEntityOpen && canEditEntity && activeConv");
+    expect(chat).not.toContain("managedEntity?.permissions?.changeGroupInfo");
+    expect(chat).not.toContain("'Change group info'");
+    expect(chat).toMatch(/const isChannelPrivileged =[^\n]+\['OWNER', 'ADMIN'\]/);
+  });
+});
