@@ -72,6 +72,9 @@ class MainActivity : Activity() {
     private var lastTrustedUrl: String = VANTA_ORIGIN
     private var lastRendererRecoveryMs: Long? = null
     private var recoveryPanel: View? = null
+    private val connectionHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var connectionTimeout: Runnable? = null
+    private var connectionUrl: String? = null
     private var pickerInFlight = false
     private var destroying = false
     private var nativeBackInFlight = false
@@ -100,6 +103,8 @@ class MainActivity : Activity() {
             get() = BuildConfig.VANTA_ORIGIN
         private val VANTA_HOSTS = setOfNotNull(Uri.parse(BuildConfig.VANTA_ORIGIN).host)
         // Marker used only by the first-party Status media input to open the secure gallery.
+        private const val FALLBACK_ORIGIN = "https://vanta-frontend-production-26cc360d.up.railway.app"
+        private const val CONNECTION_TIMEOUT_MS = 25_000L
         private const val STATUS_MEDIA_PICKER = "application/x-vanta-status-picker"
         private const val REEL_VIDEO_PICKER = "video/x-vanta-reel-picker"
         private const val REEL_CAMERA_PERMISSION_REQUEST = 4113
@@ -207,8 +212,11 @@ class MainActivity : Activity() {
             // A notification may cold-start the activity. Honor its validated
             // internal route instead of always opening the homepage.
             val initialNotificationRoute = notificationRoute(intent)
-            webView.loadUrl(VANTA_ORIGIN + (communityInviteRoute(intent) ?: initialNotificationRoute ?: ""))
+            val initialUrl = VANTA_ORIGIN + (communityInviteRoute(intent) ?: initialNotificationRoute ?: "")
+            watchConnection(webView, initialUrl)
+            webView.loadUrl(initialUrl)
         } else {
+            watchConnection(webView, VANTA_ORIGIN)
             webView.restoreState(savedInstanceState) ?: webView.loadUrl(VANTA_ORIGIN)
         }
 
@@ -297,6 +305,92 @@ class MainActivity : Activity() {
         return path.takeIf { Regex("^/communities/[A-Za-z0-9_-]{1,128}/?$").matches(it) }
     }
 
+    private fun cancelConnectionWatchdog() {
+        connectionTimeout?.let { connectionHandler.removeCallbacks(it) }
+        connectionTimeout = null
+        connectionUrl = null
+    }
+
+    private fun watchConnection(target: WebView, url: String?) {
+        cancelConnectionWatchdog()
+        if (!isTrustedPage(url) || recoveryPanel != null) return
+        connectionUrl = url
+        val timeout = Runnable {
+            if (!destroying && !isFinishing && target === webView && recoveryPanel == null) {
+                showConnectionRecovery(target, "The connection is taking too long.")
+            }
+        }
+        connectionTimeout = timeout
+        connectionHandler.postDelayed(timeout, CONNECTION_TIMEOUT_MS)
+    }
+
+    private fun showConnectionRecovery(target: WebView, message: String) {
+        if (destroying || isFinishing || target !== webView || recoveryPanel != null) return
+        val parent = target.parent as? ViewGroup ?: return
+        cancelConnectionWatchdog()
+        galleryPageTrusted = false
+        pendingNativeLocationId = null
+        applyChatSystemBars(false, false)
+        applyReelsSystemBars(false)
+        applyGlobalSystemBars(false, false)
+        applyShopSystemBars(false)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(28), dp(28), dp(28), dp(28))
+            setBackgroundColor(Color.rgb(31, 38, 48))
+            addView(TextView(this@MainActivity).apply {
+                text = "Unable to connect to VANTA"
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                textSize = 21f
+                setTypeface(null, Typeface.BOLD)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = message + " Check your connection and try again. An interrupted action may not have finished."
+                setTextColor(Color.rgb(205, 210, 217))
+                gravity = Gravity.CENTER
+                textSize = 15f
+                setPadding(0, dp(12), 0, dp(20))
+            })
+            addView(android.widget.Button(this@MainActivity).apply {
+                text = "Try again"
+                setOnClickListener {
+                    if (destroying || isFinishing || target !== webView) return@setOnClickListener
+                    recoveryPanel?.let { parent.removeView(it) }
+                    recoveryPanel = null
+                    target.visibility = View.VISIBLE
+                    // Never automatically replay a POST, an OAuth callback, or a sensitive URL.
+                    watchConnection(target, VANTA_ORIGIN)
+                    target.loadUrl(VANTA_ORIGIN)
+                }
+            })
+            // QA and debug-preview builds remain isolated from production.
+            // Open the alternate host in the browser, not the privileged WebView:
+            // never copy cookies, localStorage, auth tokens or native bridges.
+            if (!BuildConfig.DEBUG) addView(android.widget.Button(this@MainActivity).apply {
+                text = "Open backup website"
+                setOnClickListener {
+                    runCatching {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FALLBACK_ORIGIN)).addCategory(Intent.CATEGORY_BROWSABLE))
+                    }.onFailure {
+                        toastConnectionUnavailable()
+                    }
+                }
+            })
+        }
+        recoveryPanel = panel
+        target.visibility = View.INVISIBLE
+        target.stopLoading()
+        parent.addView(panel, ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+    }
+
+    private fun toastConnectionUnavailable() {
+        android.widget.Toast.makeText(this, "No browser available. Please try again.", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     private fun createWebView(): WebView {
         return WebView(this).apply {
             layoutParams = ViewGroup.LayoutParams(
@@ -341,7 +435,10 @@ class MainActivity : Activity() {
                     applyGlobalSystemBars(false, false)
                     applyShopSystemBars(false)
                     pendingNativeLocationId = null
-                    if (isTrustedPage(url)) lastTrustedUrl = url!!
+                    if (isTrustedPage(url)) {
+                        lastTrustedUrl = url!!
+                        watchConnection(view, url)
+                    }
                     super.onPageStarted(view, url, favicon)
                 }
 
@@ -391,6 +488,7 @@ class MainActivity : Activity() {
                 override fun onPageFinished(view: WebView, url: String?) {
                     if (destroying || view !== webView || recoveryPanel != null) return
                     super.onPageFinished(view, url)
+                    if (connectionUrl == url) cancelConnectionWatchdog()
                     galleryPageTrusted = isTrustedPage(url)
                     if (galleryPageTrusted) lastTrustedUrl = url!!
                     applySystemBottomInset()
@@ -408,12 +506,38 @@ class MainActivity : Activity() {
                     publishLiveAppLifecycle()
                 }
 
+                override fun onReceivedError(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    error: android.webkit.WebResourceError
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request.isForMainFrame && isTrustedPage(request.url.toString())) {
+                        showConnectionRecovery(view, "The website could not be reached.")
+                    }
+                }
+
+                override fun onReceivedHttpError(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    errorResponse: WebResourceResponse
+                ) {
+                    super.onReceivedHttpError(view, request, errorResponse)
+                    if (request.isForMainFrame && isTrustedPage(request.url.toString()) &&
+                        errorResponse.statusCode >= 400) {
+                        showConnectionRecovery(view, "The website returned an error.")
+                    }
+                }
+
                 override fun onReceivedSslError(
                     view: WebView,
                     handler: SslErrorHandler,
                     error: SslError
                 ) {
                     handler.cancel()
+                    if (isTrustedPage(error.url) && (error.url == connectionUrl || error.url == view.url)) {
+                        showConnectionRecovery(view, "A secure connection could not be established.")
+                    }
                 }
 
                 override fun onRenderProcessGone(
@@ -426,6 +550,9 @@ class MainActivity : Activity() {
                         runCatching { view.destroy() }
                         return true
                     }
+                    cancelConnectionWatchdog()
+                    recoveryPanel?.let { (it.parent as? ViewGroup)?.removeView(it) }
+                    recoveryPanel = null
                     val parent = view.parent as? ViewGroup
                     val childIndex = parent?.indexOfChild(view) ?: -1
                     val layoutParams = view.layoutParams
@@ -1644,6 +1771,10 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated by Android; retained for compatibility.")
     override fun onBackPressed() {
+        if (recoveryPanel != null) {
+            super.onBackPressed()
+            return
+        }
         if (!::webView.isInitialized || !isTrustedPage(webView.url)) {
             super.onBackPressed()
             return
@@ -1678,6 +1809,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         destroying = true
+        cancelConnectionWatchdog()
         recoveryPanel?.let { (it.parent as? ViewGroup)?.removeView(it) }
         recoveryPanel = null
         galleryPageTrusted = false
