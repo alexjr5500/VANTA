@@ -1,0 +1,20 @@
+name: Regional production uptime
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: regional-production-uptime
+  cancel-in-progress: false
+jobs:
+  regional-https:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare Vercel, Railway frontend and API across regions
+        env:
+          GLOBALPING_TOKEN: ${{ secrets.GLOBALPING_TOKEN }}
+        run: python3 scripts/regional-uptime.py
