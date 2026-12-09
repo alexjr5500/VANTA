@@ -145,6 +145,17 @@ function resolveWalletTransactionDelta(transaction: {
   return null;
 }
 
+/** Validate persisted gross, fee and net in integer cents before any settlement or refund. */
+function assertWithdrawalAmounts(withdrawal: { amount: number; fee: number; netAmount: number }): void {
+  const values = [withdrawal.amount, withdrawal.fee, withdrawal.netAmount];
+  const cents = values.map(value => Math.round(value * 100));
+  if (values.some((value, index) => !Number.isFinite(value) || value < 0 ||
+      !Number.isSafeInteger(cents[index]) || Number(value.toFixed(2)) !== value) ||
+      cents[0] <= 0 || cents[2] <= 0 || cents[0] - cents[1] !== cents[2]) {
+    throw new Error('Withdrawal settlement amounts are invalid; manual reconciliation required');
+  }
+}
+
 /** Available (spendable) coins = coinBalance - lockedCoins (reserved). */
 export function resolveAvailableCoins(wallet: { coinBalance: number; lockedCoins?: number }): number {
   return Math.max(0, (wallet.coinBalance || 0) - (wallet.lockedCoins || 0));
@@ -1655,6 +1666,7 @@ export class WalletService {
     // Calculate 10% platform fee
     const fee = Math.round(amount * WITHDRAWAL_FEE_RATE * 100) / 100;
     const netAmount = Math.round((amount - fee) * 100) / 100;
+    assertWithdrawalAmounts({ amount, fee, netAmount });
 
     // Check minimum withdrawal (configurable)
     if (amount < MIN_WITHDRAWAL_AMOUNT) {
@@ -1805,6 +1817,7 @@ export class WalletService {
           !Number.isFinite(withdrawal.netAmount) || withdrawal.netAmount <= 0) {
         throw new Error('Withdrawal settlement details are invalid');
       }
+      assertWithdrawalAmounts(withdrawal);
       const claimed = await tx.withdrawal.updateMany({
         where: { id: withdrawalId, status: 'PENDING', transactionHash: null,
           userId: withdrawal.userId, amount: withdrawal.amount, fee: withdrawal.fee,
@@ -1904,6 +1917,10 @@ export class WalletService {
     if (!withdrawal) throw new Error('Withdrawal not found');
     if (withdrawal.status !== 'PAYOUT_RESERVED' || !withdrawal.processedBy) throw new Error('Withdrawal must be reserved before settlement');
     if (!withdrawal.walletAddress) throw new Error('Withdrawal destination address is missing');
+    assertWithdrawalAmounts(withdrawal);
+    if (withdrawal.method !== 'USDT_BEP20' || withdrawal.currency !== 'USDT' ||
+        withdrawal.cryptoNetwork !== 'BNB_SMART_CHAIN' || !/^0x[a-fA-F0-9]{40}$/.test(withdrawal.walletAddress) ||
+        withdrawal.transactionHash !== null) throw new Error('Withdrawal settlement details are invalid');
 
     // A manual admin click or client-supplied hash is not proof of payment.
     // Independently verify the mined USDT BEP-20 transfer, exact source
@@ -2004,6 +2021,8 @@ export class WalletService {
       throw new Error("Only pending withdrawals without settlement evidence can be rejected");
     }
 
+    assertWithdrawalAmounts(withdrawal);
+
     // Atomic transaction: conditionally flip PENDING -> FAILED + refund once.
     // The CAS prevents a DOUBLE REFUND if two admins reject concurrently (or
     // a process + reject race) — only the first transition wins.
@@ -2091,6 +2110,7 @@ export class WalletService {
     if (withdrawal.userId !== userId) {
       throw new Error("You can only cancel your own withdrawals");
     }
+    assertWithdrawalAmounts(withdrawal);
 
     const result = await prisma.$transaction(async (tx) => {
       const claim = await tx.withdrawal.updateMany({
