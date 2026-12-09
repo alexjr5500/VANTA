@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  ArrowUpRight,
   ChevronRight,
   Megaphone,
   Plus,
@@ -15,6 +14,9 @@ import {
 import Avatar from '@/components/ui/Avatar';
 
 interface MessageFabProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  searching: boolean;
   search: string;
   results: any[];
   onSearch: (value: string) => void;
@@ -27,6 +29,9 @@ const actionBase =
   'flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d6a83f]/70';
 
 export default function MessageFab({
+  open,
+  onOpenChange: setOpen,
+  searching,
   search,
   results,
   onSearch,
@@ -34,7 +39,6 @@ export default function MessageFab({
   onNewGroup,
   onNewChannel,
 }: MessageFabProps) {
-  const [open, setOpen] = useState(false);
   const [contactMode, setContactMode] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
@@ -54,12 +58,11 @@ export default function MessageFab({
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const focusTimer = window.setTimeout(() => searchRef.current?.focus(), 80);
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        setOpen(false);
+        if (contactMode) setContactMode(false); else setOpen(false);
         return;
       }
 
@@ -86,11 +89,10 @@ export default function MessageFab({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      window.clearTimeout(focusTimer);
       window.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = previousOverflow;
     };
-  }, [open]);
+  }, [open, setOpen, contactMode]);
 
   const wasOpenRef = useRef(false);
 
@@ -111,34 +113,26 @@ export default function MessageFab({
     <>
       {open && (
         <>
-          <button
-            type="button"
-            aria-label="Close new conversation menu"
-            tabIndex={-1}
-            onClick={close}
-            className="fixed inset-0 z-[80] cursor-default bg-black/60 backdrop-blur-[3px]"
-          />
-
           <section
             ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="message-fab-title"
-            className="fixed inset-0 z-[81] flex h-[100dvh] min-h-0 w-screen max-w-none flex-col overflow-hidden bg-[#1F2630] text-white shadow-2xl"
+            className="vanta-new-message vanta-chat-create-surface fixed inset-x-0 top-[var(--chat-viewport-offset,0px)] z-[81] flex h-[var(--chat-viewport-height,100dvh)] min-h-0 w-full max-w-none flex-col overflow-hidden bg-[#1F2630] text-white"
           >
             <header className="vanta-community-compact-header flex shrink-0 items-center gap-2 px-4">
-              <button type="button" onClick={close} aria-label="Go back" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white/80 transition hover:bg-white/[0.06]">
+              <button type="button" onClick={() => { if (contactMode) { searchRef.current?.blur(); setContactMode(false); } else close(); }} aria-label="Go back" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white/80 transition hover:bg-white/[0.06]">
                 <ArrowLeft size={21} />
               </button>
               <h2 id="message-fab-title" className="text-base font-semibold tracking-tight text-white">{contactMode ? "New Contact" : "New Message"}</h2>
             </header>
-            <div className="shrink-0 px-4 pb-3">
+            <div className="shrink-0 px-4 pb-3 pt-3">
               <label htmlFor="message-fab-search" className="sr-only">Search username</label>
               <div className="relative">
                 <Search size={17} aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/40" />
-                <input ref={searchRef} id="message-fab-search" type="search" autoComplete="off" value={search}
+                <input ref={searchRef} id="message-fab-search" type="search" autoComplete="off" enterKeyHint="search" value={search}
                   onChange={(event) => onSearch(event.target.value)} placeholder="Search username"
-                  className="h-12 w-full rounded-2xl border border-transparent bg-[#171f29] pl-11 pr-10 text-sm text-white outline-none placeholder:text-white/40 focus:border-[#d6a83f]/45" />
+                  className="h-12 w-full rounded-2xl border border-transparent bg-[#171f29] pl-11 pr-10 text-sm text-white outline-none placeholder:text-white/65 focus:border-[#d6a83f]/45" />
                 {query.length > 0 && <button type="button" onClick={() => onSearch('')} aria-label="Clear search" className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full text-white/40 hover:bg-white/[0.06] hover:text-white"><X size={15} /></button>}
               </div>
             </div>
@@ -156,7 +150,7 @@ export default function MessageFab({
               </div>
 
               {query.length >= 2 ? (
-                people.length > 0 ? (
+                searching ? <p role="status" className="px-3 py-4 text-sm text-white/65">Searching…</p> : people.length > 0 ? (
                   <div className="space-y-1">
                     {people.map((person) => (
                       <button
@@ -194,13 +188,13 @@ export default function MessageFab({
                   </div>
                 )
               ) : (
-                <p className="rounded-xl bg-white/[0.025] px-3 py-3 text-xs leading-5 text-white/40">
+                <p className="rounded-xl bg-white/[0.025] px-3 py-3 text-xs leading-5 text-white/65">
                   Type at least 2 characters to find someone on VANTA.
                 </p>
               )}
 
-              <div className="mt-1">
-                <p className="px-1 text-[10px] font-semibold uppercase tracking-[.16em] text-white/35">
+              <div className="mt-3">
+                <p className="px-1 text-xs font-semibold text-white/65">
                   Create a group or channel
                 </p>
               </div>
@@ -208,7 +202,7 @@ export default function MessageFab({
               <div className="space-y-1 pb-2">
                 <button
                   type="button"
-                  onClick={() => choose(onNewGroup)}
+                  onClick={() => { searchRef.current?.blur(); onNewGroup(); }}
                   className={actionBase + ' hover:bg-white/[0.055]'}
                 >
                   <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-[#d6a83f]/20 bg-[#d6a83f]/10 text-[#e6bd58]">
@@ -222,10 +216,10 @@ export default function MessageFab({
                 </button>
                 <button
                   type="button"
-                  onClick={() => choose(onNewChannel)}
+                  onClick={() => { searchRef.current?.blur(); onNewChannel(); }}
                   className={actionBase + ' hover:bg-white/[0.055]'}
                 >
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#d6a83f]/10 text-[#e6bd58]">
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-[#d6a83f]/20 bg-[#d6a83f]/10 text-[#e6bd58]">
                     <Megaphone size={18} />
                   </span>
                   <span className="min-w-0 flex-1">
@@ -239,7 +233,7 @@ export default function MessageFab({
                   onClick={() => { setContactMode(true); searchRef.current?.focus(); }}
                   className={actionBase + ' hover:bg-white/[0.055]'}
                 >
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/[0.06] text-white/75">
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-[#d6a83f]/20 bg-[#d6a83f]/10 text-[#e6bd58]">
                     <UserPlus size={18} />
                   </span>
                   <span className="min-w-0 flex-1">
@@ -254,10 +248,10 @@ export default function MessageFab({
         </>
       )}
 
-      <button
+      {!open && <button
         ref={triggerRef}
         type="button"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setOpen(true)}
         aria-label={open ? 'Close new conversation menu' : 'Start a conversation'}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -268,7 +262,7 @@ export default function MessageFab({
           strokeWidth={2.2}
           className={'transition-transform duration-200 ' + (open ? 'rotate-45' : 'rotate-0')}
         />
-      </button>
+      </button>}
     </>
   );
 }
