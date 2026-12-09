@@ -27,6 +27,18 @@ beforeEach(() => {
 });
 
 describe('creator earnings summary', () => {
+  test('milestone awards remain disabled even when global admissions are allowed', async () => {
+    const old = process.env.VANTA_MONETIZATION_PAUSED;
+    try {
+      process.env.VANTA_MONETIZATION_PAUSED = 'false';
+      await expect(service.checkMilestones('creator1')).rejects.toThrow('Creator milestone awards are temporarily unavailable');
+      expect(prisma.creatorSubscription.count).not.toHaveBeenCalled();
+      expect(prisma.wallet.findUnique).not.toHaveBeenCalled();
+    } finally {
+      if (old === undefined) delete process.env.VANTA_MONETIZATION_PAUSED;
+      else process.env.VANTA_MONETIZATION_PAUSED = old;
+    }
+  });
   test('pause prevents new milestone earnings but preserves the earnings summary', async () => {
     const old = process.env.VANTA_MONETIZATION_PAUSED;
     try {
