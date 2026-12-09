@@ -3096,19 +3096,11 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     if (chatCalls.status !== 'idle') { setCallMenuOpen(false); setDirectMenuOpen(false); }
   }, [chatCalls.status]);
   const isManagedOwner = Boolean(managedEntity?.ownerId && managedEntity.ownerId === user?.id);
-  const isGroupPrivileged = ['OWNER', 'ADMIN'].includes(activeConv?.currentRole || '');
-  const canEditEntity = activeConv?.type === 'group'
-    ? isGroupPrivileged || managedEntity?.permissions?.changeGroupInfo === true || managedEntity?.permissions?.addMembers === true
-    : activeConv?.type === 'channel' && ['OWNER', 'ADMIN', 'MODERATOR'].includes(activeConv.currentRole || '')
-      && (isManagedOwner || ['OWNER', 'ADMIN'].includes(activeConv.currentRole || '') || managedEntity?.permissions?.manageChannelInfo !== false || managedEntity?.permissions?.manageSubscribers !== false);
-  const canEditEntityInfo = activeConv?.type === 'group'
-    ? isGroupPrivileged || managedEntity?.permissions?.changeGroupInfo === true
-    : activeConv?.type === 'channel' && ['OWNER', 'ADMIN', 'MODERATOR'].includes(activeConv.currentRole || '')
-      && (isManagedOwner || managedEntity?.permissions?.manageChannelInfo !== false);
-  const canManageEntityMembers = activeConv?.type === 'group'
-    ? isGroupPrivileged || managedEntity?.permissions?.addMembers === true
-    : activeConv?.type === 'channel' && ['OWNER', 'ADMIN', 'MODERATOR'].includes(activeConv.currentRole || '')
-      && (isManagedOwner || managedEntity?.permissions?.manageSubscribers !== false);
+  const isGroupPrivileged = activeConv?.type === 'group' && (isManagedOwner || ['OWNER', 'ADMIN'].includes(activeConv.currentRole || ''));
+  const isChannelPrivileged = activeConv?.type === 'channel' && (isManagedOwner || ['OWNER', 'ADMIN'].includes(activeConv.currentRole || ''));
+  const canEditEntityInfo = Boolean(isGroupPrivileged || (isChannelPrivileged && (isManagedOwner || activeConv?.currentRole === 'OWNER' || managedEntity?.permissions?.manageChannelInfo !== false)));
+  const canManageEntityMembers = Boolean(isGroupPrivileged || (isChannelPrivileged && (isManagedOwner || activeConv?.currentRole === 'OWNER' || managedEntity?.permissions?.manageSubscribers !== false)));
+  const canEditEntity = Boolean(isGroupPrivileged || isChannelPrivileged);
   const canRemoveEntityMembers = activeConv?.type === 'group' ? isGroupPrivileged : canManageEntityMembers;
   const canManageEntityPermissions = activeConv?.type === 'group' ? isGroupPrivileged : activeConv?.type === 'channel' && isManagedOwner;
   const canViewEntityInsights = Boolean(activeConv && activeConv.type !== 'direct' && (isManagedOwner || ['OWNER', 'ADMIN'].includes(activeConv.currentRole || '')));
@@ -3122,7 +3114,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       ]
     : [
         ['sendMessages', 'Send messages'], ['sendMedia', 'Send media'], ['sendLinks', 'Send links'],
-        ['addMembers', 'Add members'], ['pinMessages', 'Pin messages'], ['changeGroupInfo', 'Change group info'],
+        ['addMembers', 'Add members'], ['pinMessages', 'Pin messages'],
       ];
   // Plain-language, enforced description for every permission toggle. Defaults
   // are always the safe, current VANTA behaviour — toggling only ever expands a
@@ -3141,7 +3133,6 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         sendLinks: 'Members can send links.',
         addMembers: 'Members can add new people to the group.',
         pinMessages: 'Members can pin messages.',
-        changeGroupInfo: 'Members can edit the name and description.',
       };
   // Only show content already loaded for this conversation; never imply that
   // this is a server-side archive or expose attachments from another chat.
@@ -4466,7 +4457,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
         {deleteConfirmMessage && <DeleteConfirmDialog title="Delete message" description={activeConv?.type === 'channel' ? 'This post will be removed for everyone in the channel.' : 'By default this removes the message only for you.'} confirmLabel={activeConv?.type === 'channel' ? 'Delete for everyone' : 'Delete'} checkboxLabel={activeConv?.type !== 'channel' && deleteConfirmMessage.isOwn ? (activeConv?.type === "direct" ? "Also delete for @" + (activeConv.username || activeConv.name) : "Also delete for everyone") : undefined} checkboxChecked={deleteForEveryone} onCheckboxChange={setDeleteForEveryone} onCancel={() => { setDeleteConfirmMessage(null); setDeleteForEveryone(false); }} onConfirm={() => void confirmDeleteMessage()} />}
         {deleteSelectedConfirmOpen && <DeleteConfirmDialog title="Delete selected messages" description={activeConv?.type === 'channel' ? 'These posts will be removed for everyone in the channel.' : 'By default this removes the selected messages only for you.'} confirmLabel={activeConv?.type === 'channel' ? 'Delete for everyone' : 'Delete'} checkboxLabel={activeConv?.type !== 'channel' && messages.some(message => selectedMessageIds.has(message.id) && message.isOwn) ? (activeConv?.type === "direct" ? "Also delete for @" + (activeConv.username || activeConv.name) : "Also delete for everyone") : undefined} checkboxChecked={deleteForEveryone} onCheckboxChange={setDeleteForEveryone} onCancel={() => { setDeleteSelectedConfirmOpen(false); setDeleteForEveryone(false); }} onConfirm={() => void confirmDeleteSelectedMessages()} />}
-        {editEntityOpen && activeConv && activeConv.type !== 'direct' && (<>
+        {editEntityOpen && canEditEntity && activeConv && activeConv.type !== 'direct' && (<>
           <div onClick={() => closeChatSubview(() => setEditEntityOpen(false))} className="fixed inset-0 z-[70] bg-black/60" aria-label="Close management" />
           <motion.div initial={false} animate={{ opacity: 1 }} exit={{ opacity: 1 }} className="fixed inset-0 z-[70] pointer-events-none"><motion.div initial={false} animate={{ x: 0 }} exit={{ x: 0 }} transition={{ duration: 0 }} className={cn("vanta-entity-settings pointer-events-auto ml-auto h-[var(--chat-viewport-height,100dvh)] w-full max-w-none overflow-y-auto overscroll-contain border-0 bg-[var(--background)] pb-[max(16px,env(safe-area-inset-bottom))]", activeConv.type === 'channel' && 'vanta-channel-settings')}>
           <header className="vanta-community-compact-header sticky top-0 z-10 flex min-h-12 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#1F2630]/95 px-4 pt-[max(0px,env(safe-area-inset-top))] backdrop-blur-xl"><button onClick={() => { if (entitySettingsTab !== 'hub') { setEntitySettingsTab('hub'); setOwnershipConfirm(null); setOwnershipAcknowledged(false); } else closeChatSubview(() => setEditEntityOpen(false)); }} className="btn-icon h-11 w-11 shrink-0" aria-label={entitySettingsTab !== 'hub' ? 'Back to management sections' : 'Close management'}><ArrowLeft size={18}/></button><div className="min-w-0 text-center"><h2 className="text-sm font-semibold text-[#f5f5f5]">{activeConv.type === 'group' ? ({hub:'Group settings',info:'Group information',people:'Members',permissions:'Permissions',engagement:'Reactions & welcome',ownership:'Ownership',insights:'Statistics'} as const)[entitySettingsTab] : ({hub:'Manage Channel',info:'Edit Channel',people:'Subscribers',permissions:'Permissions',engagement:'Reactions & welcome',ownership:'Transfer Ownership',insights:'Channel Statistics'} as const)[entitySettingsTab]}</h2><p className="text-[9px] uppercase tracking-[.16em] text-[#d6a83f]">{isManagedOwner ? 'Owner controls' : 'Administrator controls'}</p></div>{entitySettingsTab === 'info' && canEditEntityInfo ? <button onClick={saveEntityChanges} disabled={isSavingEntity || isUploadingAvatar || !editName.trim()} className="btn-gold h-9 px-4 text-xs disabled:opacity-40 font-semibold">{isSavingEntity ? <Loader2 size={15} className="animate-spin"/> : 'Save'}</button> : <span className="w-12 shrink-0" aria-hidden="true"/>}</header>
