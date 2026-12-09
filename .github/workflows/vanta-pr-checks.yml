@@ -386,6 +386,11 @@ jobs:
           VANTA_CI_LIVE_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_live_ci
           VANTA_CI_REDIS_URL: redis://127.0.0.1:6379
         run: npm --prefix backend run test -- --runInBand src/__tests__/live-engagement.integration.test.ts
+      - name: Verify withdrawal accounting concurrency and rollback on PostgreSQL
+        env:
+          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_live_ci
+          VANTA_CI_FINANCE_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_live_ci
+        run: npm --prefix backend run test -- --runInBand src/__tests__/wallet.finance.postgres.integration.test.ts
 
   staging-load-harness:
     name: Staging load harness safety tests (no external traffic)
