@@ -73,3 +73,13 @@ describe('enforceSecretPolicy (fail closed)', () => {
   });
 
 });
+
+import { buildAllowedOrigins, isOriginAllowed, FALLBACK_FRONTEND_ORIGIN, PRODUCTION_FRONTEND_ORIGIN } from '../security/cors';
+
+test('production fallback allows only the exact first-party origin', () => {
+  const allowed = buildAllowedOrigins({});
+  expect(isOriginAllowed(FALLBACK_FRONTEND_ORIGIN, allowed, true)).toBe(true);
+  expect(isOriginAllowed(PRODUCTION_FRONTEND_ORIGIN, allowed, true)).toBe(true);
+  expect(isOriginAllowed(FALLBACK_FRONTEND_ORIGIN + '.evil.example', allowed, true)).toBe(false);
+  expect(isOriginAllowed('https://unrelated.up.railway.app', allowed, true)).toBe(false);
+});
