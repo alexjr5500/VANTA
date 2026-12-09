@@ -263,10 +263,20 @@ export class MonetizationService {
       return metadata?.autoConverted !== true &&
         Number.isFinite(Number(metadata?.creatorEarningsUsd));
     });
-    const earnings = eligibleEarnings.reduce((sum, transaction) => sum + Math.abs(transaction.amount), 0);
+    const earningsCents = eligibleEarnings.reduce((sum, transaction) => {
+      const amount = transaction.amount;
+      const cents = Math.round(amount * 100);
+      // A creator earning is a credit, not an absolute-valued adjustment.
+      // Invalid evidence must not inflate a financial report.
+      if (!Number.isFinite(amount) || amount < 0 || !Number.isSafeInteger(cents) ||
+          Number(amount.toFixed(2)) !== amount || !Number.isSafeInteger(sum + cents)) {
+        throw new Error('Invalid creator earnings ledger amount; manual reconciliation required');
+      }
+      return sum + cents;
+    }, 0);
 
     return {
-      earnings: Math.round(earnings * 100) / 100,
+      earnings: earningsCents / 100,
       count: eligibleEarnings.length,
       period,
     };
