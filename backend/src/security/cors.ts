@@ -30,6 +30,8 @@ export interface CorsEnv {
 /** Exact production frontend origin (Vercel deployment). Keep in sync with the
  *  Vercel project and deploy/PROD_ENV_GUIDE.md. */
 export const PRODUCTION_FRONTEND_ORIGIN = 'https://vanta-nu.vercel.app';
+// Exact owner-controlled Railway service origin; never trust *.up.railway.app.
+export const FALLBACK_FRONTEND_ORIGIN = 'https://vanta-frontend-production-26cc360d.up.railway.app';
 
 /** Strip surrounding whitespace and trailing slashes so `https://x/` == `https://x`. */
 export const normalizeOrigin = (origin: string): string => origin.trim().replace(/\/+$/, '');
@@ -56,6 +58,7 @@ export function buildAllowedOrigins(env: CorsEnv = process.env): string[] {
     electronOrigin,
     'http://127.0.0.1:3000',
     PRODUCTION_FRONTEND_ORIGIN,
+    FALLBACK_FRONTEND_ORIGIN,
   ];
   return [...new Set(origins)];
 }

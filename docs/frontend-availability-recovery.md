@@ -1,0 +1,11 @@
+# Frontend availability and Android recovery
+
+Primary: https://vanta-nu.vercel.app. Secondary: https://vanta-frontend-production-26cc360d.up.railway.app. Both serve the existing production backend. The secondary is an explicit browser fallback, not automatic traffic failover. Browser storage is origin-scoped: sign in separately; never copy tokens, cookies or credentials between hosts. Keep the primary domain and all existing security and TLS checks unchanged.
+
+Before recommending the alternate URL publicly, verify HTTPS /login, its JavaScript/CSS, actual backend API base and CORS preflight, ordinary login, restricted-account routing, sign-out and realtime on a physical device. Inspect public build output for secrets; remove unnecessary frontend service secrets in a separately reviewed configuration change. Never embed backend credentials in NEXT_PUBLIC variables.
+
+Android: main-frame errors, 5xx responses and a 20-second pre-commit watchdog show a native recovery panel. Retry reloads the canonical origin, preserving storage and not replaying POSTs. The alternate browser link opens a fixed HTTPS origin and has no native bridge access. QA/preview builds never get the production alternate button. TLS errors remain cancelled. Subresource errors alone never replace the UI. Verify airplane mode, DNS timeout, 503, recovery, rotation, renderer restart, no duplicate overlays and normal navigation on a physical device. The signed production APK requires a new release build.
+
+Custom domain: choose a domain/subdomain demonstrably controlled by the owner (e.g. fallback.<owned-domain>). Attach it to Railway, publish the exact DNS records Railway returns, verify ownership/TLS, add that exact origin to CORS and retest. Do not assume ownership of vanta.app from application metadata. Update OAuth/Firebase/push allowed origins if needed; do not imply cross-origin session continuity.
+
+Regional monitoring: use a separate scheduled public HTTPS probe workflow for Nigeria, South Africa, UK, US and Singapore. Monitor /login on both frontends and /health/ready on the backend, distinguish missing probes/monitor failures from application failures. GitHub Actions notifications depend on owner settings; no automatic failover. No account data or secrets in probes. 
