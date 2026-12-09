@@ -356,7 +356,8 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     expect(await mockDb.ageEligibilityReview.findUnique({where:{id}})).toMatchObject({status:'REJECTED',selfie:null,identityDocument:null});
     const other=await submit('other');expect(other.code).toBe(201);
     const otherId=other.body.review.id;
-    await mockDb.ageEligibilityReview.update({where:{id:otherId},data:{expiresAt:new Date(0)}});
+    // A recently expired case must erase evidence but keep its metadata until the 90-day deadline.
+    await mockDb.ageEligibilityReview.update({where:{id:otherId},data:{expiresAt:new Date(Date.now()-60_000)}});
     expect((await evidence(otherId)).code).toBe(404);
     expect((await call('/api/auth/age-review','other')).body.review.status).toBe('EXPIRED');
     await sweepAgeReviews();
