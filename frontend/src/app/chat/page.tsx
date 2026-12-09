@@ -26,7 +26,7 @@ import {
   Loader2, Users, ArrowLeft, ArrowDown, X, UserPlus, Camera, BellOff, AtSign,
   Pin, Image as ImageIcon, FileText, Info, ChevronRight, Flag, Ban, Pencil, RefreshCw,
   Shield, Trash2, Crown, Globe2, Lock, UserMinus, Copy, Forward, Smile, Keyboard, MoreVertical, MapPin, BarChart3, Music2, Wallet as WalletIcon,
-  Mic, Square, Phone, Video, Play, QrCode,
+  Mic, Square, Phone, Video, Play, QrCode, ChevronDown,
 } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
 import ImageCropEditor from '@/components/ui/ImageCropEditor';
@@ -537,6 +537,62 @@ export default function MessagesPage() {
   const [followersLoading, setFollowersLoading] = useState(false);
   const [autoDeleteSeconds, setAutoDeleteSeconds] = useState(0);
   const [customDeleteDays, setCustomDeleteDays] = useState('2');
+  const [autoDeleteMenuOpen, setAutoDeleteMenuOpen] = useState(false);
+  const autoDeleteAnchorRef = useRef<HTMLDivElement>(null);
+  const autoDeleteTriggerRef = useRef<HTMLButtonElement>(null);
+  const autoDeleteMenuRef = useRef<HTMLDivElement>(null);
+  const [autoDeleteMenuPosition, setAutoDeleteMenuPosition] = useState({ above: false, maxHeight: 240 });
+  const autoDeleteOptions = [
+    { value: '0', label: 'Off' },
+    { value: '86400', label: '1 day' },
+    { value: '604800', label: '1 week' },
+    { value: '2592000', label: '1 month' },
+    { value: 'custom', label: 'Custom time' },
+  ];
+  const autoDeleteValue = [0, 86400, 604800, 2592000].includes(autoDeleteSeconds) ? String(autoDeleteSeconds) : 'custom';
+
+  useLayoutEffect(() => {
+    if (!autoDeleteMenuOpen) return;
+    const anchor = autoDeleteAnchorRef.current;
+    if (!anchor) return;
+    const scrollArea = anchor.closest('.vanta-chat-create-surface > div.flex-1');
+    const position = () => {
+      const rect = anchor.getBoundingClientRect();
+      const bounds = scrollArea?.getBoundingClientRect();
+      const viewportTop = window.visualViewport?.offsetTop ?? 0;
+      const viewportBottom = viewportTop + (window.visualViewport?.height ?? window.innerHeight);
+      const top = Math.max(bounds?.top ?? 0, viewportTop);
+      const bottom = Math.min(bounds?.bottom ?? window.innerHeight, viewportBottom);
+      const below = bottom - rect.bottom - 8;
+      const above = rect.top - top - 8;
+      const placeAbove = below < 224 && above > below;
+      setAutoDeleteMenuPosition({ above: placeAbove, maxHeight: Math.max(0, Math.min(240, placeAbove ? above : below)) });
+    };
+    position();
+    const onOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !anchor.contains(event.target)) setAutoDeleteMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', onOutside);
+    scrollArea?.addEventListener('scroll', position, { passive: true });
+    window.addEventListener('resize', position);
+    window.visualViewport?.addEventListener('resize', position);
+    window.visualViewport?.addEventListener('scroll', position);
+    return () => {
+      document.removeEventListener('pointerdown', onOutside);
+      scrollArea?.removeEventListener('scroll', position);
+      window.removeEventListener('resize', position);
+      window.visualViewport?.removeEventListener('resize', position);
+      window.visualViewport?.removeEventListener('scroll', position);
+    };
+  }, [autoDeleteMenuOpen]);
+
+  useEffect(() => {
+    if (autoDeleteMenuOpen) autoDeleteMenuRef.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+  }, [autoDeleteMenuOpen]);
+
+  useEffect(() => {
+    if (!createModalOpen || createStep !== 'details') setAutoDeleteMenuOpen(false);
+  }, [createModalOpen, createStep]);
   const [createType, setCreateType] = useState<'group' | 'channel' | null>(null);
   // Polls are stored as typed chat messages with server-validated vote payloads.
   const [pollDraft, setPollDraft] = useState<{ question: string; options: string[]; allowMultiple: boolean; imageFile?: File | null } | null>(null);
@@ -2860,7 +2916,12 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     else if (createStep === 'settings') setCreateStep('details');
     else resetCreateModal();
   };
-  createBackRef.current = previousCreateStep;
+  createBackRef.current = () => {
+    if (autoDeleteMenuOpen) {
+      setAutoDeleteMenuOpen(false);
+      autoDeleteTriggerRef.current?.focus({ preventScroll: true });
+    } else previousCreateStep();
+  };
   const advanceCreateStep = () => {
     if (!createName.trim()) { setCreateValidationError('Please enter a name.'); return; }
     if (createStep === 'details') setCreateStep(createType === 'channel' ? 'settings' : 'people');
@@ -3408,7 +3469,6 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         {/* Header */}
         <div className="flex h-14 min-h-14 shrink-0 items-center justify-between border-b border-white/[0.08] px-4">
           <div className="flex items-center gap-3">
-            <h1 className="text-base font-semibold tracking-tight text-[var(--vanta-gold-bright)]">Chats</h1>
             <button type="button" onClick={() => router.push('/chat/requests')} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] px-3 text-xs font-medium text-[var(--vanta-gold)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]" aria-label="Message requests"><UserPlus size={16} /> Requests</button>
           </div>
           <button type="button" onClick={() => router.push('/notifications')} aria-label="Open notifications" className="relative grid h-10 w-10 shrink-0 place-items-center rounded-lg text-[#dfbd55] transition hover:bg-white/[.06] hover:text-[#f2c75c]">
@@ -4629,7 +4689,37 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     )}
                   </section>
                   </div>
-                  {createType === 'group' && <section className="rounded-2xl border border-white/[0.07] bg-[#18212b] p-4"><div className="grid gap-3"><div><h3 className="text-sm font-semibold text-white">Auto-Delete Messages</h3><p className="mt-1 text-xs text-white/55">Expired messages are hidden. Eligible server attachments are removed after an additional 7-day safety grace period. Shared or held files are retained.</p></div><select aria-label="Auto delete messages" value={autoDeleteSeconds === 0 ? '0' : [86400,604800,2592000].includes(autoDeleteSeconds) ? String(autoDeleteSeconds) : 'custom'} onChange={e => setAutoDeleteSeconds(e.target.value === 'custom' ? 172800 : Number(e.target.value))} className="min-h-12 w-full rounded-xl border border-white/[0.08] bg-[#202b37] px-3 py-2.5 text-sm text-[#e6bd58]"><option value="0">Off</option><option value="86400">1 day</option><option value="604800">1 week</option><option value="2592000">1 month</option><option value="custom">Custom time</option></select></div>{![0,86400,604800,2592000].includes(autoDeleteSeconds) && <div className="mt-3 flex items-center gap-2"><input aria-label="Custom auto delete days" type="number" min="1" max="365" value={customDeleteDays} onChange={e => {setCustomDeleteDays(e.target.value);setAutoDeleteSeconds(Math.max(1,Math.min(365,Number(e.target.value)||1))*86400);}} className="h-10 w-24 rounded-lg border border-white/[0.08] bg-[#202b37] px-3 text-sm text-white"/><span className="text-xs text-white/45">days</span></div>}</section>}
+                  {createType === 'group' && <section className="rounded-2xl border border-white/[0.07] bg-[#18212b] p-4"><div className="grid gap-3"><div><h3 className="text-sm font-semibold text-white">Auto-Delete Messages</h3><p className="mt-1 text-xs text-white/55">Expired messages are hidden. Eligible server attachments are removed after an additional 7-day safety grace period. Shared or held files are retained.</p></div><div ref={autoDeleteAnchorRef} className="relative" onBlur={event => {
+                    if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) setAutoDeleteMenuOpen(false);
+                  }} onKeyDown={event => {
+                    if (event.key === 'Escape' && autoDeleteMenuOpen) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setAutoDeleteMenuOpen(false);
+                      autoDeleteTriggerRef.current?.focus({ preventScroll: true });
+                    } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && autoDeleteMenuOpen) {
+                      event.preventDefault();
+                      const items = Array.from(autoDeleteMenuRef.current?.querySelectorAll<HTMLButtonElement>('button') ?? []);
+                      const current = items.indexOf(document.activeElement as HTMLButtonElement);
+                      const next = current < 0 ? (event.key === 'ArrowDown' ? 0 : items.length - 1) : (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+                      items[next]?.focus();
+                    }
+                  }}>
+                    <button ref={autoDeleteTriggerRef} type="button" aria-label="Auto delete messages" aria-expanded={autoDeleteMenuOpen} aria-controls={autoDeleteMenuOpen ? 'group-auto-delete-options' : undefined} onClick={() => setAutoDeleteMenuOpen(open => !open)} className="min-h-12 w-full rounded-xl border border-white/[0.08] bg-[#202b37] px-3 py-2.5 text-sm text-[#e6bd58] flex items-center justify-between gap-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]">
+                      <span>{autoDeleteOptions.find(option => option.value === autoDeleteValue)?.label}</span><ChevronDown size={16} aria-hidden="true" className={cn('shrink-0 text-white/60', autoDeleteMenuOpen && 'rotate-180')} />
+                    </button>
+                    {autoDeleteMenuOpen && <div ref={autoDeleteMenuRef} id="group-auto-delete-options" role="group" aria-label="Auto-delete duration" style={{ maxHeight: autoDeleteMenuPosition.maxHeight, boxShadow: 'none' }} className={cn('absolute right-0 z-30 w-56 max-w-full overflow-y-auto overscroll-contain rounded-lg border border-white/[0.12] bg-[#202b37] p-1 shadow-none', autoDeleteMenuPosition.above ? 'bottom-full mb-1' : 'top-full mt-1')}>
+                      {autoDeleteOptions.map(option => <button key={option.value} type="button" aria-pressed={autoDeleteValue === option.value} onClick={() => {
+                        if (option.value === 'custom') {
+                          if (autoDeleteValue !== 'custom') { setCustomDeleteDays('2'); setAutoDeleteSeconds(172800); }
+                        } else setAutoDeleteSeconds(Number(option.value));
+                        setAutoDeleteMenuOpen(false);
+                        autoDeleteTriggerRef.current?.focus({ preventScroll: true });
+                      }} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm text-white hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--vanta-gold)]">
+                        <span>{option.label}</span><span aria-hidden="true" className={cn('grid h-5 w-5 shrink-0 place-items-center rounded-full border-2', autoDeleteValue === option.value ? 'border-[#e6bd58]' : 'border-white/40')}>{autoDeleteValue === option.value && <span className="h-2.5 w-2.5 rounded-full bg-[#e6bd58]" />}</span>
+                      </button>)}
+                    </div>}
+                  </div></div>{![0,86400,604800,2592000].includes(autoDeleteSeconds) && <div className="mt-3 flex items-center gap-2"><input aria-label="Custom auto delete days" type="number" min="1" max="365" value={customDeleteDays} onChange={e => {setCustomDeleteDays(e.target.value);setAutoDeleteSeconds(Math.max(1,Math.min(365,Number(e.target.value)||1))*86400);}} className="h-10 w-24 rounded-lg border border-white/[0.08] bg-[#202b37] px-3 text-sm text-white"/><span className="text-xs text-white/45">days</span></div>}</section>}
                   </div>
                   {createStep === 'settings' && createType === 'channel' && (
                     <section className="grid gap-4 rounded-2xl border border-white/[0.07] bg-[#18212b] p-4 sm:grid-cols-2 sm:p-5">

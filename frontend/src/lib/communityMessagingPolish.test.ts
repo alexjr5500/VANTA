@@ -57,6 +57,31 @@ describe('Full-screen chat creation contracts', () => {
     expect(fab).not.toContain('focusTimer');
     expect(chat).toContain('if (newMessageOpen) return handled(() => setNewMessageOpen(false));');
   });
+  it('anchors the group auto-delete options without a native select or modal backdrop', () => {
+    expect(chat).not.toContain('<select aria-label="Auto delete messages"');
+    expect(chat).toContain('ref={autoDeleteAnchorRef} className="relative"');
+    expect(chat).toContain('aria-expanded={autoDeleteMenuOpen}');
+    expect(chat).toContain('id="group-auto-delete-options"');
+    expect(chat).toContain('absolute right-0 z-30 w-56 max-w-full');
+    expect(chat).toContain("boxShadow: 'none'");
+    expect(chat).toContain("'bottom-full mb-1' : 'top-full mt-1'");
+    expect(chat).toContain("document.addEventListener('pointerdown', onOutside)");
+    expect(chat).toContain("event.key === 'Escape'");
+    expect(chat).toContain('aria-pressed={autoDeleteValue === option.value}');
+    for (const value of ['0', '86400', '604800', '2592000', 'custom']) {
+      expect(chat).toContain("value: '" + value + "'");
+    }
+    expect(chat).toContain('aria-label="Custom auto delete days"');
+    expect(chat).toContain("...(createType === 'group' ? { autoDeleteSeconds } : {})");
+  });
+  it('keeps Requests at the left of the chat header and leaves the filters and notifications intact', () => {
+    const header = chat.slice(chat.indexOf('{/* Conversation List */}'), chat.indexOf('{/* Search */}', chat.indexOf('{/* Conversation List */}')));
+    expect(header).not.toContain('>Chats</h1>');
+    expect(header).toMatch(/<div className="flex items-center gap-3">\s*<button[^\n]+aria-label="Message requests"/);
+    expect(header).toContain("router.push('/chat/requests')");
+    expect(header).toContain('aria-label="Open notifications"');
+    expect(chat).toContain("value === 'all' ? 'Chats'");
+  });
   it('prevents stale username search responses and keeps the auto-delete value readable', () => {
     expect(chat).toContain('const requestId = ++newChatSearchRequestRef.current');
     expect(chat).toContain('if (requestId === newChatSearchRequestRef.current) setNewChatResults');
