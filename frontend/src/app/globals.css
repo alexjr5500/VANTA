@@ -4796,3 +4796,25 @@ html.vanta-keyboard-overlap.vanta-native-global-edge:not(.vanta-native-chat-edge
   [data-vanta-page="v-ai"] [data-vai-composer] textarea:focus-visible { outline: 2px solid Highlight !important; }
 }
 html.high-contrast [data-vanta-page="v-ai"] [data-vai-composer] textarea:focus-visible { outline: 2px solid currentColor !important; }
+
+
+/* Group/channel messaging: a single inset owner, matching composer and readable actions. */
+html.vanta-native-global-edge .vanta-conversation-info:not(.vanta-channel-info) {
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+html.vanta-native-global-edge .vanta-conversation-info:not(.vanta-channel-info) > div:last-child:not([role="dialog"]) {
+  padding-bottom: max(24px, var(--vanta-edge-safe-bottom, 0px));
+}
+html.vanta-native-global-edge .vanta-conversation-info:not(.vanta-channel-info) > section[role="dialog"] {
+  padding-top: var(--vanta-edge-safe-top, 0px);
+  padding-bottom: var(--vanta-edge-safe-bottom, 0px);
+}
+.vanta-group-chat .vanta-direct-primary-action {
+  background: var(--chat-accent);
+  color: var(--active-foreground);
+}
+.vanta-group-chat .vanta-direct-primary-action:hover { background: var(--active-bright); }
+.vanta-group-chat .vanta-direct-input-row { gap: 2px; }
+.vanta-channel-header details > div { box-shadow: none; }
+.vanta-channel-header details summary:focus-visible { outline: 2px solid var(--active); }
