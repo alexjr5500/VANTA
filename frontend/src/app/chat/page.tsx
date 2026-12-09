@@ -529,6 +529,7 @@ export default function MessagesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showMobileList, setShowMobileList] = useState(true);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [newMessageOpen, setNewMessageOpen] = useState(false);
   const [createStep, setCreateStep] = useState<'details' | 'settings' | 'people'>('details');
   const createBackRef = useRef<() => void>(() => undefined);
   const [photoCrop, setPhotoCrop] = useState<{ kind: 'create' | 'edit'; file: File; entityId?: string; conversationId?: string } | null>(null);
@@ -796,6 +797,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
 
   const newChatSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const newChatSearchRequestRef = useRef(0);
+  const [newChatSearching, setNewChatSearching] = useState(false);
+  useEffect(() => () => { newChatSearchRequestRef.current++; if (newChatSearchTimerRef.current) clearTimeout(newChatSearchTimerRef.current); }, [token]);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressedMessageRef = useRef<string | null>(null);
   const selectionHistoryRef = useRef(false);
@@ -1753,6 +1757,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       if (leaveDialog) return handled(() => setLeaveDialog(false));
       if (photoCrop) return handled(() => setPhotoCrop(null));
       if (createModalOpen) return handled(() => createBackRef.current());
+      if (newMessageOpen) return handled(() => setNewMessageOpen(false));
       if (pollDraft) return handled(() => { if (!pollSubmitLockRef.current) setPollDraft(null); });
       if (selectedMessageIds.size > 0) return handled(() => closeMessageSelection());
       if (memberBrowserOpen && !mediaViewer && !editEntityOpen) return handled(() => setMemberBrowserOpen(false));
@@ -1770,7 +1775,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showAttachmentSheet, composerEmojiOpen, callMenuOpen, directMenuOpen,
       messageSearchOpen, closeMessageSearch, contactPickerOpen, deleteConfirmMessage, deleteSelectedConfirmOpen,
-      leaveDialog, createModalOpen, createStep, createType, photoCrop, pollDraft, selectedMessageIds.size, mediaViewer,
+      leaveDialog, createModalOpen, newMessageOpen, createStep, createType, photoCrop, pollDraft, selectedMessageIds.size, mediaViewer,
       detailsOpen, editEntityOpen, memberBrowserOpen, activeConversation, searchParams, closeChatSubview, handleCloseConversation]);
 
   const handleLeaveActiveConversation = async () => {
@@ -2914,6 +2919,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       };
 
       setConversations(prev => [newConversation, ...prev]);
+      setNewMessageOpen(false);
       handleSelectConversation(newConversation.id);
       resetCreateModal({ discardImage: false });
       showToast?.({
@@ -2953,11 +2959,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
   const handleNewChatSearch = async (value: string) => {
     setNewChatSearch(value);
-    if (!token || value.trim().length < 2) { setNewChatResults([]); return; }
+    const requestId = ++newChatSearchRequestRef.current;
     if (newChatSearchTimerRef.current) clearTimeout(newChatSearchTimerRef.current);
+    setNewChatResults([]);
+    if (!token || value.trim().length < 2) { setNewChatSearching(false); return; }
+    setNewChatSearching(true);
     newChatSearchTimerRef.current = setTimeout(async () => {
-      try { const result = await apiGet<any>(`/api/search?q=${encodeURIComponent(value.trim())}&type=users`, token); setNewChatResults((result?.results?.users ?? result?.data?.users ?? result?.users ?? (Array.isArray(result) ? result : [])).filter((item: any) => item.id !== user?.id)); } catch { setNewChatResults([]); }
-    }, 300);
+      try { const result = await apiGet<any>(`/api/search?q=${encodeURIComponent(value.trim())}&type=users`, token); if (requestId === newChatSearchRequestRef.current) setNewChatResults((result?.results?.users ?? result?.data?.users ?? result?.users ?? (Array.isArray(result) ? result : [])).filter((item: any) => item.id !== user?.id)); } catch { if (requestId === newChatSearchRequestRef.current) setNewChatResults([]); } finally { if (requestId === newChatSearchRequestRef.current) setNewChatSearching(false); }
+    }, 250);
   };
   const handleNewChat = async (person: any) => {
     if (!token) return;
@@ -3393,6 +3402,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       initial={reduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       data-chat-conversation-open={activeConversation && !showMobileList ? "true" : undefined}
+      data-chat-create-open={newMessageOpen || createModalOpen ? "true" : undefined}
       className={cn(
         'chat-screen fixed inset-x-0 top-[var(--chat-viewport-offset,0px)] h-[var(--chat-viewport-height,100dvh)] bottom-auto z-10 flex min-h-0 w-full max-w-none overflow-hidden overscroll-none bg-[var(--background)]',
         'vanta-messaging-theme',
@@ -4581,11 +4591,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         )}
         {createModalOpen && createType && (
           <>
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[60] bg-black/70" onClick={() => resetCreateModal()} aria-label="Close creation" />
             <motion.section
-              initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.2, ease: 'easeOut' } }} exit={{ opacity: 0, y: 12 }}
+              initial={false} animate={{ opacity: 1 }} exit={{ opacity: 1 }} transition={{ duration: 0 }}
               role="dialog" aria-modal="true" aria-labelledby="entity-create-title"
-              className="vanta-entity-create fixed inset-0 z-[61] flex h-[100dvh] min-h-0 w-screen max-w-none flex-col overflow-hidden bg-[#1F2630] text-white"
+              className="vanta-entity-create vanta-chat-create-surface fixed inset-x-0 top-[var(--chat-viewport-offset,0px)] z-[82] flex h-[var(--chat-viewport-height,100dvh)] min-h-0 w-full max-w-none flex-col overflow-hidden bg-[#1F2630] text-white"
             >
               <header className="flex shrink-0 items-center gap-3 border-b border-white/[0.07] bg-[#1F2630] px-4 pb-3 pt-[max(14px,env(safe-area-inset-top))] sm:px-7">
                 <button type="button" onClick={previousCreateStep} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/65 transition hover:bg-white/[0.07] hover:text-white" aria-label="Go back"><ArrowLeft size={19} /></button>
@@ -4598,10 +4607,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               </header>
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-7 sm:py-6 [-webkit-overflow-scrolling:touch]">
                 <div className="mx-auto grid w-full max-w-none gap-5 pb-6">
-                  <div hidden={createStep !== 'details'} className="space-y-4"><div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-xl border border-white/[0.07] bg-[#18212b] p-3"><section className="grid justify-items-center gap-2">
+                  <div hidden={createStep !== 'details'} className="space-y-4"><div className="grid grid-cols-1 items-start gap-4 rounded-2xl border border-white/[0.07] bg-[#18212b] p-4"><section className="grid justify-items-center gap-2">
                     <div className="relative">
                       <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={isUploadingAvatar}
-                        className="relative grid h-16 w-16 place-items-center overflow-hidden rounded-full border border-[#d6a83f]/25 bg-[#303b49] text-white/80 transition hover:bg-[#394656] disabled:opacity-60"
+                        className="relative grid h-20 w-20 place-items-center overflow-hidden rounded-full border border-[#d6a83f]/25 bg-[#303b49] text-white/80 transition hover:bg-[#394656] disabled:opacity-60"
                         aria-label={createAvatar ? "Change image" : "Choose image"}>
                         {isUploadingAvatar ? <Loader2 size={24} className="animate-spin" /> : createAvatar ? <Avatar src={createAvatar} alt="Image preview" size="xl" className="!h-full !w-full" /> : <Camera size={28} />}
                       </button>
@@ -4615,21 +4624,21 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   </section>
                   <section className="grid min-w-0 gap-3">
                     <div>
-                      <label className="mb-2 block text-xs font-semibold text-white/65">{createType === 'group' ? 'Group name' : 'Channel name'}</label>
-                      <input value={createName} onChange={e => { setCreateName(e.target.value); if (createValidationError) setCreateValidationError(null); }} placeholder={createType === 'group' ? 'Give your group a name' : 'Give your channel a name'} maxLength={60} autoComplete="off" className={cn('h-12 w-full rounded-xl border bg-[#202b37] px-4 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-[#d6a83f]/60', createValidationError ? 'border-red-400/60' : 'border-white/[0.07]')} />
+                      <label htmlFor="create-entity-name" className="mb-2 block text-xs font-semibold text-white/80">{createType === 'group' ? 'Group name' : 'Channel name'}</label>
+                      <input id="create-entity-name" value={createName} onChange={e => { setCreateName(e.target.value); if (createValidationError) setCreateValidationError(null); }} placeholder={createType === 'group' ? 'Give your group a name' : 'Give your channel a name'} maxLength={60} autoComplete="off" className={cn('h-12 w-full rounded-xl border bg-[#202b37] px-4 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-[#d6a83f]/60', createValidationError ? 'border-red-400/60' : 'border-white/[0.07]')} />
                       <div className="mt-2 flex items-center justify-between gap-3">{createValidationError ? <p className="text-xs text-red-300">{createValidationError}</p> : <p className="text-[11px] text-white/35">This is how it appears in Chats.</p>}<span className="shrink-0 text-[10px] tabular-nums text-white/30">{createName.length}/60</span></div>
                     </div>
                     {createType === 'channel' && (
                       <div>
-                        <label className="mb-2 block text-xs font-semibold text-white/65">Description (Optional)</label>
-                        <textarea value={createDescription} onChange={e => setCreateDescription(e.target.value)}
+                        <label htmlFor="create-entity-description" className="mb-2 block text-xs font-semibold text-white/80">Description (Optional)</label>
+                        <textarea id="create-entity-description" value={createDescription} onChange={e => setCreateDescription(e.target.value)}
                           placeholder="You can provide an optional description for your channel." rows={3} maxLength={500}
-                          className="min-h-24 w-full resize-y rounded-xl border border-white/[0.07] bg-[#202b37] px-4 py-3 text-sm leading-6 text-white outline-none transition placeholder:text-white/35 focus:border-[#d6a83f]/60" />
+                          className="min-h-24 w-full resize-none rounded-xl border border-white/[0.07] bg-[#202b37] px-4 py-3 text-sm leading-6 text-white outline-none transition placeholder:text-white/35 focus:border-[#d6a83f]/60" />
                       </div>
                     )}
                   </section>
                   </div>
-                  {createType === 'group' && <section className="rounded-2xl border border-white/[0.07] bg-[#18212b] p-4"><div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-white">Auto-Delete Messages</h3><p className="mt-1 text-xs text-white/55">Expired messages are hidden. Eligible server attachments are removed after an additional 7-day safety grace period. Shared or held files are retained.</p></div><select aria-label="Auto delete messages" value={autoDeleteSeconds === 0 ? '0' : [86400,604800,2592000].includes(autoDeleteSeconds) ? String(autoDeleteSeconds) : 'custom'} onChange={e => setAutoDeleteSeconds(e.target.value === 'custom' ? 172800 : Number(e.target.value))} className="rounded-xl border border-white/[0.08] bg-[#202b37] px-3 py-2.5 text-sm text-[#e6bd58]"><option value="0">Off</option><option value="86400">1 day</option><option value="604800">1 week</option><option value="2592000">1 month</option><option value="custom">Custom time</option></select></div>{![0,86400,604800,2592000].includes(autoDeleteSeconds) && <div className="mt-3 flex items-center gap-2"><input aria-label="Custom auto delete days" type="number" min="1" max="365" value={customDeleteDays} onChange={e => {setCustomDeleteDays(e.target.value);setAutoDeleteSeconds(Math.max(1,Math.min(365,Number(e.target.value)||1))*86400);}} className="h-10 w-24 rounded-lg border border-white/[0.08] bg-[#202b37] px-3 text-sm text-white"/><span className="text-xs text-white/45">days</span></div>}</section>}
+                  {createType === 'group' && <section className="rounded-2xl border border-white/[0.07] bg-[#18212b] p-4"><div className="grid gap-3"><div><h3 className="text-sm font-semibold text-white">Auto-Delete Messages</h3><p className="mt-1 text-xs text-white/55">Expired messages are hidden. Eligible server attachments are removed after an additional 7-day safety grace period. Shared or held files are retained.</p></div><select aria-label="Auto delete messages" value={autoDeleteSeconds === 0 ? '0' : [86400,604800,2592000].includes(autoDeleteSeconds) ? String(autoDeleteSeconds) : 'custom'} onChange={e => setAutoDeleteSeconds(e.target.value === 'custom' ? 172800 : Number(e.target.value))} className="min-h-12 w-full rounded-xl border border-white/[0.08] bg-[#202b37] px-3 py-2.5 text-sm text-[#e6bd58]"><option value="0">Off</option><option value="86400">1 day</option><option value="604800">1 week</option><option value="2592000">1 month</option><option value="custom">Custom time</option></select></div>{![0,86400,604800,2592000].includes(autoDeleteSeconds) && <div className="mt-3 flex items-center gap-2"><input aria-label="Custom auto delete days" type="number" min="1" max="365" value={customDeleteDays} onChange={e => {setCustomDeleteDays(e.target.value);setAutoDeleteSeconds(Math.max(1,Math.min(365,Number(e.target.value)||1))*86400);}} className="h-10 w-24 rounded-lg border border-white/[0.08] bg-[#202b37] px-3 text-sm text-white"/><span className="text-xs text-white/45">days</span></div>}</section>}
                   </div>
                   {createStep === 'settings' && createType === 'channel' && (
                     <section className="grid gap-4 rounded-2xl border border-white/[0.07] bg-[#18212b] p-4 sm:grid-cols-2 sm:p-5">
@@ -4654,9 +4663,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               </div>
               <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-white/[0.07] bg-[#1F2630] px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:px-7">
                 <p className="hidden text-[11px] text-white/35 sm:block">You can edit these details later.</p>
-                <div className="ml-auto flex items-center gap-2">
-                  <button type="button" onClick={() => resetCreateModal()} className="h-11 rounded-xl px-4 text-sm font-medium text-white/60 transition hover:bg-white/[0.06] hover:text-white">Cancel</button>
-                  <button type="button" onClick={advanceCreateStep} disabled={isCreatingEntity || isUploadingAvatar || !createName.trim()} className="inline-flex h-11 min-w-36 items-center justify-center gap-2 rounded-xl bg-[#d6a83f] px-5 text-sm font-semibold text-[#17130a] transition hover:bg-[#e4b94f] disabled:cursor-not-allowed disabled:opacity-50">
+                <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
+                  <button type="button" disabled={isCreatingEntity || isUploadingAvatar} onClick={() => resetCreateModal()} className="h-11 flex-1 rounded-xl border border-white/15 px-4 text-sm font-medium text-white/80 transition hover:bg-white/[0.06] disabled:opacity-50">Cancel</button>
+                  <button type="button" onClick={advanceCreateStep} disabled={isCreatingEntity || isUploadingAvatar || !createName.trim()} className="inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-[#d6a83f] px-5 text-sm font-semibold text-[#17130a] transition hover:bg-[#e4b94f] disabled:cursor-not-allowed disabled:bg-[#66542c] disabled:text-white/75 sm:min-w-36">
                     {isCreatingEntity ? <><Loader2 size={15} className="animate-spin" /> Creating…</> : <>{createStep === 'people' ? <>{createType === 'group' ? <Users size={15} /> : <Megaphone size={15} />} Create {createType}</> : <>Next <ChevronRight size={15}/></>}</>}
                   </button>
                 </div>
@@ -4685,6 +4694,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           flips to false the moment a conversation is selected on every breakpoint. */}
       {showMobileList && !createModalOpen && !photoCrop && (
         <MessageFab
+          open={newMessageOpen}
+          onOpenChange={setNewMessageOpen}
+          searching={newChatSearching}
           search={newChatSearch}
           results={newChatResults}
           onSearch={handleNewChatSearch}
