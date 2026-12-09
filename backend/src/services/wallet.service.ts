@@ -2690,10 +2690,20 @@ export class WalletService {
       // completed withdrawals remain spent. Failed/cancelled/reversed rows do
       // not affect the current balance because their reservation was refunded.
       if (t.status && !["PENDING", "COMPLETED"].includes(t.status)) return sum;
-      const cents = Math.round(Math.abs(t.amount) * 100);
-      if (legacyGiftCredit || t.type === TX_TYPES.CREATOR_EARNING || t.type === TX_TYPES.ADMIN_CREDIT) return sum + cents;
-      if (t.type === TX_TYPES.WITHDRAWAL || t.type === TX_TYPES.ADMIN_DEBIT) return sum - cents;
-      return sum;
+      const credit = legacyGiftCredit || t.type === TX_TYPES.CREATOR_EARNING || t.type === TX_TYPES.ADMIN_CREDIT;
+      const debit = t.type === TX_TYPES.WITHDRAWAL || t.type === TX_TYPES.ADMIN_DEBIT;
+      if (!credit && !debit) return sum;
+      const amount = t.amount;
+      const cents = Math.round(Math.abs(amount) * 100);
+      // Preserve legacy signed debit normalization, but a negative credit is
+      // not an earning. Never round malformed evidence into a matching report.
+      if (!Number.isFinite(amount) || (credit && amount < 0) ||
+          Number(amount.toFixed(2)) !== amount || !Number.isSafeInteger(cents)) {
+        throw new Error('Invalid USD ledger amount; manual reconciliation required');
+      }
+      const next = sum + (credit ? cents : -cents);
+      if (!Number.isSafeInteger(next)) throw new Error('Invalid USD ledger total; manual reconciliation required');
+      return next;
     }, 0);
     const storedEarningsCents = Math.round((wallet.earningsBalance || 0) * 100);
     const earningsDifferenceCents = storedEarningsCents - ledgerEarningsCents;
