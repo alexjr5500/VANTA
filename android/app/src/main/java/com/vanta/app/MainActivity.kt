@@ -72,6 +72,10 @@ class MainActivity : Activity() {
     private var lastTrustedUrl: String = VANTA_ORIGIN
     private var lastRendererRecoveryMs: Long? = null
     private var recoveryPanel: View? = null
+    private var connectionLoadGeneration = 0L
+    private var connectionLoadUrl: String? = null
+    private val connectionHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var connectionDeadline: Runnable? = null
     private var pickerInFlight = false
     private var destroying = false
     private var nativeBackInFlight = false
@@ -100,6 +104,8 @@ class MainActivity : Activity() {
             get() = BuildConfig.VANTA_ORIGIN
         private val VANTA_HOSTS = setOfNotNull(Uri.parse(BuildConfig.VANTA_ORIGIN).host)
         // Marker used only by the first-party Status media input to open the secure gallery.
+        private const val FALLBACK_ORIGIN = "https://vanta-frontend-production-26cc360d.up.railway.app"
+        private const val CONNECTION_TIMEOUT_MS = 25_000L
         private const val STATUS_MEDIA_PICKER = "application/x-vanta-status-picker"
         private const val REEL_VIDEO_PICKER = "video/x-vanta-reel-picker"
         private const val REEL_CAMERA_PERMISSION_REQUEST = 4113
@@ -297,6 +303,90 @@ class MainActivity : Activity() {
         return path.takeIf { Regex("^/communities/[A-Za-z0-9_-]{1,128}/?$").matches(it) }
     }
 
+    private fun cancelConnectionDeadline() {
+        connectionDeadline?.let { connectionHandler.removeCallbacks(it) }
+        connectionDeadline = null
+        connectionLoadGeneration++
+        connectionLoadUrl = null
+    }
+
+    private fun startConnectionDeadline(view: WebView, url: String?) {
+        cancelConnectionDeadline()
+        if (!isTrustedPage(url) || recoveryPanel != null) return
+        connectionLoadUrl = url
+        val generation = connectionLoadGeneration
+        val deadline = Runnable {
+            if (!destroying && !isFinishing && view === webView &&
+                generation == connectionLoadGeneration && recoveryPanel == null) {
+                showConnectionRecovery(view, "VANTA is taking too long to connect.")
+            }
+        }
+        connectionDeadline = deadline
+        connectionHandler.postDelayed(deadline, CONNECTION_TIMEOUT_MS)
+    }
+
+    private fun showConnectionRecovery(view: WebView, message: String) {
+        if (destroying || isFinishing || view !== webView || recoveryPanel != null) return
+        val parent = view.parent as? ViewGroup ?: return
+        cancelConnectionDeadline()
+        galleryPageTrusted = false
+        pendingNativeLocationId = null
+        denyAllPendingWebPermissions()
+        // Stop loading and hide the failed document. Never inject remote error
+        // HTML or accept invalid TLS certificates into the privileged WebView.
+        view.visibility = View.INVISIBLE
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+            setBackgroundColor(Color.rgb(31, 38, 48))
+            addView(TextView(this@MainActivity).apply {
+                text = "Unable to connect to VANTA"
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                textSize = 21f
+                gravity = Gravity.CENTER
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = message + "\nCheck your connection and try again. An interrupted action may not have finished."
+                setTextColor(Color.WHITE)
+                textSize = 15f
+                gravity = Gravity.CENTER
+                setPadding(0, dp(12), 0, dp(16))
+            })
+            addView(android.widget.Button(this@MainActivity).apply {
+                text = "Try again"
+                setOnClickListener {
+                    if (destroying || isFinishing || view !== webView) return@setOnClickListener
+                    recoveryPanel?.let { parent.removeView(it) }
+                    recoveryPanel = null
+                    view.visibility = View.VISIBLE
+                    // Explicit GET navigation, never replay an interrupted POST.
+                    // Drop query and fragment (they may contain auth/reset tokens).
+                    val retry = Uri.parse(lastTrustedUrl).buildUpon().clearQuery().fragment(null).build().toString()
+                    val destination = if (isTrustedPage(retry)) retry else VANTA_ORIGIN
+                    startConnectionDeadline(view, destination)
+                    view.loadUrl(destination)
+                }
+            })
+            if (!(BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA)) {
+                addView(android.widget.Button(this@MainActivity).apply {
+                    text = "Open backup website"
+                    setOnClickListener {
+                        // Separate browser origin and login. Never add this
+                        // origin to the native JS bridge allow list or pass tokens.
+                        openExternalWebsite(Uri.parse(FALLBACK_ORIGIN))
+                    }
+                })
+            }
+        }
+        recoveryPanel = panel
+        parent.addView(panel, ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        view.stopLoading()
+    }
+
     private fun createWebView(): WebView {
         return WebView(this).apply {
             layoutParams = ViewGroup.LayoutParams(
@@ -341,7 +431,9 @@ class MainActivity : Activity() {
                     applyGlobalSystemBars(false, false)
                     applyShopSystemBars(false)
                     pendingNativeLocationId = null
+                    if (recoveryPanel != null) return
                     if (isTrustedPage(url)) lastTrustedUrl = url!!
+                    startConnectionDeadline(view, url)
                     super.onPageStarted(view, url, favicon)
                 }
 
@@ -388,6 +480,29 @@ class MainActivity : Activity() {
                     return true
                 }
 
+                override fun onPageCommitVisible(view: WebView, url: String?) {
+                    super.onPageCommitVisible(view, url)
+                    if (view === webView && recoveryPanel == null && isTrustedPage(url) &&
+                        url == connectionLoadUrl) cancelConnectionDeadline()
+                }
+
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                    super.onReceivedError(view, request, error)
+                    if (request.isForMainFrame && isTrustedPage(request.url.toString()) &&
+                        request.url.toString() == connectionLoadUrl) {
+                        showConnectionRecovery(view, "The website could not be reached.")
+                    }
+                }
+
+                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+                    super.onReceivedHttpError(view, request, errorResponse)
+                    if (request.isForMainFrame && isTrustedPage(request.url.toString()) &&
+                        (errorResponse.statusCode >= 500 || errorResponse.statusCode in setOf(408, 429)) &&
+                        (request.url.toString() == connectionLoadUrl || request.url.toString() == view.url)) {
+                        showConnectionRecovery(view, "The website is temporarily unavailable.")
+                    }
+                }
+
                 override fun onPageFinished(view: WebView, url: String?) {
                     if (destroying || view !== webView || recoveryPanel != null) return
                     super.onPageFinished(view, url)
@@ -414,6 +529,9 @@ class MainActivity : Activity() {
                     error: SslError
                 ) {
                     handler.cancel()
+                    if (isTrustedPage(error.url) && error.url == connectionLoadUrl) {
+                        showConnectionRecovery(view, "A secure connection could not be established.")
+                    }
                 }
 
                 override fun onRenderProcessGone(
@@ -426,6 +544,9 @@ class MainActivity : Activity() {
                         runCatching { view.destroy() }
                         return true
                     }
+                    cancelConnectionDeadline()
+                    recoveryPanel?.let { (it.parent as? ViewGroup)?.removeView(it) }
+                    recoveryPanel = null
                     val parent = view.parent as? ViewGroup
                     val childIndex = parent?.indexOfChild(view) ?: -1
                     val layoutParams = view.layoutParams
@@ -1644,7 +1765,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated by Android; retained for compatibility.")
     override fun onBackPressed() {
-        if (!::webView.isInitialized || !isTrustedPage(webView.url)) {
+        if (recoveryPanel != null || !::webView.isInitialized || !isTrustedPage(webView.url)) {
             super.onBackPressed()
             return
         }
@@ -1678,6 +1799,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         destroying = true
+        cancelConnectionDeadline()
         recoveryPanel?.let { (it.parent as? ViewGroup)?.removeView(it) }
         recoveryPanel = null
         galleryPageTrusted = false
