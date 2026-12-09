@@ -4821,3 +4821,57 @@ html.vanta-native-global-edge .vanta-conversation-info:not(.vanta-channel-info) 
 
 /* Hide shell navigation immediately, including while the URL catches up. */
 body:has(.chat-screen[data-chat-conversation-open="true"]) nav[aria-label="Mobile navigation"] { display: none !important; }
+
+
+/* Full-screen chat creation uses the visible viewport, never the layout viewport.
+   Header and footer own the safe areas; only the content region scrolls. */
+body:has(.chat-screen[data-chat-create-open="true"]) nav[aria-label="Mobile navigation"] {
+  display: none !important;
+}
+.chat-screen[data-chat-create-open="true"] > .vanta-chat-list {
+  visibility: hidden;
+}
+.vanta-chat-create-surface {
+  top: var(--chat-viewport-offset, 0px);
+  bottom: auto;
+  height: var(--chat-viewport-height, 100dvh) !important;
+  min-height: 0 !important;
+  max-height: var(--chat-viewport-height, 100dvh);
+  overscroll-behavior: contain;
+}
+.vanta-chat-create-surface > header,
+.vanta-chat-create-surface > footer { flex: 0 0 auto; }
+.vanta-entity-create > header {
+  min-height: 52px;
+  padding-top: max(6px, env(safe-area-inset-top, 0px));
+  padding-bottom: 6px;
+}
+.vanta-entity-create > div.flex-1 { min-height: 0; padding-top: 12px; }
+.vanta-entity-create > footer {
+  min-height: 56px;
+  padding-top: 6px;
+  padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  background: #1f2630;
+}
+.vanta-entity-create :is(input:not([type="file"]), textarea, select) {
+  font-size: 16px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 12px;
+  background: #18222d !important;
+}
+.vanta-entity-create :is(input, textarea)::placeholder { color: rgba(255,255,255,.58); }
+.vanta-entity-create textarea { resize: none; }
+.vanta-entity-create select { min-width: 0; width: 100%; color: #f2c75c; }
+.vanta-new-message input { font-size: 16px; }
+html.vanta-native-global-edge .vanta-entity-create > footer {
+  padding-bottom: max(8px, var(--vanta-edge-safe-bottom, 0px)) !important;
+}
+html.vanta-native-global-edge .vanta-new-message > div:last-child {
+  padding-bottom: max(16px, var(--vanta-edge-safe-bottom, 0px));
+}
+html.vanta-keyboard-overlap .vanta-entity-create > footer {
+  padding-bottom: 6px !important;
+}
+html.vanta-keyboard-overlap .vanta-new-message > div:last-child {
+  padding-bottom: 8px !important;
+}
