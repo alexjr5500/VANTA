@@ -18,6 +18,7 @@ export default function AgeEligibilityPage() {
   const [showAgeReview, setShowAgeReview] = useState(false);
   const [review, setReview] = useState<{id:string; status:string; expiresAt:string} | null>(null);
   const [enabled, setEnabled] = useState(false);
+  const [syntheticPilot, setSyntheticPilot] = useState(false);
   const [copyEnabled, setCopyEnabled] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [claimedDob, setClaimedDob] = useState('');
@@ -39,11 +40,11 @@ export default function AgeEligibilityPage() {
         return;
       }
       if (current.status !== 'ACTIVE' || current.ageEligibility !== 'underage') return;
-      const result = await apiGet<{enabled:boolean;evidenceCopyEnabled?:boolean;review:{id:string;status:string;expiresAt:string}|null}>('/api/auth/age-review', token, {skipCache:true});
-      setEnabled(result.enabled); setCopyEnabled(result.evidenceCopyEnabled === true); setReview(result.review);
+      const result = await apiGet<{enabled:boolean;syntheticPilot?:boolean;evidenceCopyEnabled?:boolean;review:{id:string;status:string;expiresAt:string}|null}>('/api/auth/age-review', token, {skipCache:true});
+      setEnabled(result.enabled); setSyntheticPilot(result.syntheticPilot === true); setCopyEnabled(result.evidenceCopyEnabled === true); setReview(result.review);
     } catch {
       setReviewError('Unable to check account or review status. Try again.');
-      setEnabled(false); setCopyEnabled(false);
+      setEnabled(false); setSyntheticPilot(false); setCopyEnabled(false);
     } finally { setLoaded(true); }
   }, [token, revalidateAccount, router]);
   useEffect(() => {
@@ -122,8 +123,9 @@ export default function AgeEligibilityPage() {
               {!loaded ? <p>Checking review availability…</p> : !enabled && reviewError ? <p>Review availability could not be confirmed. Use Refresh review status to try again.</p> : !enabled ? <p role="status">Secure identity-document submission is temporarily unavailable. Do not send documents by email.</p> : review?.status === 'PENDING' || review?.status === 'APPROVED' ? <p>We will update your account only after confirming that you meet the minimum age requirement.</p> : (
                 <form onSubmit={submitReview} className="space-y-4">
                   <label className="block">Correct date of birth<input required type="date" max={new Date().toISOString().slice(0,10)} value={claimedDob} onChange={e => setClaimedDob(e.target.value)} className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-transparent p-3" /></label>
+                  {syntheticPilot && <p role="note" className="text-amber-400">Production synthetic pilot only. Select the two exact test PNG files supplied by the owner. Never upload real photos or ID. This pilot cannot approve an age correction.</p>}
                   {syntheticAgeQa && <p role="note" className="text-amber-400">Synthetic QA only: select the exact selfie and ID PNGs downloaded from the QA launcher. Never use real photos or documents.</p>}
-                  <label className="block">Current selfie<input required type="file" accept="image/jpeg,image/png,image/webp" capture={syntheticAgeQa ? undefined : "user"} onChange={e => setSelfie(e.target.files?.[0] || null)} className="mt-1 block w-full text-sm" /></label>
+                  <label className="block">Current selfie<input required type="file" accept="image/jpeg,image/png,image/webp" capture={syntheticAgeQa || syntheticPilot ? undefined : "user"} onChange={e => setSelfie(e.target.files?.[0] || null)} className="mt-1 block w-full text-sm" /></label>
                   <label className="block">Government-issued photo ID showing date of birth<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setIdentityDocument(e.target.files?.[0] || null)} className="mt-1 block w-full text-sm" /></label>
                   <p className="text-[var(--text-secondary)]">JPEG, PNG or WebP, up to 5 MB each. Evidence is encrypted and restricted to authorized human reviewers. Active evidence is erased after a decision or seven days pending. Closed review metadata is subject to a 90-day retention limit, except for lawful preservation and separate audit obligations. We do not use age-review evidence for advertising or automated facial recognition. See the Privacy Policy.</p>
                   <label className="flex items-start gap-2"><input type="checkbox" required checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} />I confirm these are my own documents and understand they will be used to review my age eligibility.</label>

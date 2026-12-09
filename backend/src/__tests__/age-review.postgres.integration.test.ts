@@ -3,7 +3,7 @@ import { Server } from 'http';
 import { AddressInfo } from 'net';
 import { Pool } from 'pg';
 import { PrismaClient } from '@prisma/client';
-import { randomBytes, randomUUID } from 'crypto';
+import { randomBytes, randomUUID, createHash } from 'crypto';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import jwt from 'jsonwebtoken';
@@ -21,7 +21,7 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
   let admin: Pool, pool: Pool, schema: string, server: Server, base: string;
   const key = randomBytes(32).toString('hex');
   const secret = randomBytes(32).toString('hex');
-  const envNames = ['JWT_SECRET', 'VANTA_AGE_REVIEW_KEY', 'VANTA_AGE_REVIEW_ENABLED', 'VANTA_AGE_EVIDENCE_COPY_ENABLED', 'VANTA_AGE_HELD_ACCESS_ENABLED'] as const;
+  const envNames = ['JWT_SECRET', 'VANTA_AGE_REVIEW_KEY', 'VANTA_AGE_REVIEW_ENABLED', 'VANTA_AGE_EVIDENCE_COPY_ENABLED', 'VANTA_AGE_HELD_ACCESS_ENABLED', 'VANTA_AGE_REVIEW_PILOT_USER_ID', 'VANTA_AGE_REVIEW_PILOT_SELFIE_SHA256', 'VANTA_AGE_REVIEW_PILOT_ID_SHA256'] as const;
   const originalEnv = envNames.map(name => process.env[name]);
   const tokens: Record<string,string> = {};
   const child = new Date();
@@ -110,6 +110,7 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     base='http://127.0.0.1:'+(server.address() as AddressInfo).port;
   });
   beforeEach(async()=>{
+    for (const name of envNames.filter(n=>n.includes('_PILOT_'))) delete process.env[name];
     process.env.VANTA_AGE_REVIEW_ENABLED='true';
     process.env.VANTA_AGE_EVIDENCE_COPY_ENABLED='true';
     process.env.VANTA_AGE_HELD_ACCESS_ENABLED='true';
@@ -124,6 +125,33 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     envNames.forEach((name,i)=>{if(originalEnv[i]===undefined)delete process.env[name];else process.env[name]=originalEnv[i];});
   });
 
+  test('synthetic pilot is account-scoped, byte-scoped, fail-closed and never approves adult correction',async()=>{
+    process.env.VANTA_AGE_REVIEW_ENABLED='false';
+    process.env.VANTA_AGE_REVIEW_PILOT_USER_ID='owner';
+    process.env.VANTA_AGE_REVIEW_PILOT_SELFIE_SHA256=createHash('sha256').update(selfie).digest('hex');
+    expect((await call('/api/auth/age-review','owner')).body.enabled).toBe(false);
+    process.env.VANTA_AGE_REVIEW_PILOT_ID_SHA256=createHash('sha256').update(idImage).digest('hex');
+    expect((await call('/api/auth/age-review','owner')).body).toMatchObject({enabled:true,syntheticPilot:true,evidenceCopyEnabled:false});
+    expect((await call('/api/auth/age-review','other')).body.enabled).toBe(false);
+    expect((await submit('other')).code).toBe(503);
+    const wrong=form();wrong.set('selfie',new Blob([new Uint8Array(idImage)],{type:'image/png'}),'wrong.png');
+    expect((await call('/api/auth/age-review','owner',wrong)).code).toBe(400);
+    expect(await mockDb.ageEligibilityReview.count()).toBe(0);
+    const result=await submit();expect(result.code).toBe(201);
+    const id=result.body.review.id;
+    expect(id).toMatch(/^synthetic-pilot-/);
+    expect((await evidence(id,'nomfa')).code).toBe(403);
+    expect((await evidence(id)).code).toBe(200);
+    expect((await decide(id)).code).toBe(400);
+    process.env.VANTA_AGE_REVIEW_ENABLED='true';
+    expect((await call('/api/auth/age-review','other')).body.enabled).toBe(false);
+    expect((await call('/api/auth/age-review','owner')).body.enabled).toBe(false);
+    delete process.env.VANTA_AGE_REVIEW_PILOT_USER_ID;
+    expect((await decide(id)).code).toBe(400);
+    expect(await eligible('owner')).toBe('underage');
+    expect((await decide(id,'reviewer','REJECTED')).code).toBe(200);
+    expect(await mockDb.ageEligibilityReview.findUnique({where:{id}})).toMatchObject({status:'REJECTED',selfie:null,identityDocument:null});
+  });
   test('submit, isolate, inspect, verify and restore only after adult approval',async()=>{
     expect((await call('/api/test/protected','owner')).code).toBe(403);
     expect((await call('/api/auth/age-review',undefined,form())).code).toBe(401);
