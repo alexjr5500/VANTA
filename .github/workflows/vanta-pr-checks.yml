@@ -391,6 +391,8 @@ jobs:
           DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_live_ci
           VANTA_CI_FINANCE_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_live_ci
         run: npm --prefix backend run test -- --runInBand src/__tests__/wallet.finance.postgres.integration.test.ts
+      - name: Verify read-only funding inventory against disposable PostgreSQL
+        run: docker exec -i "${{ job.services.postgres.id }}" psql -X -U test -d vanta_live_ci --set=ON_ERROR_STOP=1 < backend/scripts/monetization-funding-inventory.sql
 
   staging-load-harness:
     name: Staging load harness safety tests (no external traffic)
