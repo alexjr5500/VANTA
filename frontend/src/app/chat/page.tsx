@@ -529,6 +529,7 @@ export default function MessagesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showMobileList, setShowMobileList] = useState(true);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [newMessageOpen, setNewMessageOpen] = useState(false);
   const [createStep, setCreateStep] = useState<'details' | 'settings' | 'people'>('details');
   const createBackRef = useRef<() => void>(() => undefined);
   const [photoCrop, setPhotoCrop] = useState<{ kind: 'create' | 'edit'; file: File; entityId?: string; conversationId?: string } | null>(null);
@@ -796,6 +797,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
 
   const newChatSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const newChatSearchRequestRef = useRef(0);
+  const [newChatSearching, setNewChatSearching] = useState(false);
+  useEffect(() => () => { newChatSearchRequestRef.current++; if (newChatSearchTimerRef.current) clearTimeout(newChatSearchTimerRef.current); }, [token]);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressedMessageRef = useRef<string | null>(null);
   const selectionHistoryRef = useRef(false);
@@ -1753,6 +1757,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       if (leaveDialog) return handled(() => setLeaveDialog(false));
       if (photoCrop) return handled(() => setPhotoCrop(null));
       if (createModalOpen) return handled(() => createBackRef.current());
+      if (newMessageOpen) return handled(() => setNewMessageOpen(false));
       if (pollDraft) return handled(() => { if (!pollSubmitLockRef.current) setPollDraft(null); });
       if (selectedMessageIds.size > 0) return handled(() => closeMessageSelection());
       if (memberBrowserOpen && !mediaViewer && !editEntityOpen) return handled(() => setMemberBrowserOpen(false));
@@ -1770,7 +1775,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showAttachmentSheet, composerEmojiOpen, callMenuOpen, directMenuOpen,
       messageSearchOpen, closeMessageSearch, contactPickerOpen, deleteConfirmMessage, deleteSelectedConfirmOpen,
-      leaveDialog, createModalOpen, createStep, createType, photoCrop, pollDraft, selectedMessageIds.size, mediaViewer,
+      leaveDialog, createModalOpen, newMessageOpen, createStep, createType, photoCrop, pollDraft, selectedMessageIds.size, mediaViewer,
       detailsOpen, editEntityOpen, memberBrowserOpen, activeConversation, searchParams, closeChatSubview, handleCloseConversation]);
 
   const handleLeaveActiveConversation = async () => {
@@ -2474,7 +2479,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
   const sendChatPanelMedia = async (media: ChatPanelMedia) => {
     if (blockSuspendedAction()) return;
-    if (!token || !user || !activeConversation || activeConv?.type !== 'direct' || editingMessage ||
+    if (!token || !user || !activeConversation || !activeConv || activeConv.type === 'channel' || editingMessage ||
       recordingState !== 'idle' || isUploadingAttachment || uploadAbortRef.current ||
       expressionSendingRef.current || hasBusyDraft(attachmentDrafts)) return;
     expressionSendingRef.current = true;
@@ -2914,6 +2919,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       };
 
       setConversations(prev => [newConversation, ...prev]);
+      setNewMessageOpen(false);
       handleSelectConversation(newConversation.id);
       resetCreateModal({ discardImage: false });
       showToast?.({
@@ -2953,11 +2959,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
   const handleNewChatSearch = async (value: string) => {
     setNewChatSearch(value);
-    if (!token || value.trim().length < 2) { setNewChatResults([]); return; }
+    const requestId = ++newChatSearchRequestRef.current;
     if (newChatSearchTimerRef.current) clearTimeout(newChatSearchTimerRef.current);
+    setNewChatResults([]);
+    if (!token || value.trim().length < 2) { setNewChatSearching(false); return; }
+    setNewChatSearching(true);
     newChatSearchTimerRef.current = setTimeout(async () => {
-      try { const result = await apiGet<any>(`/api/search?q=${encodeURIComponent(value.trim())}&type=users`, token); setNewChatResults((result?.results?.users ?? result?.data?.users ?? result?.users ?? (Array.isArray(result) ? result : [])).filter((item: any) => item.id !== user?.id)); } catch { setNewChatResults([]); }
-    }, 300);
+      try { const result = await apiGet<any>(`/api/search?q=${encodeURIComponent(value.trim())}&type=users`, token); if (requestId === newChatSearchRequestRef.current) setNewChatResults((result?.results?.users ?? result?.data?.users ?? result?.users ?? (Array.isArray(result) ? result : [])).filter((item: any) => item.id !== user?.id)); } catch { if (requestId === newChatSearchRequestRef.current) setNewChatResults([]); } finally { if (requestId === newChatSearchRequestRef.current) setNewChatSearching(false); }
+    }, 250);
   };
   const handleNewChat = async (person: any) => {
     if (!token) return;
@@ -3087,19 +3096,11 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     if (chatCalls.status !== 'idle') { setCallMenuOpen(false); setDirectMenuOpen(false); }
   }, [chatCalls.status]);
   const isManagedOwner = Boolean(managedEntity?.ownerId && managedEntity.ownerId === user?.id);
-  const isGroupPrivileged = ['OWNER', 'ADMIN'].includes(activeConv?.currentRole || '');
-  const canEditEntity = activeConv?.type === 'group'
-    ? isGroupPrivileged || managedEntity?.permissions?.changeGroupInfo === true || managedEntity?.permissions?.addMembers === true
-    : activeConv?.type === 'channel' && ['OWNER', 'ADMIN', 'MODERATOR'].includes(activeConv.currentRole || '')
-      && (isManagedOwner || ['OWNER', 'ADMIN'].includes(activeConv.currentRole || '') || managedEntity?.permissions?.manageChannelInfo !== false || managedEntity?.permissions?.manageSubscribers !== false);
-  const canEditEntityInfo = activeConv?.type === 'group'
-    ? isGroupPrivileged || managedEntity?.permissions?.changeGroupInfo === true
-    : activeConv?.type === 'channel' && ['OWNER', 'ADMIN', 'MODERATOR'].includes(activeConv.currentRole || '')
-      && (isManagedOwner || managedEntity?.permissions?.manageChannelInfo !== false);
-  const canManageEntityMembers = activeConv?.type === 'group'
-    ? isGroupPrivileged || managedEntity?.permissions?.addMembers === true
-    : activeConv?.type === 'channel' && ['OWNER', 'ADMIN', 'MODERATOR'].includes(activeConv.currentRole || '')
-      && (isManagedOwner || managedEntity?.permissions?.manageSubscribers !== false);
+  const isGroupPrivileged = activeConv?.type === 'group' && (isManagedOwner || ['OWNER', 'ADMIN'].includes(activeConv.currentRole || ''));
+  const isChannelPrivileged = activeConv?.type === 'channel' && (isManagedOwner || ['OWNER', 'ADMIN'].includes(activeConv.currentRole || ''));
+  const canEditEntityInfo = Boolean(isGroupPrivileged || (isChannelPrivileged && (isManagedOwner || activeConv?.currentRole === 'OWNER' || managedEntity?.permissions?.manageChannelInfo !== false)));
+  const canManageEntityMembers = Boolean(isGroupPrivileged || (isChannelPrivileged && (isManagedOwner || activeConv?.currentRole === 'OWNER' || managedEntity?.permissions?.manageSubscribers !== false)));
+  const canEditEntity = Boolean(isGroupPrivileged || isChannelPrivileged);
   const canRemoveEntityMembers = activeConv?.type === 'group' ? isGroupPrivileged : canManageEntityMembers;
   const canManageEntityPermissions = activeConv?.type === 'group' ? isGroupPrivileged : activeConv?.type === 'channel' && isManagedOwner;
   const canViewEntityInsights = Boolean(activeConv && activeConv.type !== 'direct' && (isManagedOwner || ['OWNER', 'ADMIN'].includes(activeConv.currentRole || '')));
@@ -3113,7 +3114,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       ]
     : [
         ['sendMessages', 'Send messages'], ['sendMedia', 'Send media'], ['sendLinks', 'Send links'],
-        ['addMembers', 'Add members'], ['pinMessages', 'Pin messages'], ['changeGroupInfo', 'Change group info'],
+        ['addMembers', 'Add members'], ['pinMessages', 'Pin messages'],
       ];
   // Plain-language, enforced description for every permission toggle. Defaults
   // are always the safe, current VANTA behaviour — toggling only ever expands a
@@ -3132,7 +3133,6 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         sendLinks: 'Members can send links.',
         addMembers: 'Members can add new people to the group.',
         pinMessages: 'Members can pin messages.',
-        changeGroupInfo: 'Members can edit the name and description.',
       };
   // Only show content already loaded for this conversation; never imply that
   // this is a server-side archive or expose attachments from another chat.
@@ -3174,7 +3174,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     );
   };
 
-  const openEntityEditor = async (initialTab: ChannelManagementTab | 'hub' = activeConv?.type === 'channel' ? 'hub' : 'info') => {
+  const openEntityEditor = async (initialTab: ChannelManagementTab | 'hub' = 'hub') => {
     if (!token || !activeConv || !canEditEntity || activeConv.type === 'direct') return;
     const conversationId = activeConv.id;
     const requestId = ++entityInfoRequestRef.current;
@@ -3392,6 +3392,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     <motion.div
       initial={reduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
+      data-chat-conversation-open={activeConversation && !showMobileList ? "true" : undefined}
+      data-chat-create-open={newMessageOpen || createModalOpen ? "true" : undefined}
       className={cn(
         'chat-screen fixed inset-x-0 top-[var(--chat-viewport-offset,0px)] h-[var(--chat-viewport-height,100dvh)] bottom-auto z-10 flex min-h-0 w-full max-w-none overflow-hidden overscroll-none bg-[var(--background)]',
         'vanta-messaging-theme',
@@ -3658,7 +3660,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       </div>
                     )}
                   </div>
-                ) : <button onClick={handleOpenConversationActions} className="btn-icon h-9 w-9" aria-label={`Open ${activeConv.type === 'group' ? 'group' : 'channel'} information`}><MoreVertical size={17}/></button>}
+                ) : activeConv.type === 'channel' ? <details className="relative"><summary className="btn-icon grid h-9 w-9 cursor-pointer list-none place-items-center [&::-webkit-details-marker]:hidden" aria-label="Channel actions"><MoreVertical size={17}/></summary><div className="absolute right-0 top-full z-40 mt-1 w-52 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 text-[var(--text-primary)]"><button type="button" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');void openConversationInfo();}} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-[var(--surface-hover)]"><Info size={17}/>Channel info</button><button type="button" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');void toggleMute();}} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-[var(--surface-hover)]">{activeConv.muted?<Bell size={17}/>:<BellOff size={17}/>} {activeConv.muted?'Unmute notifications':'Mute notifications'}</button></div></details> : <button onClick={handleOpenConversationActions} className="btn-icon h-9 w-9" aria-label="Open group information"><MoreVertical size={17}/></button>}
               </div>
             </header>
 
@@ -3748,7 +3750,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   // Group/channel conversations retain sender identity for each run.
                   const isGroupLike = activeConv?.type === 'group' || activeConv?.type === 'channel';
                   const showSenderIdentity = activeConv.type === 'channel' || (isGroupLike && !inSameRun);
-                  return <div key={msg.id} className={cn(activeConv.type === 'channel' ? 'mb-3' : activeConv.type === 'direct' ? cn('vanta-direct-message-item', inSameRun && 'vanta-direct-message-run') : inSameRun ? 'mt-[3px]' : '')}>{showDate && <div className={cn("my-4 flex justify-center", activeConv.type === 'direct' && 'vanta-direct-date-divider')}><span className="vanta-chat-date rounded-full bg-[#243646]/95 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-sm">{dateLabel}</span></div>}{msg.id === firstUnreadId && <div className="vanta-unread-divider my-4 flex items-center gap-3"><span className="h-px flex-1 bg-[#d6a83f]/25"/><span className="rounded-full border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#f2c75c]">New messages</span><span className="h-px flex-1 bg-[#d6a83f]/25"/></div>}
+                  return <div key={msg.id} className={cn(activeConv.type === 'channel' ? 'mb-3' : activeConv.type === 'direct' ? cn('vanta-direct-message-item', inSameRun && 'vanta-direct-message-run') : inSameRun ? 'mt-[3px]' : 'mt-2')}>{showDate && <div className={cn("my-4 flex justify-center", activeConv.type === 'direct' && 'vanta-direct-date-divider')}><span className="vanta-chat-date rounded-full bg-[#243646]/95 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-sm">{dateLabel}</span></div>}{msg.id === firstUnreadId && <div className="vanta-unread-divider my-4 flex items-center gap-3"><span className="h-px flex-1 bg-[#d6a83f]/25"/><span className="rounded-full border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#f2c75c]">New messages</span><span className="h-px flex-1 bg-[#d6a83f]/25"/></div>}
                   <div
                     id={`message-${msg.id}`}
                     data-chat-message-row=""
@@ -3773,7 +3775,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     <div className={cn('flex w-full min-w-0 items-start gap-2.5', activeConv.type === 'channel' ? 'justify-center' : msg.isOwn ? 'flex-row-reverse' : 'flex-row')}>
                       <div className={cn('min-w-[3.5rem]', activeConv.type === 'channel' ? 'w-full max-w-[520px]' : activeConv.type === 'direct' ? 'vanta-direct-bubble-wrap w-fit max-w-[min(85vw,410px)]' : 'w-fit max-w-[calc(100%-2.75rem)]')}>
                         {showSenderIdentity && (
-                          <div className={cn('flex max-w-[min(100%,420px)] items-center gap-2', msg.isOwn && 'justify-end')}>
+                          <div className={cn('mb-1 flex max-w-[min(100%,420px)] items-center gap-2', msg.isOwn && 'justify-end')}>
                             <button
                               type="button"
                               onClick={() => msg.sender.username && router.push(`/profile/${encodeURIComponent(msg.sender.username)}`)}
@@ -3795,8 +3797,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                             ? 'bg-gradient-to-br from-[#5c54d9] to-[#2989de] text-white'
                             : 'bg-[#243444] text-white'
                           : msg.isOwn
-                            ? 'rounded-tr-md bg-[#303d4b] text-white'
-                            : 'rounded-tl-md bg-[#202b37] text-white'
+                            ? 'rounded-tr-md border border-[#d6a83f]/35 bg-[#493b24] text-white'
+                            : 'rounded-tl-md bg-[#252a31] text-white'
                       )}>
                         {msg.deletedAt ? <span className="block text-sm italic text-white/60">Message deleted</span> : msg.type === 'CALL' ? (
                           <div className="vanta-chat-call-summary flex min-w-0 items-center gap-2 px-3 py-2 text-sm">
@@ -4209,7 +4211,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   </section>
                 </>
               )}
-              <div className={cn("flex items-center gap-1.5 bg-transparent px-0 py-0", activeConv.type === 'direct' && 'vanta-direct-input-row')}>
+              <div className={cn("flex items-center gap-1.5 bg-transparent px-0 py-0", activeConv.type !== 'channel' && 'vanta-direct-input-row')}>
                 {/* Hidden native pickers — each invokes a distinct real device capability */}
                 <input ref={attachmentInputRef} type="file" className="hidden" accept="image/*,video/*" multiple onChange={handleAttachment} />
                 <input ref={cameraInputRef} type="file" className="hidden" accept="image/*,video/*" capture="environment" onChange={handleAttachment} />
@@ -4218,7 +4220,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 {activeConv.type !== 'direct' && (
                 <button onClick={() => { setComposerEmojiOpen(false); setShowAttachmentSheet(value => !value); }} disabled={isUploadingAttachment || hasBusyDraft(attachmentDrafts)} className="vanta-composer-attachment btn-icon h-10 w-10 shrink-0 rounded-full bg-white/[0.045] disabled:opacity-50" aria-label="Add attachment">{isUploadingAttachment ? <Loader2 size={17} className="animate-spin" /> : <Paperclip size={22} />}</button>
                 )}
-                {activeConv.type === 'direct' && (
+                {activeConv.type !== 'channel' && (
                   <button type="button" aria-label={composerEmojiOpen ? "Close expression picker" : "Choose emoji, GIF or sticker"} aria-expanded={composerEmojiOpen} disabled={recordingState !== 'idle'} onPointerDown={event => event.preventDefault()} onClick={toggleComposerEmoji}
                     className="vanta-composer-emoji grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/65 hover:text-white">{composerEmojiOpen ? <Keyboard size={21}/> : <Smile size={23}/>}</button>
                 )}
@@ -4283,7 +4285,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 {messageInput.trim() || attachmentDrafts.length ? (
                   <button
                     onClick={sendComposer}
-                    className="vanta-direct-primary-action flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full bg-[#2b9de4] text-white transition-colors hover:bg-[#168bd0]"
+                    className="vanta-direct-primary-action flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full bg-[#d6a83f] text-[#171b20] transition-colors hover:bg-[#f2c75c]"
                     aria-label={activeConv.type === 'channel' ? 'Publish post' : 'Send message'}
                   >
                     <Send size={16} />
@@ -4292,7 +4294,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   <button
                     type="button"
                     onClick={() => void startVoiceRecording()}
-                    className="vanta-direct-primary-action flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full bg-[#2b9de4] text-white transition-colors hover:bg-[#168bd0]"
+                    className="vanta-direct-primary-action flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full bg-[#d6a83f] text-[#171b20] transition-colors hover:bg-[#f2c75c]"
                     aria-label="Record voice note"
                     title="Record voice note"
                   >
@@ -4322,10 +4324,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   </button>
                 )}
               </div>
-              {activeConv.type === 'direct' && composerEmojiOpen && (
+              {activeConv.type !== 'channel' && composerEmojiOpen && (
                 <ChatEmojiPanel key={activeConversation} onEmoji={insertComposerEmoji} onMedia={sendChatPanelMedia} preferences={expressionPreferences} onPreferencesChange={setExpressionPreferences} onClose={() => setComposerEmojiOpen(false)} onKeyboard={() => { setComposerEmojiOpen(false); messageInputRef.current?.focus({ preventScroll: true }); }} mediaDisabled={expressionSending || Boolean(editingMessage) || recordingState !== 'idle' || isUploadingAttachment || hasBusyDraft(attachmentDrafts)} />
               )}
-            </div> : <div className="shrink-0 border-t border-white/[0.06] bg-[#1F2630] px-3 pb-[max(8px,env(safe-area-inset-bottom))] pt-2"><p className="text-center text-xs text-white/55">Only channel administrators can publish posts.</p><div className="mt-1 flex justify-center gap-3"><button type="button" onClick={openMessageSearch} className="flex min-h-11 flex-1 items-center justify-center gap-2 text-xs text-white/85"><Search size={16}/>Search</button><button type="button" onClick={()=>void toggleMute()} className="flex min-h-11 flex-1 items-center justify-center gap-2 text-xs text-white/85">{activeConv.muted?<Bell size={16}/>:<BellOff size={16}/>} {activeConv.muted?'Unmute':'Mute'}</button></div></div>}
+            </div> : null}
           </>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-center px-8">
@@ -4342,7 +4344,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       </div>
 
       {activeConv && detailsOpen && <motion.aside initial={false} animate={{ x: 0 }} exit={{ x: 0 }} transition={{ duration: 0 }} className={cn("fixed inset-0 z-50 h-[var(--chat-viewport-height,100dvh)] w-full overscroll-contain md:left-0 md:right-0 md:w-full", activeConv.type === 'direct' ? 'vanta-direct-info-shell overflow-hidden' : 'vanta-conversation-info overflow-y-auto border-l border-[var(--border)] bg-[var(--background)]', activeConv.type === 'channel' && 'vanta-channel-info')}>
-        {memberBrowserOpen && activeConv.type !== 'direct' ? <section role="dialog" aria-modal="true" aria-label={activeConv.type === 'group' ? 'Group members' : 'Channel administrators'} className="fixed inset-0 z-[60] flex h-[var(--chat-viewport-height,100dvh)] flex-col bg-[#1F2630]"><header className="flex min-h-16 items-center gap-3 border-b border-white/[0.08] px-3 pt-[max(0px,env(safe-area-inset-top))]"><button type="button" onClick={() => setMemberBrowserOpen(false)} className="btn-icon h-10 w-10 shrink-0" aria-label="Back to information"><ArrowLeft size={18}/></button><div className="min-w-0 flex-1"><h2 className="text-sm font-semibold text-white">{activeConv.type === 'group' ? 'Members' : 'Administrators'}</h2><p className="mt-0.5 text-[10px] text-white/35">{activeConv.type === 'group' ? managedEntity?._count?.members ?? activeConv.memberCount ?? activeConv.participants?.length ?? 0 : managedEntity?.members?.filter((member: any) => ['OWNER','ADMIN','MODERATOR'].includes(member.role)).length ?? 0} {activeConv.type === 'group' ? 'people in this group' : 'channel administrators'}</p></div></header><div className="border-b border-white/[0.07] p-3"><div className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#151517] px-3"><Search size={15} className="shrink-0 text-white/35"/><input type="search" aria-label={activeConv.type === 'group' ? 'Find a member' : 'Find an administrator'} value={memberBrowserQuery} onChange={event => { setMemberBrowserQuery(event.target.value); setMemberBrowserLimit(50); }} placeholder={activeConv.type === 'group' ? 'Find a member' : 'Find an administrator'} className="h-11 min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/30"/></div></div><div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(20px,env(safe-area-inset-bottom))]"><div className="divide-y divide-white/[0.06]">{visibleBrowserPeople.slice(0, memberBrowserLimit).map((member: any) => { const person = member.user || member; const role = member.role || member.membershipRole; return <div key={member.userId || person.id} className="flex min-h-12 items-center gap-3 py-2"><Avatar src={person.avatar} alt={person.username || person.fullName || 'Member'} size="sm"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-white/85">{person.fullName || person.username || 'Member'}</p><p className="mt-0.5 truncate text-[11px] text-white/35">{person.username ? `@${person.username}` : ''}</p></div>{role && role !== 'MEMBER' && <span className="rounded-full bg-[#d6a83f]/10 px-2 py-1 text-[9px] font-semibold uppercase tracking-wide text-[#d6a83f]">{role.toLowerCase()}</span>}</div>; })}{visibleBrowserPeople.length > memberBrowserLimit && <button type="button" onClick={() => setMemberBrowserLimit(n => n + 50)} className="min-h-12 w-full text-sm font-medium text-[#f2c75c]">Show more people</button>}{visibleBrowserPeople.length === 0 && <p className="py-10 text-center text-xs text-white/35">{memberBrowserQuery ? 'No matching people found.' : 'Member details are unavailable.'}</p>}</div></div></section> : <>{activeConv.type !== 'direct' && <div className="vanta-community-compact-header sticky top-0 z-10 grid min-h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center border-b border-white/[0.08] bg-[#1F2630]/95 px-3 pt-[max(0px,env(safe-area-inset-top))] backdrop-blur-xl"><button onClick={() => closeChatSubview(() => setDetailsOpen(false))} className="btn-icon h-10 w-10 shrink-0" aria-label={`Close ${activeConv.type === 'group' ? 'group' : 'channel'} information`}><ArrowLeft size={18}/></button><div className="min-w-0 text-center"><h2 className="truncate text-sm font-semibold text-white">{activeConv.type === 'group' ? 'Group info' : 'Channel info'}</h2></div>{canEditEntity ? <button onClick={() => void openEntityEditor()} className="btn-icon h-10 w-10 shrink-0 text-[#f2c75c]" aria-label={`Manage ${activeConv.type === 'group' ? 'group' : 'channel'}`} title={`Manage ${activeConv.type === 'group' ? 'group' : 'channel'}`}><Pencil size={16}/></button> : <span className="h-10 w-10 shrink-0" aria-hidden="true"/>}</div>}
+        {memberBrowserOpen && activeConv.type !== 'direct' ? <section role="dialog" aria-modal="true" aria-label={activeConv.type === 'group' ? 'Group members' : 'Channel administrators'} className="fixed inset-0 z-[60] flex h-[var(--chat-viewport-height,100dvh)] flex-col bg-[#1F2630]"><header className="flex min-h-16 items-center gap-3 border-b border-white/[0.08] px-3 pt-[max(0px,env(safe-area-inset-top))]"><button type="button" onClick={() => setMemberBrowserOpen(false)} className="btn-icon h-10 w-10 shrink-0" aria-label="Back to information"><ArrowLeft size={18}/></button><div className="min-w-0 flex-1"><h2 className="text-sm font-semibold text-white">{activeConv.type === 'group' ? 'Members' : 'Administrators'}</h2><p className="mt-0.5 text-[10px] text-white/35">{activeConv.type === 'group' ? managedEntity?._count?.members ?? activeConv.memberCount ?? activeConv.participants?.length ?? 0 : managedEntity?.members?.filter((member: any) => ['OWNER','ADMIN','MODERATOR'].includes(member.role)).length ?? 0} {activeConv.type === 'group' ? 'people in this group' : 'channel administrators'}</p></div></header><div className="border-b border-white/[0.07] p-3"><div className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#151517] px-3"><Search size={15} className="shrink-0 text-white/35"/><input type="search" aria-label={activeConv.type === 'group' ? 'Find a member' : 'Find an administrator'} value={memberBrowserQuery} onChange={event => { setMemberBrowserQuery(event.target.value); setMemberBrowserLimit(50); }} placeholder={activeConv.type === 'group' ? 'Find a member' : 'Find an administrator'} className="h-11 min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/30"/></div></div><div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(20px,env(safe-area-inset-bottom))]"><div className="divide-y divide-white/[0.06]">{visibleBrowserPeople.slice(0, memberBrowserLimit).map((member: any) => { const person = member.user || member; const role = (member.userId || person.id) === managedEntity?.ownerId ? 'OWNER' : member.role || member.membershipRole; return <div key={member.userId || person.id} className="flex min-h-12 items-center gap-3 py-2"><Avatar src={person.avatar} alt={person.username || person.fullName || 'Member'} size="sm"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-white/85">{person.fullName || person.username || 'Member'}</p><p className="mt-0.5 truncate text-[11px] text-white/35">{person.username ? `@${person.username}` : ''}</p></div>{role && role !== 'MEMBER' && <span className="rounded-full bg-[#d6a83f]/10 px-2 py-1 text-[9px] font-semibold uppercase tracking-wide text-[#d6a83f]">{role.toLowerCase()}</span>}</div>; })}{visibleBrowserPeople.length > memberBrowserLimit && <button type="button" onClick={() => setMemberBrowserLimit(n => n + 50)} className="min-h-12 w-full text-sm font-medium text-[#f2c75c]">Show more people</button>}{visibleBrowserPeople.length === 0 && <p className="py-10 text-center text-xs text-white/35">{memberBrowserQuery ? 'No matching people found.' : 'Member details are unavailable.'}</p>}</div></div></section> : <>{activeConv.type !== 'direct' && <div className="vanta-community-compact-header sticky top-0 z-10 grid min-h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center border-b border-white/[0.08] bg-[#1F2630]/95 px-3 pt-[max(0px,env(safe-area-inset-top))] backdrop-blur-xl"><button onClick={() => closeChatSubview(() => setDetailsOpen(false))} className="btn-icon h-10 w-10 shrink-0" aria-label={`Close ${activeConv.type === 'group' ? 'group' : 'channel'} information`}><ArrowLeft size={18}/></button><div className="min-w-0 text-center"><h2 className="truncate text-sm font-semibold text-white">{activeConv.type === 'group' ? 'Group info' : 'Channel info'}</h2></div>{canEditEntity ? <button onClick={() => void openEntityEditor()} className="btn-icon h-10 w-10 shrink-0 text-[#f2c75c]" aria-label={`Manage ${activeConv.type === 'group' ? 'group' : 'channel'}`} title={`Manage ${activeConv.type === 'group' ? 'group' : 'channel'}`}><Pencil size={16}/></button> : <span className="h-10 w-10 shrink-0" aria-hidden="true"/>}</div>}
         {activeConv.type === 'direct' ? <><DirectConversationInfo
           key={activeConv.id}
           name={activeConv.name} avatar={activeConv.avatar} username={activeConv.username}
@@ -4368,8 +4370,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           </div>}
 
           {activeConv.type === 'channel' ? <>
-            <div className={cn("grid gap-2", profileIsOwner ? "grid-cols-3" : "grid-cols-4")} aria-label="Channel actions">
-              <ChannelAction primary onClick={closeProfileToChat}><MessageCircle size={16}/>View posts</ChannelAction>
+            <div className={cn("grid gap-2", profileIsOwner ? "grid-cols-[1.5fr_1fr_1fr]" : "grid-cols-2 sm:grid-cols-4")} aria-label="Channel actions">
+              <ChannelAction primary onClick={closeProfileToChat}><FileText size={16}/>View posts</ChannelAction>
               <ChannelAction pressed={Boolean(activeConv.muted)} onClick={() => void toggleMute()}>{activeConv.muted ? <Bell size={16}/> : <BellOff size={16}/>} {activeConv.muted ? 'Unmute' : 'Mute'}</ChannelAction>
               <ChannelAction onClick={openProfileSearch}><Search size={16}/>Search</ChannelAction>
               {!profileIsOwner && <ChannelAction onClick={() => setLeaveDialog(true)}><UserMinus size={16}/><span className="text-[var(--error)]">Leave</span></ChannelAction>}
@@ -4393,7 +4395,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           <div className="vanta-community-card overflow-hidden">
             {managedEntity?.visibility === 'PUBLIC' && managedEntity?.id && <PublicCommunityShare key={managedEntity.id} entityId={managedEntity.id}/>}
             {managedEntity?.visibility === 'PRIVATE' && managedEntity?.id && isManagedOwner && <PrivateCommunityInvites key={managedEntity.id} kind={activeConv.type === 'channel' ? 'channel' : 'group'} entityId={managedEntity.id}/>}
-            {activeConv.type === 'group' && <button type="button" onClick={() => { setMemberBrowserQuery(''); setMemberBrowserLimit(50); setMemberBrowserOpen(true); }} className="flex min-h-12 w-full items-center gap-3 border-t border-white/[0.07] px-4 text-left text-sm text-white/85 hover:bg-white/[0.05]"><Users size={18} className="text-[#d6a83f]"/><span className="flex-1">{activeConv.type === 'group' ? 'Members' : 'Administrators'}</span><span className="text-xs text-white/50">{activeConv.type === 'group' ? profileMemberCount : managedEntity ? profilePeople.length : ''}</span><ChevronRight size={16} className="text-white/35"/></button>}
+            {activeConv.type === 'group' && !profilePeople.length && <button type="button" onClick={() => { setMemberBrowserQuery(''); setMemberBrowserLimit(50); setMemberBrowserOpen(true); }} className="flex min-h-12 w-full items-center gap-3 border-t border-white/[0.07] px-4 text-left text-sm text-white/85 hover:bg-white/[0.05]"><Users size={18} className="text-[#d6a83f]"/><span className="flex-1">{activeConv.type === 'group' ? 'Members' : 'Administrators'}</span><span className="text-xs text-white/50">{activeConv.type === 'group' ? profileMemberCount : managedEntity ? profilePeople.length : ''}</span><ChevronRight size={16} className="text-white/35"/></button>}
             {canManageEntityMembers && <button type="button" onClick={() => void openEntityEditor('people')} className="flex min-h-12 w-full items-center gap-3 border-t border-white/[0.07] px-4 text-left text-sm text-white/85 hover:bg-white/[0.05]"><UserPlus size={18} className="text-[#d6a83f]"/><span className="flex-1">{activeConv.type === 'group' ? 'Manage members' : 'Manage subscribers'}</span><ChevronRight size={16} className="text-white/35"/></button>}
           </div>
 
@@ -4403,7 +4405,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
             </div>
             {entityProfileTab === 'people' ? <div className="divide-y divide-white/[0.06] px-3">
               {isLoadingEntityInfo && !profilePeople.length ? <p className="flex items-center justify-center gap-2 py-7 text-xs text-white/50"><Loader2 size={14} className="animate-spin"/>Loading details</p> : <>
-                {profilePeople.slice(0, 8).map((member: any) => { const person = member.user || member; const role = member.role || member.membershipRole; return <div key={member.userId || person.id} className="flex min-h-12 items-center gap-3 py-2"><Avatar src={person.avatar} alt={person.fullName || person.username || 'Member'} size="sm"/><div className="min-w-0 flex-1"><p className="truncate text-sm text-white/85">{person.fullName || person.username || 'Member'}</p>{person.username && <p className="truncate text-xs text-white/45">@{person.username}</p>}</div>{role && role !== 'MEMBER' && <span className="shrink-0 text-xs capitalize text-[#d6a83f]">{role.toLowerCase()}</span>}</div>; })}
+                {profilePeople.slice(0, 8).map((member: any) => { const person = member.user || member; const role = (member.userId || person.id) === managedEntity?.ownerId ? 'OWNER' : member.role || member.membershipRole; return <div key={member.userId || person.id} className="flex min-h-12 items-center gap-3 py-2"><Avatar src={person.avatar} alt={person.fullName || person.username || 'Member'} size="sm"/><div className="min-w-0 flex-1"><p className="truncate text-sm text-white/85">{person.fullName || person.username || 'Member'}</p>{person.username && <p className="truncate text-xs text-white/45">@{person.username}</p>}</div>{role && role !== 'MEMBER' && <span className="shrink-0 text-xs capitalize text-[#d6a83f]">{role.toLowerCase()}</span>}</div>; })}
                 {!profilePeople.length && <p className="py-7 text-center text-xs text-white/45">People details are unavailable.</p>}
                 {profilePeople.length > 0 && <button type="button" onClick={() => { setMemberBrowserQuery(''); setMemberBrowserLimit(50); setMemberBrowserOpen(true); }} className="min-h-12 w-full text-sm font-medium text-[#f2c75c]">View all {activeConv.type === 'group' ? 'members' : 'administrators'}</button>}
               </>}
@@ -4455,16 +4457,16 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
         {deleteConfirmMessage && <DeleteConfirmDialog title="Delete message" description={activeConv?.type === 'channel' ? 'This post will be removed for everyone in the channel.' : 'By default this removes the message only for you.'} confirmLabel={activeConv?.type === 'channel' ? 'Delete for everyone' : 'Delete'} checkboxLabel={activeConv?.type !== 'channel' && deleteConfirmMessage.isOwn ? (activeConv?.type === "direct" ? "Also delete for @" + (activeConv.username || activeConv.name) : "Also delete for everyone") : undefined} checkboxChecked={deleteForEveryone} onCheckboxChange={setDeleteForEveryone} onCancel={() => { setDeleteConfirmMessage(null); setDeleteForEveryone(false); }} onConfirm={() => void confirmDeleteMessage()} />}
         {deleteSelectedConfirmOpen && <DeleteConfirmDialog title="Delete selected messages" description={activeConv?.type === 'channel' ? 'These posts will be removed for everyone in the channel.' : 'By default this removes the selected messages only for you.'} confirmLabel={activeConv?.type === 'channel' ? 'Delete for everyone' : 'Delete'} checkboxLabel={activeConv?.type !== 'channel' && messages.some(message => selectedMessageIds.has(message.id) && message.isOwn) ? (activeConv?.type === "direct" ? "Also delete for @" + (activeConv.username || activeConv.name) : "Also delete for everyone") : undefined} checkboxChecked={deleteForEveryone} onCheckboxChange={setDeleteForEveryone} onCancel={() => { setDeleteSelectedConfirmOpen(false); setDeleteForEveryone(false); }} onConfirm={() => void confirmDeleteSelectedMessages()} />}
-        {editEntityOpen && activeConv && activeConv.type !== 'direct' && (<>
+        {editEntityOpen && canEditEntity && activeConv && activeConv.type !== 'direct' && (<>
           <div onClick={() => closeChatSubview(() => setEditEntityOpen(false))} className="fixed inset-0 z-[70] bg-black/60" aria-label="Close management" />
           <motion.div initial={false} animate={{ opacity: 1 }} exit={{ opacity: 1 }} className="fixed inset-0 z-[70] pointer-events-none"><motion.div initial={false} animate={{ x: 0 }} exit={{ x: 0 }} transition={{ duration: 0 }} className={cn("vanta-entity-settings pointer-events-auto ml-auto h-[var(--chat-viewport-height,100dvh)] w-full max-w-none overflow-y-auto overscroll-contain border-0 bg-[var(--background)] pb-[max(16px,env(safe-area-inset-bottom))]", activeConv.type === 'channel' && 'vanta-channel-settings')}>
-          <header className="vanta-community-compact-header sticky top-0 z-10 flex min-h-12 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#1F2630]/95 px-4 pt-[max(0px,env(safe-area-inset-top))] backdrop-blur-xl"><button onClick={() => { if (activeConv.type === 'channel' && entitySettingsTab !== 'hub') { setEntitySettingsTab('hub'); setOwnershipConfirm(null); setOwnershipAcknowledged(false); } else closeChatSubview(() => setEditEntityOpen(false)); }} className="btn-icon h-11 w-11 shrink-0" aria-label={activeConv.type === 'channel' && entitySettingsTab !== 'hub' ? 'Back to manage channel' : 'Close management'}><ArrowLeft size={18}/></button><div className="min-w-0 text-center"><h2 className="text-sm font-semibold text-[#f5f5f5]">{activeConv.type === 'group' ? 'Group settings' : ({hub:'Manage Channel',info:'Edit Channel',people:'Subscribers',permissions:'Permissions',engagement:'Reactions & welcome',ownership:'Transfer Ownership',insights:'Channel Statistics'} as const)[entitySettingsTab]}</h2><p className="text-[9px] uppercase tracking-[.16em] text-[#d6a83f]">{isManagedOwner ? 'Owner controls' : 'Administrator controls'}</p></div>{entitySettingsTab === 'info' && canEditEntityInfo ? <button onClick={saveEntityChanges} disabled={isSavingEntity || isUploadingAvatar || !editName.trim()} className="btn-gold-ghost h-9 px-4 text-xs disabled:opacity-40 font-semibold">{isSavingEntity ? <Loader2 size={15} className="animate-spin"/> : 'Save'}</button> : <span className="w-12 shrink-0" aria-hidden="true"/>}</header>
+          <header className="vanta-community-compact-header sticky top-0 z-10 flex min-h-12 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#1F2630]/95 px-4 pt-[max(0px,env(safe-area-inset-top))] backdrop-blur-xl"><button onClick={() => { if (entitySettingsTab !== 'hub') { setEntitySettingsTab('hub'); setOwnershipConfirm(null); setOwnershipAcknowledged(false); } else closeChatSubview(() => setEditEntityOpen(false)); }} className="btn-icon h-11 w-11 shrink-0" aria-label={entitySettingsTab !== 'hub' ? 'Back to management sections' : 'Close management'}><ArrowLeft size={18}/></button><div className="min-w-0 text-center"><h2 className="text-sm font-semibold text-[#f5f5f5]">{activeConv.type === 'group' ? ({hub:'Group settings',info:'Group information',people:'Members',permissions:'Permissions',engagement:'Reactions & welcome',ownership:'Ownership',insights:'Statistics'} as const)[entitySettingsTab] : ({hub:'Manage Channel',info:'Edit Channel',people:'Subscribers',permissions:'Permissions',engagement:'Reactions & welcome',ownership:'Transfer Ownership',insights:'Channel Statistics'} as const)[entitySettingsTab]}</h2><p className="text-[9px] uppercase tracking-[.16em] text-[#d6a83f]">{isManagedOwner ? 'Owner controls' : 'Administrator controls'}</p></div>{entitySettingsTab === 'info' && canEditEntityInfo ? <button onClick={saveEntityChanges} disabled={isSavingEntity || isUploadingAvatar || !editName.trim()} className="btn-gold h-9 px-4 text-xs disabled:opacity-40 font-semibold">{isSavingEntity ? <Loader2 size={15} className="animate-spin"/> : 'Save'}</button> : <span className="w-12 shrink-0" aria-hidden="true"/>}</header>
           <div className="mx-auto w-full max-w-2xl px-3.5">
             {activeConv.type === 'channel' ? entitySettingsTab === 'hub' && <ChannelManagementHub name={managedEntity?.name || activeConv.name} avatar={managedEntity?.avatar || activeConv.avatar} description={managedEntity?.description || activeConv.description} count={managedEntity?._count?.members ?? activeConv.memberCount} allowed={([
               canEditEntityInfo && 'info', canManageEntityMembers && 'people', canManageEntityPermissions && 'permissions', canManageEntityPermissions && 'engagement', isManagedOwner && 'ownership', canViewEntityInsights && 'insights'
-            ].filter(Boolean) as ChannelManagementTab[])} onSelect={tab=>{setEntitySettingsTab(tab);setOwnershipConfirm(null);setOwnershipAcknowledged(false);}}/> : <nav className="vanta-community-settings-nav sticky z-[5] grid grid-cols-2 gap-2 bg-[#1F2630] py-2 sm:grid-cols-3" aria-label="Management sections">
-              {([{ id: 'info', label: 'Information', icon: Info, visible: canEditEntityInfo }, { id: 'people', label: 'Members', icon: Users, visible: canManageEntityMembers }, { id: 'permissions', label: 'Permissions', icon: Shield, visible: canManageEntityPermissions }, { id: 'engagement', label: 'Reactions & welcome', icon: Smile, visible: canManageEntityPermissions }, { id: 'ownership', label: 'Ownership', icon: Crown, visible: isManagedOwner }, { id: 'insights', label: 'Statistics', icon: BarChart3, visible: canViewEntityInsights }] as const).filter(item => item.visible).map(item => <button key={item.id} type="button" aria-pressed={entitySettingsTab === item.id} onClick={() => { setEntitySettingsTab(item.id); setOwnershipConfirm(null); }} className={cn('flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl border px-2 text-xs font-semibold', entitySettingsTab === item.id ? 'border-[#d6a83f]/45 bg-[#d6a83f]/10 text-[#f2c75c]' : 'border-white/[0.08] bg-[#151517] text-white/65')}><item.icon size={15}/>{item.label}</button>)}
-            </nav>}
+            ].filter(Boolean) as ChannelManagementTab[])} onSelect={tab=>{setEntitySettingsTab(tab);setOwnershipConfirm(null);setOwnershipAcknowledged(false);}}/> : entitySettingsTab === 'hub' && <div className="space-y-3 py-4"><div className="flex flex-col items-center gap-2 px-3 pb-2 text-center"><Avatar src={managedEntity?.avatar || activeConv.avatar} alt={activeConv.name} size="xl" wrapperClassName="!h-20 !w-20" className="!h-20 !w-20"/><h3 className="text-lg font-semibold">{managedEntity?.name || activeConv.name}</h3><p className="text-xs text-[var(--text-secondary)]">{profileMemberCount === undefined ? 'Group' : profileMemberCount.toLocaleString() + ' members'}</p></div><div className="vanta-community-card px-4 py-3"><h4 className="text-sm font-semibold text-[#d6a83f]">Description</h4><p className="mt-1 whitespace-pre-wrap break-words text-sm text-[var(--text-secondary)]">{(managedEntity?.description || activeConv.description || '').trim() || 'No description yet.'}</p></div><nav className="space-y-2" aria-label="Management sections">
+              {([{ id: 'info', label: 'Information', icon: Info, visible: canEditEntityInfo }, { id: 'people', label: 'Members', icon: Users, visible: canManageEntityMembers }, { id: 'permissions', label: 'Permissions', icon: Shield, visible: canManageEntityPermissions }, { id: 'engagement', label: 'Reactions & welcome', icon: Smile, visible: canManageEntityPermissions }, { id: 'ownership', label: 'Ownership', icon: Crown, visible: isManagedOwner }, { id: 'insights', label: 'Statistics', icon: BarChart3, visible: canViewEntityInsights }] as const).filter(item => item.visible).map(item => <button key={item.id} type="button" onClick={() => { setEntitySettingsTab(item.id); setOwnershipConfirm(null); setOwnershipAcknowledged(false); }} className="vanta-community-card flex min-h-14 w-full items-center gap-3 rounded-xl border px-4 text-left text-sm font-semibold"><item.icon size={20} className="shrink-0 text-[#d6a83f]"/><span className="min-w-0 flex-1">{item.label}</span><ChevronRight size={17} className="shrink-0 text-[var(--text-secondary)]"/></button>)}
+            </nav></div>}
             <div hidden={entitySettingsTab !== 'info' || !canEditEntityInfo}>
             {activeConv.type === 'channel' && <div className="py-3"><p className="vanta-channel-muted mb-2 text-xs">Live identity preview</p><ChannelIdentity name={editName || activeConv.name} avatar={editAvatar} description={editDescription} handle={editHandle} count={managedEntity?._count?.members ?? activeConv.memberCount}/></div>}
             <section className="flex flex-col items-center border-b border-white/[0.06] px-4 pb-5 pt-6"><div className="relative"><button onClick={() => editAvatarInputRef.current?.click()} disabled={!canEditEntityInfo || isUploadingAvatar} className="relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border border-[#d6a83f]/25 bg-[#151517]" aria-label="Change photo">{editAvatar ? <Avatar src={editAvatar} alt={`${activeConv.name} photo`} size="xl" className="!h-full !w-full"/> : <Camera size={20} className="text-white/35"/>}{isUploadingAvatar && <span className="absolute inset-0 grid place-items-center bg-black/70"><Loader2 size={16} className="animate-spin"/></span>}<span className="absolute inset-x-0 bottom-0 grid h-7 place-items-center bg-black/60"><Camera size={13} className="text-white/85"/></span></button></div><input ref={editAvatarInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={uploadEntityAvatar}/><h3 className="mt-3 text-lg font-semibold text-[#f5f5f5]">{editName || activeConv.name}</h3><p className="mt-0.5 text-xs text-[#c8c8cc]/55">{managedEntity?._count?.members ?? managedEntity?.members?.length ?? 0} {activeConv.type === 'channel' ? 'subscribers' : 'members'}</p><div className="mt-3 flex gap-2">{editAvatar && <button onClick={() => setEditAvatar(null)} disabled={!canEditEntityInfo} className="btn-ghost h-8 rounded-full border border-white/[0.1] px-4 text-[11px] text-red-300 hover:text-red-200 disabled:opacity-40">Remove</button>}</div></section>
@@ -4573,18 +4575,17 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
             </div>}
             {entitySettingsTab === 'insights' && canViewEntityInsights && editEntityId && <CommunityInsights key={editEntityId} kind={activeConv.type} entityId={editEntityId}/>}
             {/* Danger zone — irreversible actions kept apart (not shown to the owner: they cannot leave and must delete the group instead) */}
-            {!isManagedOwner && (activeConv.type !== 'channel' || entitySettingsTab === 'hub') && <section className="mt-4 rounded-2xl border border-red-500/20 bg-red-500/[0.04]"><div className="flex items-center gap-2 border-b border-red-500/15 px-4 pb-3 pt-3 text-[10px] font-semibold uppercase tracking-[.16em] text-red-400"><Ban size={13}/>Danger zone</div><div className="flex items-start gap-3 px-4 py-3.5"><div className="min-w-0 flex-1"><p className="text-sm text-white/80">Leave this {activeConv.type === 'group' ? 'group' : 'channel'}</p><p className="text-[10px] text-white/40">You will lose access to this conversation and its messages.</p></div><button onClick={() => setLeaveDialog(true)} className="btn-destructive h-9 px-3 text-xs">Leave {activeConv.type === 'group' ? 'Group' : 'Channel'}</button></div></section>}
+            {!isManagedOwner && entitySettingsTab === 'hub' && <section className="mt-4 rounded-2xl border border-red-500/20 bg-red-500/[0.04]"><div className="flex items-center gap-2 border-b border-red-500/15 px-4 pb-3 pt-3 text-[10px] font-semibold uppercase tracking-[.16em] text-red-400"><Ban size={13}/>Danger zone</div><div className="flex items-start gap-3 px-4 py-3.5"><div className="min-w-0 flex-1"><p className="text-sm text-white/80">Leave this {activeConv.type === 'group' ? 'group' : 'channel'}</p><p className="text-[10px] text-white/40">You will lose access to this conversation and its messages.</p></div><button onClick={() => setLeaveDialog(true)} className="btn-destructive h-9 px-3 text-xs">Leave {activeConv.type === 'group' ? 'Group' : 'Channel'}</button></div></section>}
           </div>
         </motion.div></motion.div>
           </>
         )}
         {createModalOpen && createType && (
           <>
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[60] bg-black/70" onClick={() => resetCreateModal()} aria-label="Close creation" />
             <motion.section
-              initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.2, ease: 'easeOut' } }} exit={{ opacity: 0, y: 12 }}
+              initial={false} animate={{ opacity: 1 }} exit={{ opacity: 1 }} transition={{ duration: 0 }}
               role="dialog" aria-modal="true" aria-labelledby="entity-create-title"
-              className="vanta-entity-create fixed inset-0 z-[61] flex h-[100dvh] min-h-0 w-screen max-w-none flex-col overflow-hidden bg-[#1F2630] text-white"
+              className="vanta-entity-create vanta-chat-create-surface fixed inset-x-0 top-[var(--chat-viewport-offset,0px)] z-[82] flex h-[var(--chat-viewport-height,100dvh)] min-h-0 w-full max-w-none flex-col overflow-hidden bg-[#1F2630] text-white"
             >
               <header className="flex shrink-0 items-center gap-3 border-b border-white/[0.07] bg-[#1F2630] px-4 pb-3 pt-[max(14px,env(safe-area-inset-top))] sm:px-7">
                 <button type="button" onClick={previousCreateStep} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/65 transition hover:bg-white/[0.07] hover:text-white" aria-label="Go back"><ArrowLeft size={19} /></button>
@@ -4597,10 +4598,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               </header>
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-7 sm:py-6 [-webkit-overflow-scrolling:touch]">
                 <div className="mx-auto grid w-full max-w-none gap-5 pb-6">
-                  <div hidden={createStep !== 'details'} className="space-y-4"><div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-xl border border-white/[0.07] bg-[#18212b] p-3"><section className="grid justify-items-center gap-2">
+                  <div hidden={createStep !== 'details'} className="space-y-4"><div className="grid grid-cols-1 items-start gap-4 rounded-2xl border border-white/[0.07] bg-[#18212b] p-4"><section className="grid justify-items-center gap-2">
                     <div className="relative">
                       <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={isUploadingAvatar}
-                        className="relative grid h-16 w-16 place-items-center overflow-hidden rounded-full border border-[#d6a83f]/25 bg-[#303b49] text-white/80 transition hover:bg-[#394656] disabled:opacity-60"
+                        className="relative grid h-20 w-20 place-items-center overflow-hidden rounded-full border border-[#d6a83f]/25 bg-[#303b49] text-white/80 transition hover:bg-[#394656] disabled:opacity-60"
                         aria-label={createAvatar ? "Change image" : "Choose image"}>
                         {isUploadingAvatar ? <Loader2 size={24} className="animate-spin" /> : createAvatar ? <Avatar src={createAvatar} alt="Image preview" size="xl" className="!h-full !w-full" /> : <Camera size={28} />}
                       </button>
@@ -4614,21 +4615,21 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   </section>
                   <section className="grid min-w-0 gap-3">
                     <div>
-                      <label className="mb-2 block text-xs font-semibold text-white/65">{createType === 'group' ? 'Group name' : 'Channel name'}</label>
-                      <input value={createName} onChange={e => { setCreateName(e.target.value); if (createValidationError) setCreateValidationError(null); }} placeholder={createType === 'group' ? 'Give your group a name' : 'Give your channel a name'} maxLength={60} autoComplete="off" className={cn('h-12 w-full rounded-xl border bg-[#202b37] px-4 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-[#d6a83f]/60', createValidationError ? 'border-red-400/60' : 'border-white/[0.07]')} />
+                      <label htmlFor="create-entity-name" className="mb-2 block text-xs font-semibold text-white/80">{createType === 'group' ? 'Group name' : 'Channel name'}</label>
+                      <input id="create-entity-name" value={createName} onChange={e => { setCreateName(e.target.value); if (createValidationError) setCreateValidationError(null); }} placeholder={createType === 'group' ? 'Give your group a name' : 'Give your channel a name'} maxLength={60} autoComplete="off" className={cn('h-12 w-full rounded-xl border bg-[#202b37] px-4 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-[#d6a83f]/60', createValidationError ? 'border-red-400/60' : 'border-white/[0.07]')} />
                       <div className="mt-2 flex items-center justify-between gap-3">{createValidationError ? <p className="text-xs text-red-300">{createValidationError}</p> : <p className="text-[11px] text-white/35">This is how it appears in Chats.</p>}<span className="shrink-0 text-[10px] tabular-nums text-white/30">{createName.length}/60</span></div>
                     </div>
                     {createType === 'channel' && (
                       <div>
-                        <label className="mb-2 block text-xs font-semibold text-white/65">Description (Optional)</label>
-                        <textarea value={createDescription} onChange={e => setCreateDescription(e.target.value)}
+                        <label htmlFor="create-entity-description" className="mb-2 block text-xs font-semibold text-white/80">Description (Optional)</label>
+                        <textarea id="create-entity-description" value={createDescription} onChange={e => setCreateDescription(e.target.value)}
                           placeholder="You can provide an optional description for your channel." rows={3} maxLength={500}
-                          className="min-h-24 w-full resize-y rounded-xl border border-white/[0.07] bg-[#202b37] px-4 py-3 text-sm leading-6 text-white outline-none transition placeholder:text-white/35 focus:border-[#d6a83f]/60" />
+                          className="min-h-24 w-full resize-none rounded-xl border border-white/[0.07] bg-[#202b37] px-4 py-3 text-sm leading-6 text-white outline-none transition placeholder:text-white/35 focus:border-[#d6a83f]/60" />
                       </div>
                     )}
                   </section>
                   </div>
-                  {createType === 'group' && <section className="rounded-2xl border border-white/[0.07] bg-[#18212b] p-4"><div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-white">Auto-Delete Messages</h3><p className="mt-1 text-xs text-white/55">Expired messages are hidden. Eligible server attachments are removed after an additional 7-day safety grace period. Shared or held files are retained.</p></div><select aria-label="Auto delete messages" value={autoDeleteSeconds === 0 ? '0' : [86400,604800,2592000].includes(autoDeleteSeconds) ? String(autoDeleteSeconds) : 'custom'} onChange={e => setAutoDeleteSeconds(e.target.value === 'custom' ? 172800 : Number(e.target.value))} className="rounded-xl border border-white/[0.08] bg-[#202b37] px-3 py-2.5 text-sm text-[#e6bd58]"><option value="0">Off</option><option value="86400">1 day</option><option value="604800">1 week</option><option value="2592000">1 month</option><option value="custom">Custom time</option></select></div>{![0,86400,604800,2592000].includes(autoDeleteSeconds) && <div className="mt-3 flex items-center gap-2"><input aria-label="Custom auto delete days" type="number" min="1" max="365" value={customDeleteDays} onChange={e => {setCustomDeleteDays(e.target.value);setAutoDeleteSeconds(Math.max(1,Math.min(365,Number(e.target.value)||1))*86400);}} className="h-10 w-24 rounded-lg border border-white/[0.08] bg-[#202b37] px-3 text-sm text-white"/><span className="text-xs text-white/45">days</span></div>}</section>}
+                  {createType === 'group' && <section className="rounded-2xl border border-white/[0.07] bg-[#18212b] p-4"><div className="grid gap-3"><div><h3 className="text-sm font-semibold text-white">Auto-Delete Messages</h3><p className="mt-1 text-xs text-white/55">Expired messages are hidden. Eligible server attachments are removed after an additional 7-day safety grace period. Shared or held files are retained.</p></div><select aria-label="Auto delete messages" value={autoDeleteSeconds === 0 ? '0' : [86400,604800,2592000].includes(autoDeleteSeconds) ? String(autoDeleteSeconds) : 'custom'} onChange={e => setAutoDeleteSeconds(e.target.value === 'custom' ? 172800 : Number(e.target.value))} className="min-h-12 w-full rounded-xl border border-white/[0.08] bg-[#202b37] px-3 py-2.5 text-sm text-[#e6bd58]"><option value="0">Off</option><option value="86400">1 day</option><option value="604800">1 week</option><option value="2592000">1 month</option><option value="custom">Custom time</option></select></div>{![0,86400,604800,2592000].includes(autoDeleteSeconds) && <div className="mt-3 flex items-center gap-2"><input aria-label="Custom auto delete days" type="number" min="1" max="365" value={customDeleteDays} onChange={e => {setCustomDeleteDays(e.target.value);setAutoDeleteSeconds(Math.max(1,Math.min(365,Number(e.target.value)||1))*86400);}} className="h-10 w-24 rounded-lg border border-white/[0.08] bg-[#202b37] px-3 text-sm text-white"/><span className="text-xs text-white/45">days</span></div>}</section>}
                   </div>
                   {createStep === 'settings' && createType === 'channel' && (
                     <section className="grid gap-4 rounded-2xl border border-white/[0.07] bg-[#18212b] p-4 sm:grid-cols-2 sm:p-5">
@@ -4653,9 +4654,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               </div>
               <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-white/[0.07] bg-[#1F2630] px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:px-7">
                 <p className="hidden text-[11px] text-white/35 sm:block">You can edit these details later.</p>
-                <div className="ml-auto flex items-center gap-2">
-                  <button type="button" onClick={() => resetCreateModal()} className="h-11 rounded-xl px-4 text-sm font-medium text-white/60 transition hover:bg-white/[0.06] hover:text-white">Cancel</button>
-                  <button type="button" onClick={advanceCreateStep} disabled={isCreatingEntity || isUploadingAvatar || !createName.trim()} className="inline-flex h-11 min-w-36 items-center justify-center gap-2 rounded-xl bg-[#d6a83f] px-5 text-sm font-semibold text-[#17130a] transition hover:bg-[#e4b94f] disabled:cursor-not-allowed disabled:opacity-50">
+                <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
+                  <button type="button" disabled={isCreatingEntity || isUploadingAvatar} onClick={() => resetCreateModal()} className="h-11 flex-1 rounded-xl border border-white/15 px-4 text-sm font-medium text-white/80 transition hover:bg-white/[0.06] disabled:opacity-50">Cancel</button>
+                  <button type="button" onClick={advanceCreateStep} disabled={isCreatingEntity || isUploadingAvatar || !createName.trim()} className="inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-[#d6a83f] px-5 text-sm font-semibold text-[#17130a] transition hover:bg-[#e4b94f] disabled:cursor-not-allowed disabled:bg-[#66542c] disabled:text-white/75 sm:min-w-36">
                     {isCreatingEntity ? <><Loader2 size={15} className="animate-spin" /> Creating…</> : <>{createStep === 'people' ? <>{createType === 'group' ? <Users size={15} /> : <Megaphone size={15} />} Create {createType}</> : <>Next <ChevronRight size={15}/></>}</>}
                   </button>
                 </div>
@@ -4684,6 +4685,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           flips to false the moment a conversation is selected on every breakpoint. */}
       {showMobileList && !createModalOpen && !photoCrop && (
         <MessageFab
+          open={newMessageOpen}
+          onOpenChange={setNewMessageOpen}
+          searching={newChatSearching}
           search={newChatSearch}
           results={newChatResults}
           onSearch={handleNewChatSearch}

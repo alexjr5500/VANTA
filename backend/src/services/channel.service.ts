@@ -162,8 +162,8 @@ export class ChannelService {
     if (!channel) throw new Error("Channel not found");
 
     const requester = channel.members.find((m: any) => m.userId === requesterId);
-    if (!requester || !["OWNER", "ADMIN", "MODERATOR"].includes(requester.role)) {
-      throw new Error("Only channel administrators can edit this channel");
+    if (!requester || (channel.ownerId !== requesterId && !["OWNER", "ADMIN"].includes(requester.role))) {
+      throw new AppError(403, "FORBIDDEN", "Only channel administrators can edit this channel");
     }
 
     if (data.permissions !== undefined && requesterId !== channel.ownerId) {

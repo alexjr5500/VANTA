@@ -121,6 +121,17 @@ describe('ChannelService permission enforcement', () => {
     (db.$transaction as jest.Mock).mockImplementation((callback: any) => callback(db));
   });
 
+  it.each(['MEMBER', 'MODERATOR'])('blocks %s from editing channel administration settings', async (role) => {
+    (db.channel.findUnique as jest.Mock).mockResolvedValue(makeChannel({ members: [{ userId: 'owner-1', role: 'ADMIN' }, { userId: 'member-1', role }] }));
+    (db.conversation.findUnique as jest.Mock).mockResolvedValue({ permissions: '{"manageChannelInfo":true,"manageSubscribers":true}' });
+    for (const data of [{ name: 'Edited' }, { description: 'Edited' }, { avatar: null }, { memberIds: ['owner-1'] }, { permissions: { manageChannelInfo: true } }]) {
+      await expect(service.updateChannel('channel-1', 'member-1', data))
+        .rejects.toMatchObject({ statusCode: 403, message: 'Only channel administrators can edit this channel' });
+    }
+    expect(db.channel.update).not.toHaveBeenCalled();
+    expect(db.conversation.update).not.toHaveBeenCalled();
+  });
+
   it('letting admins edit info by default', async () => {
     const channel = makeChannel();
     channel.members = [{ userId: 'admin-1', role: 'ADMIN' }];
