@@ -38,3 +38,29 @@ describe('Group and channel messaging presentation contracts', () => {
     expect(css).toMatch(/\.vanta-conversation-info:not\(\.vanta-channel-info\)\s*\{[^}]*padding-top: 0 !important/);
   });
 });
+
+
+describe('Full-screen chat creation contracts', () => {
+  const fab = read('src/components/messages/MessageFab.tsx');
+  it('shares the visible chat viewport and keeps footer outside the scrolling content', () => {
+    expect(chat).toContain('vanta-entity-create vanta-chat-create-surface');
+    expect(fab).toContain('vanta-new-message vanta-chat-create-surface');
+    expect(css).toContain('height: var(--chat-viewport-height, 100dvh) !important');
+    expect(css).toContain('.vanta-chat-create-surface > footer { flex: 0 0 auto; }');
+    expect(css).toContain('body:has(.chat-screen[data-chat-create-open="true"]) nav[aria-label="Mobile navigation"]');
+  });
+  it('keeps the parent new message screen open when navigating to entity creation', () => {
+    expect(chat).toContain('open={newMessageOpen}');
+    expect(chat).toContain('onOpenChange={setNewMessageOpen}');
+    expect(fab).toContain('searchRef.current?.blur(); onNewGroup();');
+    expect(fab).toContain('searchRef.current?.blur(); onNewChannel();');
+    expect(fab).not.toContain('focusTimer');
+    expect(chat).toContain('if (newMessageOpen) return handled(() => setNewMessageOpen(false));');
+  });
+  it('prevents stale username search responses and keeps the auto-delete value readable', () => {
+    expect(chat).toContain('const requestId = ++newChatSearchRequestRef.current');
+    expect(chat).toContain('if (requestId === newChatSearchRequestRef.current) setNewChatResults');
+    expect(chat).toContain('min-h-12 w-full rounded-xl border');
+    expect(css).toContain('.vanta-entity-create textarea { resize: none; }');
+  });
+});
