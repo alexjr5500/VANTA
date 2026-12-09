@@ -40,6 +40,22 @@ describe('creator earnings summary', () => {
       else process.env.VANTA_MONETIZATION_PAUSED = old;
     }
   });
+  test.each([-1.23, 0.001, NaN, Infinity, Number.MAX_SAFE_INTEGER])('rejects invalid USD credit %s', async amount => {
+    (prisma.walletTransaction.findMany as jest.Mock).mockResolvedValue([
+      { type: 'CREATOR_EARNING', currency: 'USD', amount, metadata: null },
+    ]);
+    await expect(service.getCreatorEarnings('creator1')).rejects.toThrow('Invalid creator earnings ledger amount');
+  });
+
+  test('sums individual credits in integer cents', async () => {
+    (prisma.walletTransaction.findMany as jest.Mock).mockResolvedValue([
+      { type: 'CREATOR_EARNING', currency: 'USD', amount: 0.1, metadata: null },
+      { type: 'CREATOR_EARNING', currency: 'USD', amount: 0.2, metadata: null },
+    ]);
+    const result = await service.getCreatorEarnings('creator1');
+    expect(result.dailyEarnings.earnings).toBe(0.3);
+  });
+
   test('uses completed USD creator-earning ledger rows instead of gift coin totals', async () => {
     const result = await service.getCreatorEarnings('creator1');
 
