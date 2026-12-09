@@ -82,6 +82,14 @@ describe('WalletService.reconcileWallet', () => {
     expect(result.ledgerEarningsBalance).toBe(0.04);
   });
 
+  test.each([-1.23, 0.001, NaN, Infinity])('rejects malformed USD creator credit %s before recording a reconciliation', async amount => {
+    (prisma.walletTransaction.findMany as jest.Mock).mockResolvedValue([
+      { type: 'CREATOR_EARNING', currency: 'USD', amount, status: 'COMPLETED' },
+    ]);
+    await expect(walletService.reconcileWallet('user1')).rejects.toThrow('Invalid USD ledger amount');
+    expect(prisma.walletReconciliationLog.create).not.toHaveBeenCalled();
+  });
+
   test('excludes failed, cancelled and reversed rows from the current USD earnings ledger', async () => {
     (prisma.walletTransaction.findMany as jest.Mock).mockResolvedValue([
       { type: 'CREATOR_EARNING', amount: 49.3, currency: 'USD', status: 'COMPLETED' },
