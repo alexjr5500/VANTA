@@ -4818,3 +4818,6 @@ html.vanta-native-global-edge .vanta-conversation-info:not(.vanta-channel-info) 
 .vanta-group-chat .vanta-direct-input-row { gap: 2px; }
 .vanta-channel-header details > div { box-shadow: none; }
 .vanta-channel-header details summary:focus-visible { outline: 2px solid var(--active); }
+
+/* Hide shell navigation immediately, including while the URL catches up. */
+body:has(.chat-screen[data-chat-conversation-open="true"]) nav[aria-label="Mobile navigation"] { display: none !important; }
