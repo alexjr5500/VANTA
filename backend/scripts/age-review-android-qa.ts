@@ -58,6 +58,7 @@ async function main(){
     await pool.query(readFileSync(resolve(__dirname,'../prisma/migrations/20261206130000_age_review_evidence_copy/migration.sql'),'utf8'));
     await pool.query(readFileSync(resolve(__dirname,'../prisma/migrations/20261206140000_age_review_hold_monitor/migration.sql'),'utf8'));
     await pool.query(readFileSync(resolve(__dirname,'../prisma/migrations/20261206150000_age_review_held_access/migration.sql'),'utf8'));
+    await pool.query(readFileSync(resolve(__dirname,'../prisma/migrations/20261208193000_age_review_metadata_retention/migration.sql'),'utf8'));
 
   startupStage='synthetic sessions';
   const accounts:Record<string,{token:string;user:Record<string,unknown>}>={};

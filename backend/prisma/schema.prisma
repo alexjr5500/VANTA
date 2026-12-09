@@ -4175,6 +4175,7 @@ model AgeEligibilityReview {
   viewedBy         String?
   reviewedBy       String?
   reviewedAt       DateTime?
+  closedAt         DateTime?
   createdAt        DateTime  @default(now())
   expiresAt        DateTime
   // Restricted preservation copy; never returned by the ordinary review API.
@@ -4199,4 +4200,5 @@ model AgeEligibilityReview {
   copyApprovedBy   String?
 
   @@index([status, expiresAt])
+  @@index([status, closedAt])
 }
