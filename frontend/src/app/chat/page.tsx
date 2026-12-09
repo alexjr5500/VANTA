@@ -3392,6 +3392,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     <motion.div
       initial={reduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
+      data-chat-conversation-open={activeConversation && !showMobileList ? "true" : undefined}
       className={cn(
         'chat-screen fixed inset-x-0 top-[var(--chat-viewport-offset,0px)] h-[var(--chat-viewport-height,100dvh)] bottom-auto z-10 flex min-h-0 w-full max-w-none overflow-hidden overscroll-none bg-[var(--background)]',
         'vanta-messaging-theme',
