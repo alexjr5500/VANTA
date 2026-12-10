@@ -140,13 +140,17 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     const result=await submit();expect(result.code).toBe(201);
     const id=result.body.review.id;
     expect(id).toMatch(/^synthetic-pilot-/);
+    expect((await call('/api/admin/age-reviews','reviewer')).body.reviews).toEqual(expect.arrayContaining([expect.objectContaining({id,syntheticPilot:true})]));
     expect((await evidence(id,'nomfa')).code).toBe(403);
     expect((await evidence(id)).code).toBe(200);
-    expect((await decide(id)).code).toBe(400);
+    const blocked=await decide(id);
+    expect(blocked.code).toBe(400);
+    expect(blocked.body.code).toBe('AGE_REVIEW_SYNTHETIC_REJECT_ONLY');
     process.env.VANTA_AGE_REVIEW_ENABLED='true';
     expect((await call('/api/auth/age-review','other')).body.enabled).toBe(false);
     expect((await call('/api/auth/age-review','owner')).body.enabled).toBe(false);
     delete process.env.VANTA_AGE_REVIEW_PILOT_USER_ID;
+    expect((await call('/api/admin/age-reviews','reviewer')).body.reviews).toEqual(expect.arrayContaining([expect.objectContaining({id,syntheticPilot:true})]));
     expect((await decide(id)).code).toBe(400);
     expect(await eligible('owner')).toBe('underage');
     expect((await decide(id,'reviewer','REJECTED')).code).toBe(200);
@@ -161,6 +165,7 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     expect(result.code).toBe(201);expect(result.cache).toBe('no-store');
     const id=result.body.review.id;
     expect((await submit()).body.review.id).toBe(id);
+    expect((await call('/api/admin/age-reviews','reviewer')).body.reviews).toEqual(expect.arrayContaining([expect.objectContaining({id,syntheticPilot:false})]));
     expect(await mockDb.ageEligibilityReview.count()).toBe(1);
     const stored=await mockDb.ageEligibilityReview.findUniqueOrThrow({where:{id}});
     expect(stored.selfie).not.toBeNull();
