@@ -181,7 +181,7 @@ export async function adminAgeReviews(req: AuthenticatedRequest, res: Response):
     if (!ageReviewEnabled()) { res.json({ enabled: false, evidenceCopyEnabled: ageEvidenceCopyEnabled(), heldAccessEnabled: holdMonitoringAllowed && heldEvidenceAccessEnabled(), holdMonitoringAllowed, reviews: [] }); return; }
     const now = new Date();
     const rows = await prisma.ageEligibilityReview.findMany({ where: { ...pending(now), ...(pilotRequested() ? { userId: pilotId()!, id: { startsWith: PILOT_PREFIX } } : {}), user: activeUnderage(now) }, orderBy: { createdAt: 'asc' }, take: 100, select: { ...metadata, claimedDob: true, user: { select: { id: true, username: true } } } });
-    res.json({ enabled: ageReviewEnabled(), evidenceCopyEnabled: ageEvidenceCopyEnabled(), holdMonitoringAllowed, reviews: rows });
+    res.json({ enabled: ageReviewEnabled(), evidenceCopyEnabled: ageEvidenceCopyEnabled(), holdMonitoringAllowed, reviews: rows.map(row => ({ ...row, syntheticPilot: row.id.startsWith(PILOT_PREFIX) })) });
   } catch { res.status(503).json({ error: 'Review queue unavailable.' }); }
 }
 export async function adminAgeEvidence(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -212,7 +212,7 @@ export async function decideAgeReview(req: AuthenticatedRequest, res: Response):
   res.setHeader('Cache-Control', 'no-store');
   if (!ageReviewEnabled()) { res.status(503).json({ error: 'Age review unavailable.' }); return; }
   const decision = req.body?.decision;
-  if ((pilotRequested() || req.params.id.startsWith(PILOT_PREFIX)) && decision !== 'REJECTED') { res.status(400).json({ error: 'Synthetic pilot cases can only be rejected.' }); return; }
+  if ((pilotRequested() || req.params.id.startsWith(PILOT_PREFIX)) && decision !== 'REJECTED') { res.status(400).json({ error: 'Synthetic pilot cases can only be rejected.', code: 'AGE_REVIEW_SYNTHETIC_REJECT_ONLY' }); return; }
   const actor = req.user!.userId;
   if (!['APPROVED', 'REJECTED'].includes(decision) || req.body?.confirmed !== true) { res.status(400).json({ error: 'Confirm the evidence review.' }); return; }
   try {
