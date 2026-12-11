@@ -107,6 +107,7 @@ jobs:
           src/__tests__/wallet.withdrawal.test.ts
           src/__tests__/wallet.reconciliation.test.ts
           src/__tests__/monetization.earnings-ledger.test.ts
+          src/__tests__/funding-allocation.model.test.ts
           src/__tests__/gift.service.test.ts
           src/__tests__/gift-catalog.test.ts
           src/__tests__/monetization.subscription-security.test.ts
