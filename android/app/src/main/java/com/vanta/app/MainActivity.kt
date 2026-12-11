@@ -104,7 +104,10 @@ class MainActivity : Activity() {
             get() = BuildConfig.VANTA_ORIGIN
         private val VANTA_HOSTS = setOfNotNull(Uri.parse(BuildConfig.VANTA_ORIGIN).host)
         // Marker used only by the first-party Status media input to open the secure gallery.
-        private const val FALLBACK_ORIGIN = "https://vanta-frontend-production-26cc360d.up.railway.app"
+        private const val RAILWAY_ORIGIN = "https://vanta-frontend-production-26cc360d.up.railway.app"
+        private const val LEGACY_VERCEL_ORIGIN = "https://vanta-nu.vercel.app"
+        private val FALLBACK_ORIGIN: String
+            get() = if (VANTA_ORIGIN == RAILWAY_ORIGIN) LEGACY_VERCEL_ORIGIN else RAILWAY_ORIGIN
         private const val CONNECTION_TIMEOUT_MS = 25_000L
         private const val STATUS_MEDIA_PICKER = "application/x-vanta-status-picker"
         private const val REEL_VIDEO_PICKER = "video/x-vanta-reel-picker"
@@ -298,7 +301,12 @@ class MainActivity : Activity() {
     private fun communityInviteRoute(intent: Intent?): String? {
         if (intent?.action != Intent.ACTION_VIEW) return null
         val uri = intent.data ?: return null
-        if (!isTrustedPage(uri.toString())) return null
+        // Legacy public community links may contribute only an allow-listed path.
+        // The old origin must never gain access to native bridges or session data.
+        val legacyInvite = !BuildConfig.DEBUG && uri.scheme == "https" &&
+            uri.host == Uri.parse(LEGACY_VERCEL_ORIGIN).host && uri.userInfo == null &&
+            (uri.port == -1 || uri.port == 443)
+        if (!isTrustedPage(uri.toString()) && !legacyInvite) return null
         val path = uri.encodedPath ?: return null
         return path.takeIf { Regex("^/communities/[A-Za-z0-9_-]{1,128}/?$").matches(it) }
     }
