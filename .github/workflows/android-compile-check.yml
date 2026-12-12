@@ -39,6 +39,15 @@ jobs:
         working-directory: android
         run: gradle --no-daemon --stacktrace :app:compileReleaseKotlin :app:processReleaseResources
 
+      - name: Verify compiled release targets the exact Railway frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          config=android/app/build/generated/source/buildConfig/release/com/vanta/app/BuildConfig.java
+          test -f "$config"
+          grep -F 'VANTA_ORIGIN = "https://vanta-frontend-production-26cc360d.up.railway.app";' "$config"
+          if grep -F 'VANTA_ORIGIN = "https://vanta-nu.vercel.app";' "$config"; then exit 1; fi
+
   release-artifact-acceptance:
     name: Verify signed APK and AAB with disposable test key
     runs-on: ubuntu-latest

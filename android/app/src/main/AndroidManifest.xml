@@ -41,6 +41,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="vanta-nu.vercel.app" android:pathPrefix="/communities/" />
+                <data android:scheme="https" android:host="vanta-frontend-production-26cc360d.up.railway.app" android:pathPrefix="/communities/" />
             </intent-filter>
         </activity>
 

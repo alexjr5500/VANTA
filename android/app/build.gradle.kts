@@ -135,6 +135,8 @@ android {
             }
         }
         release {
+            // Production Android uses the working Railway frontend. Debug and QA origins remain unchanged.
+            buildConfigField("String", "VANTA_ORIGIN", "\"https://vanta-frontend-production-26cc360d.up.railway.app\"")
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(
