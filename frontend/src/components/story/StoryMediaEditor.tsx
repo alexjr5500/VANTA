@@ -459,7 +459,7 @@ useEffect(() => {
   }, [onBack]);
 
   const publish = useCallback(() => {
-    if (!token || publishingRef.current || items.length === 0 || atQuota) return;
+    if (!token || publishingRef.current || items.length === 0 || atQuota || captionInput.composing || !statusTextFits(caption)) return;
     publishingRef.current = true;
     // Stop the visible player synchronously, before the exit animation or routing.
     editorRef.current?.querySelectorAll('video').forEach(video => { video.pause(); video.muted = true; });
@@ -512,7 +512,7 @@ useEffect(() => {
         for (const item of selected) URL.revokeObjectURL(item.objectUrl);
       }
     })();
-  }, [token, items, caption, trimRanges, atQuota, toast, getAccessToken, renewAccessToken, onClose, router]);
+  }, [token, items, caption, trimRanges, atQuota, toast, getAccessToken, renewAccessToken, onClose, router, captionInput.composing]);
 
   const active = useMemo(() => items.find((item) => item.id === activeId) || items[0] || null, [items, activeId]);
 
@@ -716,7 +716,7 @@ useEffect(() => {
           style={{ paddingBottom: 'max(6px, var(--vanta-creation-safe-bottom))' }}>
 
           <button type="button" onClick={publish}
-            disabled={items.length === 0 || atQuota}
+            disabled={items.length === 0 || atQuota || captionInput.composing || !statusTextFits(caption)}
             aria-label="Post Status"
             className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black transition hover:bg-[#dfbd55] active:scale-95 disabled:opacity-35">
             <Send size={21} fill="currentColor" />
