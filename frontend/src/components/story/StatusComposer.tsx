@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, Loader2, MessagesSquare, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
@@ -37,6 +37,7 @@ export default function StatusComposer({ onBack, onClose }: StatusComposerProps)
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const counterId = useId();
   const input = useStatusTextInput(text, setText);
   const mentions = useMentionSuggestions({ value: text, onChange: setText, token, inputRef: textareaRef, composing: input.composing, canApply: statusTextFits });
   const counts = useMemo(() => statusCounts(text), [text]);
@@ -88,18 +89,18 @@ export default function StatusComposer({ onBack, onClose }: StatusComposerProps)
   }, [publishing, text, token, onClose, toast, input.composing]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#050506]">
+    <div className="vanta-status-polish flex h-full min-h-0 flex-col overflow-hidden bg-[#050506]">
       {/* Header */}
       <header className="flex shrink-0 items-center justify-between px-3 pb-1 pt-[max(var(--vanta-creation-safe-top),6px)]">
         <button
           type="button"
           onClick={onBack || onClose}
           aria-label="Back to creation menu"
-          className="grid h-10 w-10 place-items-center rounded-full text-[#8a8a8a] transition hover:bg-white/[0.06] hover:text-white"
+          className="grid h-11 w-11 place-items-center rounded-full text-white/80 transition hover:bg-white/[0.06] hover:text-white"
         >
           <ArrowLeft size={18} />
         </button>
-        <h2 className="flex items-center gap-2 text-sm font-semibold">
+        <h2 className="flex items-center gap-2 text-base font-semibold">
           <MessagesSquare size={16} className="text-[#c9a227]" />
           New Status
         </h2>
@@ -107,7 +108,7 @@ export default function StatusComposer({ onBack, onClose }: StatusComposerProps)
           type="button"
           onClick={onClose}
           aria-label="Close creation"
-          className="grid h-10 w-10 place-items-center rounded-full text-[#8a8a8a] transition hover:bg-white/[0.06] hover:text-white"
+          className="grid h-11 w-11 place-items-center rounded-full text-white/80 transition hover:bg-white/[0.06] hover:text-white"
         >
           <X size={18} />
         </button>
@@ -131,25 +132,25 @@ export default function StatusComposer({ onBack, onClose }: StatusComposerProps)
             onKeyDown={event => { mentions.onKeyDown(event); }}
             placeholder="Share what's on your mind…"
             aria-label="Write your Status"
-            className="min-h-0 w-full resize-none bg-transparent text-[26px] leading-snug text-white outline-none placeholder:text-white/25"
+            aria-describedby={counterId}
+            className="min-h-0 w-full resize-none bg-transparent text-[clamp(22px,5.8vw,28px)] leading-relaxed text-white outline-none placeholder:text-white/75 placeholder:opacity-100"
             style={{ minHeight: mentions.open ? '6rem' : '40vh' }}
           />
           <MentionSuggestions mention={mentions} className="mb-2 rounded-xl" />
         </div>
 
         {/* Live counters */}
-        <div className="flex shrink-0 items-center justify-between pb-3">
-          <p className={cn('text-xs leading-5', counts.overLines ? 'text-[#e5484d]' : 'text-white/35')}>
-            {counts.lines}/{STATUS_MAX_LINES} lines
+        <div id={counterId} className="flex shrink-0 flex-wrap items-center justify-between gap-2 pb-3">
+          <p className={cn('text-[13px] font-medium leading-5 tabular-nums', counts.overLines ? 'text-[#ff9b9b]' : 'text-white/80')}>
+            {counts.lines} / {STATUS_MAX_LINES} lines
           </p>
           <p
             className={cn(
               'text-sm font-semibold tabular-nums tracking-wide transition-colors',
-              counts.overChars ? 'text-[#e5484d]' : limitReached ? 'text-[#dfbd55]' : 'text-white/45'
+              counts.overChars ? 'text-[#ff9b9b]' : limitReached ? 'text-[#dfbd55]' : 'text-white/80'
             )}
-            aria-live="polite"
           >
-            {counts.chars} / {STATUS_MAX_CHARS}
+            {counts.chars} / {STATUS_MAX_CHARS} characters
           </p>
         </div>
       </div>
