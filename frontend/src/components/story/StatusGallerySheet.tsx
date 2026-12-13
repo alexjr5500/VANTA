@@ -1,7 +1,7 @@
 'use client';
 import { cn } from '@/lib/utils';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ArrowRight, ChevronDown, Film, Image as ImageIcon, Pencil, Plus, X } from 'lucide-react';
 import type { MediaStorySource } from '@/components/story/StoryMediaEditor';
 import { getStatusGallerySelection, type StatusGalleryMedia } from '@/lib/statusGallerySelection';
@@ -18,6 +18,7 @@ interface StatusGallerySheetProps {
   recentMedia?: ReadonlyArray<NativeRecentMedia>;
   nativeGalleryStatus?: NativeGalleryStatus;
   pickingRecentId?: string | null;
+  preparing?: boolean;
   onPickRecent?: (item: NativeRecentMedia) => void;
   onGrantGallery?: () => void;
   onGallery: () => void;
@@ -42,6 +43,7 @@ export default function StatusGallerySheet({
   recentMedia = [],
   nativeGalleryStatus = 'unavailable',
   pickingRecentId,
+  preparing = false,
   onPickRecent,
   onGrantGallery,
   onGallery,
@@ -49,7 +51,9 @@ export default function StatusGallerySheet({
   onNext,
   onText,
 }: StatusGallerySheetProps) {
-  const { count, limit, canAddMore, tiles } = getStatusGallerySelection(selected, selectionLimit);
+  const { count, limit, canAddMore, tiles } = useMemo(() => getStatusGallerySelection(selected, selectionLimit), [selected, selectionLimit]);
+  const selectedByNativeId = useMemo(() => new Map(selected.flatMap((file, index) => file.nativeMediaId ? [[file.nativeMediaId, index] as const] : [])), [selected]);
+  const busy = preparing || Boolean(pickingRecentId);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[#121719]">
@@ -95,19 +99,19 @@ export default function StatusGallerySheet({
           ))}
 
           {recentMedia.map((item) => {
-            const selectedIndex = selected.findIndex(file => file.nativeMediaId === item.id);
+            const selectedIndex = selectedByNativeId.get(item.id) ?? -1;
             const selectedAlready = selectedIndex >= 0;
             return (
               <button
                 type="button"
                 key={item.id}
                 onClick={() => selectedAlready ? onRemove(selected[selectedIndex].id) : onPickRecent?.(item)}
-                disabled={((!selectedAlready && (!onPickRecent || !canAddMore)) || Boolean(pickingRecentId))}
+                disabled={((!selectedAlready && (!onPickRecent || !canAddMore)) || busy)}
                 aria-label={selectedAlready ? `Remove ${item.name} from Status` : `Select ${item.name}`}
                 className="relative aspect-square overflow-hidden bg-[#1e262e] text-white disabled:opacity-60"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={item.thumbnailUrl} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+                <img src={item.thumbnailUrl} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
                 {item.mimeType.startsWith('video/') && <Film className="absolute bottom-2 left-2 drop-shadow" size={19} />}
                 {selectedAlready && <span className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-[#c9a227] text-xs font-bold text-black">{selectedIndex + 1}</span>}
                 {pickingRecentId === item.id && <span className="absolute inset-0 grid place-items-center bg-black/55 text-xs">Adding…</span>}
@@ -124,6 +128,7 @@ export default function StatusGallerySheet({
 
         </section>
 
+        {preparing && !pickingRecentId && <p role="status" className="px-5 py-3 text-center text-xs text-white/60">Preparing selected media…</p>}
         {error && <p role="alert" className="px-5 pt-4 text-center text-xs leading-5 text-[#ff9b9b]">{error}</p>}
 
         {nativeGalleryStatus === 'permission' && onGrantGallery && (
@@ -140,7 +145,7 @@ export default function StatusGallerySheet({
 
       {count > 0 && (
         <footer className="mt-auto shrink-0 border-t border-white/[0.07] bg-[#0b0b0e]/95 px-3 pt-1" style={{ paddingBottom: 'var(--vanta-creation-safe-bottom)' }}>
-          <button type="button" onClick={onNext} className="flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#c9a227] text-[15px] font-bold text-black transition hover:bg-[#dfbd55] active:scale-[0.99]" aria-label={`Preview ${count} selected Status items`}>
+          <button type="button" onClick={onNext} disabled={busy} className="disabled:opacity-40 flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#c9a227] text-[15px] font-bold text-black transition hover:bg-[#dfbd55] active:scale-[0.99]" aria-label={`Preview ${count} selected Status items`}>
             Next ({count}) <ArrowRight size={19} />
           </button>
         </footer>
