@@ -113,7 +113,7 @@ export default function PostGallery({ remaining, onClose, onBrowse, onCamera, on
   const albums = Array.from(new Map(items.flatMap(item => item.albumId && item.albumName ? [[item.albumId, item.albumName] as const] : [])).entries());
   const visible = album ? items.filter(item => item.albumId === album) : items;
   return (
-    <section aria-label="Post media gallery" className="flex min-h-0 shrink-0 flex-col border-t border-[var(--border)] bg-[var(--background)]">
+    <section aria-label="Post media gallery" className="flex min-h-0 max-h-[75%] shrink flex-col overflow-y-auto overscroll-contain border-t border-[var(--border)] bg-[var(--background)]">
       <div className="flex shrink-0 items-center justify-center">
         <button type="button" onClick={() => setExpanded(value => !value)} aria-expanded={expanded}
           aria-label={expanded ? 'Collapse gallery' : 'Expand gallery'} className="grid h-8 w-full place-items-center text-[var(--text-primary)]">
@@ -129,7 +129,7 @@ export default function PostGallery({ remaining, onClose, onBrowse, onCamera, on
         <button type="button" disabled={busy || selected.length > 0} onClick={onBrowse} className="min-h-11 px-2 text-sm font-semibold text-[#c9a227] disabled:opacity-40">Browse</button>
         <button type="button" onClick={onClose} aria-label="Close gallery" className="grid h-11 w-11 shrink-0 place-items-center text-[var(--text-primary)]"><X size={22} /></button>
       </div>
-      <div className={expanded ? 'h-[min(55dvh,420px)] overflow-y-auto overscroll-contain' : 'h-[min(26dvh,220px)] overflow-y-auto overscroll-contain'}>
+      <div className={expanded ? 'h-[min(55dvh,420px)] min-h-[64px] shrink overflow-y-auto overscroll-contain' : 'h-[min(26dvh,220px)] min-h-[64px] shrink overflow-y-auto overscroll-contain'}>
         <div className="grid grid-cols-3 gap-[2px]">
           <button type="button" onClick={onCamera} disabled={busy || remaining === 0 || selected.length > 0}
             className="flex aspect-square flex-col items-center justify-center gap-2 bg-[var(--surface)] text-[#c9a227] disabled:opacity-40" aria-label="Open camera">
@@ -154,7 +154,7 @@ export default function PostGallery({ remaining, onClose, onBrowse, onCamera, on
         {status === 'error' && <p role="status" className="p-3 text-center text-xs">Gallery unavailable. Use Browse to select files.</p>}
       </div>
       {error && <p role="alert" className="px-3 py-2 text-sm text-red-500">{error}</p>}
-      <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-2 pb-[max(8px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))]">
+      <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-2 pb-[max(8px,var(--vanta-creation-safe-bottom,var(--vanta-visible-safe-bottom,env(safe-area-inset-bottom,0px))))]">
         <span aria-live="polite" className="text-xs text-[var(--text-primary)]">{selected.length} / {remaining} selected</span>
         <button type="button" disabled={busy || !selected.length || selected.length > remaining} onClick={confirm} className="min-h-11 rounded-full bg-[#c9a227] px-5 text-sm font-bold text-black disabled:opacity-40">{busy ? 'Adding…' : `Add (${selected.length})`}</button>
       </div>
