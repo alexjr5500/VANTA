@@ -287,12 +287,12 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0, transition: { duration: 0.18 } }}
             exit={{ opacity: 0, y: 12, transition: { duration: 0.15 } }}
-            className="fixed inset-x-0 top-0 bottom-[var(--vanta-kb,0px)] z-[101] flex min-h-0 w-full flex-col overflow-hidden bg-[var(--background)] text-[var(--text-primary)]"
+            className="vanta-creation-viewport fixed inset-x-0 z-[101] flex min-h-0 w-full flex-col overflow-hidden bg-[var(--background)] text-[var(--text-primary)]"
             role="dialog"
             aria-modal="true"
             aria-label={isStory ? 'Create a story' : 'Create a post'}
           >
-            <header className="relative flex min-h-[60px] shrink-0 items-center justify-between px-3 pt-[env(safe-area-inset-top)]">
+            <header className="relative flex min-h-[60px] shrink-0 items-center justify-between px-3 pt-[var(--vanta-creation-safe-top)]">
               <button type="button" onClick={handleClose} disabled={isSubmitting}
                 className="grid h-12 w-12 place-items-center rounded-full text-[var(--text-primary)] transition hover:bg-[var(--surface)] disabled:opacity-40"
                 aria-label="Close composer">
@@ -317,7 +317,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
               </div>
             </header>
             {!isStory && showDrafts && (
-              <div className="absolute right-4 top-[64px] z-30 w-[min(92vw,400px)]">
+              <div className="absolute right-4 top-[max(64px,calc(var(--vanta-creation-safe-top)+52px))] z-30 w-[min(92vw,400px)]">
                 <DraftManager onClose={() => setShowDrafts(false)} onSelectDraft={restoreDraft} />
               </div>
             )}
@@ -561,7 +561,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
               </button>
             )}
             {/* Creation toolbar — all visible controls use the existing uploader. */}
-            <footer className={cn('shrink-0 border-t border-[var(--border)] bg-[var(--background)] px-3 pt-1.5 pb-[max(8px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))]', showGallery && !isStory && 'hidden')}>
+            <footer className={cn('shrink-0 border-t border-[var(--border)] bg-[var(--background)] px-3 pt-1.5 pb-[max(8px,var(--vanta-creation-safe-bottom))]', showGallery && !isStory && 'hidden')}>
               <div className="flex items-center justify-between">
                 <div className="-ml-1.5 flex items-center">
                   <button
