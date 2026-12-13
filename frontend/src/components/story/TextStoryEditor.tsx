@@ -11,6 +11,7 @@ import { STATUS_MAX_CHARS, STATUS_MAX_LINES, normalizeStatusEditorValue, statusC
 import { DEFAULT_TEXT_STYLE, STORY_BACKGROUNDS, STORY_FONTS, backgroundById, fontById } from '@/components/story/storyPresets';
 import { MentionSuggestions, useMentionSuggestions } from '@/components/social/MentionSuggestions';
 import { MentionTextarea } from '@/components/social/MentionTextarea';
+import { preserveComposerFocus } from '@/lib/composerFocus';
 
 export interface TextStoryEditorProps {
   onBack?: () => void;
@@ -91,6 +92,7 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
         <div className="flex items-center gap-2.5">
           <button
             type="button"
+            onPointerDown={event => preserveComposerFocus(event, textareaRef.current)}
             onClick={cycleFont}
             aria-label="Change Status font"
             title={`Font: ${selectedFont.label}`}
@@ -100,6 +102,7 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
           </button>
           <button
             type="button"
+            onPointerDown={event => preserveComposerFocus(event, textareaRef.current)}
             onClick={() => setShowPalette((current) => !current)}
             aria-label="Choose Status background"
             aria-expanded={showPalette}
@@ -116,6 +119,7 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
             <button
               key={option.id}
               type="button"
+              onPointerDown={event => preserveComposerFocus(event, textareaRef.current)}
               onClick={() => { setBackground(option.id); setShowPalette(false); }}
               aria-label={option.label}
               aria-pressed={background === option.id}
