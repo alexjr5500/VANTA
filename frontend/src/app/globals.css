@@ -4875,3 +4875,21 @@ html.vanta-keyboard-overlap .vanta-entity-create > footer {
 html.vanta-keyboard-overlap .vanta-new-message > div:last-child {
   padding-bottom: 8px !important;
 }
+
+/* Creation surfaces own only the visible viewport overlap. The native legacy
+   host reserves system bars itself; edge-to-edge APKs and browsers do not.
+   Keep keyboard displacement on the outer frame, never on its inner footer. */
+.vanta-creation-viewport {
+  --vanta-creation-safe-top: var(--vanta-edge-safe-top, env(safe-area-inset-top, 0px));
+  --vanta-creation-safe-bottom: var(--vanta-visible-safe-bottom, var(--vanta-edge-safe-bottom, env(safe-area-inset-bottom, 0px)));
+  top: 0;
+  bottom: var(--vanta-kb, 0px);
+  min-height: 0;
+}
+html.vanta-keyboard-overlap .vanta-creation-viewport {
+  top: var(--vanta-vh-offset, 0px);
+}
+html.vanta-native-android:not(.vanta-native-global-edge) .vanta-creation-viewport {
+  --vanta-creation-safe-top: 0px;
+  --vanta-creation-safe-bottom: 0px;
+}
