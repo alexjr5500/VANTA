@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   BadgeCheck,
   Camera,
@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import type { MediaStorySource } from '@/components/story/StoryMediaEditor';
 import { fetchStatusUsage, type StoryUsage } from '@/lib/storyApi';
+import { dismissComposerKeyboard } from '@/lib/composerFocus';
 
 // Keep global open-command registration in the eager shell. Only editor
 // code is deferred; the native picker remains a deliberate in-editor tap.
@@ -112,7 +113,7 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
   const [mode, setMode] = useState<StoryComposerMode>('media');
   const [mediaSource, setMediaSource] = useState<MediaStorySource>('gallery-mixed');
   const [usage, setUsage] = useState<StoryUsage | null>(null);
-  const wasOpenRef = useRef(false);
+  const reducedMotion = useReducedMotion();
   const [mediaSession, setMediaSession] = useState(0);
 
   // Enter the in-app Status gallery first. The secure Android photo picker
@@ -141,27 +142,36 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
     return () => setStoryComposerOpener(null);
   }, []);
 
-  // Fresh landing page every time the composer opens.
+  // Reset the closed session, not the first open frame. This preserves an
+  // explicit open command and avoids mounting the wrong editor first.
   useEffect(() => {
     if (!open) {
-      wasOpenRef.current = false;
-      return;
+      setMode('media');
+      setMediaSource('gallery-mixed');
+      setUsage(null);
     }
-    if (wasOpenRef.current) return;
-    wasOpenRef.current = true;
-    // Open the device media picker on the very first frame of the Story flow.
-    // Text remains available as a direct shortcut inside the media surface.
-    setMode('media');
-    setMediaSource('gallery-mixed');
-    setUsage(null);
-    if (token) {
-      void fetchStatusUsage(token)
-        .then((data) => {
-          if (typeof data?.used === 'number' && typeof data?.limit === 'number') setUsage(data);
-        })
-        .catch(() => undefined);
-    }
-  }, [open, token]);
+  }, [open]);
+
+  // Only the optional menu needs its own quota badge. The media editor
+  // independently reads quota for its selection and publishing controls.
+  useEffect(() => {
+    if (!open || mode !== 'menu' || !token || user?.verified) return;
+    let live = true;
+    void fetchStatusUsage(token).then(data => {
+      if (live && typeof data?.used === 'number' && typeof data?.limit === 'number') setUsage(data);
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [open, mode, token, user?.verified]);
+
+  // Warm only the text chunk after the user has opened Status. No device
+  // gallery access, permission prompts or network API calls are prefetched.
+  useEffect(() => {
+    if (!open || mode !== 'media') return;
+    const timer = window.setTimeout(() => {
+      void import('@/components/story/TextStoryEditor').catch(() => undefined);
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [open, mode]);
 
   // Lock scroll while the composer is open.
   useEffect(() => {
@@ -169,21 +179,26 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      if (!dismissComposerKeyboard()) onClose();
+    };
+    const onNativeBack = (event: Event) => {
+      if (!event.defaultPrevented && dismissComposerKeyboard()) event.preventDefault();
     };
     window.addEventListener('keydown', onKey);
+    window.addEventListener('vanta-native-back', onNativeBack, true);
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('vanta-native-back', onNativeBack, true);
     };
   }, [open, onClose]);
 
   const handleClose = () => {
-    setMode('menu');
     onClose();
   };
 
-  const closed = !open;
   return (
     <>
     <AnimatePresence>
@@ -192,11 +207,11 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
           role="dialog"
           aria-modal="true"
           aria-label="Create a Story or Status"
-          className="fixed inset-0 z-[55] bg-[#050506] text-white"
+          className="vanta-creation-viewport fixed inset-x-0 z-[55] overflow-hidden bg-[#050506] text-white"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
+          transition={{ duration: reducedMotion ? 0 : 0.12 }}
         >
           {mode === 'menu' && (
             <Menu
@@ -212,15 +227,14 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
             />
           )}
 
-          <AnimatePresence mode="wait">
+          <>
             {mode === 'text' && (
               <motion.div
                 key="text"
-                className="fixed inset-0"
-                initial={{ opacity: 0, y: 24 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 24 }}
-                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                className="absolute inset-0 min-h-0"
+                initial={false}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0 }}
               >
                 <StoryComposerTextStory
                   onBack={() => setMode('media')}
@@ -234,11 +248,10 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
             {mode === 'status' && (
               <motion.div
                 key="status"
-                className="fixed inset-0"
-                initial={{ opacity: 0, y: 24 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 24 }}
-                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                className="absolute inset-0 min-h-0"
+                initial={false}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0 }}
               >
                 <StatusComposer onBack={() => setMode('menu')} onClose={handleClose} />
               </motion.div>
@@ -247,11 +260,10 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
             {mode === 'media' && (
               <motion.div
                 key="media"
-                className="fixed inset-0"
-                initial={{ opacity: 0, y: 24 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 24 }}
-                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                className="absolute inset-0 min-h-0"
+                initial={false}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0 }}
               >
                 <StoryMediaEditor
                   key={mediaSession}
@@ -262,9 +274,7 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
                 />
               </motion.div>
             )}
-          </AnimatePresence>
-
-          {closed && null}
+          </>
         </motion.div>
       )}
     </AnimatePresence>
@@ -294,7 +304,7 @@ function Menu({
   return (
     <div className="flex h-full flex-col overflow-y-auto scrollbar-hide bg-[#050506]">
       {/* Header — compact: close, title, verified/quota pill */}
-      <header className="flex shrink-0 items-center justify-between px-4 pb-1 pt-[max(var(--vanta-edge-safe-top,env(safe-area-inset-top,0px)),10px)]">
+      <header className="flex shrink-0 items-center justify-between px-4 pb-1 pt-[max(var(--vanta-creation-safe-top),10px)]">
         <button
           type="button"
           onClick={onClose}
@@ -336,7 +346,7 @@ function Menu({
         </div>
       </section>
 {/* Choose Your Media */}
-      <section className="min-h-0 flex-1 px-5 pt-3" aria-label="Choose your media">
+      <section className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-3" aria-label="Choose your media">
         <div className="mb-1 flex items-center gap-2">
           <span className="grid h-6 w-6 place-items-center rounded-lg bg-[#c9a227]/14 text-[#dfbd55]">
             <Sparkles size={13} />
@@ -394,7 +404,7 @@ function Menu({
       {/* Next CTA — gold only when a choice is active */}
       <footer
         className="shrink-0 border-t border-white/[0.07] bg-[#0b0b0e]/95 px-4 pt-3"
-        style={{ paddingBottom: 'calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom,0px)) + var(--vanta-kb, 0px) + 16px)' }}
+        style={{ paddingBottom: 'calc(var(--vanta-creation-safe-bottom) + 16px)' }}
       >
         <button
           type="button"
