@@ -22,6 +22,7 @@ import ReplyAudienceSheet from './ReplyAudienceSheet';
 import { REPLY_AUDIENCE_LABELS, isReplyAudience, type ReplyAudience } from '@/lib/replyAudience';
 import ComposerSuggestions, { useComposerSuggestions } from './ComposerSuggestions';
 import { MentionTextarea } from '@/components/social/MentionTextarea';
+import { dismissComposerKeyboard, preserveComposerFocus, useInitialComposerFocus } from '@/lib/composerFocus';
 
 const MAX_CHARS = 5000;
 /** VANTA posts accept up to 10 attachments (matches MediaUploader's default). */
@@ -98,35 +99,16 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     };
   }, [open]);
 
-  // Reset intent and focus the text area once the sheet has settled.
-  // Stories skip this - they open the media picker instead.
+  // Initialize once on open; prefill changes must not restart keyboard focus.
   useEffect(() => {
     if (!open) { setShowGallery(false); setEditingMedia(false); return; }
     setIntent(initialIntent);
-    if (postPrefill) setContent(current => current || postPrefill);
-    if (initialIntent === 'photo' || initialIntent === 'video') {
-      setShowGallery(true);
-      return;
-    }
-    if (initialIntent === 'story') return;
-    const timer = setTimeout(() => textareaRef.current?.focus({ preventScroll: true }), 350);
-    return () => clearTimeout(timer);
-  }, [open, initialIntent, postPrefill]);
-
-  // Close on Escape
+    if (initialIntent === 'photo' || initialIntent === 'video') setShowGallery(true);
+  }, [open, initialIntent]);
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && open && !editingMedia) {
-        if (showReplyAudience) setShowReplyAudience(false);
-        else if (showGallery) setShowGallery(false);
-        else if (showEmojiPicker) setShowEmojiPicker(false);
-        else handleClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, showEmojiPicker, showReplyAudience, showGallery, editingMedia]);
+    if (open && postPrefill) setContent(current => current || postPrefill);
+  }, [open, postPrefill]);
+  useInitialComposerFocus(textareaRef, open, initialIntent !== 'photo' && initialIntent !== 'video' && initialIntent !== 'story');
 
   // Click outside emoji picker to close
   useEffect(() => {
@@ -165,6 +147,30 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     closeAll();
   }, [content, media, visibility, replyAudience, hasContent, isSubmitting, editingMedia, onClose, closeAll]);
 
+  // Handle Escape with the latest draft and modal state. While a keyboard
+  // still overlaps the viewport, dismiss it before dismissing the editor.
+  useEffect(() => {
+    if (!open || editingMedia) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (showReplyAudience) setShowReplyAudience(false);
+      else if (showGallery) setShowGallery(false);
+      else if (showEmojiPicker) setShowEmojiPicker(false);
+      else if (showDrafts) setShowDrafts(false);
+      else if (!dismissComposerKeyboard()) handleClose();
+      event.preventDefault();
+    };
+    const handleNativeBack = (event: Event) => {
+      if (!event.defaultPrevented && !showReplyAudience && !showGallery && !showEmojiPicker && !showDrafts && dismissComposerKeyboard()) event.preventDefault();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('vanta-native-back', handleNativeBack, true);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('vanta-native-back', handleNativeBack, true);
+    };
+  }, [open, editingMedia, showReplyAudience, showGallery, showEmojiPicker, showDrafts, handleClose]);
+
   const restoreDraft = useCallback((draft: { content: string; media: { type: 'image' | 'video'; url: string; name: string }[]; replyAudience?: string }) => {
     if (hasContent && !window.confirm('Replace the current post with this saved draft?')) return;
     setContent(draft.content);
@@ -177,13 +183,14 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     setReplyAudience(isReplyAudience(draft.replyAudience) ? draft.replyAudience : 'EVERYONE');
     setDraftNotice(draft.media.length ? 'Draft text loaded. This post is public; reattach photos or videos before posting.' : 'Draft loaded. This post will be public.');
     setShowDrafts(false);
-    window.requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+    // Draft selection is explicit; never queue a focus that can outlive it.
+    textareaRef.current?.focus({ preventScroll: true });
   }, [hasContent]);
 
   const handleEmojiSelect = useCallback((emoji: string) => {
     setContent((prev) => prev + emoji);
     setShowEmojiPicker(false);
-    textareaRef.current?.focus({ preventScroll: true });
+    // Leave a deliberately dismissed keyboard closed.
   }, []);
 
   const handleSubmit = useCallback(async () => {
@@ -597,6 +604,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                   </button>
                   <button
                     type="button"
+                    onPointerDown={event => preserveComposerFocus(event, textareaRef.current)}
                     onClick={() => { setShowGallery(false); setShowEmojiPicker(!showEmojiPicker); }}
                     className={cn(
                       'flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/[0.06] hover:text-white active:scale-95',
