@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Globe2, ChevronDown, Camera, Image as ImageIcon, Video, Smile, AlertCircle, Loader2, Type, Paperclip } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -61,10 +61,12 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   const [storyKind, setStoryKind] = useState<'media' | 'text'>('media');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const emojiPickerRef = useRef<HTMLDivElement>(null);
+  const emojiToggleRef = useRef<HTMLButtonElement>(null);
   const uploaderRef = useRef<MediaUploaderHandle>(null);
   const suggestions = useComposerSuggestions({ value: content, onChange: setContent, token, inputRef: textareaRef, enabled: open && !isStory && !showGallery && !editingMedia && !isSubmitting, maxLength: MAX_CHARS });
 
   const isTextStory = isStory && storyKind === 'text';
+  const fillWritingArea = !isStory && !media.length && !quoteTarget && !suggestions.open && !draftNotice && !error;
   const hasContent = content.trim().length > 0 || media.length > 0 || Boolean(quoteUrl);
   const isOverLimit = content.length > MAX_CHARS;
   const isUploadingMedia = media.some((item) => item.uploading || (isStory && !item.uploadedUrl && item.progress < 100 && !item.error));
@@ -114,7 +116,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   // Click outside emoji picker to close
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
-      if (emojiPickerRef.current && !emojiPickerRef.current.contains(e.target as Node)) {
+      if (emojiPickerRef.current && !emojiPickerRef.current.contains(e.target as Node) && !emojiToggleRef.current?.contains(e.target as Node)) {
         setShowEmojiPicker(false);
       }
     };
@@ -268,12 +270,23 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     }
   }, [content, media, canSubmit, isSubmitting, onClose, closeAll, token, intent, isTextStory, quoteUrl, replyAudience, showGallery, editingMedia, taggedPeople, location, user?.id, router, isStory]);
 
-  useEffect(() => {
-    if (!open || isStory || !textareaRef.current) return;
+  // Plain posts use the remaining height as a real editable surface.
+  // With attachments or suggestions, grow only to the content height and
+  // allow long text to scroll inside the native field. No focus changes.
+  useLayoutEffect(() => {
     const input = textareaRef.current;
-    input.style.height = 'auto';
-    input.style.height = `${input.scrollHeight}px`;
-  }, [content, open, isStory]);
+    if (!open || isStory || !input) return;
+    if (fillWritingArea) { input.style.removeProperty('height'); return; }
+    const resize = () => {
+      const scrollTop = input.scrollTop;
+      input.style.height = 'auto';
+      input.style.height = `${input.scrollHeight}px`;
+      input.scrollTop = scrollTop;
+    };
+    resize();
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, [content, open, isStory, fillWritingArea]);
 
   const handleTextareaInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setContent(e.target.value);
@@ -303,7 +316,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
             aria-modal="true"
             aria-label={isStory ? 'Create a story' : 'Create a post'}
           >
-            <header className="relative flex min-h-[60px] shrink-0 items-center justify-between px-3 pt-[var(--vanta-creation-safe-top)]">
+            <header className="relative flex min-h-[calc(52px+var(--vanta-creation-safe-top))] shrink-0 items-center justify-between px-3 pt-[var(--vanta-creation-safe-top)]">
               <button type="button" onClick={handleClose} disabled={isSubmitting}
                 className="grid h-12 w-12 place-items-center rounded-full text-[var(--text-primary)] transition hover:bg-[var(--surface)] disabled:opacity-40"
                 aria-label="Close composer">
@@ -328,17 +341,17 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
               </div>
             </header>
             {!isStory && showDrafts && (
-              <div className="absolute right-4 top-[max(64px,calc(var(--vanta-creation-safe-top)+52px))] z-30 w-[min(92vw,400px)]">
+              <div className="absolute right-4 top-[calc(var(--vanta-creation-safe-top)+52px)] z-30 max-h-[calc(100%-var(--vanta-creation-safe-top)-52px-var(--vanta-creation-safe-bottom))] w-[min(92vw,400px)] overflow-y-auto overscroll-contain">
                 <DraftManager onClose={() => setShowDrafts(false)} onSelectDraft={restoreDraft} />
               </div>
             )}
 
             {/* Body */}
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-hide">
-              <div className={cn('px-4 pb-5 pt-2', isStory ? 'space-y-4' : 'space-y-3')}>
+            <div data-vanta-post-body className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-hide">
+              <div className={cn('mx-auto w-full px-4 pb-3 pt-2', isStory ? 'space-y-4' : 'flex min-h-full max-w-[720px] flex-col gap-2')}>
                 {/* Authenticated identity - shared Avatar + verification badge */}
                 {!isStory && (
-                  <div className="flex items-center gap-3">
+                  <div className="flex shrink-0 items-center gap-3">
                     <Avatar
                       src={(user?.avatar ?? user?.avatarUrl) || undefined}
                       alt={user?.username || 'Your avatar'}
@@ -380,10 +393,10 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                     aria-controls={suggestions.open ? suggestions.id : undefined}
                     aria-activedescendant={suggestions.open && suggestions.matches.length ? suggestions.id + '-option-' + suggestions.activeIndex : undefined}
                     placeholder={intentMeta.placeholder}
-                    rows={2}
+                    rows={3}
                     maxLength={MAX_CHARS + 100}
-                    surfaceClassName="ml-[52px]"
-                    className="block min-h-[72px] resize-none border-0 bg-transparent p-0 text-xl leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-primary)] placeholder:opacity-45 outline-none focus:outline-none focus:ring-0 focus:shadow-none"
+                    surfaceClassName={cn('flex w-full flex-col', fillWritingArea ? 'min-h-[88px] flex-1' : 'shrink-0 flex-none')}
+                    className={cn('block w-full resize-none overflow-y-auto overscroll-contain border-0 bg-transparent px-0 py-1 text-xl leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-primary)] placeholder:opacity-45 outline-none focus:outline-none focus:ring-0 focus:shadow-none', fillWritingArea ? 'min-h-0 flex-1' : 'min-h-[88px] max-h-[max(88px,min(240px,45dvh))]')}
                     aria-label="Post content"
                   />
                 )}
@@ -503,7 +516,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       composerPreview={!isStory}
                       disabled={isSubmitting || showGallery}
                       onEditingChange={setEditingMedia}
-                      className={isStory ? undefined : 'ml-[52px]'}
+                      className={isStory ? undefined : media.length ? 'w-full shrink-0' : 'contents'}
                     />
 
                     {!isStory && hasPhotos && <PostAttachmentDetails token={token} people={taggedPeople} location={location} onPeople={setTaggedPeople} onLocation={setLocation} disabled={isSubmitting || showGallery || editingMedia} />}
@@ -554,10 +567,10 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                   animate={{ height: 'auto', opacity: 1 }}
                   exit={{ height: 0, opacity: 0 }}
                   transition={{ duration: 0.2, ease: 'easeOut' }}
-                  className="shrink-0 overflow-hidden border-t border-white/[0.06]"
+                  className="min-h-0 max-h-[45%] shrink overflow-hidden border-t border-white/[0.06] flex flex-col"
                 >
-                  <div ref={emojiPickerRef} className="scrollbar-hide max-h-[240px] overflow-y-auto overscroll-contain p-3">
-                    <EmojiPicker onEmojiSelect={handleEmojiSelect} onClose={() => setShowEmojiPicker(false)} />
+                  <div ref={emojiPickerRef} className="min-h-0 scrollbar-hide max-h-[240px] overflow-y-auto overscroll-contain p-2">
+                    <EmojiPicker className="mx-auto !w-full max-w-[480px]" onEmojiSelect={handleEmojiSelect} onClose={() => setShowEmojiPicker(false)} />
                   </div>
                 </motion.div>
               )}
@@ -570,15 +583,15 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                 aria-label="Choose who can reply"
                 disabled={isSubmitting}
                 onClick={() => { textareaRef.current?.blur(); setShowEmojiPicker(false); setShowReplyAudience(true); }}
-                className="flex min-h-[48px] w-full shrink-0 items-center gap-2 border-t border-[var(--border)] px-5 text-left text-xs font-semibold text-[#dfbd55] transition hover:bg-[var(--surface)] disabled:opacity-40"
+                className="flex min-h-11 w-full shrink-0 items-center gap-2 border-t border-[var(--border)] px-4 text-left text-xs font-semibold text-[#dfbd55] transition hover:bg-[var(--surface)] disabled:opacity-40"
               >
                 <Globe2 size={17} /> {REPLY_AUDIENCE_LABELS[replyAudience]}
               </button>
             )}
             {/* Creation toolbar — all visible controls use the existing uploader. */}
             <footer className={cn('shrink-0 border-t border-[var(--border)] bg-[var(--background)] px-3 pt-1.5 pb-[max(8px,var(--vanta-creation-safe-bottom))]', showGallery && !isStory && 'hidden')}>
-              <div className="flex items-center justify-between">
-                <div className="-ml-1.5 flex items-center">
+              <div className="mx-auto flex max-w-[720px] flex-wrap items-center justify-between gap-x-2">
+                <div className="flex shrink-0 items-center">
                   <button
                     type="button"
                     onClick={() => { if (isStory) { setStoryKind('media'); uploaderRef.current?.openPicker('image'); } else { textareaRef.current?.blur(); setShowEmojiPicker(false); setShowGallery(value => !value); } }}
@@ -612,8 +625,14 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                   </button>
                   <button
                     type="button"
+                    ref={emojiToggleRef}
+                    aria-expanded={showEmojiPicker}
                     onPointerDown={event => preserveComposerFocus(event, textareaRef.current)}
-                    onClick={() => { setShowGallery(false); setShowEmojiPicker(!showEmojiPicker); }}
+                    onClick={() => {
+                      setShowGallery(false);
+                      if (!showEmojiPicker) textareaRef.current?.blur();
+                      setShowEmojiPicker(!showEmojiPicker);
+                    }}
                     className={cn(
                       'flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/[0.06] hover:text-white active:scale-95',
                       showEmojiPicker ? 'bg-[#d6a83f]/15 text-[#d6a83f]' : 'text-[#c8c8cc]'
@@ -625,7 +644,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                   </button>
                 </div>
 
-                {!isStory && <CharacterCounter current={content.length} max={MAX_CHARS} />}
+                {!isStory && <CharacterCounter className="ml-auto shrink-0 whitespace-nowrap" current={content.length} max={MAX_CHARS} />}
               </div>
             </footer>
             {!isStory && showReplyAudience && (
