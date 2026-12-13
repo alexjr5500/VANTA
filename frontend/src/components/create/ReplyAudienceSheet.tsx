@@ -45,7 +45,7 @@ export default function ReplyAudienceSheet({ audience, onSelect, onClose }: Prop
             className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface)]"
           ><X size={20} /></button>
         </div>
-        <div role="radiogroup" aria-label="Who can reply" className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div role="radiogroup" aria-label="Who can reply" className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(1.5rem,var(--vanta-creation-safe-bottom,env(safe-area-inset-bottom,0px)))]">
           {choices.map(({ value, label, Icon }) => {
             const selected = audience === value;
             return (
