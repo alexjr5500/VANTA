@@ -83,9 +83,9 @@ export default function StatusComposer({ onBack, onClose }: StatusComposerProps)
   }, [publishing, text, token, onClose, toast]);
 
   return (
-    <div className="flex h-full flex-col bg-[#050506]">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#050506]">
       {/* Header */}
-      <header className="flex shrink-0 items-center justify-between px-3 pb-1 pt-[max(var(--vanta-edge-safe-top,env(safe-area-inset-top,0px)),6px)]">
+      <header className="flex shrink-0 items-center justify-between px-3 pb-1 pt-[max(var(--vanta-creation-safe-top),6px)]">
         <button
           type="button"
           onClick={onBack || onClose}
@@ -109,7 +109,7 @@ export default function StatusComposer({ onBack, onClose }: StatusComposerProps)
       </header>
 
       {/* Composer surface — the text is the focus */}
-      <div className="flex min-h-0 flex-1 flex-col px-6 pt-6">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-6">
         <div className="flex min-h-0 flex-1 flex-col">
           <MentionTextarea
             ref={textareaRef}
@@ -155,7 +155,7 @@ export default function StatusComposer({ onBack, onClose }: StatusComposerProps)
       {/* Publish bar — keyboard + safe-area aware */}
       <footer
         className="shrink-0 border-t border-white/[0.07] bg-[#0b0b0e]/95 px-4 pt-3"
-        style={{ paddingBottom: 'calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom,0px)) + var(--vanta-kb, 0px) + 16px)' }}
+        style={{ paddingBottom: 'calc(var(--vanta-creation-safe-bottom) + 16px)' }}
       >
         <button
           type="button"
