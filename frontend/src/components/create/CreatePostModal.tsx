@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Globe2, ChevronDown, Camera, Image as ImageIcon, Video, Smile, AlertCircle, Loader2, Type, Paperclip } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -60,6 +60,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   const isStory = intent === 'story';
   const [storyKind, setStoryKind] = useState<'media' | 'text'>('media');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const counterId = useId();
   const emojiPickerRef = useRef<HTMLDivElement>(null);
   const emojiToggleRef = useRef<HTMLButtonElement>(null);
   const uploaderRef = useRef<MediaUploaderHandle>(null);
@@ -311,7 +312,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0, transition: { duration: 0.18 } }}
             exit={{ opacity: 0, y: 12, transition: { duration: 0.15 } }}
-            className="vanta-creation-viewport fixed inset-x-0 z-[101] flex min-h-0 w-full flex-col overflow-hidden bg-[var(--background)] text-[var(--text-primary)]"
+            className="vanta-creation-viewport fixed inset-x-0 z-[101] vanta-post-polish flex min-h-0 w-full flex-col overflow-hidden bg-[var(--background)] text-[var(--text-primary)]"
             role="dialog"
             aria-modal="true"
             aria-label={isStory ? 'Create a story' : 'Create a post'}
@@ -328,7 +329,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
               <div className="ml-auto flex items-center gap-3">
                 {!isStory && (
                   <button type="button" onClick={() => setShowDrafts((visible) => !visible)} disabled={isSubmitting}
-                    className="min-h-11 px-1 text-sm font-semibold text-[#dfbd55] transition hover:text-[#f2c75c]"
+                    className="min-h-11 px-2 text-sm font-semibold text-[var(--vanta-composer-accent-ink)] transition hover:underline"
                     aria-expanded={showDrafts} aria-label="Open saved post drafts">Drafts</button>
                 )}
                 <motion.button type="button" onClick={handleSubmit} disabled={!canSubmit || isSubmitting || showGallery || editingMedia}
@@ -364,7 +365,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       aria-label="Who can reply to this post"
                       aria-haspopup="dialog"
                       aria-expanded={showReplyAudience}
-                      className="flex shrink-0 items-center gap-1.5 rounded-full border border-[#c9a227]/45 px-3 py-1.5 text-xs font-semibold text-[#dfbd55] transition hover:bg-[var(--surface)] disabled:opacity-40"
+                      className="flex shrink-0 items-center gap-1.5 rounded-full border border-[#c9a227]/45 px-3 py-1.5 text-[13px] font-semibold text-[var(--vanta-composer-accent-ink)] transition hover:bg-[var(--surface)] disabled:opacity-40"
                     >
                       <Globe2 size={13} /> {({ EVERYONE: 'Everyone', VERIFIED: 'Verified', FOLLOWING: 'Following', MENTIONED: 'Mentioned', EXTENDED: 'Follow network' } as const)[replyAudience]} <ChevronDown size={12} />
                     </button>
@@ -396,14 +397,15 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                     rows={3}
                     maxLength={MAX_CHARS + 100}
                     surfaceClassName={cn('flex w-full flex-col', fillWritingArea ? 'min-h-[88px] flex-1' : 'shrink-0 flex-none')}
-                    className={cn('block w-full resize-none overflow-y-auto overscroll-contain border-0 bg-transparent px-0 py-1 text-xl leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-primary)] placeholder:opacity-45 outline-none focus:outline-none focus:ring-0 focus:shadow-none', fillWritingArea ? 'min-h-0 flex-1' : 'min-h-[88px] max-h-[max(88px,min(240px,45dvh))]')}
+                    className={cn('block w-full resize-none overflow-y-auto overscroll-contain border-0 bg-transparent px-0 py-1 text-xl leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] placeholder:opacity-100 outline-none focus:outline-none focus:ring-0 focus:shadow-none', fillWritingArea ? 'min-h-0 flex-1' : 'min-h-[88px] max-h-[max(88px,min(240px,45dvh))]')}
                     aria-label="Post content"
+                    aria-describedby={counterId}
                   />
                 )}
 
                 {!isStory && <ComposerSuggestions suggestions={suggestions} />}
                 {quoteTarget && !isStory && <QuoteEmbed quote={quoteTarget} />}
-                {!isStory && draftNotice && <p role="status" className="text-xs text-[#dfbd55]">{draftNotice}</p>}
+                {!isStory && draftNotice && <p role="status" className="text-sm leading-5 text-[var(--vanta-composer-accent-ink)]">{draftNotice}</p>}
 
                 {/* Clean VANTA error state */}
                 <AnimatePresence>
@@ -414,11 +416,11 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       exit={{ opacity: 0, y: -8 }}
                       className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3"
                     >
-                      <p className="flex items-center gap-2 text-sm font-medium text-red-300">
+                      <p className="flex items-center gap-2 text-sm font-semibold text-[var(--vanta-composer-danger-ink)]">
                         <AlertCircle size={15} className="shrink-0" />
                         Couldn&apos;t publish your post.
                       </p>
-                      <p className="mt-1 pl-[26px] text-xs leading-relaxed text-red-300/70">{error}</p>
+                      <p className="mt-1 pl-[26px] text-[13px] leading-relaxed text-[var(--vanta-composer-danger-ink)]">{error}</p>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -494,7 +496,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       autoFocus
                       placeholder="Type your story…"
                       maxLength={MAX_CHARS}
-                      className="min-h-[280px] w-full resize-none border-0 bg-transparent text-center text-2xl font-semibold leading-relaxed text-[#f5f5f5] outline-none placeholder:font-normal placeholder:text-white/25 focus:outline-none"
+                      className="min-h-[280px] w-full resize-none border-0 bg-transparent text-center text-2xl font-semibold leading-relaxed text-[#f5f5f5] outline-none placeholder:font-normal placeholder:text-white/75 focus:outline-none"
                       aria-label="Text story content"
                     />
                     <div className="mx-auto mt-2 flex items-center gap-3">
@@ -531,7 +533,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                           placeholder="Add caption"
                           rows={2}
                           maxLength={MAX_CHARS}
-                          className="mt-2 w-full resize-none border-0 bg-transparent px-3 py-3 text-sm text-white outline-none placeholder:text-white/30 focus:outline-none focus:ring-0 focus:shadow-none"
+                          className="mt-2 w-full resize-none border-0 bg-transparent px-3 py-3 text-sm text-white outline-none placeholder:text-white/75 focus:outline-none focus:ring-0 focus:shadow-none"
                         />
                       </div>
                     )}
@@ -583,7 +585,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                 aria-label="Choose who can reply"
                 disabled={isSubmitting}
                 onClick={() => { textareaRef.current?.blur(); setShowEmojiPicker(false); setShowReplyAudience(true); }}
-                className="flex min-h-11 w-full shrink-0 items-center gap-2 border-t border-[var(--border)] px-4 text-left text-xs font-semibold text-[#dfbd55] transition hover:bg-[var(--surface)] disabled:opacity-40"
+                className="flex min-h-11 w-full shrink-0 items-center gap-2 border-t border-[var(--border)] px-4 text-left text-[13px] font-semibold text-[var(--vanta-composer-accent-ink)] transition hover:bg-[var(--surface)] disabled:opacity-40"
               >
                 <Globe2 size={17} /> {REPLY_AUDIENCE_LABELS[replyAudience]}
               </button>
@@ -597,7 +599,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                     onClick={() => { if (isStory) { setStoryKind('media'); uploaderRef.current?.openPicker('image'); } else { textareaRef.current?.blur(); setShowEmojiPicker(false); setShowGallery(value => !value); } }}
                     aria-expanded={!isStory ? showGallery : undefined}
                     disabled={media.length >= (isStory ? 1 : MAX_POST_MEDIA)}
-                    className="flex h-11 w-11 items-center justify-center rounded-full text-[#dfbd55] transition hover:bg-white/[0.06] hover:text-white active:scale-95 disabled:pointer-events-none disabled:opacity-30"
+                    className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--vanta-composer-accent-ink)] transition hover:bg-[var(--surface)] hover:text-[var(--text-primary)] active:scale-95 disabled:pointer-events-none disabled:opacity-30"
                     aria-label="Add photo"
                     title="Photo"
                   >
@@ -607,7 +609,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                     type="button"
                     onClick={() => { if (isStory) setStoryKind('media'); setShowGallery(false); uploaderRef.current?.openCamera(); }}
                     disabled={media.length >= (isStory ? 1 : MAX_POST_MEDIA)}
-                    className="flex h-11 w-11 items-center justify-center rounded-full text-[#dfbd55] transition hover:bg-white/[0.06] active:scale-95 disabled:pointer-events-none disabled:opacity-30"
+                    className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--vanta-composer-accent-ink)] transition hover:bg-[var(--surface)] active:scale-95 disabled:pointer-events-none disabled:opacity-30"
                     aria-label="Open camera"
                     title="Camera"
                   >
@@ -617,7 +619,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                     type="button"
                     onClick={() => { if (isStory) { setStoryKind('media'); uploaderRef.current?.openPicker('video'); } else { textareaRef.current?.blur(); setShowEmojiPicker(false); setShowGallery(value => !value); } }}
                     disabled={media.length >= (isStory ? 1 : MAX_POST_MEDIA)}
-                    className="flex h-11 w-11 items-center justify-center rounded-full text-[#c8c8cc] transition hover:bg-white/[0.06] hover:text-white active:scale-95 disabled:pointer-events-none disabled:opacity-30"
+                    className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface)] hover:text-[var(--text-primary)] active:scale-95 disabled:pointer-events-none disabled:opacity-30"
                     aria-label="Add video"
                     title="Video"
                   >
@@ -634,8 +636,8 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       setShowEmojiPicker(!showEmojiPicker);
                     }}
                     className={cn(
-                      'flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/[0.06] hover:text-white active:scale-95',
-                      showEmojiPicker ? 'bg-[#d6a83f]/15 text-[#d6a83f]' : 'text-[#c8c8cc]'
+                      'flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/[0.06] hover:text-[var(--text-primary)] active:scale-95',
+                      showEmojiPicker ? 'bg-[var(--active-soft)] text-[var(--vanta-composer-accent-ink)]' : 'text-[var(--text-secondary)]'
                     )}
                     aria-label="Add emoji"
                     title="Emoji"
@@ -644,7 +646,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                   </button>
                 </div>
 
-                {!isStory && <CharacterCounter className="ml-auto shrink-0 whitespace-nowrap" current={content.length} max={MAX_CHARS} />}
+                {!isStory && <CharacterCounter id={counterId} className="ml-auto shrink-0 whitespace-nowrap" current={content.length} max={MAX_CHARS} />}
               </div>
             </footer>
             {!isStory && showReplyAudience && (
