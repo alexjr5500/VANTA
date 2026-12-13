@@ -61,7 +61,7 @@ export default function StatusGallerySheet({
         <section className="flex items-center justify-center py-3" aria-label="Status type">
           <button type="button" onClick={onText} disabled={!onText} className="flex flex-col items-center gap-1.5 text-white/90 disabled:opacity-40">
             <span className="grid h-[48px] w-[48px] place-items-center rounded-full bg-[#2a3034]"><Pencil size={19} /></span>
-            <span className="text-xs font-light">Text</span>
+            <span className="text-sm font-medium">Text</span>
           </button>
         </section>
 
@@ -69,7 +69,7 @@ export default function StatusGallerySheet({
           <button type="button" onClick={onGallery} disabled={busy} className="flex min-h-11 items-center gap-2 text-[19px] font-light text-white/80 transition hover:text-white" aria-label="Open device recent photos and videos">
             Recents <ChevronDown size={18} fill="currentColor" />
           </button>
-          <span className="text-[11px] text-white/55" aria-live="polite">{count} / {limit} selected</span>
+          <span className="text-[13px] font-medium tabular-nums text-white/80" aria-live="polite">{count} / {limit} selected</span>
         </div>
 
         <section className="grid grid-cols-3 gap-[3px]" aria-label="Recent and selected Status photos and videos">
@@ -128,7 +128,7 @@ export default function StatusGallerySheet({
 
         </section>
 
-        {preparing && !pickingRecentId && <p role="status" className="px-5 py-3 text-center text-xs text-white/60">Preparing selected media…</p>}
+        {preparing && !pickingRecentId && <p role="status" className="px-5 py-3 text-center text-sm text-white/75">Preparing selected media…</p>}
         {error && <p role="alert" className="px-5 pt-4 text-center text-xs leading-5 text-[#ff9b9b]">{error}</p>}
 
         {nativeGalleryStatus === 'permission' && onGrantGallery && (
@@ -139,7 +139,7 @@ export default function StatusGallerySheet({
           </div>
         )}
         {nativeGalleryStatus === 'loading' && (
-          <p role="status" className="px-5 py-3 text-center text-xs text-white/50">Loading recent photos…</p>
+          <p role="status" className="px-5 py-3 text-center text-sm text-white/75">Loading recent photos…</p>
         )}
       </div>
 
