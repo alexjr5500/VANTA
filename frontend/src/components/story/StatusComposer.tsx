@@ -9,6 +9,8 @@ import { publishTextStory } from '@/lib/storyApi';
 import { notifyStoryFeedChanged } from '@/lib/storyEvents';
 import { MentionSuggestions, useMentionSuggestions } from '@/components/social/MentionSuggestions';
 import { MentionTextarea } from '@/components/social/MentionTextarea';
+import { useStatusTextInput } from '@/lib/useStatusTextInput';
+import { statusTextFits } from '@/lib/composerTextEditing';
 import { useInitialComposerFocus } from '@/lib/composerFocus';
 import {
   STATUS_MAX_CHARS,
@@ -35,7 +37,8 @@ export default function StatusComposer({ onBack, onClose }: StatusComposerProps)
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const mentions = useMentionSuggestions({ value: text, onChange: value => setText(normalizeStatusEditorValue(value)), token, inputRef: textareaRef });
+  const input = useStatusTextInput(text, setText);
+  const mentions = useMentionSuggestions({ value: text, onChange: setText, token, inputRef: textareaRef, composing: input.composing, canApply: statusTextFits });
   const counts = useMemo(() => statusCounts(text), [text]);
   const limitReached = counts.chars >= STATUS_MAX_CHARS || counts.lines >= STATUS_MAX_LINES;
 
@@ -56,7 +59,7 @@ export default function StatusComposer({ onBack, onClose }: StatusComposerProps)
 
   const publish = useCallback(async () => {
     const normalized = normalizeStatusEditorValue(text);
-    if (!normalized.trim() || !token || publishing) return;
+    if (!normalized.trim() || !token || publishing || input.composing || !statusTextFits(text)) return;
     setPublishing(true);
     setError('');
     try {
@@ -82,7 +85,7 @@ export default function StatusComposer({ onBack, onClose }: StatusComposerProps)
     } finally {
       setPublishing(false);
     }
-  }, [publishing, text, token, onClose, toast]);
+  }, [publishing, text, token, onClose, toast, input.composing]);
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#050506]">
@@ -114,17 +117,18 @@ export default function StatusComposer({ onBack, onClose }: StatusComposerProps)
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-6">
         <div className="flex min-h-0 flex-1 flex-col">
           <MentionTextarea
+            nativeText
             ref={textareaRef}
             value={text}
-            onChange={event => { setText(normalizeStatusEditorValue(event.target.value)); mentions.syncCaret(event.currentTarget); }}
+            onChange={event => { if (input.onChange(event)) mentions.syncCaret(event.currentTarget); }}
+            onCompositionStart={input.onCompositionStart}
+            onCompositionEnd={event => { input.onCompositionEnd(event); mentions.syncCaret(event.currentTarget); }}
+            autoCapitalize="sentences"
+            autoCorrect="on"
+            spellCheck
             onClick={event => mentions.syncCaret(event.currentTarget)}
             onKeyUp={event => mentions.syncCaret(event.currentTarget)}
             onKeyDown={event => { mentions.onKeyDown(event); }}
-            onPaste={event => {
-              event.preventDefault();
-              const pasted = event.clipboardData?.getData('text/plain') || '';
-              setText(previous => normalizeStatusEditorValue(previous + pasted));
-            }}
             placeholder="Share what's on your mind…"
             aria-label="Write your Status"
             className="min-h-0 w-full resize-none bg-transparent text-[26px] leading-snug text-white outline-none placeholder:text-white/25"
@@ -162,7 +166,7 @@ export default function StatusComposer({ onBack, onClose }: StatusComposerProps)
         <button
           type="button"
           onClick={() => void publish()}
-          disabled={!text.trim() || publishing}
+          disabled={!text.trim() || publishing || input.composing || !statusTextFits(text)}
           aria-label="Publish Status"
           className="flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#c9a227] text-[15px] font-bold text-black transition hover:bg-[#dfbd55] active:scale-[0.99] disabled:opacity-30"
         >
