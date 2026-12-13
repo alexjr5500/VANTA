@@ -192,7 +192,7 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
           role="dialog"
           aria-modal="true"
           aria-label="Create a Story or Status"
-          className="fixed inset-0 z-[55] bg-[#050506] text-white"
+          className="vanta-creation-viewport fixed inset-x-0 z-[55] overflow-hidden bg-[#050506] text-white"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -216,7 +216,7 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
             {mode === 'text' && (
               <motion.div
                 key="text"
-                className="fixed inset-0"
+                className="absolute inset-0 min-h-0"
                 initial={{ opacity: 0, y: 24 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 24 }}
@@ -234,7 +234,7 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
             {mode === 'status' && (
               <motion.div
                 key="status"
-                className="fixed inset-0"
+                className="absolute inset-0 min-h-0"
                 initial={{ opacity: 0, y: 24 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 24 }}
@@ -247,7 +247,7 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
             {mode === 'media' && (
               <motion.div
                 key="media"
-                className="fixed inset-0"
+                className="absolute inset-0 min-h-0"
                 initial={{ opacity: 0, y: 24 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 24 }}
@@ -294,7 +294,7 @@ function Menu({
   return (
     <div className="flex h-full flex-col overflow-y-auto scrollbar-hide bg-[#050506]">
       {/* Header — compact: close, title, verified/quota pill */}
-      <header className="flex shrink-0 items-center justify-between px-4 pb-1 pt-[max(var(--vanta-edge-safe-top,env(safe-area-inset-top,0px)),10px)]">
+      <header className="flex shrink-0 items-center justify-between px-4 pb-1 pt-[max(var(--vanta-creation-safe-top),10px)]">
         <button
           type="button"
           onClick={onClose}
@@ -336,7 +336,7 @@ function Menu({
         </div>
       </section>
 {/* Choose Your Media */}
-      <section className="min-h-0 flex-1 px-5 pt-3" aria-label="Choose your media">
+      <section className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-3" aria-label="Choose your media">
         <div className="mb-1 flex items-center gap-2">
           <span className="grid h-6 w-6 place-items-center rounded-lg bg-[#c9a227]/14 text-[#dfbd55]">
             <Sparkles size={13} />
@@ -394,7 +394,7 @@ function Menu({
       {/* Next CTA — gold only when a choice is active */}
       <footer
         className="shrink-0 border-t border-white/[0.07] bg-[#0b0b0e]/95 px-4 pt-3"
-        style={{ paddingBottom: 'calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom,0px)) + var(--vanta-kb, 0px) + 16px)' }}
+        style={{ paddingBottom: 'calc(var(--vanta-creation-safe-bottom) + 16px)' }}
       >
         <button
           type="button"
