@@ -4893,3 +4893,23 @@ html.vanta-native-android:not(.vanta-native-global-edge) .vanta-creation-viewpor
   --vanta-creation-safe-top: 0px;
   --vanta-creation-safe-bottom: 0px;
 }
+
+/* Composer-only readable ink; brand button fills and published artwork stay unchanged. */
+.vanta-post-polish {
+  --vanta-composer-accent-ink: #dfbd55;
+  --vanta-composer-danger-ink: #ff9b9b;
+}
+html.light .vanta-post-polish {
+  --vanta-composer-accent-ink: #75570a;
+  --vanta-composer-danger-ink: #922b35;
+}
+.vanta-post-polish button:focus-visible,
+.vanta-status-polish button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.vanta-post-polish textarea:focus-visible,
+.vanta-status-polish textarea:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
