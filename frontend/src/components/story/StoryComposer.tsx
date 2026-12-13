@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   BadgeCheck,
   Camera,
@@ -113,7 +113,7 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
   const [mode, setMode] = useState<StoryComposerMode>('media');
   const [mediaSource, setMediaSource] = useState<MediaStorySource>('gallery-mixed');
   const [usage, setUsage] = useState<StoryUsage | null>(null);
-  const wasOpenRef = useRef(false);
+  const reducedMotion = useReducedMotion();
   const [mediaSession, setMediaSession] = useState(0);
 
   // Enter the in-app Status gallery first. The secure Android photo picker
@@ -142,27 +142,36 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
     return () => setStoryComposerOpener(null);
   }, []);
 
-  // Fresh landing page every time the composer opens.
+  // Reset the closed session, not the first open frame. This preserves an
+  // explicit open command and avoids mounting the wrong editor first.
   useEffect(() => {
     if (!open) {
-      wasOpenRef.current = false;
-      return;
+      setMode('media');
+      setMediaSource('gallery-mixed');
+      setUsage(null);
     }
-    if (wasOpenRef.current) return;
-    wasOpenRef.current = true;
-    // Open the device media picker on the very first frame of the Story flow.
-    // Text remains available as a direct shortcut inside the media surface.
-    setMode('media');
-    setMediaSource('gallery-mixed');
-    setUsage(null);
-    if (token) {
-      void fetchStatusUsage(token)
-        .then((data) => {
-          if (typeof data?.used === 'number' && typeof data?.limit === 'number') setUsage(data);
-        })
-        .catch(() => undefined);
-    }
-  }, [open, token]);
+  }, [open]);
+
+  // Only the optional menu needs its own quota badge. The media editor
+  // independently reads quota for its selection and publishing controls.
+  useEffect(() => {
+    if (!open || mode !== 'menu' || !token || user?.verified) return;
+    let live = true;
+    void fetchStatusUsage(token).then(data => {
+      if (live && typeof data?.used === 'number' && typeof data?.limit === 'number') setUsage(data);
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [open, mode, token, user?.verified]);
+
+  // Warm only the text chunk after the user has opened Status. No device
+  // gallery access, permission prompts or network API calls are prefetched.
+  useEffect(() => {
+    if (!open || mode !== 'media') return;
+    const timer = window.setTimeout(() => {
+      void import('@/components/story/TextStoryEditor').catch(() => undefined);
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [open, mode]);
 
   // Lock scroll while the composer is open.
   useEffect(() => {
@@ -187,11 +196,9 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
   }, [open, onClose]);
 
   const handleClose = () => {
-    setMode('menu');
     onClose();
   };
 
-  const closed = !open;
   return (
     <>
     <AnimatePresence>
@@ -204,7 +211,7 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
+          transition={{ duration: reducedMotion ? 0 : 0.12 }}
         >
           {mode === 'menu' && (
             <Menu
@@ -220,15 +227,14 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
             />
           )}
 
-          <AnimatePresence mode="wait">
+          <>
             {mode === 'text' && (
               <motion.div
                 key="text"
                 className="absolute inset-0 min-h-0"
-                initial={{ opacity: 0, y: 24 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 24 }}
-                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                initial={false}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0 }}
               >
                 <StoryComposerTextStory
                   onBack={() => setMode('media')}
@@ -243,10 +249,9 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
               <motion.div
                 key="status"
                 className="absolute inset-0 min-h-0"
-                initial={{ opacity: 0, y: 24 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 24 }}
-                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                initial={false}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0 }}
               >
                 <StatusComposer onBack={() => setMode('menu')} onClose={handleClose} />
               </motion.div>
@@ -256,10 +261,9 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
               <motion.div
                 key="media"
                 className="absolute inset-0 min-h-0"
-                initial={{ opacity: 0, y: 24 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 24 }}
-                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                initial={false}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0 }}
               >
                 <StoryMediaEditor
                   key={mediaSession}
@@ -270,9 +274,7 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
                 />
               </motion.div>
             )}
-          </AnimatePresence>
-
-          {closed && null}
+          </>
         </motion.div>
       )}
     </AnimatePresence>
