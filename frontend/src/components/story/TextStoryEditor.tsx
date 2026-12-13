@@ -79,7 +79,7 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
       style={{ background: selectedBackground.css }}
       data-testid="text-story-editor"
     >
-      <header className="z-10 flex h-[82px] shrink-0 items-start justify-between px-5 pt-5">
+      <header className="z-10 flex min-h-[82px] shrink-0 items-start justify-between px-5 pt-[max(20px,var(--vanta-creation-safe-top))]">
         <button
           type="button"
           onClick={onBack || onClose}
@@ -111,7 +111,7 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
       </header>
 
       {showPalette && (
-        <div className="absolute left-4 right-4 top-[88px] z-20 flex gap-3 overflow-x-auto rounded-2xl bg-black/60 p-3 backdrop-blur-md scrollbar-hide" role="group" aria-label="Status backgrounds">
+        <div className="absolute left-4 right-4 top-[max(88px,calc(var(--vanta-creation-safe-top)+54px))] z-20 flex gap-3 overflow-x-auto rounded-2xl bg-black/60 p-3 backdrop-blur-md scrollbar-hide" role="group" aria-label="Status backgrounds">
           {STORY_BACKGROUNDS.map((option) => (
             <button
               key={option.id}
@@ -127,7 +127,7 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
         </div>
       )}
 
-      <main className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 pb-5">
+      <main className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto overscroll-contain px-6 pb-5 [justify-content:safe_center]">
         <MentionTextarea
           ref={textareaRef}
           surfaceClassName="w-full max-w-[620px] flex-none"
@@ -164,7 +164,7 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
         )}
       </main>
 
-      <nav className="z-10 grid h-[76px] shrink-0 grid-cols-4 items-center bg-[#0b1115] px-3" aria-label="Status creation type">
+      <nav className="z-10 grid min-h-[calc(76px+var(--vanta-creation-safe-bottom))] shrink-0 grid-cols-4 items-center bg-[#0b1115] px-3 pb-[var(--vanta-creation-safe-bottom)]" aria-label="Status creation type">
         <button type="button" onClick={onVideo} disabled={!onVideo} className="flex h-11 items-center justify-center gap-1 text-[15px] text-white/85 disabled:opacity-40"><Video size={16} className="hidden sm:block" />Video</button>
         <button type="button" onClick={onPhoto} disabled={!onPhoto} className="flex h-11 items-center justify-center gap-1 text-[15px] text-white/85 disabled:opacity-40"><Camera size={16} className="hidden sm:block" />Photo</button>
         <span aria-current="page" className="flex h-11 items-center justify-center gap-1 rounded-full bg-white/[0.12] text-[15px] text-white"><Type size={16} className="hidden sm:block" />Text</span>
