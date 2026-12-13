@@ -448,6 +448,7 @@ useEffect(() => {
   }, [addFiles, initialFiles]);
 
   const openGalleryPicker = useCallback(() => {
+    if (addingRef.current || recentPickLockedRef.current) return;
     galleryInputRef.current?.click();
   }, []);
   const openCameraPhoto = useCallback(() => {
@@ -723,7 +724,7 @@ useEffect(() => {
           <button
             type="button"
             onClick={openGalleryPicker}
-            disabled={items.length >= capacity}
+            disabled={adding || items.length >= capacity}
             aria-label="Add more photos or videos"
             className={cn(
               'flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-dashed',
@@ -785,7 +786,7 @@ useEffect(() => {
           style={{ paddingBottom: 'max(6px, var(--vanta-creation-safe-bottom))' }}>
 
           <button type="button" onClick={publish}
-            disabled={items.length === 0 || atQuota || captionInput.composing || !statusTextFits(caption)}
+            disabled={adding || Boolean(pickingRecentId) || items.length === 0 || atQuota || captionInput.composing || !statusTextFits(caption)}
             aria-label="Post Status"
             className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black transition hover:bg-[#dfbd55] active:scale-95 disabled:opacity-35">
             <Send size={21} fill="currentColor" />
