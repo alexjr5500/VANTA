@@ -17,6 +17,8 @@ import { useToast } from '@/components/ui/Toast';
 import { createStoryDraft, failStoryMedia, fetchStatusUsage, type StoryUsage } from '@/lib/storyApi';
 import { MentionSuggestions, useMentionSuggestions } from '@/components/social/MentionSuggestions';
 import { MentionTextarea } from '@/components/social/MentionTextarea';
+import { useStatusTextInput } from '@/lib/useStatusTextInput';
+import { statusTextFits } from '@/lib/composerTextEditing';
 import {
   requestWithUploadAuth,
   startUpload,
@@ -219,7 +221,8 @@ export default function StoryMediaEditor({ source, initialFiles, onBack, onText,
   const appliedInitialFilesRef = useRef(false);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const captionRef = useRef<HTMLTextAreaElement | null>(null);
-  const captionMentions = useMentionSuggestions({ value: caption, onChange: value => setCaption(normalizeStatusEditorValue(value)), token, inputRef: captionRef });
+  const captionInput = useStatusTextInput(caption, setCaption);
+  const captionMentions = useMentionSuggestions({ value: caption, onChange: setCaption, token, inputRef: captionRef, composing: captionInput.composing, canApply: statusTextFits });
   const cameraPhotoRef = useRef<HTMLInputElement | null>(null);
   const cameraVideoRef = useRef<HTMLInputElement | null>(null);
 useEffect(() => {
@@ -672,17 +675,18 @@ useEffect(() => {
             <div className="flex min-h-9 items-center gap-1.5 rounded-full border border-white/[0.06] bg-[var(--surface)] px-2.5 py-0.5">
               <button type="button"  onClick={openGalleryPicker} aria-label="Add more media" className="shrink-0 text-[#dfbd55]"><ImageIcon size={18} /></button>
               <MentionTextarea
+                nativeText
                 ref={captionRef}
                 value={caption}
-                onChange={(event) => { setCaption(normalizeStatusEditorValue(event.target.value)); captionMentions.syncCaret(event.currentTarget); }}
+                onChange={event => { if (captionInput.onChange(event)) captionMentions.syncCaret(event.currentTarget); }}
+                onCompositionStart={captionInput.onCompositionStart}
+                onCompositionEnd={event => { captionInput.onCompositionEnd(event); captionMentions.syncCaret(event.currentTarget); }}
+                autoCapitalize="sentences"
+                autoCorrect="on"
+                spellCheck
                 onClick={event => captionMentions.syncCaret(event.currentTarget)}
                 onKeyUp={event => captionMentions.syncCaret(event.currentTarget)}
                 onKeyDown={event => { captionMentions.onKeyDown(event); }}
-                onPaste={(event) => {
-                  event.preventDefault();
-                  const pasted = event.clipboardData?.getData('text/plain') || '';
-                  setCaption((previous) => normalizeStatusEditorValue(previous + pasted));
-                }}
                 placeholder="Add a caption…"
                 aria-label="Status caption"
                 rows={1}
