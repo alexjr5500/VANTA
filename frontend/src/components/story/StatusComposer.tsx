@@ -9,6 +9,7 @@ import { publishTextStory } from '@/lib/storyApi';
 import { notifyStoryFeedChanged } from '@/lib/storyEvents';
 import { MentionSuggestions, useMentionSuggestions } from '@/components/social/MentionSuggestions';
 import { MentionTextarea } from '@/components/social/MentionTextarea';
+import { useInitialComposerFocus } from '@/lib/composerFocus';
 import {
   STATUS_MAX_CHARS,
   STATUS_MAX_LINES,
@@ -38,11 +39,12 @@ export default function StatusComposer({ onBack, onClose }: StatusComposerProps)
   const counts = useMemo(() => statusCounts(text), [text]);
   const limitReached = counts.chars >= STATUS_MAX_CHARS || counts.lines >= STATUS_MAX_LINES;
 
-  // Auto-grow + focus on mount.
+  useInitialComposerFocus(textareaRef, true);
+
+  // Auto-grow without changing focus.
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
-    el.focus();
     const adjust = () => {
       el.style.height = 'auto';
       el.style.height = `${Math.min(el.scrollHeight, 320)}px`;
