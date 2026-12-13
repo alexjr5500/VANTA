@@ -7,10 +7,12 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
 import { publishTextStory } from '@/lib/storyApi';
 import { notifyStoryFeedChanged } from '@/lib/storyEvents';
-import { STATUS_MAX_CHARS, STATUS_MAX_LINES, normalizeStatusEditorValue, statusCounts } from '@/lib/statusLimits';
+import { STATUS_MAX_CHARS, STATUS_MAX_LINES, statusCounts } from '@/lib/statusLimits';
 import { DEFAULT_TEXT_STYLE, STORY_BACKGROUNDS, STORY_FONTS, backgroundById, fontById } from '@/components/story/storyPresets';
 import { MentionSuggestions, useMentionSuggestions } from '@/components/social/MentionSuggestions';
 import { MentionTextarea } from '@/components/social/MentionTextarea';
+import { useStatusTextInput } from '@/lib/useStatusTextInput';
+import { statusTextFits } from '@/lib/composerTextEditing';
 import { preserveComposerFocus } from '@/lib/composerFocus';
 
 export interface TextStoryEditorProps {
@@ -39,13 +41,15 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
   const counts = useMemo(() => statusCounts(text), [text]);
   const selectedBackground = useMemo(() => backgroundById(background), [background]);
   const selectedFont = useMemo(() => fontById(fontId), [fontId]);
-  const canPublish = Boolean(token && text.trim() && !counts.overChars && !counts.overLines && !publishing);
 
   const changeText = (value: string) => {
-    setText(normalizeStatusEditorValue(value));
+    setText(value);
     setError('');
   };
-  const mentions = useMentionSuggestions({ value: text, onChange: changeText, token, inputRef: textareaRef });
+  const input = useStatusTextInput(text, changeText);
+  const mentions = useMentionSuggestions({ value: text, onChange: changeText, token, inputRef: textareaRef, composing: input.composing, canApply: statusTextFits });
+
+  const canPublish = Boolean(token && text.trim() && !counts.overChars && !counts.overLines && !publishing && !input.composing);
 
   const cycleFont = () => {
     const current = STORY_FONTS.findIndex((entry) => entry.id === fontId);
@@ -133,18 +137,23 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
 
       <main className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto overscroll-contain px-6 pb-5 [justify-content:safe_center]">
         <MentionTextarea
+          nativeText
           ref={textareaRef}
           surfaceClassName="w-full max-w-[620px] flex-none"
           mirrorTextColor={selectedBackground.ink}
           value={text}
-          onChange={(event) => { changeText(event.target.value); mentions.syncCaret(event.currentTarget); }}
+          onChange={event => { if (input.onChange(event)) mentions.syncCaret(event.currentTarget); }}
+          onCompositionStart={input.onCompositionStart}
+          onCompositionEnd={event => { input.onCompositionEnd(event); mentions.syncCaret(event.currentTarget); }}
           onClick={event => mentions.syncCaret(event.currentTarget)}
           onKeyUp={event => mentions.syncCaret(event.currentTarget)}
           onKeyDown={event => { mentions.onKeyDown(event); }}
           placeholder="Type a status"
           aria-label="Write text Status"
           rows={3}
-          maxLength={STATUS_MAX_CHARS}
+          autoCapitalize="sentences"
+          autoCorrect="on"
+          spellCheck
           className="max-h-full min-h-[132px] w-full max-w-[620px] resize-none overflow-y-auto border-0 bg-transparent text-center text-[clamp(28px,7vw,46px)] font-light leading-snug outline-none placeholder:opacity-30 placeholder:text-current"
           style={{ color: selectedBackground.ink, fontFamily: selectedFont.css, letterSpacing: `${selectedFont.letterSpacing}em`, lineHeight: selectedFont.lineHeight }}
         />
