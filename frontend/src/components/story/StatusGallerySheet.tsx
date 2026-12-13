@@ -1,4 +1,5 @@
 'use client';
+import { cn } from '@/lib/utils';
 
 import React from 'react';
 import { ArrowRight, ChevronDown, Film, Image as ImageIcon, Pencil, Plus, X } from 'lucide-react';
@@ -52,7 +53,7 @@ export default function StatusGallerySheet({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[#121719]">
-      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-hide">
+      <div className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-hide", count === 0 && "pb-[var(--vanta-creation-safe-bottom)]")}>
         <section className="flex items-center justify-center py-3" aria-label="Status type">
           <button type="button" onClick={onText} disabled={!onText} className="flex flex-col items-center gap-1.5 text-white/90 disabled:opacity-40">
             <span className="grid h-[48px] w-[48px] place-items-center rounded-full bg-[#2a3034]"><Pencil size={19} /></span>
@@ -138,7 +139,7 @@ export default function StatusGallerySheet({
       </div>
 
       {count > 0 && (
-        <footer className="vanta-status-action-footer mt-auto shrink-0 border-t border-white/[0.07] bg-[#0b0b0e]/95 px-3 pt-1" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+        <footer className="mt-auto shrink-0 border-t border-white/[0.07] bg-[#0b0b0e]/95 px-3 pt-1" style={{ paddingBottom: 'var(--vanta-creation-safe-bottom)' }}>
           <button type="button" onClick={onNext} className="flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#c9a227] text-[15px] font-bold text-black transition hover:bg-[#dfbd55] active:scale-[0.99]" aria-label={`Preview ${count} selected Status items`}>
             Next ({count}) <ArrowRight size={19} />
           </button>
