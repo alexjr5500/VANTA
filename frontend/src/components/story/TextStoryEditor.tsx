@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useId, useMemo, useRef, useState } from 'react';
 import { Camera, Loader2, Mic, Palette, Type, Video, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
@@ -38,6 +38,7 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const counterId = useId();
   const counts = useMemo(() => statusCounts(text), [text]);
   const selectedBackground = useMemo(() => backgroundById(background), [background]);
   const selectedFont = useMemo(() => fontById(fontId), [fontId]);
@@ -80,7 +81,7 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
 
   return (
     <div
-      className="relative flex h-full min-h-0 w-full flex-col overflow-hidden text-white"
+      className="vanta-status-polish relative flex h-full min-h-0 w-full flex-col overflow-hidden text-white"
       style={{ background: selectedBackground.css }}
       data-testid="text-story-editor"
     >
@@ -89,7 +90,7 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
           type="button"
           onClick={onBack || onClose}
           aria-label="Close text Status"
-          className="grid h-12 w-12 place-items-center rounded-full bg-black/20 text-white hover:bg-black/30"
+          className="grid h-12 w-12 place-items-center rounded-full bg-black/75 text-white hover:bg-black/90"
         >
           <X size={29} />
         </button>
@@ -100,7 +101,7 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
             onClick={cycleFont}
             aria-label="Change Status font"
             title={`Font: ${selectedFont.label}`}
-            className="grid h-12 w-12 place-items-center rounded-full bg-black/20 text-[20px] font-medium text-white hover:bg-black/30"
+            className="grid h-12 w-12 place-items-center rounded-full bg-black/75 text-[20px] font-semibold text-white hover:bg-black/90"
           >
             Aa
           </button>
@@ -110,7 +111,7 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
             onClick={() => setShowPalette((current) => !current)}
             aria-label="Choose Status background"
             aria-expanded={showPalette}
-            className="grid h-12 w-12 place-items-center rounded-full bg-black/20 text-white hover:bg-black/30"
+            className="grid h-12 w-12 place-items-center rounded-full bg-black/75 text-white hover:bg-black/90"
           >
             <Palette size={24} />
           </button>
@@ -150,38 +151,37 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
           onKeyDown={event => { mentions.onKeyDown(event); }}
           placeholder="Type a status"
           aria-label="Write text Status"
+          aria-describedby={counterId}
           rows={3}
           autoCapitalize="sentences"
           autoCorrect="on"
           spellCheck
-          className="max-h-full min-h-[132px] w-full max-w-[620px] resize-none overflow-y-auto border-0 bg-transparent text-center text-[clamp(28px,7vw,46px)] font-light leading-snug outline-none placeholder:opacity-30 placeholder:text-current"
-          style={{ color: selectedBackground.ink, fontFamily: selectedFont.css, letterSpacing: `${selectedFont.letterSpacing}em`, lineHeight: selectedFont.lineHeight }}
+          className="max-h-full min-h-[132px] w-full max-w-[620px] resize-none overflow-y-auto border-0 bg-transparent text-center text-[clamp(28px,7vw,46px)] font-normal leading-snug outline-none placeholder:opacity-90 placeholder:text-current"
+          style={{ color: selectedBackground.ink, fontFamily: selectedFont.css, letterSpacing: `${selectedFont.letterSpacing}em`, lineHeight: Math.max(1.2, selectedFont.lineHeight), fontWeight: fontId === 'display' ? 600 : 400 }}
         />
         <MentionSuggestions mention={mentions} className="mt-2 max-w-[620px] rounded-xl" />
-        {(text.length > 0 || error) && (
-          <div className="mt-4 flex w-full max-w-[440px] flex-col items-center gap-2">
-            <span className="text-xs tabular-nums opacity-65" style={{ color: selectedBackground.ink }}>
-              {counts.chars}/{STATUS_MAX_CHARS} · {counts.lines}/{STATUS_MAX_LINES} lines
+        <div className="mt-3 flex w-full max-w-[440px] flex-col items-center gap-2.5">
+            <span id={counterId} className="text-[13px] font-medium leading-5 tabular-nums text-center" style={{ color: selectedBackground.ink }}>
+              {counts.chars} / {STATUS_MAX_CHARS} characters · {counts.lines} / {STATUS_MAX_LINES} lines
             </span>
-            {error && <p role="alert" className="rounded-lg bg-black/50 px-3 py-2 text-center text-xs text-red-200">{error}</p>}
-            <button
+            {error && <p role="alert" className="rounded-lg bg-black/75 px-3 py-2 text-center text-sm text-red-200">{error}</p>}
+            {(text.length > 0 || error) && <button
               type="button"
               disabled={!canPublish}
               onClick={() => void handlePublish()}
-              className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#dfbd55] px-7 text-sm font-semibold text-[#101112] shadow-lg disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#dfbd55] px-7 text-sm font-semibold text-[#101112] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {publishing && <Loader2 size={16} className="animate-spin" />}
               {publishing ? 'Posting…' : 'Post status'}
-            </button>
+            </button>}
           </div>
-        )}
       </main>
 
       <nav className="z-10 grid min-h-[calc(76px+var(--vanta-creation-safe-bottom))] shrink-0 grid-cols-4 items-center bg-[#0b1115] px-3 pb-[var(--vanta-creation-safe-bottom)]" aria-label="Status creation type">
-        <button type="button" onClick={onVideo} disabled={!onVideo} className="flex h-11 items-center justify-center gap-1 text-[15px] text-white/85 disabled:opacity-40"><Video size={16} className="hidden sm:block" />Video</button>
-        <button type="button" onClick={onPhoto} disabled={!onPhoto} className="flex h-11 items-center justify-center gap-1 text-[15px] text-white/85 disabled:opacity-40"><Camera size={16} className="hidden sm:block" />Photo</button>
-        <span aria-current="page" className="flex h-11 items-center justify-center gap-1 rounded-full bg-white/[0.12] text-[15px] text-white"><Type size={16} className="hidden sm:block" />Text</span>
-        <button type="button" disabled title="Voice Status is not yet supported" aria-label="Voice Status is not yet supported" className="flex h-11 items-center justify-center gap-1 text-[15px] text-white/35"><Mic size={16} className="hidden sm:block" />Voice</button>
+        <button type="button" onClick={onVideo} disabled={!onVideo} className="flex h-11 items-center justify-center gap-1 text-[15px] font-medium text-white/90 disabled:opacity-50"><Video size={16} className="hidden sm:block" />Video</button>
+        <button type="button" onClick={onPhoto} disabled={!onPhoto} className="flex h-11 items-center justify-center gap-1 text-[15px] font-medium text-white/90 disabled:opacity-50"><Camera size={16} className="hidden sm:block" />Photo</button>
+        <span aria-current="page" className="flex h-11 items-center justify-center gap-1 rounded-full bg-white/[0.12] text-[15px] font-semibold text-white"><Type size={16} className="hidden sm:block" />Text</span>
+        <button type="button" disabled title="Voice Status is not yet supported" aria-label="Voice Status is not yet supported" className="flex h-11 items-center justify-center gap-1 text-[15px] font-medium text-white/55"><Mic size={16} className="hidden sm:block" />Voice</button>
       </nav>
     </div>
   );
