@@ -22,6 +22,7 @@ import ReplyAudienceSheet from './ReplyAudienceSheet';
 import { REPLY_AUDIENCE_LABELS, isReplyAudience, type ReplyAudience } from '@/lib/replyAudience';
 import ComposerSuggestions, { useComposerSuggestions } from './ComposerSuggestions';
 import { MentionTextarea } from '@/components/social/MentionTextarea';
+import { replaceTextSelection } from '@/lib/composerTextEditing';
 import { dismissComposerKeyboard, preserveComposerFocus, useInitialComposerFocus } from '@/lib/composerFocus';
 
 const MAX_CHARS = 5000;
@@ -188,7 +189,15 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   }, [hasContent]);
 
   const handleEmojiSelect = useCallback((emoji: string) => {
-    setContent((prev) => prev + emoji);
+    const field = textareaRef.current;
+    if (field) {
+      const next = replaceTextSelection(field.value, field.selectionStart, field.selectionEnd, emoji, MAX_CHARS + 100);
+      field.value = next.value;
+      field.setSelectionRange(next.caret, next.caret);
+      setContent(next.value);
+    } else {
+      setContent(prev => replaceTextSelection(prev, prev.length, prev.length, emoji, MAX_CHARS + 100).value);
+    }
     setShowEmojiPicker(false);
     // Leave a deliberately dismissed keyboard closed.
   }, []);
@@ -269,11 +278,6 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   const handleTextareaInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setContent(e.target.value);
     suggestions.sync(e.target);
-    // Auto-resize
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
-    }
   };
 
   return (
@@ -357,6 +361,10 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                 {/* Post text - borderless, auto-growing, keyboard friendly */}
                 {!isStory && (
                   <MentionTextarea
+                    nativeText
+                    autoCapitalize="sentences"
+                    autoCorrect="on"
+                    spellCheck
                     ref={textareaRef}
                     value={content}
                     onChange={handleTextareaInput}
