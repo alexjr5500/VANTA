@@ -1,5 +1,5 @@
 export const SECTION_OPTIONS = {
-  timeline: [{value:'latest',label:'Latest'}],
+  timeline: [{value:'latest',label:'Latest'},{value:'forYou',label:'For you'},{value:'following',label:'Following'}],
   explore: [{value:'forYou',label:'For you'},{value:'trending',label:'Trending'},{value:'homes',label:'VANTA Homes'},{value:'creators',label:'Creators'},{value:'reels',label:'Reels'},{value:'live',label:'Live'},{value:'communities',label:'Communities'}],
   live: [{value:'forYou',label:'For you'},{value:'following',label:'Following'},{value:'popular',label:'Popular'}],
 } as const;
