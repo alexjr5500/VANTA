@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import type { MediaStorySource } from '@/components/story/StoryMediaEditor';
 import { fetchStatusUsage, type StoryUsage } from '@/lib/storyApi';
+import { dismissComposerKeyboard } from '@/lib/composerFocus';
 
 // Keep global open-command registration in the eager shell. Only editor
 // code is deferred; the native picker remains a deliberate in-editor tap.
@@ -169,12 +170,19 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      if (!dismissComposerKeyboard()) onClose();
+    };
+    const onNativeBack = (event: Event) => {
+      if (!event.defaultPrevented && dismissComposerKeyboard()) event.preventDefault();
     };
     window.addEventListener('keydown', onKey);
+    window.addEventListener('vanta-native-back', onNativeBack, true);
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('vanta-native-back', onNativeBack, true);
     };
   }, [open, onClose]);
 
