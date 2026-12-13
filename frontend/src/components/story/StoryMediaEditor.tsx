@@ -762,7 +762,7 @@ useEffect(() => {
                 rows={1}
                 
                 surfaceClassName="flex items-center"
-                className="block h-8 min-h-0 max-h-8 flex-1 resize-none overflow-y-auto border-0 bg-transparent p-0 py-1.5 text-[14px] leading-5 text-white outline-none placeholder:text-white/45"
+                className="block h-8 min-h-0 max-h-8 flex-1 resize-none overflow-y-auto border-0 bg-transparent p-0 py-1.5 text-[15px] leading-5 text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)] placeholder:opacity-100"
               />
 
             </div>
