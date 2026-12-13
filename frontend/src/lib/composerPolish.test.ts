@@ -51,4 +51,10 @@ describe('composer readability', () => {
     expect(css).toContain('--vanta-composer-accent-ink: #75570a');
     expect(css).toContain('.vanta-status-polish button:focus-visible');
   });
+  it('removes writing-field focus boxes without removing button or forced-color focus indicators', () => {
+    const css = read('src/app/globals.css');
+    expect(css).toMatch(/\.vanta-post-polish textarea:focus,\s*\.vanta-status-polish textarea:focus\s*\{\s*outline: none;\s*box-shadow: none;\s*\}/);
+    expect(css).toMatch(/\.vanta-post-polish button:focus-visible,\s*\.vanta-status-polish button:focus-visible\s*\{\s*outline: 2px solid currentColor;/);
+    expect(css).toMatch(/@media \(forced-colors: active\)\s*\{\s*\.vanta-post-polish textarea:focus-visible,\s*\.vanta-status-polish textarea:focus-visible\s*\{\s*outline: 2px solid Highlight;/);
+  });
 });
