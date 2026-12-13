@@ -4908,8 +4908,16 @@ html.light .vanta-post-polish {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
-.vanta-post-polish textarea:focus-visible,
-.vanta-status-polish textarea:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -2px;
+/* Native writing fields keep their caret without a rectangular focus box. */
+.vanta-post-polish textarea:focus,
+.vanta-status-polish textarea:focus {
+  outline: none;
+  box-shadow: none;
+}
+@media (forced-colors: active) {
+  .vanta-post-polish textarea:focus-visible,
+  .vanta-status-polish textarea:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
