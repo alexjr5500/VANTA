@@ -514,7 +514,7 @@ useEffect(() => {
   const active = useMemo(() => items.find((item) => item.id === activeId) || items[0] || null, [items, activeId]);
 
   return (
-    <div ref={editorRef} className={cn('flex h-full flex-col', items.length === 0 ? 'bg-[#121719]' : 'bg-[#1F2630]')}>
+    <div ref={editorRef} className={cn('flex h-full min-h-0 flex-col overflow-hidden pt-[var(--vanta-creation-safe-top)]', items.length === 0 ? 'bg-[#121719]' : 'bg-[#1F2630]')}>
       {/* Hidden inputs */}
       <input
         ref={galleryInputRef}
@@ -708,8 +708,8 @@ useEffect(() => {
       )}
 
       {showMediaPreview && items.length > 0 && (
-        <footer className="vanta-status-action-footer mt-auto flex shrink-0 items-center justify-end bg-[var(--background)] px-3 pt-1"
-          style={{ paddingBottom: 'max(6px, env(safe-area-inset-bottom, 0px))' }}>
+        <footer className="mt-auto flex shrink-0 items-center justify-end bg-[var(--background)] px-3 pt-1"
+          style={{ paddingBottom: 'max(6px, var(--vanta-creation-safe-bottom))' }}>
 
           <button type="button" onClick={publish}
             disabled={items.length === 0 || atQuota}
