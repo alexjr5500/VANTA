@@ -8,6 +8,7 @@ import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PostPublishProgress from '@/components/upload/PostPublishProgress';
+import { readDefaultSection } from '@/lib/defaultSection';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bookmark, ChevronRight, Eye, Gift, Heart, Image as ImageIcon, Loader2,
@@ -44,11 +45,11 @@ import { useContentCreation } from '@/components/create/ContentCreationContext';
 import PullToRefresh from '@/components/ui/PullToRefresh';
 
 type Item = Record<string, any>;
-type HomeFeedOption = 'latest' | 'vai' | 'homes';
+type FeedTab = 'forYou' | 'following' | 'latest';
 
 // One in-memory, account-scoped snapshot for the immediate return from Status.
 // No localStorage, cross-account reuse, or persisted private feed content.
-type StatusReturn = { account: string; token: string; expires: number; items: Item[]; live: Item[]; seed: string; cursor?: string; hasMore: boolean; top: number };
+type StatusReturn = { account: string; token: string; expires: number; tab: FeedTab; items: Item[]; live: Item[]; seed: string; cursor?: string; hasMore: boolean; top: number };
 let statusReturn: StatusReturn | null = null;
 
 const formatCount = (value = 0) => value >= 1e6 ? `${(value / 1e6).toFixed(1)}M` : value >= 1e3 ? `${(value / 1e3).toFixed(1)}K` : String(value);
@@ -88,13 +89,20 @@ function buildStoryGroups(raw: Item[]): Array<{ user: Item; stories: Item[]; has
   return groups;
 }
 
+const HOME_FEED_TABS: ReadonlyArray<readonly [FeedTab, string]> = [
+  ['latest', 'Latest'],
+  ['forYou', 'For you'],
+  ['following', 'Following'],
+];
+
+type HomeFeedOption = 'latest' | 'vai' | 'homes';
 const HOME_FEED_OPTIONS: ReadonlyArray<readonly [HomeFeedOption, string]> = [
   ['latest', 'Latest'],
   ['vai', 'V-ai'],
   ['homes', 'Homes'],
 ];
 
-function HomeFeedNavigation({ onChange }: { onChange: (option: HomeFeedOption) => void }) {
+function HomeFeedNavigation({ tab, onChange, onOption }: { tab: FeedTab; onChange: (tab: FeedTab) => void; onOption: (option: HomeFeedOption) => void }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -126,9 +134,9 @@ function HomeFeedNavigation({ onChange }: { onChange: (option: HomeFeedOption) =
 
   return (
     <nav aria-label="Feed filters" className="relative z-10 mb-1 flex items-stretch border-b border-[var(--border)] bg-[var(--background)]">
-      {HOME_FEED_OPTIONS.map(([id, label]) => (
-        <button key={id} type="button" aria-pressed={id === 'latest'} className={cn(tabStyle(id === 'latest'), 'flex-1')} onClick={() => { setOpen(false); onChange(id); }}>
-          {label}{id === 'latest' && indicator}
+      {HOME_FEED_TABS.map(([id, label]) => (
+        <button key={id} type="button" aria-pressed={tab === id} className={cn(tabStyle(tab === id), 'flex-1')} onClick={() => { setOpen(false); onChange(id); }}>
+          {label}{tab === id && indicator}
         </button>
       ))}
       <div ref={rootRef} className="relative flex shrink-0" onBlur={event => {
@@ -140,9 +148,9 @@ function HomeFeedNavigation({ onChange }: { onChange: (option: HomeFeedOption) =
         <div id="home-feed-options" hidden={!open} className="absolute right-0 top-full mt-1 w-44 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1 text-[var(--text-primary)] shadow-none">
           <p className="px-3 py-2 text-xs font-semibold text-[var(--text-secondary)]">Feed options</p>
           {HOME_FEED_OPTIONS.map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={id === 'latest'} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm hover:bg-[var(--background)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]" onClick={() => { onChange(id); setOpen(false); triggerRef.current?.focus(); }}>
+            <button key={id} type="button" aria-pressed={tab === id} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm hover:bg-[var(--background)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]" onClick={() => { onOption(id); setOpen(false); triggerRef.current?.focus(); }}>
               <span>{label}</span>
-              <span aria-hidden="true" className={cn('h-4 w-4 shrink-0 rounded-full border', id === 'latest' ? 'border-[var(--vanta-gold)] bg-[var(--vanta-gold)] ring-2 ring-inset ring-[var(--surface)]' : 'border-[var(--text-secondary)]')} />
+              <span aria-hidden="true" className={cn('h-4 w-4 shrink-0 rounded-full border', tab === id ? 'border-[var(--vanta-gold)] bg-[var(--vanta-gold)] ring-2 ring-inset ring-[var(--surface)]' : 'border-[var(--text-secondary)]')} />
             </button>
           ))}
         </div>
@@ -162,6 +170,7 @@ export default function HomePage() {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const downloadPost = async (target: Item) => { if (downloadingId) return; setDownloadingId(target.id); await downloadPostVideo(target, toast, p => { if (p === null) { setDownloadingId(null); setMoreFor(undefined); } }); };
   const { openPostModal, openStoryModal, openQuotePost } = useContentCreation();
+  const [tab, setTab] = useState<FeedTab>('latest');
   const [sectionReady, setSectionReady] = useState(false);
   const skipRestoredFetch = useRef(false);
   const restoreTop = useRef<number | null>(null);
@@ -201,6 +210,7 @@ export default function HomePage() {
     const saved = statusReturn;
     statusReturn = null;
     if (saved && saved.account === user.id && saved.token === token && saved.expires > Date.now()) {
+      setTab(saved.tab);
       setItems(saved.items);
       setLive(saved.live);
       setCursor(saved.cursor);
@@ -211,14 +221,15 @@ export default function HomePage() {
       setLoading(false);
     } else {
       skipRestoredFetch.current = false;
+      setTab(readDefaultSection('timeline'));
     }
     setSectionReady(true);
   }, [token, user?.id]);
 
   const rememberStatusReturn = useCallback(() => {
     if (!token || !user?.id || loading || !items.length) return;
-    statusReturn = { account: user.id, token, expires: Date.now() + 5 * 60 * 1000, items, live, seed: feedSeedRef.current, cursor, hasMore, top: pageScrollRef.current?.scrollTop ?? 0 };
-  }, [token, user?.id, loading, items, live, cursor, hasMore]);
+    statusReturn = { account: user.id, token, expires: Date.now() + 5 * 60 * 1000, tab, items, live, seed: feedSeedRef.current, cursor, hasMore, top: pageScrollRef.current?.scrollTop ?? 0 };
+  }, [token, user?.id, loading, items, live, tab, cursor, hasMore]);
 
   useEffect(() => {
     if (!sectionReady || loading || restoreTop.current === null) return;
@@ -240,9 +251,10 @@ export default function HomePage() {
     try {
       const query = new URLSearchParams({ limit: '12' });
       if (requestedCursor) query.set('cursor', requestedCursor);
+      // Only the mixed home feed is seed-rotated; the Following tab is chronological.
       const seedToUse = nextSeed ?? feedSeedRef.current;
-      query.set('seed', seedToUse);
-      const endpoint = '/api/feed/home';
+      if (tab !== 'following') query.set('seed', seedToUse);
+      const endpoint = tab === 'following' ? '/api/feed' : '/api/feed/home';
       const data = await apiGet<any>(`${endpoint}?${query}`, token, nextSeed ? { skipCache: true } : { cacheTTL: 3000 });
       if (request !== feedRequest.current) return;
       const next: Item[] = unwrap(data).map((item): Item => ({ ...item, liked: typeof item.liked === 'boolean' ? item.liked : typeof item.isLiked === 'boolean' ? item.isLiked : false, likes: item.likes ?? item.likesCount ?? item._count?.likes ?? 0 }));
@@ -255,7 +267,7 @@ export default function HomePage() {
       setHasMore(Boolean(data?.nextCursor));
     } catch { if (request === feedRequest.current) { if (reset) setError("Couldn't load your feed."); else setLoadMoreError(true); } }
     finally { if (request === feedRequest.current) { feedBusy.current = false; setLoading(false); setLoadingMore(false); } }
-  }, [token, sectionReady]);
+  }, [token, tab, sectionReady]);
 
   // Explicit refresh: start a NEW feed session (new seed) so the discovery
   // content reorders, and refresh the story tray too.
@@ -471,7 +483,7 @@ export default function HomePage() {
   };
   const quote = (target: Item) => {
     if (blockSuspendedAction()) return; setRepostFor(undefined); openQuotePost({ kind: isVideoItem(target) ? 'reel' : 'post', id: cleanId(target), url: `${location.origin}${detailPathFor(target)}`, path: detailPathFor(target) }); };
-  const visible = useMemo(() => { const base = items.filter(item => item.type !== 'suggested_creator'); return [...base].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()); }, [items]);
+  const visible = useMemo(() => { const base = items.filter(item => item.type !== 'suggested_creator'); if (tab === 'latest') return [...base].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()); return base; }, [items, tab]);
 
 
   return <div data-vanta-page="home" className="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-[var(--background)] text-white">
@@ -486,8 +498,9 @@ export default function HomePage() {
           else openStoryModal();
         }} refreshKey={storyRefreshKey} compact className="mb-2" />
         <LiveStrip streams={live} openStream={stream => router.push(`/live/${cleanId(stream)}`)} openAll={() => router.push('/live')}/>
-        <HomeFeedNavigation onChange={option => {
-          if (option === 'vai') router.push('/creator/v-ai');
+        <HomeFeedNavigation tab={tab} onChange={setTab} onOption={option => {
+          if (option === 'latest') setTab('latest');
+          else if (option === 'vai') router.push('/creator/v-ai');
           else if (option === 'homes') router.push('/homes');
         }} />
         {user?.status === 'SUSPENDED' && <SuspensionFeedNotice />}
