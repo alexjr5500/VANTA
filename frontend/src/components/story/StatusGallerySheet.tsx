@@ -66,7 +66,7 @@ export default function StatusGallerySheet({
         </section>
 
         <div className="flex items-center justify-between px-5 pb-3">
-          <button type="button" onClick={onGallery} className="flex min-h-11 items-center gap-2 text-[19px] font-light text-white/80 transition hover:text-white" aria-label="Open device recent photos and videos">
+          <button type="button" onClick={onGallery} disabled={busy} className="flex min-h-11 items-center gap-2 text-[19px] font-light text-white/80 transition hover:text-white" aria-label="Open device recent photos and videos">
             Recents <ChevronDown size={18} fill="currentColor" />
           </button>
           <span className="text-[11px] text-white/55" aria-live="polite">{count} / {limit} selected</span>
@@ -120,7 +120,7 @@ export default function StatusGallerySheet({
           })}
 
           {canAddMore && (nativeGalleryStatus !== 'ready' || recentMedia.length === 0) && (
-            <button type="button" onClick={onGallery} aria-label={count ? 'Choose more photos and videos' : 'Browse recent photos and videos'} className="flex aspect-square flex-col items-center justify-center gap-2 bg-[#1e262e] text-white/85 transition hover:bg-[#2a3540]">
+            <button type="button" onClick={onGallery} disabled={busy} aria-label={count ? 'Choose more photos and videos' : 'Browse recent photos and videos'} className="flex aspect-square flex-col items-center justify-center gap-2 bg-[#1e262e] text-white/85 transition hover:bg-[#2a3540]">
               {count ? <Plus size={29} /> : <ImageIcon size={30} />}
               <span className="px-1 text-center text-sm">{count ? 'Add more' : 'Photos & videos'}</span>
             </button>
