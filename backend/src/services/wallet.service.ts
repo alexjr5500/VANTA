@@ -145,6 +145,17 @@ function resolveWalletTransactionDelta(transaction: {
   return null;
 }
 
+/** Validate persisted gross, fee and net in integer cents before any settlement or refund. */
+function assertWithdrawalAmounts(withdrawal: { amount: number; fee: number; netAmount: number }): void {
+  const values = [withdrawal.amount, withdrawal.fee, withdrawal.netAmount];
+  const cents = values.map(value => Math.round(value * 100));
+  if (values.some((value, index) => !Number.isFinite(value) || value < 0 ||
+      !Number.isSafeInteger(cents[index]) || Number(value.toFixed(2)) !== value) ||
+      cents[0] <= 0 || cents[2] <= 0 || cents[0] - cents[1] !== cents[2]) {
+    throw new Error('Withdrawal settlement amounts are invalid; manual reconciliation required');
+  }
+}
+
 /** Available (spendable) coins = coinBalance - lockedCoins (reserved). */
 export function resolveAvailableCoins(wallet: { coinBalance: number; lockedCoins?: number }): number {
   return Math.max(0, (wallet.coinBalance || 0) - (wallet.lockedCoins || 0));
@@ -1655,6 +1666,7 @@ export class WalletService {
     // Calculate 10% platform fee
     const fee = Math.round(amount * WITHDRAWAL_FEE_RATE * 100) / 100;
     const netAmount = Math.round((amount - fee) * 100) / 100;
+    assertWithdrawalAmounts({ amount, fee, netAmount });
 
     // Check minimum withdrawal (configurable)
     if (amount < MIN_WITHDRAWAL_AMOUNT) {
@@ -1805,6 +1817,7 @@ export class WalletService {
           !Number.isFinite(withdrawal.netAmount) || withdrawal.netAmount <= 0) {
         throw new Error('Withdrawal settlement details are invalid');
       }
+      assertWithdrawalAmounts(withdrawal);
       const claimed = await tx.withdrawal.updateMany({
         where: { id: withdrawalId, status: 'PENDING', transactionHash: null,
           userId: withdrawal.userId, amount: withdrawal.amount, fee: withdrawal.fee,
@@ -1904,6 +1917,10 @@ export class WalletService {
     if (!withdrawal) throw new Error('Withdrawal not found');
     if (withdrawal.status !== 'PAYOUT_RESERVED' || !withdrawal.processedBy) throw new Error('Withdrawal must be reserved before settlement');
     if (!withdrawal.walletAddress) throw new Error('Withdrawal destination address is missing');
+    assertWithdrawalAmounts(withdrawal);
+    if (withdrawal.method !== 'USDT_BEP20' || withdrawal.currency !== 'USDT' ||
+        withdrawal.cryptoNetwork !== 'BNB_SMART_CHAIN' || !/^0x[a-fA-F0-9]{40}$/.test(withdrawal.walletAddress) ||
+        withdrawal.transactionHash !== null) throw new Error('Withdrawal settlement details are invalid');
 
     // A manual admin click or client-supplied hash is not proof of payment.
     // Independently verify the mined USDT BEP-20 transfer, exact source
@@ -2004,6 +2021,8 @@ export class WalletService {
       throw new Error("Only pending withdrawals without settlement evidence can be rejected");
     }
 
+    assertWithdrawalAmounts(withdrawal);
+
     // Atomic transaction: conditionally flip PENDING -> FAILED + refund once.
     // The CAS prevents a DOUBLE REFUND if two admins reject concurrently (or
     // a process + reject race) — only the first transition wins.
@@ -2091,6 +2110,7 @@ export class WalletService {
     if (withdrawal.userId !== userId) {
       throw new Error("You can only cancel your own withdrawals");
     }
+    assertWithdrawalAmounts(withdrawal);
 
     const result = await prisma.$transaction(async (tx) => {
       const claim = await tx.withdrawal.updateMany({
@@ -2602,13 +2622,55 @@ export class WalletService {
     if (!wallet) throw new Error('Wallet not found');
     const txns = await tx.walletTransaction.findMany({
       where: { userId, currency: { in: ["VANTA", "USD"] } },
-      select: { type: true, amount: true, currency: true, metadata: true, status: true },
+      select: { id: true, type: true, amount: true, currency: true, metadata: true, status: true },
     });
 
+    // An administrative reversal marks the original REVERSED and writes an
+    // opposite ledger movement. Count both, or the compensation is counted
+    // twice. Legacy unlinked REVERSED rows retain their historical treatment.
+    const byId = new Map(txns.map(t => [t.id, t]));
+    const compensated = new Set<string>();
+    const reversalParents = new Map<string, string>();
+    for (const t of txns) {
+      if (t.currency !== "VANTA" || ![TX_TYPES.ADMIN_CREDIT, TX_TYPES.ADMIN_DEBIT].includes(t.type as any)) continue;
+      if (t.status !== "COMPLETED" && t.status !== "REVERSED") continue;
+      const metadata = readWalletTransactionMetadata(t.metadata);
+      const originalId = metadata?.originalTransactionId;
+      if (originalId === undefined) continue;
+      const original = typeof originalId === 'string' ? byId.get(originalId) : undefined;
+      const delta = resolveWalletTransactionDelta(t);
+      const originalDelta = original ? resolveWalletTransactionDelta(original) : null;
+      if (!original || original.id === t.id || original.currency !== "VANTA" ||
+          original.status !== "REVERSED" || compensated.has(original.id) ||
+          delta === null || originalDelta === null || !Number.isSafeInteger(delta) ||
+          !Number.isSafeInteger(originalDelta) || delta === 0 || delta !== -originalDelta) {
+        throw new Error('Ambiguous wallet reversal evidence; manual reconciliation required');
+      }
+      compensated.add(original.id);
+      reversalParents.set(t.id, original.id);
+    }
+    // Reversal chains must terminate at an original movement. A reversed
+    // compensation must itself have an explicit successor.
+    const verified = new Set<string>();
+    for (const id of reversalParents.keys()) {
+      if (byId.get(id)?.status === "REVERSED" && !compensated.has(id)) {
+        throw new Error('Ambiguous wallet reversal evidence; manual reconciliation required');
+      }
+      const chain = new Set<string>();
+      let current: string | undefined = id;
+      while (current !== undefined && !verified.has(current)) {
+        if (chain.has(current)) throw new Error('Ambiguous wallet reversal evidence; manual reconciliation required');
+        chain.add(current);
+        current = reversalParents.get(current);
+      }
+      for (const member of chain) verified.add(member);
+    }
+
     const ledgerBalance = txns.reduce((sum, t) => {
-      // Reversed/failed rows are historical evidence, not current balance
-      // movements. Legacy rows without a status are retained for compatibility.
-      if (t.status && t.status !== "COMPLETED") return sum;
+      // Count linked original movements with their explicit compensation;
+      // exclude failed and legacy unlinked reversed rows.
+      if (t.status && t.status !== "COMPLETED" &&
+          !(t.status === "REVERSED" && compensated.has(t.id))) return sum;
       // USD-denominated earnings and legacy cash gift rows must never be
       // applied to the VANTA Coin balance.
       if (t.currency === "USD" || isLegacyCashGiftCredit(t)) return sum;
@@ -2628,10 +2690,20 @@ export class WalletService {
       // completed withdrawals remain spent. Failed/cancelled/reversed rows do
       // not affect the current balance because their reservation was refunded.
       if (t.status && !["PENDING", "COMPLETED"].includes(t.status)) return sum;
-      const cents = Math.round(Math.abs(t.amount) * 100);
-      if (legacyGiftCredit || t.type === TX_TYPES.CREATOR_EARNING || t.type === TX_TYPES.ADMIN_CREDIT) return sum + cents;
-      if (t.type === TX_TYPES.WITHDRAWAL || t.type === TX_TYPES.ADMIN_DEBIT) return sum - cents;
-      return sum;
+      const credit = legacyGiftCredit || t.type === TX_TYPES.CREATOR_EARNING || t.type === TX_TYPES.ADMIN_CREDIT;
+      const debit = t.type === TX_TYPES.WITHDRAWAL || t.type === TX_TYPES.ADMIN_DEBIT;
+      if (!credit && !debit) return sum;
+      const amount = t.amount;
+      const cents = Math.round(Math.abs(amount) * 100);
+      // Preserve legacy signed debit normalization, but a negative credit is
+      // not an earning. Never round malformed evidence into a matching report.
+      if (!Number.isFinite(amount) || (credit && amount < 0) ||
+          Number(amount.toFixed(2)) !== amount || !Number.isSafeInteger(cents)) {
+        throw new Error('Invalid USD ledger amount; manual reconciliation required');
+      }
+      const next = sum + (credit ? cents : -cents);
+      if (!Number.isSafeInteger(next)) throw new Error('Invalid USD ledger total; manual reconciliation required');
+      return next;
     }, 0);
     const storedEarningsCents = Math.round((wallet.earningsBalance || 0) * 100);
     const earningsDifferenceCents = storedEarningsCents - ledgerEarningsCents;

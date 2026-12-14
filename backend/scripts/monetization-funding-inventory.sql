@@ -1,0 +1,132 @@
+-- Phase 2 historical funding inventory. PostgreSQL / psql only.
+-- Run on a disposable synthetic database first; then an authorized read-only
+-- connection to a consistent snapshot/replica, with operator review.
+-- psql -X --set=ON_ERROR_STOP=1 --file=backend/scripts/monetization-funding-inventory.sql
+-- Never include connection strings, identifiers or raw rows in shared evidence.
+-- This is an inventory, NOT an eligibility classifier, reconciliation repair,
+-- provider settlement confirmation, or authorization to release a payout.
+-- COMPLETED/live purchases are candidates only; provider cash, disputes, fees,
+-- downstream spends and provenance must be verified independently.
+-- No balance changes, migration, backfill, or production admission changes.
+
+\set ON_ERROR_STOP on
+BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SET LOCAL statement_timeout = '60s';
+SET LOCAL lock_timeout = '3s';
+
+-- Snapshot totals. Separate coin units from USD amounts; invalid monetary values
+-- are counted instead of silently treated as zero.
+SELECT count(*) AS wallet_count,
+       sum("coinBalance"::bigint) AS total_coins,
+       sum("lockedCoins"::bigint) AS locked_coins,
+       count(*) FILTER (WHERE "coinBalance" < 0 OR "lockedCoins" < 0
+                         OR "lockedCoins" > "coinBalance") AS invalid_coin_wallets,
+       sum("earningsBalance"::numeric) FILTER
+         (WHERE "earningsBalance"::text NOT IN ('NaN', 'Infinity', '-Infinity')) AS recorded_earnings_usd,
+       count(*) FILTER (WHERE "earningsBalance"::text IN ('NaN', 'Infinity', '-Infinity')
+                         OR "earningsBalance" < 0) AS invalid_earnings_wallets
+FROM "Wallet";
+
+-- Keep original provider/currency/mode/status dimensions separate. Order amount
+-- is recorded gross, not net provider proceeds or available cash.
+SELECT provider, currency, COALESCE("paymentMode", 'UNSPECIFIED') AS payment_mode,
+       status, count(*) AS orders, sum(coins::bigint) AS recorded_coins,
+       sum(amount::numeric) FILTER
+         (WHERE amount::text NOT IN ('NaN', 'Infinity', '-Infinity')) AS recorded_order_amount,
+       count(*) FILTER (WHERE coins <= 0 OR amount <= 0
+                         OR amount::text IN ('NaN', 'Infinity', '-Infinity')) AS invalid_orders,
+       count(*) FILTER (WHERE "confirmedAt" IS NULL) AS missing_confirmation_time
+FROM "PurchaseOrder"
+GROUP BY 1, 2, 3, 4
+ORDER BY 1, 2, 3, 4;
+
+-- Exact candidate order-to-ledger correspondence. Only completed/refunded
+-- orders should already have an original purchase; refunded orders should
+-- also have a compensating debit. Extra rows, wrong recipients, wrong
+-- amounts, and unexpected statuses are anomalies, not auto-repair instructions.
+WITH linked AS (
+  SELECT o.status, COALESCE(o."paymentMode", 'UNSPECIFIED') AS payment_mode,
+         count(*) FILTER (WHERE t.type = 'PURCHASE') AS purchase_rows,
+         count(*) FILTER (WHERE t.type = 'PURCHASE' AND t.currency = 'VANTA'
+           AND t.status = 'COMPLETED' AND t.amount = o.coins
+           AND t."userId" = COALESCE(o."recipientUserId", o."userId")) AS exact_purchase_rows,
+         count(*) FILTER (WHERE t.type = 'REFUND') AS refund_rows,
+         count(*) FILTER (WHERE t.type = 'REFUND' AND t.currency = 'VANTA'
+           AND t.status = 'COMPLETED' AND t.amount = -o.coins::bigint
+           AND t."userId" = COALESCE(o."recipientUserId", o."userId")) AS exact_refund_rows
+  FROM "PurchaseOrder" o
+  LEFT JOIN "WalletTransaction" t ON t.reference = o.id
+    AND t.type IN ('PURCHASE', 'REFUND')
+  GROUP BY o.id
+)
+SELECT status, payment_mode, count(*) AS orders,
+       count(*) FILTER (WHERE purchase_rows = 0) AS no_purchase_row,
+       count(*) FILTER (WHERE purchase_rows > 1) AS multiple_purchase_rows,
+       count(*) FILTER (WHERE purchase_rows <> exact_purchase_rows) AS nonmatching_purchase,
+       count(*) FILTER (WHERE status IN ('COMPLETED', 'REFUNDED')
+                          AND exact_purchase_rows <> 1) AS expected_purchase_missing_or_ambiguous,
+       count(*) FILTER (WHERE status NOT IN ('COMPLETED', 'REFUNDED')
+                          AND purchase_rows > 0) AS unexpected_purchase,
+       count(*) FILTER (WHERE status = 'REFUNDED'
+                          AND (refund_rows <> 1 OR exact_refund_rows <> 1)) AS refund_link_anomalies,
+       count(*) FILTER (WHERE status <> 'REFUNDED' AND refund_rows > 0) AS unexpected_refund
+FROM linked GROUP BY 1, 2 ORDER BY 1, 2;
+
+SELECT count(*) AS purchase_ledger_rows_without_order
+FROM "WalletTransaction" t
+WHERE t.type = 'PURCHASE'
+  AND NOT EXISTS (SELECT 1 FROM "PurchaseOrder" o WHERE o.id = t.reference);
+
+-- Raw recorded flows by type/status/currency, without inferring direction or
+-- treating historical, reversed, promotional or recycled credits as cash.
+SELECT currency, type, status, count(*) AS rows,
+       sum(amount::numeric) FILTER
+         (WHERE amount::text NOT IN ('NaN', 'Infinity', '-Infinity')) AS raw_amount,
+       count(*) FILTER (WHERE amount::text IN ('NaN', 'Infinity', '-Infinity')) AS invalid_amounts
+FROM "WalletTransaction"
+GROUP BY 1, 2, 3 ORDER BY 1, 2, 3;
+
+-- Outstanding obligations and historical settlement inventory. Gross, fee and
+-- net retain the recorded values; currency/method groups must not be combined
+-- as provider settlement evidence.
+SELECT method, currency, status, count(*) AS withdrawals,
+       sum(amount::numeric) FILTER
+         (WHERE amount::text NOT IN ('NaN', 'Infinity', '-Infinity')) AS gross_recorded,
+       sum(fee::numeric) FILTER
+         (WHERE fee::text NOT IN ('NaN', 'Infinity', '-Infinity')) AS fee_recorded,
+       sum("netAmount"::numeric) FILTER
+         (WHERE "netAmount"::text NOT IN ('NaN', 'Infinity', '-Infinity')) AS net_recorded,
+       count(*) FILTER (WHERE amount::text IN ('NaN', 'Infinity', '-Infinity')
+         OR fee::text IN ('NaN', 'Infinity', '-Infinity')
+         OR "netAmount"::text IN ('NaN', 'Infinity', '-Infinity')
+         OR amount <= 0 OR fee < 0 OR "netAmount" <= 0
+         OR abs(amount - fee - "netAmount") > 0.000001) AS invalid_or_inconsistent_amounts
+FROM "Withdrawal"
+GROUP BY 1, 2, 3 ORDER BY 1, 2, 3;
+
+-- Gift evidence inventory: a matched earning does NOT establish cash backing.
+-- Keep orphaned/ambiguous evidence visible. Missing USD row can legitimately
+-- occur for incomplete three-coin groups or historical rules; review, not repair.
+WITH gift_links AS (
+  SELECT g.id, g.status, g.amount,
+         count(*) FILTER (WHERE t.type = 'GIFT_SENT' AND t.currency = 'VANTA'
+             AND t."userId" = g."senderId" AND t.amount = g.amount
+             AND t.status = 'COMPLETED') AS sent_rows,
+         count(*) FILTER (WHERE t.type = 'GIFT_RECEIVED' AND t.currency = 'VANTA'
+             AND t."userId" = g."receiverId" AND t.status = 'COMPLETED') AS received_rows,
+         count(*) FILTER (WHERE t.type = 'CREATOR_EARNING' AND t.currency = 'USD'
+             AND t."userId" = g."receiverId" AND t.status = 'COMPLETED') AS earning_rows
+  FROM "GiftTransaction" g
+  LEFT JOIN "WalletTransaction" t ON t.reference = g.id
+    AND t.type IN ('GIFT_SENT', 'GIFT_RECEIVED', 'CREATOR_EARNING')
+  GROUP BY g.id
+)
+SELECT status, count(*) AS gifts, sum(amount::bigint) AS gift_coin_volume,
+       count(*) FILTER (WHERE sent_rows <> 1) AS ambiguous_or_missing_sender,
+       count(*) FILTER (WHERE received_rows <> 1) AS ambiguous_or_missing_recipient,
+       count(*) FILTER (WHERE earning_rows = 0) AS no_matching_usd_earning,
+       count(*) FILTER (WHERE earning_rows > 1) AS multiple_usd_earnings
+FROM gift_links GROUP BY 1 ORDER BY 1;
+
+-- End explicitly without committing even a read-only transaction.
+ROLLBACK;
