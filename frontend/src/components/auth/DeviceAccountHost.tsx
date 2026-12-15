@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { authLogin, authComplete2FALogin, authLogout } from '@/lib/authApi';
-import { deviceAccountsEligible, loadDeviceRoster, enrollDeviceAccount, removeDeviceAccount, switchDeviceAccount, OPEN_DEVICE_ACCOUNTS, type DeviceRoster } from '@/lib/deviceAccountApi';
+import { deviceAccountsEligible, loadDeviceRoster, enrollDeviceAccount, removeDeviceAccount, DEVICE_ACCOUNT_SWITCH_PILOT, OPEN_DEVICE_ACCOUNTS, type DeviceRoster } from '@/lib/deviceAccountApi';
 import AccountSwitcher from './AccountSwitcher';
+import { canPilotSwitch, noExistingBrowserPush } from '@/lib/deviceSwitchPilot';
 
 export default function DeviceAccountHost() {
-  const { user, getAccessToken } = useAuth();
+  const { user, getAccessToken, switchPilotAccount } = useAuth();
+  const [pilotReady, setPilotReady] = useState(false);
   const id = user?.id;
   const eligible = deviceAccountsEligible(user);
   const [open, setOpen] = useState(false);
@@ -31,6 +33,7 @@ export default function DeviceAccountHost() {
     if (current !== generation.current) return;
     if (next.activeId !== id) throw new Error('Account changed');
     setRoster(next);
+    setPilotReady(DEVICE_ACCOUNT_SWITCH_PILOT && canPilotSwitch() && await noExistingBrowserPush());
   }, [getAccessToken, id]);
   const execute = useCallback(async (work: () => Promise<void>) => {
     if (locked.current || !eligible) return;
@@ -57,13 +60,12 @@ export default function DeviceAccountHost() {
   const closeAdd = () => { setAdding(false); setChallenge(null); setError(null); };
   if (!eligible || !id) return null;
   return <>
-    <AccountSwitcher open={open && !adding} accounts={roster?.accounts ?? []} activeId={id} busy={busy} error={error}
+    <AccountSwitcher open={open && !adding} accounts={roster?.accounts ?? []} activeId={id} busy={busy} error={error} switchingEnabled={pilotReady && Boolean(roster?.switchableIds?.length)}
       onClose={() => { if (!busy) setOpen(false); }}
       onAdd={() => { setError(null); setAdding(true); }}
       onSwitch={target => void execute(async () => {
-        const token = getAccessToken(); if (!token) throw new Error('No session');
-        // The server intentionally rejects switching until isolation is complete.
-        await switchDeviceAccount(token, target);
+        if (!pilotReady || !roster?.switchableIds?.includes(target)) throw new Error('Switch unavailable');
+        await switchPilotAccount(target);
       })}
       onRemove={target => void execute(async () => {
         const token = getAccessToken(); if (!token) throw new Error('No session');
@@ -105,7 +107,7 @@ export default function DeviceAccountHost() {
           <><label className="block">Email or username<input name="identifier" required autoComplete="username" className="block w-full rounded-lg border border-[var(--border-strong)] bg-transparent p-3" /></label>
           <label className="block">Password<input name="password" type="password" required autoComplete="current-password" className="block w-full rounded-lg border border-[var(--border-strong)] bg-transparent p-3" /></label></>}
         {error && <p role="alert" className="text-sm">{error}</p>}
-        <p className="text-xs text-[var(--text-secondary)]">Preview: adding and removing accounts only. Switching is not enabled yet.</p>
+        <p className="text-xs text-[var(--text-secondary)]">Preview: switching is restricted to approved browser test accounts without push registration.</p>
         <div className="flex justify-end gap-3"><button type="button" disabled={busy} onClick={closeAdd} className="min-h-11 px-3">Cancel</button><button disabled={busy} type="submit" className="min-h-11 px-3 font-semibold text-[var(--vanta-gold)]">{busy ? 'Working…' : 'Continue'}</button></div>
       </form>}
     </dialog>

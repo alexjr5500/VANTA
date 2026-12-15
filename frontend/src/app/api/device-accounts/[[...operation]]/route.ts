@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 const COOKIE = '__Secure-vanta-device-roster';
-const operations = new Set(['initialize', 'enroll', 'remove', 'switch']);
+const operations = new Set(['initialize', 'enroll', 'remove', 'switch', 'recover']);
 function reject(status: number) {
   return NextResponse.json({ error: 'Account operation unavailable.' }, { status, headers: { 'Cache-Control': 'private, no-store' } });
 }

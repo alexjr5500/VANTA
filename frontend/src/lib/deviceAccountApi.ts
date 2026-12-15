@@ -6,7 +6,9 @@ export function deviceAccountsEligible(user: { role?: string; status?: string; a
   return DEVICE_ACCOUNT_PREVIEW && user?.status === 'ACTIVE' && user.ageEligibility === 'adult' &&
     ['USER', 'CREATOR'].includes(user.role ?? '');
 }
-export type DeviceRoster = { activeId: string; accounts: DeviceAccount[] };
+export type DeviceRoster = { activeId: string; accounts: DeviceAccount[]; switchableIds?: string[] };
+export type SwitchPair = { userId: string; token: string; refreshToken: string; expiresIn: number };
+export const DEVICE_ACCOUNT_SWITCH_PILOT = DEVICE_ACCOUNT_PREVIEW && process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_SWITCH_PILOT === 'true';
 export class DeviceAccountApiError extends Error {
   constructor(public readonly status: number, public readonly code?: string) { super('Account operation unavailable. Please retry.'); }
 }
@@ -30,4 +32,5 @@ export async function loadDeviceRoster(token: string): Promise<DeviceRoster> {
 }
 export const enrollDeviceAccount = (token: string, candidateToken: string) => request('enroll', token, { candidateToken });
 export const removeDeviceAccount = (token: string, userId: string) => request('remove', token, { userId });
-export const switchDeviceAccount = (token: string, userId: string) => request('switch', token, { userId });
+export const switchDeviceAccount = (token: string, userId: string, nonce: string) => request<SwitchPair>('switch', token, { userId, nonce });
+export const recoverDeviceAccount = (token: string, userId: string, nonce: string) => request<SwitchPair>('recover', token, { userId, nonce });

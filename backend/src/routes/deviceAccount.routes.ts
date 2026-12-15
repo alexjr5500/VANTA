@@ -20,7 +20,7 @@ router.use((req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   }
   next();
 });
-router.use(rateLimiter.createLimiter({ windowMs: 60_000, max: 20, failClosed: true, message: 'Try again in a minute.' }), authenticate);
+router.use(rateLimiter.createLimiter({ windowMs: 60_000, max: 20, failClosed: true, message: 'Try again in a minute.' }));
 
 function proof(req: AuthenticatedRequest): DeviceSessionProof {
   if (!req.user || !req.token) throw new DeviceAccountError('UNAUTHORIZED');
@@ -55,9 +55,35 @@ function handle(handler: (req: AuthenticatedRequest, res: Response) => Promise<v
     }
   };
 }
+// Explicit isolated pilot allowlist: the release is off by default. Both
+// identities must be individually configured synthetic test accounts.
+function pilotAllowed(source: string, target: string) {
+  const ids = new Set((process.env.DEVICE_ACCOUNT_SWITCH_PILOT_IDS || '').split(',').map(id => id.trim()).filter(Boolean));
+  return process.env.DEVICE_ACCOUNT_SWITCH_PILOT === 'true' && source !== target && ids.has(source) && ids.has(target);
+}
+function switchInput(req: AuthenticatedRequest) {
+  const target = req.body?.userId;
+  const nonce = req.body?.nonce;
+  if (typeof target !== 'string' || !target || target.length > 128 ||
+      typeof nonce !== 'string' || !/^[a-f0-9]{64}$/.test(nonce)) throw new DeviceAccountError('UNAUTHORIZED');
+  return { target, nonce };
+}
+// Recovery is intentionally before ordinary authenticate: a committed switch
+// parks the old access session. The manager verifies signed source proof,
+// exact parked token, device secret, nonce, target and receipt expiry.
+router.post('/recover', handle(async (req, res) => {
+  const { target, nonce } = switchInput(req);
+  const source = candidateProof(req.get('authorization')?.replace(/^Bearer /, ''));
+  if (!pilotAllowed(source.userId, target)) { res.status(403).json({ code: 'ISOLATION_PENDING' }); return; }
+  res.json(await deviceAccountManager.recoverSwitch(secret(req), source, target, nonce));
+}));
+router.use(authenticate);
+
 router.get('/', handle(async (req, res) => {
   if (!req.cookies?.[COOKIE]) { res.status(404).json({ code: 'NOT_INITIALIZED' }); return; }
-  res.json(await deviceAccountManager.list(secret(req), proof(req)));
+  const source = proof(req);
+  const roster = await deviceAccountManager.list(secret(req), source);
+  res.json({ ...roster, switchableIds: roster.accounts.filter(account => !account.requiresSignIn && pilotAllowed(source.userId, account.id)).map(account => account.id) });
 }));
 router.post('/initialize', handle(async (req, res) => {
   if (req.cookies?.[COOKIE]) { res.status(409).json({ code: 'ALREADY_INITIALIZED' }); return; }
@@ -74,9 +100,10 @@ router.post('/remove', handle(async (req, res) => {
   await deviceAccountManager.remove(secret(req), proof(req), req.body.userId);
   res.json({ removed: true });
 }));
-// Deliberately fail closed until account-bound caches, socket/push lifecycle,
-// cross-tab refresh and ambiguous-response recovery are proven safe.
-router.post('/switch', (_req, res) => {
-  res.status(409).json({ code: 'ISOLATION_PENDING', error: 'Switching is not enabled in this preview.' });
-});
+router.post('/switch', handle(async (req, res) => {
+  const source = proof(req);
+  const { target, nonce } = switchInput(req);
+  if (!pilotAllowed(source.userId, target)) { res.status(409).json({ code: 'ISOLATION_PENDING' }); return; }
+  res.json(await deviceAccountManager.switchTo(secret(req), source, target, nonce));
+}));
 export default router;

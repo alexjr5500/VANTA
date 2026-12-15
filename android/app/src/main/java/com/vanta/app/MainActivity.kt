@@ -1315,12 +1315,47 @@ class MainActivity : Activity() {
                 val saved = prefs.edit().putBoolean(VantaFirebaseMessagingService.KEY_OWNER_MODE, true)
                     .putString(VantaFirebaseMessagingService.KEY_ACTIVE_OWNER, owner).commit()
                 if (saved && previous != owner) {
-                    getSystemService(NotificationManager::class.java).cancelAll()
+                    getSystemService(android.app.NotificationManager::class.java).cancelAll()
                 }
                 webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('vanta-native-push-owner-result',{detail:{requestId:'$requestId',ok:$saved}}));", null)
             }
         }
 
+        // A token must never be reassigned across accounts. Delete the old FCM
+        // registration after the coordinator has confirmed server unregistration.
+        // A failed rotation leaves the local display fence closed.
+        @JavascriptInterface
+        fun rotateFencedPushToken(nonce: String?, requestId: String?) {
+            if (nonce != nativeSettingsNonce || !galleryPageTrusted ||
+                requestId.isNullOrBlank() || !requestId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) return
+            runOnUiThread {
+                if (destroying || isFinishing || !::webView.isInitialized || !galleryPageTrusted || !isTrustedPage(webView.url)) return@runOnUiThread
+                val prefs = getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE)
+                if (!prefs.getBoolean(VantaFirebaseMessagingService.KEY_OWNER_MODE, false) ||
+                    prefs.getString(VantaFirebaseMessagingService.KEY_ACTIVE_OWNER, null) != null) return@runOnUiThread
+                val oldToken = prefs.getString(VantaFirebaseMessagingService.KEY_FCM_TOKEN, null)
+                val target = webView
+                val report: (Boolean) -> Unit = { ok ->
+                    if (!destroying && !isFinishing && target === webView && galleryPageTrusted && isTrustedPage(target.url)) {
+                        target.evaluateJavascript("window.dispatchEvent(new CustomEvent('vanta-native-push-rotation-result',{detail:{requestId:'$requestId',ok:$ok}}));", null)
+                    }
+                }
+                FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener { deleted ->
+                    if (!deleted.isSuccessful) { report(false); return@addOnCompleteListener }
+                    prefs.edit().remove(VantaFirebaseMessagingService.KEY_FCM_TOKEN).commit()
+                    FirebaseMessaging.getInstance().token.addOnCompleteListener { fresh ->
+                        val newToken = if (fresh.isSuccessful) fresh.result else null
+                        if (newToken.isNullOrBlank() || newToken == oldToken ||
+                            !prefs.edit().putString(VantaFirebaseMessagingService.KEY_FCM_TOKEN, newToken).commit()) {
+                            report(false)
+                        } else {
+                            publishNativeFcmToken(newToken)
+                            report(true)
+                        }
+                    }
+                }
+            }
+        }
         // Read-only connection hint; no network identifiers or location are returned.
         @JavascriptInterface
         fun isWifiConnected(nonce: String?): Boolean {
