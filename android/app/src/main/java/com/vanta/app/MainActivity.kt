@@ -1311,11 +1311,15 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (destroying || isFinishing || !galleryPageTrusted || !::webView.isInitialized || !isTrustedPage(webView.url)) return@runOnUiThread
                 val prefs = getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE)
-                val previous = prefs.getString(VantaFirebaseMessagingService.KEY_ACTIVE_OWNER, null)
-                val saved = prefs.edit().putBoolean(VantaFirebaseMessagingService.KEY_OWNER_MODE, true)
-                    .putString(VantaFirebaseMessagingService.KEY_ACTIVE_OWNER, owner).commit()
-                if (saved && previous != owner) {
-                    getSystemService(android.app.NotificationManager::class.java).cancelAll()
+                val saved = synchronized(VantaFirebaseMessagingService.OWNER_DISPLAY_LOCK) {
+                    val wasOwnerMode = prefs.getBoolean(VantaFirebaseMessagingService.KEY_OWNER_MODE, false)
+                    val previous = prefs.getString(VantaFirebaseMessagingService.KEY_ACTIVE_OWNER, null)
+                    val committed = prefs.edit().putBoolean(VantaFirebaseMessagingService.KEY_OWNER_MODE, true)
+                        .putString(VantaFirebaseMessagingService.KEY_ACTIVE_OWNER, owner).commit()
+                    if (committed && (!wasOwnerMode || previous != owner || owner == null)) {
+                        getSystemService(android.app.NotificationManager::class.java).cancelAll()
+                    }
+                    committed
                 }
                 webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('vanta-native-push-owner-result',{detail:{requestId:'$requestId',ok:$saved}}));", null)
             }

@@ -6,7 +6,10 @@ import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import ts from 'typescript';
 const profile=await mkdtemp(join(tmpdir(),'vanta-switch-'));
-const modules=new Set(['deviceSwitchPilot','deviceAccountApi','sessionSnapshot']);
+const androidPilot=process.env.VANTA_SWITCH_ANDROID_BRIDGE_CI==='true';
+const modules=new Set(['deviceSwitchPilot','deviceAccountApi','sessionSnapshot','nativePushHandoff','pushDeviceState']);
+const handoffEvents=[];
+let pushOwner='alice', pushToken='synthetic-android-token-original';
 const token=(owner,type)=>'e30.'+Buffer.from(JSON.stringify({userId:owner,sessionId:'session-'+owner,type})).toString('base64url')+'.synthetic';
 const user=id=>({id,username:id,status:'ACTIVE',ageEligibility:'adult',role:'USER'});
 let active='alice',receipt=null,loseResponse=false,forceMismatch=false,switches=0,recoveries=0;
@@ -15,12 +18,26 @@ const api=createServer(async(req,res)=>{
   const send=(code,value,type='application/json')=>{res.writeHead(code,{'Content-Type':type,'Cache-Control':'no-store'});res.end(type==='application/json'?JSON.stringify(value):value);};
   if(path==='/'||path==='/reels')return send(200,'<!doctype html><meta charset=utf-8><h1>Device switch test</h1>','text/html');
   if(path==='/authApi')return send(200,'export async function authGetMe(token){const r=await fetch("/me",{headers:{authorization:"Bearer "+token}});if(!r.ok)throw Error("unauthorized");return r.json()}','text/javascript');
+  if(path==='/apiClient')return send(200,'export async function apiDelete(path,token,body){const r=await fetch(path,{method:"DELETE",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify(body)});if(!r.ok)throw Error("unregister failed");return r.json()}','text/javascript');
+  if(path==='/pushApi')return send(200,'export async function registerDevice(token,input,auth){const r=await fetch("/api/push/devices",{method:"POST",headers:{authorization:"Bearer "+auth,"content-type":"application/json"},body:JSON.stringify({token,...input})});if(!r.ok)return null;return r.json()}','text/javascript');
+  if(path==='/api/push/devices'){
+    if(req.headers.authorization!=='Bearer '+token(active,'access'))return send(403,{});
+    let raw='';for await(const chunk of req)raw+=chunk;const body=JSON.parse(raw);
+    if(req.method==='DELETE'){
+      if(body.token!==pushToken||pushOwner!==active)return send(409,{});
+      handoffEvents.push('unregister:'+active);pushOwner=null;return send(200,{success:true,removed:true});
+    }
+    if(req.method==='POST'&&body.appVersion==='android-owner-v1'&&pushOwner===null&&body.token!==pushToken){
+      pushOwner=active;pushToken=body.token;handoffEvents.push('register:'+active);return send(200,{id:'synthetic-device',isActive:true});
+    }
+    return send(409,{});
+  }
   const name=path.slice(1);
   if(modules.has(name)){
     let content=await readFile('frontend/src/lib/'+name+'.ts','utf8');
     content=ts.transpileModule(content,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
     // Browser has no process global; the flags do not control this test's explicitly invoked coordinator.
-    content=content.replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_PREVIEW','"true"').replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_SWITCH_PILOT','"true"').replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_ANDROID_PILOT','"false"');
+    content=content.replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_PREVIEW','"true"').replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_SWITCH_PILOT','"true"').replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_ANDROID_PILOT',JSON.stringify(androidPilot?'true':'false'));
     return send(200,content,'text/javascript');
   }
   if(path==='/me'){
@@ -55,6 +72,17 @@ try{
   let id=0;
   function cdp(method,params={}){const n=++id;return new Promise((r,j)=>{const timer=setTimeout(()=>{ws.removeEventListener('message',receive);j(Error('CDP '+method));},20000);function receive(e){const m=JSON.parse(e.data);if(m.id!==n)return;clearTimeout(timer);ws.removeEventListener('message',receive);m.error?j(Error(method)):r(m.result);}ws.addEventListener('message',receive);ws.send(JSON.stringify({id:n,method,params}));});}
   async function evaluate(expression){const v=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(v.exceptionDetails)throw Error('Browser evaluation: '+JSON.stringify(v.exceptionDetails.exception?.description));return v.result.value;}
+  if(androidPilot){
+    await cdp('Emulation.setUserAgentOverride',{userAgent:'Mozilla/5.0 VANTAAndroid'});
+    await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`if(location.origin===${JSON.stringify(origin)}){
+      window.__VANTA_NATIVE_SETTINGS__={nonce:'synthetic'};
+      window.__VANTA_NATIVE_PUSH_STATE__={ownerAwarePush:true,permission:'granted',token:localStorage.getItem('fixture_fcm')||'synthetic-android-token-original'};
+      window.VantaNativeSettings={
+        setPushOwnerFence(nonce,owner,id){localStorage.setItem('fixture_owner',owner||'');window.dispatchEvent(new CustomEvent('vanta-native-push-owner-result',{detail:{requestId:id,ok:true}}));},
+        rotateFencedPushToken(nonce,id){const token='synthetic-android-token-'+crypto.randomUUID();localStorage.setItem('fixture_fcm',token);window.__VANTA_NATIVE_PUSH_STATE__.token=token;window.dispatchEvent(new CustomEvent('vanta-native-push-rotation-result',{detail:{requestId:id,ok:true}}));}
+      };
+    }`});
+  }
   await cdp('Page.navigate',{url:origin});
   await until(()=>evaluate('location.origin==='+JSON.stringify(origin)+'&&document.readyState==="complete"'),'load');
   await evaluate('localStorage.setItem("vanta_token",'+JSON.stringify(token('alice','access'))+');localStorage.setItem("vanta_refresh_token",'+JSON.stringify(token('alice','refresh'))+');localStorage.setItem("vanta_user",'+JSON.stringify(JSON.stringify(user('alice')))+');true');
@@ -63,15 +91,30 @@ try{
   await trigger('alice','bob');
   await until(async()=>await owner()==='bob'&&await evaluate('!localStorage.getItem("vanta_device_switch_pending")'),'Bob active');
   assert.equal(switches,1);
+  if(androidPilot){
+    assert.equal(pushOwner,'bob');
+    assert.equal(await evaluate('localStorage.getItem("fixture_owner")'),'bob');
+    assert.deepEqual(handoffEvents,['unregister:alice','register:bob']);
+  }
   loseResponse=true;
   await trigger('bob','alice');
   await until(async()=>await owner()==='alice'&&await evaluate('!localStorage.getItem("vanta_device_switch_pending")'),'Alice recovered');
   assert.equal(recoveries,1);
+  if(androidPilot){
+    assert.equal(pushOwner,'alice');
+    assert.equal(await evaluate('localStorage.getItem("fixture_owner")'),'alice');
+    assert.deepEqual(handoffEvents,['unregister:alice','register:bob','unregister:bob','register:alice']);
+  }
   forceMismatch=true;
   await trigger('alice','bob');
   await until(async()=>await owner()===null&&await evaluate('!localStorage.getItem("vanta_device_switch_pending")'),'mismatch cleared');
   assert.equal(switches,3);
-  console.log('DEVICE_SWITCH_CHROMIUM_QA: two-account round trip, lost response recovery, mismatched profile fails closed');
+  if(androidPilot){
+    assert.equal(pushOwner,null);
+    assert.equal(await evaluate('localStorage.getItem("fixture_owner")'),'');
+    assert.deepEqual(handoffEvents,['unregister:alice','register:bob','unregister:bob','register:alice','unregister:alice']);
+  }
+  console.log((androidPilot?'DEVICE_SWITCH_ANDROID_BRIDGE_SIMULATION':'DEVICE_SWITCH_CHROMIUM_QA')+': two-account round trip, lost response recovery, mismatched profile fails closed');
 }finally{
   ws?.close();if(browser&&browser.exitCode===null)browser.kill('SIGTERM');
   api.closeAllConnections();await new Promise(r=>api.close(r));

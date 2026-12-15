@@ -22,6 +22,12 @@ class VantaFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
+        synchronized(OWNER_DISPLAY_LOCK) {
+            displayForCurrentOwner(message)
+        }
+    }
+
+    private fun displayForCurrentOwner(message: RemoteMessage) {
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         // Owner-aware mode is opt-in from the trusted WebView. Legacy
         // notification+data messages cannot be accepted in this mode.
@@ -93,6 +99,9 @@ class VantaFirebaseMessagingService : FirebaseMessagingService() {
     companion object {
         const val PREFS = "vanta_native_push"
         const val KEY_FCM_TOKEN = "fcm_token"
+        // Shared by receiver and the trusted WebView bridge: an old notification
+        // cannot be posted after the new owner fence has cancelled its alerts.
+        internal val OWNER_DISPLAY_LOCK = Any()
         const val KEY_OWNER_MODE = "owner_mode"
         const val KEY_ACTIVE_OWNER = "active_owner"
         const val EXTRA_NOTIFICATION_OWNER = "vanta_notification_owner"

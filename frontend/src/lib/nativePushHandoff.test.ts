@@ -51,6 +51,7 @@ describe('native push handoff orchestration', () => {
     vi.mocked(registerDevice).mockResolvedValueOnce(null);
     await expect(finishNativePushHandoff('bob','access-b',token)).rejects.toThrow();
     expect(order).not.toContain('fence:bob');
-    expect(data.get(NATIVE_HANDOFF_PENDING)).toBe('1');
+    const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(fresh))), b => b.toString(16).padStart(2,'0')).join('');
+    expect(data.get(NATIVE_HANDOFF_PENDING)).toBe('ready:'+digest);
   });
 });

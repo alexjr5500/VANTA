@@ -36,6 +36,10 @@ jobs:
         run: npm --prefix frontend run build
       - name: Exercise two-account switch coordinator in isolated Chromium
         run: node scripts/device-switch-browser-ci.mjs
+      - name: Exercise Android switch coordinator with simulated native bridge in Chromium
+        env:
+          VANTA_SWITCH_ANDROID_BRIDGE_CI: 'true'
+        run: node scripts/device-switch-browser-ci.mjs
       - name: Render actual suspended appeal page in isolated Chromium
         run: node scripts/suspended-appeal-browser-ci.mjs
       - name: Upload synthetic appeal screenshots
