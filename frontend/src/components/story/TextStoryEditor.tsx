@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useId, useMemo, useRef, useState } from 'react';
-import { Camera, Loader2, Mic, Palette, Type, Video, X } from 'lucide-react';
+import { Camera, Loader2, Palette, Type, Video, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
@@ -161,7 +161,7 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
         />
         <MentionSuggestions mention={mentions} className="mt-2 max-w-[620px] rounded-xl" />
         <div className="mt-3 flex w-full max-w-[440px] flex-col items-center gap-2.5">
-            <span id={counterId} className="text-[13px] font-medium leading-5 tabular-nums text-center" style={{ color: selectedBackground.ink }}>
+            <span id={counterId} className="sr-only">
               {counts.chars} / {STATUS_MAX_CHARS} characters · {counts.lines} / {STATUS_MAX_LINES} lines
             </span>
             {error && <p role="alert" className="rounded-lg bg-black/75 px-3 py-2 text-center text-sm text-red-200">{error}</p>}
@@ -177,11 +177,10 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
           </div>
       </main>
 
-      <nav className="z-10 grid min-h-[calc(76px+var(--vanta-creation-safe-bottom))] shrink-0 grid-cols-4 items-center bg-[#0b1115] px-3 pb-[var(--vanta-creation-safe-bottom)]" aria-label="Status creation type">
+      <nav className="z-10 grid min-h-[calc(76px+var(--vanta-creation-safe-bottom))] shrink-0 grid-cols-3 items-center bg-[#0b1115] px-3 pb-[var(--vanta-creation-safe-bottom)]" aria-label="Status creation type">
         <button type="button" onClick={onVideo} disabled={!onVideo} className="flex h-11 items-center justify-center gap-1 text-[15px] font-medium text-white/90 disabled:opacity-50"><Video size={16} className="hidden sm:block" />Video</button>
         <button type="button" onClick={onPhoto} disabled={!onPhoto} className="flex h-11 items-center justify-center gap-1 text-[15px] font-medium text-white/90 disabled:opacity-50"><Camera size={16} className="hidden sm:block" />Photo</button>
         <span aria-current="page" className="flex h-11 items-center justify-center gap-1 rounded-full bg-white/[0.12] text-[15px] font-semibold text-white"><Type size={16} className="hidden sm:block" />Text</span>
-        <button type="button" disabled title="Voice Status is not yet supported" aria-label="Voice Status is not yet supported" className="flex h-11 items-center justify-center gap-1 text-[15px] font-medium text-white/55"><Mic size={16} className="hidden sm:block" />Voice</button>
       </nav>
     </div>
   );
