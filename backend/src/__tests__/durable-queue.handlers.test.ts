@@ -29,13 +29,14 @@ describe('durable queue handlers', () => {
 
     await handler!(makeJob({
       deviceId: 'device-1',
+      recipientUserId: 'user-1',
       payload: { eventId: 'notification:1', type: 'message', title: 'Hi', body: 'Hello' },
     }));
 
     expect(service.deliverByDeviceId).toHaveBeenCalledWith(
       'device-1',
       expect.objectContaining({ eventId: 'notification:1' }),
-      { scheduleRetry: false },
+      { scheduleRetry: false, recipientUserId: 'user-1' },
     );
   });
 

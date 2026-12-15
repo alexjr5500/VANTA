@@ -72,6 +72,8 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261206140000_age_review_hold_monitor/migration.sql'),'utf8'));
     await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261206150000_age_review_held_access/migration.sql'),'utf8'));
     await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261208193000_age_review_metadata_retention/migration.sql'),'utf8'));
+    await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261215013000_device_account_roster/migration.sql'),'utf8'));
+    await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261215013500_device_account_session_parking/migration.sql'),'utf8'));
     for (const [name,role,dob,mfa] of [
       ['owner','USER',child,false], ['other','USER',child,false], ['reviewer','ADMIN',new Date(adult),true], ['reviewer2','ADMIN',new Date(adult),true], ['nomfa','ADMIN',new Date(adult),false], ['moderator','MODERATOR',new Date(adult),true], ['custodian','CEO',new Date(adult),true], ['custodian2','SUPER_ADMIN',new Date(adult),true],
     ] as const) {
