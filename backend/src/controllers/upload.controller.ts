@@ -59,7 +59,7 @@ export const uploadAvatar = async (req: AuthRequest, res: Response): Promise<voi
     if (!req.file) { res.status(400).json({ error: "Avatar file is required" }); return; }
 
     // Upload and persist metadata
-    const file = await preparePersonalProfileMedia(req.file, "avatar");
+    const file = await preparePersonalProfileMedia(req.file, "avatar", { start: req.body?.trimStart, end: req.body?.trimEnd });
     const result = await uploadService.uploadFile(req, file, {
       category: "avatar",
       recordType: "User",
@@ -89,7 +89,7 @@ export const uploadBanner = async (req: AuthRequest, res: Response): Promise<voi
     if (!req.file) { res.status(400).json({ error: "Banner file is required" }); return; }
 
     // Upload and persist metadata
-    const file = await preparePersonalProfileMedia(req.file, "banner");
+    const file = await preparePersonalProfileMedia(req.file, "banner", { start: req.body?.trimStart, end: req.body?.trimEnd });
     const result = await uploadService.uploadFile(req, file, {
       category: "banner",
       recordType: "User",
