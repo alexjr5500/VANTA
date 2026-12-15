@@ -708,6 +708,7 @@ class MainActivity : Activity() {
                         // a media picker that could transform the synthetic image.
                         BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA &&
                             Uri.parse(view.url).path == "/account/age-eligibility" && mediaOnly -> launchAgeQaImageFile()
+                        Uri.parse(view.url).path == "/profile/editprofile" && mediaOnly -> launchProfileMediaFile(accepted)
                         statusMediaPicker -> launchPhotos(maxItems = 7)
                         reelVideoPicker -> openReelVideoChooser()
                         mediaOnly && fileChooserParams.isCaptureEnabled -> launchCamera()
@@ -1747,6 +1748,19 @@ class MainActivity : Activity() {
                 putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             }
+        }
+        launchIntent(intent, FILE_CHOOSER_REQUEST)
+    }
+
+    // Keep the profile's explicit photo/GIF/video choice instead of opening
+    // the generic multi-select gallery. OpenDocument returns the original URI.
+    private fun launchProfileMediaFile(types: Array<String>) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = if (types.size == 1) types[0] else if (types.all { it.startsWith("image/") }) "image/*" else if (types.all { it.startsWith("video/") }) "video/*" else "*/*"
+            if (types.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, types)
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         launchIntent(intent, FILE_CHOOSER_REQUEST)
     }
