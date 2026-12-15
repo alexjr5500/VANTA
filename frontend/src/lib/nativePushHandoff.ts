@@ -6,6 +6,11 @@ type Bridge = { setPushOwnerFence?: (nonce: string, owner: string | null, reques
 type NativeWindow = Window & { VantaNativeSettings?: Bridge; __VANTA_NATIVE_SETTINGS__?: { nonce?: string }; __VANTA_NATIVE_PUSH_STATE__?: unknown };
 const w = () => window as NativeWindow;
 export const NATIVE_HANDOFF_PENDING = 'vanta_native_push_handoff_pending';
+export const NATIVE_PUSH_OWNER = 'vanta_native_push_owner';
+async function digest(token: string) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
+}
 export function nativeHandoffSupported(): boolean {
   const native = w();
   return Boolean(native.__VANTA_NATIVE_SETTINGS__?.nonce && native.VantaNativeSettings?.setPushOwnerFence &&
@@ -53,11 +58,12 @@ export async function prepareNativePushHandoff(sourceToken: string): Promise<str
   });
   const fresh = parseNativePushState(w().__VANTA_NATIVE_PUSH_STATE__).token;
   if (!fresh || fresh === old) throw new Error('Fresh native token not confirmed');
+  localStorage.setItem(NATIVE_HANDOFF_PENDING, 'ready:' + await digest(fresh));
   return fresh;
 }
 export async function finishNativePushHandoff(targetId: string, targetToken: string, freshToken: string): Promise<void> {
   const state = parseNativePushState(w().__VANTA_NATIVE_PUSH_STATE__);
-  if (!state.ownerAwarePush || state.token !== freshToken) throw new Error('Native token changed');
+  if (!state.ownerAwarePush || state.token !== freshToken || localStorage.getItem(NATIVE_HANDOFF_PENDING) !== 'ready:' + await digest(freshToken)) throw new Error('Native token changed');
   if (state.permission === 'granted' && !getDevicePushDisabled(targetId)) {
     const device = await registerDevice(freshToken, { platform: 'android', provider: 'fcm', appVersion: 'android-owner-v1' }, targetToken);
     if (!device?.isActive) throw new Error('Target push registration unconfirmed');
@@ -66,5 +72,16 @@ export async function finishNativePushHandoff(targetId: string, targetToken: str
     // Disabled notifications remain fenced closed.
     await setNativePushFence(null);
   }
+  localStorage.setItem(NATIVE_PUSH_OWNER, targetId);
   localStorage.removeItem(NATIVE_HANDOFF_PENDING);
+}
+export async function resumeNativePushHandoff(targetId: string, targetToken: string): Promise<void> {
+  const fresh = parseNativePushState(w().__VANTA_NATIVE_PUSH_STATE__).token;
+  if (!fresh) throw new Error('Missing native token');
+  // If the final registration already completed before a crash, require the same
+  // recorded owner and re-confirm registration rather than reassigning a token.
+  if (!localStorage.getItem(NATIVE_HANDOFF_PENDING) && localStorage.getItem(NATIVE_PUSH_OWNER) === targetId) {
+    localStorage.setItem(NATIVE_HANDOFF_PENDING, 'ready:' + await digest(fresh));
+  }
+  await finishNativePushHandoff(targetId, targetToken, fresh);
 }

@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { storage } from '@/lib/platformStorage';
-import { DEVICE_ACCOUNT_PREVIEW, DEVICE_ACCOUNT_SWITCH_PILOT } from '@/lib/deviceAccountApi';
+import { DEVICE_ACCOUNT_PREVIEW, DEVICE_ACCOUNT_SWITCH_PILOT, DEVICE_ACCOUNT_ANDROID_PILOT } from '@/lib/deviceAccountApi';
 import { beginPilotSwitch, recoverPendingPilotSwitch, PENDING_DEVICE_SWITCH } from '@/lib/deviceSwitchPilot';
 import { consistentSession, sameSessionIdentity } from '@/lib/sessionSnapshot';
 import { authGetMe, authRefreshToken, authLogout } from '@/lib/authApi';
@@ -194,6 +194,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   // Clear session
   const clearSession = useCallback(async () => {
+    if (DEVICE_ACCOUNT_ANDROID_PILOT && /\bVANTAAndroid\b/.test(navigator.userAgent)) {
+      const native = await import('@/lib/nativePushHandoff');
+      if (localStorage.getItem(native.NATIVE_PUSH_OWNER) || localStorage.getItem(native.NATIVE_HANDOFF_PENDING)) {
+        await native.setNativePushFence(null).catch(() => {});
+      }
+    }
     sessionGeneration.current++;
     needsRefresh.current = false;
     cancelAllRequests();

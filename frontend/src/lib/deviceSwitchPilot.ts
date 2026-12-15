@@ -1,4 +1,4 @@
-import { recoverDeviceAccount, switchDeviceAccount, type SwitchPair } from './deviceAccountApi';
+import { DEVICE_ACCOUNT_ANDROID_PILOT, recoverDeviceAccount, switchDeviceAccount, type SwitchPair } from './deviceAccountApi';
 import { consistentSession, sessionIdentity } from './sessionSnapshot';
 import { authGetMe, type AuthUser } from './authApi';
 
@@ -15,8 +15,16 @@ export function parsePendingSwitch(raw: string | null): Pending | null {
   } catch { return null; }
 }
 export function canPilotSwitch(): boolean {
-  // Android is not offered activation until native handoff is tested on device.
-  return typeof navigator !== 'undefined' && !!navigator.locks && !/\bVANTAAndroid\b/.test(navigator.userAgent);
+  return typeof navigator !== 'undefined' && !!navigator.locks && (!isAndroid() || DEVICE_ACCOUNT_ANDROID_PILOT);
+}
+function isAndroid() { return /\bVANTAAndroid\b/.test(navigator.userAgent); }
+export async function pilotPlatformReady(): Promise<boolean> {
+  if (!canPilotSwitch()) return false;
+  if (isAndroid()) {
+    const native = await import('./nativePushHandoff');
+    return native.nativeHandoffSupported() && !localStorage.getItem(native.NATIVE_HANDOFF_PENDING);
+  }
+  return noExistingBrowserPush();
 }
 export async function noExistingBrowserPush(): Promise<boolean> {
   // The initial pilot deliberately excludes existing push subscriptions,
@@ -45,21 +53,25 @@ async function commitPair(pair: SwitchPair, target: string): Promise<void> {
   for (const key of ['sparklive_token', 'sparklive_refresh_token', 'sparklive_user']) localStorage.removeItem(key);
 }
 export async function beginPilotSwitch(sourceId: string, targetId: string, fence: () => void): Promise<void> {
-  if (!sourceId || !targetId || sourceId === targetId || !canPilotSwitch() || !await noExistingBrowserPush()) throw new Error('This pilot requires distinct accounts and a browser without push registration');
+  if (!sourceId || !targetId || sourceId === targetId || !await pilotPlatformReady()) throw new Error('Pilot platform or account unavailable');
   await navigator.locks.request(LOCK, async () => {
     if (localStorage.getItem(PENDING_DEVICE_SWITCH)) throw new Error('Switch already pending');
     const token = localStorage.getItem(TOKEN);
-    if (!token || sessionIdentity(token,'access')?.userId !== sourceId || !await noExistingBrowserPush()) throw new Error('Account changed');
+    if (!token || sessionIdentity(token,'access')?.userId !== sourceId || !await pilotPlatformReady()) throw new Error('Account changed');
     const pending = { sourceId, targetId, nonce: nonce() };
     // Persist only transition metadata, never a second copy of credentials.
     localStorage.setItem(PENDING_DEVICE_SWITCH, JSON.stringify(pending));
     fence();
+    const native = isAndroid() ? await import('./nativePushHandoff') : null;
     try {
+      const fresh = native ? await native.prepareNativePushHandoff(token) : null;
       let pair: SwitchPair;
       try { pair = await switchDeviceAccount(token, targetId, pending.nonce); }
       catch { pair = await recoverDeviceAccount(token, targetId, pending.nonce); }
       await commitPair(pair, targetId);
+      if (native && fresh) await native.finishNativePushHandoff(targetId, pair.token, fresh);
     } catch {
+      if (native) await native.setNativePushFence(null).catch(() => {});
       // Ambiguous/expired recovery is fail closed. Never guess the active owner.
       clearLocalSession();
     }
@@ -77,7 +89,9 @@ export async function recoverPendingPilotSwitch(): Promise<boolean> {
     if (!raw) return false; // Another tab finished while we waited.
     const pending = parsePendingSwitch(raw);
     const token = localStorage.getItem(TOKEN);
+    const native = isAndroid() ? await import('./nativePushHandoff') : null;
     try {
+      if (native) await native.setNativePushFence(null);
       if (!pending || !token) throw new Error('Invalid recovery');
       const owner = sessionIdentity(token,'access')?.userId;
       if (owner === pending.targetId) {
@@ -88,7 +102,16 @@ export async function recoverPendingPilotSwitch(): Promise<boolean> {
         if (owner !== pending.sourceId) throw new Error('Invalid recovery');
         await commitPair(await recoverDeviceAccount(token, pending.targetId, pending.nonce), pending.targetId);
       }
-    } catch { clearLocalSession(); }
+      if (native) {
+        // Resume only if the completed rotation is proven by the persisted digest.
+        const active = localStorage.getItem(TOKEN);
+        if (!active) throw new Error('Missing recovered credentials');
+        await native.resumeNativePushHandoff(pending.targetId, active);
+      }
+    } catch {
+      if (native) await native.setNativePushFence(null).catch(() => {});
+      clearLocalSession();
+    }
     localStorage.removeItem(PENDING_DEVICE_SWITCH);
     return true;
   });

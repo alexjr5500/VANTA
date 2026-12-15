@@ -5,7 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import { authLogin, authComplete2FALogin, authLogout } from '@/lib/authApi';
 import { deviceAccountsEligible, loadDeviceRoster, enrollDeviceAccount, removeDeviceAccount, DEVICE_ACCOUNT_SWITCH_PILOT, OPEN_DEVICE_ACCOUNTS, type DeviceRoster } from '@/lib/deviceAccountApi';
 import AccountSwitcher from './AccountSwitcher';
-import { canPilotSwitch, noExistingBrowserPush } from '@/lib/deviceSwitchPilot';
+import { pilotPlatformReady } from '@/lib/deviceSwitchPilot';
 
 export default function DeviceAccountHost() {
   const { user, getAccessToken, switchPilotAccount } = useAuth();
@@ -33,7 +33,7 @@ export default function DeviceAccountHost() {
     if (current !== generation.current) return;
     if (next.activeId !== id) throw new Error('Account changed');
     setRoster(next);
-    setPilotReady(DEVICE_ACCOUNT_SWITCH_PILOT && canPilotSwitch() && await noExistingBrowserPush());
+    setPilotReady(DEVICE_ACCOUNT_SWITCH_PILOT && await pilotPlatformReady());
   }, [getAccessToken, id]);
   const execute = useCallback(async (work: () => Promise<void>) => {
     if (locked.current || !eligible) return;
@@ -107,7 +107,7 @@ export default function DeviceAccountHost() {
           <><label className="block">Email or username<input name="identifier" required autoComplete="username" className="block w-full rounded-lg border border-[var(--border-strong)] bg-transparent p-3" /></label>
           <label className="block">Password<input name="password" type="password" required autoComplete="current-password" className="block w-full rounded-lg border border-[var(--border-strong)] bg-transparent p-3" /></label></>}
         {error && <p role="alert" className="text-sm">{error}</p>}
-        <p className="text-xs text-[var(--text-secondary)]">Preview: switching is restricted to approved browser test accounts without push registration.</p>
+        <p className="text-xs text-[var(--text-secondary)]">Preview: switching is restricted to approved test accounts on supported devices.</p>
         <div className="flex justify-end gap-3"><button type="button" disabled={busy} onClick={closeAdd} className="min-h-11 px-3">Cancel</button><button disabled={busy} type="submit" className="min-h-11 px-3 font-semibold text-[var(--vanta-gold)]">{busy ? 'Working…' : 'Continue'}</button></div>
       </form>}
     </dialog>

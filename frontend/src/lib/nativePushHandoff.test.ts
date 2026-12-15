@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { prepareNativePushHandoff, finishNativePushHandoff, NATIVE_HANDOFF_PENDING } from './nativePushHandoff';
+import { prepareNativePushHandoff, finishNativePushHandoff, resumeNativePushHandoff, NATIVE_HANDOFF_PENDING } from './nativePushHandoff';
 import { apiDelete } from './apiClient';
 import { registerDevice } from './pushApi';
 vi.mock('./apiClient', () => ({apiDelete: vi.fn()}));
@@ -34,6 +34,17 @@ describe('native push handoff orchestration', () => {
     await expect(prepareNativePushHandoff('access-a')).rejects.toThrow();
     expect(order).toEqual(['fence:null']);
     expect(data.get(NATIVE_HANDOFF_PENDING)).toBe('1');
+  });
+  it('rejects recovery with a different token after confirmed rotation',async()=>{
+    await prepareNativePushHandoff('access-a');
+    win.__VANTA_NATIVE_PUSH_STATE__.token='unexpected-synthetic-token-789';
+    await expect(resumeNativePushHandoff('bob','access-b')).rejects.toThrow();
+    expect(order).not.toContain('fence:bob');
+  });
+  it('resumes a confirmed rotation without rotating again',async()=>{
+    await prepareNativePushHandoff('access-a');
+    await resumeNativePushHandoff('bob','access-b');
+    expect(order).toEqual(['fence:null','unregister','rotate','register','fence:bob']);
   });
   it('does not open the fence if target registration fails',async()=>{
     const token=await prepareNativePushHandoff('access-a');
