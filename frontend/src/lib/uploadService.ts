@@ -320,7 +320,7 @@ export async function uploadAvatar(
   file = normalizeUploadFile(file);
   const validationError = validateFile(file, {
     maxSize: MAX_AVATAR_SIZE,
-    allowedTypes: ALLOWED_IMAGE_TYPES,
+    allowedTypes: [...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES],
     fieldName: 'Avatar',
   });
   if (validationError) {
@@ -330,8 +330,8 @@ export async function uploadAvatar(
   try {
     onProgress?.({ percent: 0, status: 'compressing' });
 
-    const compressed = await compressImage(file, 512, 0.8);
-    const compressedFile = createCompressedImageFile(compressed, 'avatar', file);
+    const preserveMotion = file.type === 'image/gif' || file.type.startsWith('video/');
+    const compressedFile = preserveMotion ? file : createCompressedImageFile(await compressImage(file, 512, 0.8), 'avatar', file);
 
     onProgress?.({ percent: 30, status: 'uploading' });
 
@@ -368,7 +368,7 @@ export async function uploadBanner(
   file = normalizeUploadFile(file);
   const validationError = validateFile(file, {
     maxSize: MAX_BANNER_SIZE,
-    allowedTypes: ALLOWED_IMAGE_TYPES,
+    allowedTypes: [...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES],
     fieldName: 'Banner',
   });
   if (validationError) {
@@ -378,8 +378,8 @@ export async function uploadBanner(
   try {
     onProgress?.({ percent: 0, status: 'compressing' });
 
-    const compressed = await compressImage(file, 2048, 0.85);
-    const compressedFile = createCompressedImageFile(compressed, 'banner', file);
+    const preserveMotion = file.type === 'image/gif' || file.type.startsWith('video/');
+    const compressedFile = preserveMotion ? file : createCompressedImageFile(await compressImage(file, 2048, 0.85), 'banner', file);
 
     onProgress?.({ percent: 30, status: 'uploading' });
 

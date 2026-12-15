@@ -37,7 +37,7 @@ import {
   uploadAvatar,
   uploadBanner,
 } from '../controllers/upload.controller';
-import { uploadAvatarMulter, uploadBannerMulter, upload } from '../services';
+import { uploadPersonalAvatar, uploadPersonalBanner, upload } from '../services';
 
 const router = Router();
 
@@ -59,8 +59,8 @@ router.get('/me/media', getProfileMedia);
 router.get('/me/replies', getProfileReplies);
 router.get('/me/likes', getProfileLikes);
 router.put('/me', updateProfile);
-router.post('/me/avatar', uploadAvatarMulter.single('avatar'), uploadAvatar);
-router.post('/me/banner', uploadBannerMulter.single('banner'), uploadBanner);
+router.post('/me/avatar', uploadPersonalAvatar.single('avatar'), uploadAvatar);
+router.post('/me/banner', uploadPersonalBanner.single('banner'), uploadBanner);
 router.post('/me/media', upload.single('media'), uploadProfileMedia);
 
 // Creator Hub endpoints
