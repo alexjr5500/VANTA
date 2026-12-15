@@ -7,6 +7,7 @@ import { promisify } from "util";
 import { v2 as cloudinary } from "cloudinary";
 import { prisma } from "../prisma";
 import { imageOptimizer } from "./image-optimizer.service";
+import { convertProfileClip } from "./profile-motion.service";
 import { createPrivateMediaUrl } from "./private-media.service";
 import { assertVerificationUploadAvailable, isCloudinaryStorageConfigured } from "./cloudinary-storage-config";
 import { DurableQueueRepository } from "./durable-queue.repository";
@@ -483,6 +484,36 @@ export const uploadBannerMulter = multer({
   limits: { fileSize: UPLOAD_LIMITS.BANNER },
   fileFilter: createFileFilter(ALLOWED_IMAGE_TYPES),
 });
+
+// Only personal profile routes accept clips. Group/channel/community upload
+// contracts continue to use the existing image-only multer instances.
+export const uploadPersonalAvatar = multer({
+  storage: createStorage(uploadDir),
+  limits: { fileSize: UPLOAD_LIMITS.AVATAR },
+  fileFilter: createFileFilter([...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES]),
+});
+export const uploadPersonalBanner = multer({
+  storage: createStorage(uploadDir),
+  limits: { fileSize: UPLOAD_LIMITS.BANNER },
+  fileFilter: createFileFilter([...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES]),
+});
+
+export async function preparePersonalProfileMedia(file: Express.Multer.File, kind: "avatar" | "banner"): Promise<Express.Multer.File> {
+  const mime = normalizeMimeType(file.mimetype);
+  if (!ALLOWED_VIDEO_TYPES.includes(mime)) return file;
+  const filename = `${Date.now()}-${crypto.randomBytes(16).toString("hex")}.gif`;
+  const finalPath = path.join(uploadDir, filename);
+  const temp = path.join(uploadDir, `.profile-motion-${crypto.randomUUID()}.gif`);
+  try {
+    verifyFileContent(file);
+    const size = await convertProfileClip(file.path, temp, mime, kind, kind === "avatar" ? UPLOAD_LIMITS.AVATAR : UPLOAD_LIMITS.BANNER);
+    fs.renameSync(temp, finalPath);
+    return { ...file, filename, path: finalPath, originalname: filename, mimetype: "image/gif", size };
+  } finally {
+    removeLocalFile(file.path);
+    removeLocalFile(temp);
+  }
+}
 
 export const uploadThumbnail = multer({
   storage: createStorage(uploadDir),
