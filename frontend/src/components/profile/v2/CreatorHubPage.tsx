@@ -16,6 +16,7 @@ import FeedPostMoreSheet from '@/components/social/FeedPostMoreSheet';
 import PullToRefresh from '@/components/ui/PullToRefresh';
 import FeedPostRepostSheet from '@/components/social/FeedPostRepostSheet';
 import { useToast } from '@/components/ui/Toast';
+import { openHomeProfilePostShare } from '@/lib/homeProfilePostShare';
 import { canDownloadPostVideo, downloadPostVideo } from '@/lib/postVideoDownload';
 import PeopleDialog from './PeopleDialog';
 import ProfileContent from './ProfileContent';
@@ -66,6 +67,7 @@ export default function CreatorHubPage({ username }: { username?: string }) {
   const [followPending, setFollowPending] = useState(false);
   const [people, setPeople] = useState<'followers' | 'following' | null>(null);
   const [repostFor, setRepostFor] = useState<ProfileItem>(); const [moreFor, setMoreFor] = useState<ProfileItem>();
+  const shareHandledRef = useRef(false);
   const [giftFor, setGiftFor] = useState<ProfileItem>(); const [gifts, setGifts] = useState<GiftCatalogItem[]>([]); const [balance, setBalance] = useState(0);
   const profileRequest = useRef(0);
   const scrollRef = useRef<HTMLElement | null>(null);
@@ -343,7 +345,9 @@ export default function CreatorHubPage({ username }: { username?: string }) {
   };
   const creatorOf = (item: ProfileItem) => item.author || item.user || item.creator || item.host || {};
   const sharePost = async (destination: 'COPY_LINK' | 'NATIVE' | 'MESSAGE', target?: ProfileItem) => {
-    if (!target) return;
+    if (!target || shareHandledRef.current) return;
+    shareHandledRef.current = true;
+    setMoreFor(undefined);
     const id = cleanPostId(target);
     const url = `${location.origin}/${target.repostKind === 'reel' ? 'reels' : 'post'}/${id}`;
     try {
@@ -351,19 +355,18 @@ export default function CreatorHubPage({ username }: { username?: string }) {
         router.push(`/chat?share=${encodeURIComponent(url)}`);
         return; // Opening the composer is not a completed share.
       }
-      if (destination === 'NATIVE' && navigator.share) {
-        await navigator.share({ title: 'VANTA', text: target.content || target.title || 'Check out this post on VANTA', url });
+      if (destination === 'NATIVE') {
+        await openHomeProfilePostShare(url, target.content || target.title || 'Check out this post on VANTA');
       } else {
         await navigator.clipboard.writeText(url);
         toast.success('Link copied');
       }
       if (token && target.repostKind !== 'reel') {
-        try { await apiPost(`/api/feed/${id}/share`, { destination: destination === 'NATIVE' && !navigator.share ? 'COPY_LINK' : destination }, token); }
-        catch { /* Sharing already succeeded locally; analytics failure must not claim it failed. */ }
+        void apiPost(`/api/feed/${id}/share`, { destination }, token).catch(() => {});
       }
     } catch (reason: any) {
       if (reason?.name !== 'AbortError') toast.error('Share failed', reason?.message);
-    } finally { setMoreFor(undefined); }
+    }
   };
   const patchRow = (id: string, patch: Record<string, any>) => setContent(current => Object.fromEntries(Object.entries(current).map(([key, rows]) => [key, (rows as ProfileItem[]).map(row => (cleanPostId(row) === id || row.id === id) ? { ...row, ...patch } : row)])) as typeof current);
   const repostPost = async (target: ProfileItem) => {
@@ -414,7 +417,7 @@ export default function CreatorHubPage({ username }: { username?: string }) {
     <div className={`profile-sticky-nav ${tabsPinned ? 'is-pinned' : ''}`}>
     <div className="profile-compact-identity" aria-hidden={!tabsPinned}><strong>{profile.fullName || profile.displayName || profile.username}</strong><span>{formatCount(profile.stats?.posts ?? profile.stats?.totalPosts ?? profile.counts?.posts ?? profile._count?.posts)} posts</span></div>
     <nav className="profile-tabs" aria-label="Profile content">{TABS.filter(item => !item.ownOnly || own).map(({ id, label, icon: Icon }) => <button key={id} className={tab === id ? 'active' : ''} aria-label={label} aria-current={tab === id ? 'page' : undefined} onClick={() => { if (id !== tab) { setContentLoading(true); setContentError(''); setTab(id); } }}><Icon size={16} strokeWidth={tab === id ? 2.4 : 1.9} /><span className="tab-label">{label}</span></button>)}</nav></div>
-    <section className="profile-content" aria-live="polite">{contentLoading || loadedEndpoint !== endpoint ? <ContentSkeleton /> : contentError ? <ContentError message={contentError} retry={() => setContentRetry(value => value + 1)} /> : <><ProfileContent tab={tab} rows={content[tab]} profile={profile} own={own} router={router} currentUserId={user?.id} onLike={item => void togglePost(item, 'like')} onSave={item => void togglePost(item, 'save')} onComment={item => router.push(tab === 'reels' || (tab === 'reposts' && item.repostKind === 'reel') ? `/reels/${encodeURIComponent(cleanPostId(item))}` : `/post/${encodeURIComponent(cleanPostId(item))}/reply`)} onGift={item => void openGift(item)} onDelete={item => void deletePost(item)} onShare={setRepostFor} onShareLink={item => { void navigator.clipboard?.writeText(`${location.origin}/${item.repostKind === 'reel' ? 'reels' : 'post'}/${cleanPostId(item)}`).then(() => toast.success('Link copied')).catch(() => toast.error('Could not copy link')); }} onFollow={() => { void follow(); }} onMore={setMoreFor} onCreate={own ? openPostModal : undefined} />{nextCursor[tab] && <div className="profile-load-more"><button className="profile-button" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Load more'}</button></div>}</>}</section>
+    <section className="profile-content" aria-live="polite">{contentLoading || loadedEndpoint !== endpoint ? <ContentSkeleton /> : contentError ? <ContentError message={contentError} retry={() => setContentRetry(value => value + 1)} /> : <><ProfileContent tab={tab} rows={content[tab]} profile={profile} own={own} router={router} currentUserId={user?.id} onLike={item => void togglePost(item, 'like')} onSave={item => void togglePost(item, 'save')} onComment={item => router.push(tab === 'reels' || (tab === 'reposts' && item.repostKind === 'reel') ? `/reels/${encodeURIComponent(cleanPostId(item))}` : `/post/${encodeURIComponent(cleanPostId(item))}/reply`)} onGift={item => void openGift(item)} onDelete={item => void deletePost(item)} onShare={setRepostFor} onShareLink={item => { void navigator.clipboard?.writeText(`${location.origin}/${item.repostKind === 'reel' ? 'reels' : 'post'}/${cleanPostId(item)}`).then(() => toast.success('Link copied')).catch(() => toast.error('Could not copy link')); }} onFollow={() => { void follow(); }} onMore={target => { shareHandledRef.current = false; setMoreFor(target); }} onCreate={own ? openPostModal : undefined} />{nextCursor[tab] && <div className="profile-load-more"><button className="profile-button" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Load more'}</button></div>}</>}</section>
     <AnimatePresence>{giftFor && token && <GiftPicker gifts={gifts} balance={balance} recipient={{ id: profile.id, username: profile.username, fullName: profile.fullName || profile.displayName || profile.username, avatar }} token={token} videoId={giftFor.id !== profile.id && (tab === 'reels' || giftFor.repostKind === 'reel') ? cleanPostId(giftFor) : undefined} initialGift={null} onClose={() => { giftRequestRef.current += 1; setGiftFor(undefined); }} onSent={(remaining, _amount, _gift, quantity = 1) => { setBalance(remaining); const sent = giftFor; if (sent && sent.id !== profile.id) patchRow(cleanPostId(sent), { isGifted: true, tips: Number(sent.tips ?? sent.tipCount ?? sent.giftsReceived ?? sent.gifts ?? 0) + quantity, gifts: Number(sent.gifts ?? 0) + quantity }); }} />}{repostFor && token && <FeedPostRepostSheet close={() => setRepostFor(undefined)} repost={() => void repostPost(repostFor)} quote={() => quotePost(repostFor)} />}{moreFor && token && <FeedPostMoreSheet item={moreFor} download={canDownloadPostVideo(moreFor) ? () => void downloadPost(moreFor) : undefined} downloading={downloadingId === moreFor.id} share={destination => void sharePost(destination, moreFor)} isOwn={creatorOf(moreFor).id === user?.id} close={() => setMoreFor(undefined)} openProfile={() => { const creator = creatorOf(moreFor); setMoreFor(undefined); router.push(creator.username ? `/profile/${creator.username}` : '/profile'); }} save={() => { void togglePost(moreFor, 'save'); setMoreFor(undefined); }} remove={() => deletePost(moreFor)} />}</AnimatePresence>
     {people && <PeopleDialog kind={people} own={own} username={profile.username} token={token || undefined} currentUserId={user?.id} close={() => setPeople(null)} />}
     {unfollowOpen && <ConfirmDialog username={profile.username} onCancel={() => setUnfollowOpen(false)} onConfirm={() => { void follow(); }} />}
