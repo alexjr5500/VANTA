@@ -19,7 +19,13 @@ type Form = { fullName: string; username: string; bio: string; city: string; web
 type Media = { file: File | null; preview: string };
 type Availability = 'idle' | 'checking' | 'available' | 'taken' | 'invalid' | 'error';
 const empty: Form = { fullName: '', username: '', bio: '', city: '', website: '', dateOfBirth: '' };
-const types = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'];
+const mediaChoices = [
+  { id: 'photo', label: 'Photo', types: ['image/jpeg', 'image/png', 'image/webp'] },
+  { id: 'gif', label: 'GIF', types: ['image/gif'] },
+  { id: 'clip', label: 'Video (up to 3 sec)', types: ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'] },
+] as const;
+type MediaChoice = typeof mediaChoices[number];
+type MediaKind = 'avatar' | 'cover';
 const isClip = (file: File | null) => Boolean(file?.type.startsWith('video/'));
 
 function checkClip(file: File): Promise<void> {
@@ -53,7 +59,14 @@ const profileValue = (value: any) => value?.profile || value?.data || value;
 
 export default function EditProfilePage() {
   const router = useRouter(); const { token, refreshToken, updateUser, isLoading: authLoading } = useAuth();
-  const avatarInput = useRef<HTMLInputElement>(null); const coverInput = useRef<HTMLInputElement>(null);
+  const [pickerTarget, setPickerTarget] = useState<MediaKind | null>(null);
+  const pickerInputRefs = useRef<Partial<Record<MediaChoice['id'], HTMLInputElement>>>({});
+  const pickerSelectionRef = useRef<MediaKind | null>(null);
+  const openMediaPicker = (kind: MediaKind) => {
+    if (blockSuspendedAction()) return;
+    setPickerTarget(kind);
+    setError('');
+  };
   const [cropTarget, setCropTarget] = useState<{ kind: 'avatar' | 'cover'; file: File } | null>(null);
   const [form, setForm] = useState<Form>(empty); const [original, setOriginal] = useState<Form>(empty);
   const [avatar, setAvatar] = useState<Media>({ file: null, preview: '' }); const [cover, setCover] = useState<Media>({ file: null, preview: '' });
@@ -120,11 +133,11 @@ export default function EditProfilePage() {
 
   const setField = (field: keyof Form, value: string) => {
     if (blockSuspendedAction()) return; setSuccess(''); setError(''); setForm(current => ({ ...current, [field]: value })); };
-  const selectImage = async (kind: 'avatar' | 'cover', event: ChangeEvent<HTMLInputElement>) => {
+  const selectImage = async (kind: MediaKind, choice: MediaChoice, event: ChangeEvent<HTMLInputElement>) => {
     const picked = event.target.files?.[0]; event.target.value = '';
     if (!picked || blockSuspendedAction() || saveInFlight.current || checkingMediaRef.current) return;
     const file = normalizeUploadFile(picked);
-    const validation = validateFile(file, { maxSize: kind === 'avatar' ? MAX_AVATAR_SIZE : MAX_BANNER_SIZE, allowedTypes: types, fieldName: kind === 'avatar' ? 'Profile photo' : 'Cover photo' });
+    const validation = validateFile(file, { maxSize: kind === 'avatar' ? MAX_AVATAR_SIZE : MAX_BANNER_SIZE, allowedTypes: [...choice.types], fieldName: kind === 'avatar' ? 'Profile photo' : 'Cover photo' });
     if (validation) { setError(validation); return; }
     if (file.type === 'image/gif' || isClip(file)) {
       checkingMediaRef.current = true; setCheckingMedia(true);
@@ -206,10 +219,20 @@ export default function EditProfilePage() {
     />
     <form id="edit-profile-form" className="edit-profile-form" onSubmit={submit} noValidate>
       <section className="edit-media">
-        <div className={`edit-cover ${cover.preview ? 'has-photo' : ''}`} style={cover.preview && !isClip(cover.file) ? { backgroundImage: `url("${cover.preview.replace(/"/g, '%22')}")` } : undefined}>{isClip(cover.file) && <video key={cover.preview} src={cover.preview} muted autoPlay loop playsInline aria-hidden="true" className="absolute inset-0 h-full w-full object-cover" />}<button type="button" aria-label="Change cover photo" disabled={saving || checkingMedia} onClick={() => coverInput.current?.click()}><ImagePlus size={19} />Change cover</button></div>
-        <div className="edit-avatar" style={avatar.preview && !isClip(avatar.file) ? { backgroundImage: `url("${avatar.preview.replace(/"/g, '%22')}")` } : undefined}>{isClip(avatar.file) && <video key={avatar.preview} src={avatar.preview} muted autoPlay loop playsInline aria-hidden="true" className="absolute inset-0 h-full w-full rounded-full object-cover" />}{!avatar.preview && <UserRound size={34} />}<button type="button" onClick={() => avatarInput.current?.click()} disabled={saving || checkingMedia} aria-label="Change profile photo"><Camera size={17} /></button></div>
+        <div className={`edit-cover ${cover.preview ? 'has-photo' : ''}`} style={cover.preview && !isClip(cover.file) ? { backgroundImage: `url("${cover.preview.replace(/"/g, '%22')}")` } : undefined}>{isClip(cover.file) && <video key={cover.preview} src={cover.preview} muted autoPlay loop playsInline aria-hidden="true" className="absolute inset-0 h-full w-full object-cover" />}<button type="button" aria-label="Change cover photo" disabled={saving || checkingMedia} onClick={() => openMediaPicker('cover')}><ImagePlus size={19} />Change cover</button></div>
+        <div className="edit-avatar" style={avatar.preview && !isClip(avatar.file) ? { backgroundImage: `url("${avatar.preview.replace(/"/g, '%22')}")` } : undefined}>{isClip(avatar.file) && <video key={avatar.preview} src={avatar.preview} muted autoPlay loop playsInline aria-hidden="true" className="absolute inset-0 h-full w-full rounded-full object-cover" />}{!avatar.preview && <UserRound size={34} />}<button type="button" onClick={() => openMediaPicker('avatar')} disabled={saving || checkingMedia} aria-label="Change profile photo"><Camera size={17} /></button></div>
         <div className="media-copy"><b>Profile photo and cover</b><span>Choose a photo, GIF or video clip up to 3 seconds. Clips loop without sound.</span></div>
-        <input ref={avatarInput} hidden type="file" accept={types.join(',')} onChange={event => selectImage('avatar', event)} /><input ref={coverInput} hidden type="file" accept={types.join(',')} onChange={event => selectImage('cover', event)} />
+        <div className="mx-4 mt-3 flex gap-2">
+          <button type="button" disabled={saving || checkingMedia} onClick={() => openMediaPicker('avatar')} className="min-h-10 flex-1 rounded-lg border border-[#d6a83f]/40 px-2 text-xs font-semibold text-[#d6a83f]">Change profile media</button>
+          <button type="button" disabled={saving || checkingMedia} onClick={() => openMediaPicker('cover')} className="min-h-10 flex-1 rounded-lg border border-[#d6a83f]/40 px-2 text-xs font-semibold text-[#d6a83f]">Change cover media</button>
+        </div>
+        {pickerTarget && <div className="mx-4 mt-3 rounded-xl border border-white/15 bg-[var(--surface)] p-3" role="group" aria-label={pickerTarget === 'avatar' ? 'Choose profile media type' : 'Choose cover media type'}>
+          <div className="mb-2 flex items-center justify-between gap-3"><b className="text-xs">{pickerTarget === 'avatar' ? 'Profile picture' : 'Cover photo'}</b><button type="button" onClick={() => setPickerTarget(null)} aria-label="Close media choices" className="grid h-9 w-9 place-items-center"><X size={16}/></button></div>
+          <div className="grid grid-cols-3 gap-2">{mediaChoices.map(choice => <button key={choice.id} type="button" disabled={saving || checkingMedia} onClick={() => { pickerSelectionRef.current = pickerTarget; pickerInputRefs.current[choice.id]?.click(); setPickerTarget(null); }} className="min-h-11 rounded-lg border border-[#d6a83f]/30 px-1 py-2 text-xs font-semibold text-[#d6a83f]">{choice.label}</button>)}</div>
+        </div>}
+        {mediaChoices.map(choice => <input key={choice.id} ref={el => { if (el) pickerInputRefs.current[choice.id] = el; else delete pickerInputRefs.current[choice.id]; }} hidden type="file" accept={choice.types.join(',')} onChange={event => { const kind = pickerSelectionRef.current; if (kind) void selectImage(kind, choice, event); }} />)}
+        {checkingMedia && <p role="status" className="mx-4 mt-2 text-xs">Checking selected media…</p>}
+        {error && <div className="edit-feedback error" role="alert"><X size={15} />{error}</div>}
       </section>
       <section className="edit-fields" aria-label="Profile information">
         <Field label="Display name" count={`${form.fullName.length} / 50`}><input value={form.fullName} maxLength={50} autoComplete="name" onChange={event => setField('fullName', event.target.value)} /></Field>
@@ -219,7 +242,7 @@ export default function EditProfilePage() {
         <Field label="Website" optional><input value={form.website} inputMode="url" autoComplete="url" placeholder="https://example.com" onChange={event => setField('website', event.target.value)} /></Field>
         <Field label="Date of birth"><input type="date" value={form.dateOfBirth} readOnly disabled /><span className="text-xs text-white/50">Contact support to correct your date of birth.</span></Field>
       </section>
-      {progress && <div className="edit-feedback progress"><Loader2 className="spin" size={15} />{progress}</div>}{error && <div className="edit-feedback error" role="alert"><X size={15} />{error}</div>}{success && <div className="edit-feedback success" role="status"><Check size={15} />{success}</div>}
+      {progress && <div className="edit-feedback progress"><Loader2 className="spin" size={15} />{progress}</div>}{success && <div className="edit-feedback success" role="status"><Check size={15} />{success}</div>}
     </form>
     {cropTarget && <ImageCropEditor file={cropTarget.file} aspect={cropTarget.kind === 'cover' ? 3 : 1} circular={cropTarget.kind === 'avatar'} onCancel={() => setCropTarget(null)} onApply={applyCrop}/>}
   </main>;
