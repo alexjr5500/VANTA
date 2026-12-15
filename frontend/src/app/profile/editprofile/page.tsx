@@ -9,7 +9,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import ImageCropEditor from '@/components/ui/ImageCropEditor';
 import { useAuth } from '@/context/AuthContext';
 import { apiGet, apiPut } from '@/lib/apiClient';
-import { MAX_AVATAR_SIZE, MAX_BANNER_SIZE, uploadAvatar, uploadBanner, validateFile } from '@/lib/uploadService';
+import { MAX_AVATAR_SIZE, MAX_BANNER_SIZE, normalizeUploadFile, uploadAvatar, uploadBanner, validateFile } from '@/lib/uploadService';
 import { versionMediaUrl } from '@/lib/profileMedia';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import './edit-profile.css';
@@ -19,7 +19,36 @@ type Form = { fullName: string; username: string; bio: string; city: string; web
 type Media = { file: File | null; preview: string };
 type Availability = 'idle' | 'checking' | 'available' | 'taken' | 'invalid' | 'error';
 const empty: Form = { fullName: '', username: '', bio: '', city: '', website: '', dateOfBirth: '' };
-const types = ['image/jpeg', 'image/png', 'image/webp'];
+const types = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'];
+const isClip = (file: File | null) => Boolean(file?.type.startsWith('video/'));
+
+function checkClip(file: File): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    const src = URL.createObjectURL(file);
+    let timer: number;
+    const finish = (error?: Error) => {
+      window.clearTimeout(timer);
+      video.onloadedmetadata = null;
+      video.onerror = null;
+      video.removeAttribute('src');
+      video.load();
+      URL.revokeObjectURL(src);
+      if (error) reject(error); else resolve();
+    };
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => {
+      if (!Number.isFinite(video.duration) || video.duration <= 0 || !video.videoWidth) {
+        finish(new Error('Unable to verify this clip. Choose a supported video.'));
+      } else if (video.duration > 3) {
+        finish(new Error('Profile and cover clips must be 3 seconds or shorter.'));
+      } else finish();
+    };
+    video.onerror = () => finish(new Error('Cannot preview this clip. Try a short MP4 or WebM video.'));
+    timer = window.setTimeout(() => finish(new Error('Unable to read clip duration.')), 10000);
+    video.src = src;
+  });
+}
 const profileValue = (value: any) => value?.profile || value?.data || value;
 
 export default function EditProfilePage() {
@@ -35,6 +64,8 @@ export default function EditProfilePage() {
   const usernameCheck = useRef(0);
   const [verifiedUsername, setVerifiedUsername] = useState('');
   const saveInFlight = useRef(false);
+  const checkingMediaRef = useRef(false);
+  const [checkingMedia, setCheckingMedia] = useState(false);
 
   useEffect(() => {
     if (!token) {
@@ -89,11 +120,24 @@ export default function EditProfilePage() {
 
   const setField = (field: keyof Form, value: string) => {
     if (blockSuspendedAction()) return; setSuccess(''); setError(''); setForm(current => ({ ...current, [field]: value })); };
-  const selectImage = (kind: 'avatar' | 'cover', event: ChangeEvent<HTMLInputElement>) => {
-    if (blockSuspendedAction()) return;
-    const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
+  const selectImage = async (kind: 'avatar' | 'cover', event: ChangeEvent<HTMLInputElement>) => {
+    const picked = event.target.files?.[0]; event.target.value = '';
+    if (!picked || blockSuspendedAction() || saveInFlight.current || checkingMediaRef.current) return;
+    const file = normalizeUploadFile(picked);
     const validation = validateFile(file, { maxSize: kind === 'avatar' ? MAX_AVATAR_SIZE : MAX_BANNER_SIZE, allowedTypes: types, fieldName: kind === 'avatar' ? 'Profile photo' : 'Cover photo' });
     if (validation) { setError(validation); return; }
+    if (file.type === 'image/gif' || isClip(file)) {
+      checkingMediaRef.current = true; setCheckingMedia(true);
+      try {
+        if (isClip(file)) await checkClip(file);
+        const setter = kind === 'avatar' ? setAvatar : setCover;
+        setter({ file, preview: URL.createObjectURL(file) });
+        setSuccess(''); setError('');
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : 'Unable to preview animated photo.');
+      } finally { checkingMediaRef.current = false; setCheckingMedia(false); }
+      return;
+    }
     setCropTarget({ kind, file });
   };
   const applyCrop = (file: File) => {
@@ -121,7 +165,7 @@ export default function EditProfilePage() {
   };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (blockSuspendedAction()) return; if (!token || saving || saveInFlight.current || !dirty) return; const validation = validate(); if (validation) { setError(validation); return; }
+    if (blockSuspendedAction()) return; if (!token || saving || saveInFlight.current || checkingMediaRef.current || !dirty) return; const validation = validate(); if (validation) { setError(validation); return; }
     saveInFlight.current = true;
     setSaving(true); setError(''); setSuccess('');
     try {
@@ -152,7 +196,7 @@ export default function EditProfilePage() {
         <button
           type="submit"
           form="edit-profile-form"
-          disabled={!dirty || saving}
+          disabled={!dirty || saving || checkingMedia}
           className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#F2C75C] px-3 text-xs font-semibold text-black transition hover:bg-[#d6a83f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 disabled:opacity-40"
         >
           {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
@@ -162,9 +206,9 @@ export default function EditProfilePage() {
     />
     <form id="edit-profile-form" className="edit-profile-form" onSubmit={submit} noValidate>
       <section className="edit-media">
-        <div className={`edit-cover ${cover.preview ? 'has-photo' : ''}`} style={cover.preview ? { backgroundImage: `url("${cover.preview.replace(/"/g, '%22')}")` } : undefined}><button type="button" aria-label="Change cover photo" disabled={saving} onClick={() => coverInput.current?.click()}><ImagePlus size={19} />Change cover</button></div>
-        <div className="edit-avatar" style={avatar.preview ? { backgroundImage: `url("${avatar.preview.replace(/"/g, '%22')}")` } : undefined}>{!avatar.preview && <UserRound size={34} />}<button type="button" onClick={() => avatarInput.current?.click()} disabled={saving} aria-label="Change profile photo"><Camera size={17} /></button></div>
-        <div className="media-copy"><b>Profile photo and cover</b><span>Tap either photo to choose and adjust your image.</span></div>
+        <div className={`edit-cover ${cover.preview ? 'has-photo' : ''}`} style={cover.preview && !isClip(cover.file) ? { backgroundImage: `url("${cover.preview.replace(/"/g, '%22')}")` } : undefined}>{isClip(cover.file) && <video key={cover.preview} src={cover.preview} muted autoPlay loop playsInline aria-hidden="true" className="absolute inset-0 h-full w-full object-cover" />}<button type="button" aria-label="Change cover photo" disabled={saving || checkingMedia} onClick={() => coverInput.current?.click()}><ImagePlus size={19} />Change cover</button></div>
+        <div className="edit-avatar" style={avatar.preview && !isClip(avatar.file) ? { backgroundImage: `url("${avatar.preview.replace(/"/g, '%22')}")` } : undefined}>{isClip(avatar.file) && <video key={avatar.preview} src={avatar.preview} muted autoPlay loop playsInline aria-hidden="true" className="absolute inset-0 h-full w-full rounded-full object-cover" />}{!avatar.preview && <UserRound size={34} />}<button type="button" onClick={() => avatarInput.current?.click()} disabled={saving || checkingMedia} aria-label="Change profile photo"><Camera size={17} /></button></div>
+        <div className="media-copy"><b>Profile photo and cover</b><span>Choose a photo, GIF or video clip up to 3 seconds. Clips loop without sound.</span></div>
         <input ref={avatarInput} hidden type="file" accept={types.join(',')} onChange={event => selectImage('avatar', event)} /><input ref={coverInput} hidden type="file" accept={types.join(',')} onChange={event => selectImage('cover', event)} />
       </section>
       <section className="edit-fields" aria-label="Profile information">
