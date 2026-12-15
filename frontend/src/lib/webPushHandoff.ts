@@ -4,10 +4,12 @@ export const WEB_PUSH_MANAGED = 'vanta_web_push_managed';
 export const WEB_PUSH_OWNER = 'vanta_web_push_owner';
 export const WEB_PUSH_HANDOFF_READY = 'vanta_web_push_handoff_ready';
 
+let acknowledgedWorker: ServiceWorker | null = null;
 export async function setWebPushFence(owner: string | null): Promise<void> {
   if (!('serviceWorker' in navigator)) return;
-  const registration = await navigator.serviceWorker.register('/vanta-sw.js');
-  await registration.update();
+  const existing = await navigator.serviceWorker.getRegistration('/');
+  const registration = existing ?? await navigator.serviceWorker.register('/vanta-sw.js');
+  if (!acknowledgedWorker || registration.active !== acknowledgedWorker) await registration.update();
   const active = (await Promise.race([
     navigator.serviceWorker.ready,
     new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Service worker unavailable')), 15000))
@@ -18,7 +20,8 @@ export async function setWebPushFence(owner: string | null): Promise<void> {
     const timer = setTimeout(() => { channel.port1.close(); reject(new Error('Notification fence unconfirmed')); }, 15000);
     channel.port1.onmessage = event => {
       clearTimeout(timer); channel.port1.close();
-      event.data?.ok === true ? resolve() : reject(new Error('Notification fence rejected'));
+      if (event.data?.ok === true) { acknowledgedWorker = active; resolve(); }
+      else reject(new Error('Notification fence rejected'));
     };
     active.postMessage({type:'vanta-set-notification-owner', owner}, [channel.port2]);
   });

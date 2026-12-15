@@ -39,7 +39,7 @@ suite('two-account device roster PostgreSQL transaction and recovery', () => {
     const dbUrl=new URL(url);dbUrl.searchParams.set('schema',schema);
     mockDb=new PrismaClient({datasources:{db:{url:dbUrl.toString()}}});
     await pool.query(`
-      CREATE TABLE "User"(id text PRIMARY KEY,username text NOT NULL,status text NOT NULL,role text NOT NULL,"dateOfBirth" timestamp,"fullName" text);
+      CREATE TABLE "User"(id text PRIMARY KEY,username text NOT NULL,status text NOT NULL,role text NOT NULL,"dateOfBirth" timestamp,"fullName" text, avatar text);
       CREATE TABLE "Session"(id text PRIMARY KEY,"userId" text NOT NULL,token text UNIQUE NOT NULL,"refreshToken" text,"deviceFingerprint" text,"isTrusted" boolean DEFAULT false NOT NULL,"expiresAt" timestamp NOT NULL,"refreshExpiresAt" timestamp,"userAgent" text,"ipAddress" text,"lastActiveAt" timestamp,"createdAt" timestamp DEFAULT now() NOT NULL,"oauthExchangeCode" text,"oauthExchangeExpiresAt" timestamp,"adminTwoFactorVerifiedAt" timestamp);
     `);
     for (const migration of ['20261215013000_device_account_roster','20261215013500_device_account_session_parking','20261215015000_device_account_recovery_receipt']) {
@@ -63,7 +63,10 @@ suite('two-account device roster PostgreSQL transaction and recovery', () => {
     const parked=await mockDb.session.findUniqueOrThrow({where:{id:b.sessionId}});
     expect(parked.deviceAccountParked).toBe(true);
     await expect(sessionManager.refreshTokens(parked.refreshToken!)).rejects.toThrow('Session inactive');
-    expect((await deviceAccountManager.list(secret,a)).accounts.map(x=>x.id)).toEqual(['alice','bob']);
+    await pool.query('UPDATE "User" SET avatar=$1 WHERE id=$2', ['https://example.invalid/avatar.png','bob']);
+    const roster = await deviceAccountManager.list(secret,a);
+    expect(roster.accounts.map(x=>x.id)).toEqual(['alice','bob']);
+    expect(roster.accounts[1].avatarUrl).toBe('https://example.invalid/avatar.png');
     const nonce=createDeviceRosterSecret();
     const switched=await deviceAccountManager.switchTo(secret,a,b.userId,nonce);
     expect(switched.userId).toBe('bob');

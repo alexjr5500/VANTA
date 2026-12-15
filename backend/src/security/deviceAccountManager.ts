@@ -20,7 +20,7 @@ type Tx = Prisma.TransactionClient;
 export type DeviceSessionProof = Readonly<{ userId: string; sessionId: string; accessToken: string }>;
 
 const userSelect = {
-  id: true, status: true, role: true, dateOfBirth: true, username: true, fullName: true,
+  id: true, status: true, role: true, dateOfBirth: true, username: true, fullName: true, avatar: true,
 } as const;
 const includeSession = { user: { select: userSelect } } as const;
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -97,7 +97,7 @@ export const deviceAccountManager = {
       await tx.deviceAccountMembership.create({
         data: { rosterId: roster.id, userId: target.userId, sessionId: target.id },
       });
-      return { id: target.userId, username: target.user.username, displayName: target.user.fullName };
+      return { id: target.userId, username: target.user.username, displayName: target.user.fullName, avatarUrl: target.user.avatar };
     });
     disconnectRevokedSessions(candidate.userId, candidate.sessionId);
     return account;
@@ -115,7 +115,7 @@ export const deviceAccountManager = {
         activeId: source.userId,
         accounts: members.filter(member => member.session.userId === member.userId).map(member => ({
           id: member.userId, username: member.session.user.username,
-          displayName: member.session.user.fullName,
+          displayName: member.session.user.fullName, avatarUrl: member.session.user.avatar,
           requiresSignIn: !isSwitchableSession(member.session, now),
         })),
       };

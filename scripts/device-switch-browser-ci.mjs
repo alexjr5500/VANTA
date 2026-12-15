@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import ts from 'typescript';
 const profile=await mkdtemp(join(tmpdir(),'vanta-switch-'));
 const androidPilot=process.env.VANTA_SWITCH_ANDROID_BRIDGE_CI==='true';
-const modules=new Set(['deviceSwitchPilot','deviceAccountApi','sessionSnapshot','nativePushHandoff','pushDeviceState','webPushHandoff']);
+const modules=new Set(['deviceSwitchPilot','deviceAccountApi','sessionSnapshot','nativePushHandoff','pushDeviceState','webPushHandoff','accountSwitchDestination']);
 const handoffEvents=[], requestStages=[];
 let pushOwner='alice', pushToken='synthetic-android-token-original';
 const token=(owner,type)=>'e30.'+Buffer.from(JSON.stringify({userId:owner,sessionId:'session-'+owner,type})).toString('base64url')+'.synthetic';
@@ -16,7 +16,7 @@ let active='alice',receipt=null,loseResponse=false,forceMismatch=false,switches=
 const api=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://127.0.0.1').pathname;
   const send=(code,value,type='application/json')=>{requestStages.push({method:req.method,path,status:code});res.writeHead(code,{'Content-Type':type,'Cache-Control':'no-store'});res.end(type==='application/json'?JSON.stringify(value):value);};
-  if(path==='/'||path==='/reels'){
+  if(path==='/'||path==='/reels'||path==='/profile'||path==='/home'||path==='/login'){
     const bridge=androidPilot?`<script>
       window.__VANTA_NATIVE_SETTINGS__={nonce:'synthetic'};
       window.__VANTA_NATIVE_PUSH_STATE__={ownerAwarePush:true,ownerSafeDelivery:true,permission:'granted',token:localStorage.getItem('fixture_fcm')||'synthetic-android-token-original'};
@@ -86,7 +86,7 @@ try{
   async function evaluate(expression){const v=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(v.exceptionDetails)throw Error('Browser evaluation: '+JSON.stringify(v.exceptionDetails.exception?.description));return v.result.value;}
   await cdp('Page.enable');
   if(androidPilot) await cdp('Emulation.setUserAgentOverride',{userAgent:'Mozilla/5.0 VANTAAndroid'});
-  await cdp('Page.navigate',{url:origin});
+  await cdp('Page.navigate',{url:origin+'/profile'});
   await until(()=>evaluate('location.origin==='+JSON.stringify(origin)+'&&document.readyState==="complete"'),'load');
   await evaluate('localStorage.setItem("vanta_token",'+JSON.stringify(token('alice','access'))+');localStorage.setItem("vanta_refresh_token",'+JSON.stringify(token('alice','refresh'))+');localStorage.setItem("vanta_user",'+JSON.stringify(JSON.stringify(user('alice')))+');true');
   const owner=()=>evaluate('JSON.parse(localStorage.getItem("vanta_user")||"null")?.id||null');
@@ -114,6 +114,7 @@ try{
   }
   await trigger('alice','bob');
   await awaitOwner('bob','Bob active');
+  await until(()=>evaluate('location.pathname==="/profile"&&document.readyState==="complete"&&!document.body.dataset.fenced'),'profile tab retained');
   assert.equal(switches,1);
   if(!androidPilot){
     assert.equal(await evaluate('localStorage.getItem("vanta_web_push_owner")'),'bob');
@@ -127,6 +128,7 @@ try{
   loseResponse=true;
   await trigger('bob','alice');
   await awaitOwner('alice','Alice recovered');
+  await until(()=>evaluate('location.pathname==="/profile"&&document.readyState==="complete"&&!document.body.dataset.fenced'),'profile tab retained after recovery');
   assert.equal(recoveries,1);
   if(!androidPilot){
     assert.equal(await evaluate('localStorage.getItem("vanta_web_push_owner")'),'alice');
@@ -145,7 +147,7 @@ try{
   if(androidPilot){
     assert.equal(pushOwner,null);
     assert.equal(await evaluate('localStorage.getItem("fixture_owner")'),'');
-    assert.deepEqual(handoffEvents,['unregister:alice','register:bob','unregister:bob','register:alice','unregister:alice']);
+    assert.deepEqual(handoffEvents,['unregister:alice','register:bob','unregister:bob','register:alice','unregister:alice','register:bob','unregister:bob']);
   }
   console.log((androidPilot?'DEVICE_SWITCH_ANDROID_BRIDGE_SIMULATION':'DEVICE_SWITCH_CHROMIUM_QA')+': two-account round trip, lost response recovery, mismatched profile fails closed');
 }finally{

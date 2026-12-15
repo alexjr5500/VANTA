@@ -5,6 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import { storage } from '@/lib/platformStorage';
 import { DEVICE_ACCOUNT_PREVIEW, DEVICE_ACCOUNT_SWITCH_PILOT } from '@/lib/deviceAccountApi';
 import { beginPilotSwitch, recoverPendingPilotSwitch, PENDING_DEVICE_SWITCH } from '@/lib/deviceSwitchPilot';
+import { LoaderCircle } from 'lucide-react';
 import { consistentSession, sameSessionIdentity } from '@/lib/sessionSnapshot';
 import { authGetMe, authRefreshToken, authLogout } from '@/lib/authApi';
 import type { AuthUser } from '@/lib/authApi';
@@ -51,6 +52,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [refreshToken, setRefreshToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [crossTabReloading, setCrossTabReloading] = useState(false);
+  const [switchingAccount, setSwitchingAccount] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const userRef = useRef<AuthUser | null>(null);
@@ -481,6 +483,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     await beginPilotSwitch(source, targetId, () => {
       sessionGeneration.current++; loggingOut.current = true;
       cancelAllRequests(); disconnectAllSockets(); invalidateCache();
+      setSwitchingAccount(true);
       setCrossTabReloading(true);
     });
   }, []);
@@ -674,7 +677,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         switchPilotAccount,
       }}
     >
-      {crossTabReloading ? <div role="status" className="p-6">Checking account session…</div> : <React.Fragment key={user?.id ?? 'anonymous'}>{children}</React.Fragment>}
+      {crossTabReloading ? (
+        <div role="status" aria-live="polite" aria-busy="true" className="fixed inset-0 flex flex-col items-center justify-center gap-5 bg-[var(--background)] text-[var(--foreground)]">
+          <div className="text-2xl font-semibold tracking-[0.24em]">VANTA</div>
+          <LoaderCircle size={32} className="text-[var(--vanta-gold)] motion-safe:animate-spin" aria-hidden="true" />
+          <p className="text-sm font-medium">{switchingAccount ? 'Switching accounts…' : 'Restoring your session…'}</p>
+        </div>
+      ) : <React.Fragment key={user?.id ?? 'anonymous'}>{children}</React.Fragment>}
     </AuthContext.Provider>
   );
 };
