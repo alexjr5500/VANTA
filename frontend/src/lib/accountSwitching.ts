@@ -7,6 +7,7 @@ export type DeviceAccount = Readonly<{
   id: string;
   username: string;
   displayName?: string;
+  avatarUrl?: string | null;
   requiresSignIn?: boolean;
 }>;
 
@@ -17,7 +18,7 @@ export function accountRoster(accounts: readonly DeviceAccount[], activeId: stri
     // Explicitly project safe display fields instead of spreading a server payload.
     unique.set(account.id, {
       id: account.id, username: account.username,
-      displayName: account.displayName, requiresSignIn: account.requiresSignIn,
+      displayName: account.displayName, avatarUrl: account.avatarUrl, requiresSignIn: account.requiresSignIn,
     });
   }
   const active = unique.get(activeId);

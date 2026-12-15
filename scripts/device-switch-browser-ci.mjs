@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import ts from 'typescript';
 const profile=await mkdtemp(join(tmpdir(),'vanta-switch-'));
 const androidPilot=process.env.VANTA_SWITCH_ANDROID_BRIDGE_CI==='true';
-const modules=new Set(['deviceSwitchPilot','deviceAccountApi','sessionSnapshot','nativePushHandoff','pushDeviceState','webPushHandoff']);
+const modules=new Set(['deviceSwitchPilot','deviceAccountApi','sessionSnapshot','nativePushHandoff','pushDeviceState','webPushHandoff','accountSwitchDestination']);
 const handoffEvents=[], requestStages=[];
 let pushOwner='alice', pushToken='synthetic-android-token-original';
 const token=(owner,type)=>'e30.'+Buffer.from(JSON.stringify({userId:owner,sessionId:'session-'+owner,type})).toString('base64url')+'.synthetic';
@@ -16,7 +16,7 @@ let active='alice',receipt=null,loseResponse=false,forceMismatch=false,switches=
 const api=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://127.0.0.1').pathname;
   const send=(code,value,type='application/json')=>{requestStages.push({method:req.method,path,status:code});res.writeHead(code,{'Content-Type':type,'Cache-Control':'no-store'});res.end(type==='application/json'?JSON.stringify(value):value);};
-  if(path==='/'||path==='/reels'){
+  if(path==='/'||path==='/reels'||path==='/profile'||path==='/home'||path==='/login'){
     const bridge=androidPilot?`<script>
       window.__VANTA_NATIVE_SETTINGS__={nonce:'synthetic'};
       window.__VANTA_NATIVE_PUSH_STATE__={ownerAwarePush:true,ownerSafeDelivery:true,permission:'granted',token:localStorage.getItem('fixture_fcm')||'synthetic-android-token-original'};

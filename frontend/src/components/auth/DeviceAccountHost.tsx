@@ -15,6 +15,7 @@ export default function DeviceAccountHost() {
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [loadingRoster, setLoadingRoster] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [roster, setRoster] = useState<DeviceRoster | null>(null);
   const [challenge, setChallenge] = useState<{ userId: string; token: string } | null>(null);
@@ -23,17 +24,22 @@ export default function DeviceAccountHost() {
   const locked = useRef(false);
   useEffect(() => {
     generation.current++;
-    setOpen(false); setAdding(false); setRoster(null); setChallenge(null); setError(null);
+    setOpen(false); setAdding(false); setRoster(null); setChallenge(null); setError(null); setLoadingRoster(false); setPilotReady(false);
   }, [id, eligible]);
   const refresh = useCallback(async () => {
     const token = getAccessToken();
     if (!token || !id) return;
     const current = generation.current;
-    const next = await loadDeviceRoster(token);
-    if (current !== generation.current) return;
-    if (next.activeId !== id) throw new Error('Account changed');
-    setRoster(next);
-    setPilotReady(DEVICE_ACCOUNT_SWITCH_PILOT && await pilotPlatformReady());
+    setLoadingRoster(true);
+    try {
+      const [next, ready] = await Promise.all([loadDeviceRoster(token), DEVICE_ACCOUNT_SWITCH_PILOT ? pilotPlatformReady().catch(() => false) : Promise.resolve(false)]);
+      if (current !== generation.current) return;
+      if (next.activeId !== id) throw new Error('Account changed');
+      setRoster(next);
+      setPilotReady(ready);
+    } finally {
+      if (current === generation.current) setLoadingRoster(false);
+    }
   }, [getAccessToken, id]);
   const execute = useCallback(async (work: () => Promise<void>) => {
     if (locked.current || !eligible) return;
@@ -52,7 +58,7 @@ export default function DeviceAccountHost() {
   useEffect(() => {
     const show = () => {
       if (!eligible || locked.current) return;
-      setOpen(true); setRoster(null);
+      setOpen(true); setLoadingRoster(true);
       void execute(refresh);
     };
     window.addEventListener(OPEN_DEVICE_ACCOUNTS, show);
@@ -66,11 +72,11 @@ export default function DeviceAccountHost() {
   const closeAdd = () => { setAdding(false); setChallenge(null); setError(null); };
   if (!eligible || !id) return null;
   return <>
-    <AccountSwitcher open={open && !adding} accounts={roster?.accounts ?? []} activeId={id} busy={busy} error={error} switchingEnabled={pilotReady && Boolean(roster?.switchableIds?.length)} switchableIds={roster?.switchableIds ?? []}
+    <AccountSwitcher open={open && !adding} accounts={roster?.accounts ?? []} activeId={id} busy={busy} loading={loadingRoster} onRetry={() => void execute(refresh)} error={error} switchingEnabled={pilotReady && Boolean(roster?.switchableIds?.length)} switchableIds={roster?.switchableIds ?? []}
       onClose={() => { if (!busy) setOpen(false); }}
       onAdd={() => { setError(null); setAdding(true); }}
       onSwitch={target => void execute(async () => {
-        if (!pilotReady || !roster?.switchableIds?.includes(target)) throw new Error('Switch unavailable');
+        if (loadingRoster || error || !pilotReady || !roster?.switchableIds?.includes(target)) throw new Error('Switch unavailable');
         await switchPilotAccount(target);
       })}
       onRemove={target => void execute(async () => {

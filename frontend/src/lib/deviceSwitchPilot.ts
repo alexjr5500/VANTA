@@ -1,6 +1,8 @@
 import { DEVICE_ACCOUNT_ANDROID_PILOT, recoverDeviceAccount, switchDeviceAccount, type SwitchPair } from './deviceAccountApi';
 import { consistentSession, sessionIdentity } from './sessionSnapshot';
 import { authGetMe, type AuthUser } from './authApi';
+import { accountSwitchDestination } from './accountSwitchDestination';
+export type VerifiedSwitch = { owner: AuthUser; token: string; refreshToken: string; destination: string };
 
 export const PENDING_DEVICE_SWITCH = 'vanta_device_switch_pending';
 const TOKEN = 'vanta_token', REFRESH = 'vanta_refresh_token', USER = 'vanta_user';
@@ -41,7 +43,7 @@ function nonce() { return Array.from(crypto.getRandomValues(new Uint8Array(32)),
 function clearLocalSession() {
   for (const key of [TOKEN, REFRESH, USER, 'sparklive_token', 'sparklive_refresh_token', 'sparklive_user']) localStorage.removeItem(key);
 }
-async function commitPair(pair: SwitchPair, target: string): Promise<void> {
+async function commitPair(pair: SwitchPair, target: string): Promise<AuthUser> {
   if (pair.userId !== target || !pair.refreshToken || !consistentSession(pair.token, pair.refreshToken, { id: target })) throw new Error('Target mismatch');
   const response = await authGetMe(pair.token);
   const owner: AuthUser | undefined = response.user;
@@ -51,28 +53,32 @@ async function commitPair(pair: SwitchPair, target: string): Promise<void> {
   localStorage.setItem(REFRESH, pair.refreshToken);
   localStorage.setItem(USER, JSON.stringify(owner));
   for (const key of ['sparklive_token', 'sparklive_refresh_token', 'sparklive_user']) localStorage.removeItem(key);
+  return owner;
 }
-export async function beginPilotSwitch(sourceId: string, targetId: string, fence: () => void): Promise<void> {
+export async function beginPilotSwitch(sourceId: string, targetId: string, fence: () => void, complete?: (result: VerifiedSwitch) => boolean): Promise<void> {
   if (!sourceId || !targetId || sourceId === targetId || !await pilotPlatformReady()) throw new Error('Pilot platform or account unavailable');
   await navigator.locks.request(LOCK, async () => {
     if (localStorage.getItem(PENDING_DEVICE_SWITCH)) throw new Error('Switch already pending');
     const token = localStorage.getItem(TOKEN);
     if (!token || sessionIdentity(token,'access')?.userId !== sourceId || !await pilotPlatformReady()) throw new Error('Account changed');
+    const destination = accountSwitchDestination(window.location.pathname);
     const pending = { sourceId, targetId, nonce: nonce() };
     // Persist only transition metadata, never a second copy of credentials.
     localStorage.setItem(PENDING_DEVICE_SWITCH, JSON.stringify(pending));
     fence();
     const native = isAndroid() ? await import('./nativePushHandoff') : null;
     const web = !native ? await import('./webPushHandoff') : null;
+    let verified: VerifiedSwitch | null = null;
     try {
       const fresh = native ? await native.prepareNativePushHandoff(token) : null;
       if (web) await web.prepareWebPushHandoff(token);
       let pair: SwitchPair;
       try { pair = await switchDeviceAccount(token, targetId, pending.nonce); }
       catch { pair = await recoverDeviceAccount(token, targetId, pending.nonce); }
-      await commitPair(pair, targetId);
+      const owner = await commitPair(pair, targetId);
       if (native && fresh) await native.finishNativePushHandoff(targetId, pair.token, fresh);
       if (web) await web.finishWebPushHandoff(targetId);
+      verified = { owner, token: pair.token, refreshToken: pair.refreshToken, destination };
     } catch {
       if (web) await web.setWebPushFence(null).catch(() => {});
       if (native) await native.setNativePushFence(null).catch(() => {});
@@ -80,7 +86,8 @@ export async function beginPilotSwitch(sourceId: string, targetId: string, fence
       clearLocalSession();
     }
     localStorage.removeItem(PENDING_DEVICE_SWITCH);
-    window.location.replace('/reels');
+    if (verified && complete?.(verified)) return;
+    window.location.replace(verified ? destination : '/login');
   });
 }
 export async function recoverPendingPilotSwitch(): Promise<boolean> {

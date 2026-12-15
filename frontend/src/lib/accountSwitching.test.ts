@@ -9,11 +9,12 @@ describe('account switching presentation contract', () => {
     expect(result).toHaveLength(MAX_DEVICE_ACCOUNTS);
   });
   it('does not forward credential or wallet fields to the switcher', () => {
-    const account = { id: 'a', username: 'alex', refreshToken: 'private', token: 'private', coins: 100 };
+    const account = { id: 'a', username: 'alex', refreshToken: 'private', token: 'private', coins: 100, avatarUrl: 'https://example.invalid/avatar.png' };
     const [display] = accountRoster([account], 'a');
     expect(display).not.toHaveProperty('token');
     expect(display).not.toHaveProperty('refreshToken');
     expect(display).not.toHaveProperty('coins');
+    expect(display.avatarUrl).toBe('https://example.invalid/avatar.png');
   });
   it('requires a known active account and enforces the presentation limit', () => {
     expect(canAddDeviceAccount([], 'a')).toBe(false);
