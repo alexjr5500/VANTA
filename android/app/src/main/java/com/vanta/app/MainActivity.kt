@@ -234,6 +234,9 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4111)
         }
+        if (!(BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA)) FirebaseMessaging.getInstance().setNotificationDelegationEnabled(false).addOnCompleteListener {
+            publishNativeFcmToken()
+        }
         if (!(BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA)) FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
             getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE).edit()
                 .putString(VantaFirebaseMessagingService.KEY_FCM_TOKEN, token).apply()
@@ -736,6 +739,10 @@ class MainActivity : Activity() {
                 put("permission", if (allowed) "granted" else "denied")
                 put("nativeCalls", true)
                 put("ownerAwarePush", true)
+                // Older APKs do not advertise this stronger receive-path guarantee.
+                put("ownerSafeDelivery", !FirebaseMessaging.getInstance().isNotificationDelegationEnabled())
+                val prefs = getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE)
+                put("managedOwnerMode", prefs.getBoolean(VantaFirebaseMessagingService.KEY_OWNER_MODE, false))
             }
             target.evaluateJavascript("window.__VANTA_NATIVE_PUSH_STATE__ = " + payload.toString() +
                 ";window.__VANTA_NATIVE_FCM_TOKEN__ = window.__VANTA_NATIVE_PUSH_STATE__.token;" +
@@ -1313,6 +1320,7 @@ class MainActivity : Activity() {
                 if (destroying || isFinishing || !galleryPageTrusted || !::webView.isInitialized || !isTrustedPage(webView.url)) return@runOnUiThread
                 val prefs = getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE)
                 val saved = synchronized(VantaFirebaseMessagingService.OWNER_DISPLAY_LOCK) {
+                    if (FirebaseMessaging.getInstance().isNotificationDelegationEnabled()) return@synchronized false
                     val wasOwnerMode = prefs.getBoolean(VantaFirebaseMessagingService.KEY_OWNER_MODE, false)
                     val previous = prefs.getString(VantaFirebaseMessagingService.KEY_ACTIVE_OWNER, null)
                     val committed = prefs.edit().putBoolean(VantaFirebaseMessagingService.KEY_OWNER_MODE, true)

@@ -19,7 +19,7 @@ const api=createServer(async(req,res)=>{
   if(path==='/'||path==='/reels'){
     const bridge=androidPilot?`<script>
       window.__VANTA_NATIVE_SETTINGS__={nonce:'synthetic'};
-      window.__VANTA_NATIVE_PUSH_STATE__={ownerAwarePush:true,permission:'granted',token:localStorage.getItem('fixture_fcm')||'synthetic-android-token-original'};
+      window.__VANTA_NATIVE_PUSH_STATE__={ownerAwarePush:true,ownerSafeDelivery:true,permission:'granted',token:localStorage.getItem('fixture_fcm')||'synthetic-android-token-original'};
       window.VantaNativeSettings={
         setPushOwnerFence(nonce,owner,id){localStorage.setItem('fixture_owner',owner||'');window.dispatchEvent(new CustomEvent('vanta-native-push-owner-result',{detail:{requestId:id,ok:true}}));},
         rotateFencedPushToken(nonce,id){const token='synthetic-android-token-'+crypto.randomUUID();localStorage.setItem('fixture_fcm',token);window.__VANTA_NATIVE_PUSH_STATE__.token=token;window.dispatchEvent(new CustomEvent('vanta-native-push-rotation-result',{detail:{requestId:id,ok:true}}));}
