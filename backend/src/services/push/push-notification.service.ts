@@ -425,7 +425,7 @@ async sendToToken(
       const current = await prisma.pushDevice.findFirst({
         where: { id: device.id, userId: device.userId, token: device.token, isActive: true },
       });
-      if (!current || !current.isActive || current.userId !== device.userId || current.token !== device.token) {
+      if (!current || !current.isActive || current.id !== device.id || current.userId !== device.userId || current.token !== device.token) {
         return { deviceId: device.id, platform: device.platform, provider: device.provider, status: "SKIPPED" };
       }
       const result = await provider.send(device, payload);
@@ -439,7 +439,7 @@ async sendToToken(
 
       if (result.invalid) {
         // Dead token — never try again. Deactivate the device row.
-        await prisma.pushDevice.updateMany({ where: { id: device.id }, data: { isActive: false } });
+        await prisma.pushDevice.updateMany({ where: { id: device.id, userId: device.userId, token: device.token }, data: { isActive: false } });
         await this.recordDelivery(device, payload, "INVALID_TOKEN", result.error);
         metricsCollector.increment("push.invalid_tokens", 1, { type: payload.type, platform: device.platform, provider: provider.name });
         console.log(JSON.stringify({ event: "push_token_invalidated", userId: device.userId, deviceId: device.id, reason: result.error, provider: provider.name }));

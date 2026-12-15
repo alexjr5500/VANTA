@@ -198,6 +198,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     tokenRef.current = null;
     refreshTokenRef.current = null;
     userRef.current = null;
+    if (DEVICE_ACCOUNT_PREVIEW) {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+      localStorage.removeItem(USER_STORAGE_KEY);
+      for (const key of LEGACY_STORAGE_KEYS) localStorage.removeItem(key);
+      return;
+    }
     await storage.removeItem(TOKEN_STORAGE_KEY);
     await storage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
     await storage.removeItem(USER_STORAGE_KEY);
