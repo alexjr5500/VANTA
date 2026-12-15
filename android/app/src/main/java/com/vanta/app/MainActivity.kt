@@ -284,6 +284,14 @@ class MainActivity : Activity() {
     // FCM notification+data messages displayed by Android while the app is
     // backgrounded place their data keys directly in the launcher intent.
     private fun notificationRoute(intent: Intent?): String? {
+        val prefs = getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE)
+        if (prefs.getBoolean(VantaFirebaseMessagingService.KEY_OWNER_MODE, false)) {
+            val owner = prefs.getString(VantaFirebaseMessagingService.KEY_ACTIVE_OWNER, null)
+            val recipient = intent?.getStringExtra(VantaFirebaseMessagingService.EXTRA_NOTIFICATION_OWNER)
+                ?: intent?.getStringExtra("vantaRecipient")
+            // Legacy PendingIntents and ownerless call actions are rejected in owner mode.
+            if (owner.isNullOrBlank() || recipient != owner) return null
+        }
         val route = intent?.getStringExtra(VantaFirebaseMessagingService.EXTRA_NOTIFICATION_ROUTE)
             ?: when (intent?.getStringExtra("type")) {
                 "chat_request" -> "/chat/requests"
@@ -726,6 +734,7 @@ class MainActivity : Activity() {
                 put("token", token ?: JSONObject.NULL)
                 put("permission", if (allowed) "granted" else "denied")
                 put("nativeCalls", true)
+                put("ownerAwarePush", true)
             }
             target.evaluateJavascript("window.__VANTA_NATIVE_PUSH_STATE__ = " + payload.toString() +
                 ";window.__VANTA_NATIVE_FCM_TOKEN__ = window.__VANTA_NATIVE_PUSH_STATE__.token;" +
@@ -1292,6 +1301,26 @@ class MainActivity : Activity() {
     }
 
     inner class VantaNativeSettingsBridge {
+        // Reserved for the account transition coordinator. No account IDs are
+        // trusted for server authentication; this is only a local display fence.
+        @JavascriptInterface
+        fun setPushOwnerFence(nonce: String?, owner: String?, requestId: String?) {
+            if (nonce != nativeSettingsNonce || !galleryPageTrusted ||
+                requestId.isNullOrBlank() || !requestId.matches(Regex("[A-Za-z0-9_-]{1,80}")) ||
+                (owner != null && !owner.matches(Regex("[A-Za-z0-9_-]{1,128}")))) return
+            runOnUiThread {
+                if (destroying || isFinishing || !galleryPageTrusted || !::webView.isInitialized || !isTrustedPage(webView.url)) return@runOnUiThread
+                val prefs = getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE)
+                val previous = prefs.getString(VantaFirebaseMessagingService.KEY_ACTIVE_OWNER, null)
+                val saved = prefs.edit().putBoolean(VantaFirebaseMessagingService.KEY_OWNER_MODE, true)
+                    .putString(VantaFirebaseMessagingService.KEY_ACTIVE_OWNER, owner).commit()
+                if (saved && previous != owner) {
+                    getSystemService(NotificationManager::class.java).cancelAll()
+                }
+                webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('vanta-native-push-owner-result',{detail:{requestId:'$requestId',ok:$saved}}));", null)
+            }
+        }
+
         // Read-only connection hint; no network identifiers or location are returned.
         @JavascriptInterface
         fun isWifiConnected(nonce: String?): Boolean {

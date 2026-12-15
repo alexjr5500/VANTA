@@ -4213,6 +4213,10 @@ model DeviceAccountRoster {
   id              String   @id @default(cuid())
   secretHash      String   @unique
   activeSessionId String
+  recoveryHash String?
+  recoverySourceSessionId String?
+  recoveryTargetTokenHash String?
+  recoveryExpiresAt DateTime?
   createdAt       DateTime @default(now())
   expiresAt       DateTime
   memberships     DeviceAccountMembership[]

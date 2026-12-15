@@ -22,6 +22,15 @@ class VantaFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // Owner-aware mode is opt-in from the trusted WebView. Legacy
+        // notification+data messages cannot be accepted in this mode.
+        if (prefs.getBoolean(KEY_OWNER_MODE, false)) {
+            val owner = prefs.getString(KEY_ACTIVE_OWNER, null)
+            if (owner.isNullOrBlank() || message.data["vantaRecipient"] != owner) return
+        } else if (message.data.containsKey("vantaRecipient")) {
+            return
+        }
         if (VantaCallNotifications.handle(this, message)) return
         val title = message.notification?.title
             ?: message.data["title"]
@@ -39,6 +48,7 @@ class VantaFirebaseMessagingService : FirebaseMessagingService() {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(EXTRA_NOTIFICATION_ROUTE, route)
+            message.data["vantaRecipient"]?.let { putExtra(EXTRA_NOTIFICATION_OWNER, it) }
         }
         val pendingIntent = PendingIntent.getActivity(
             this,
@@ -83,6 +93,9 @@ class VantaFirebaseMessagingService : FirebaseMessagingService() {
     companion object {
         const val PREFS = "vanta_native_push"
         const val KEY_FCM_TOKEN = "fcm_token"
+        const val KEY_OWNER_MODE = "owner_mode"
+        const val KEY_ACTIVE_OWNER = "active_owner"
+        const val EXTRA_NOTIFICATION_OWNER = "vanta_notification_owner"
         const val EXTRA_NOTIFICATION_ROUTE = "vanta_notification_route"
         const val CHANNEL_ID = "vanta_notifications"
     }

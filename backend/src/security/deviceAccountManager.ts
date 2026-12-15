@@ -6,6 +6,7 @@
  */
 import { Prisma } from '@prisma/client';
 import jwt from 'jsonwebtoken';
+import { createHash } from 'node:crypto';
 import { prisma } from '../prisma';
 import { config } from './config';
 import { sessionManager } from './sessionManager';
@@ -22,6 +23,9 @@ const userSelect = {
   id: true, status: true, role: true, dateOfBirth: true, username: true, fullName: true,
 } as const;
 const includeSession = { user: { select: userSelect } } as const;
+const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
+const RECOVERY_MS = 90_000;
+const clearReceipt = { recoveryHash: null, recoverySourceSessionId: null, recoveryTargetTokenHash: null, recoveryExpiresAt: null } as const;
 
 function serial<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
   // Capacity checks, active pointer changes and session rotation are atomic.
@@ -118,7 +122,8 @@ export const deviceAccountManager = {
     });
   },
 
-  async switchTo(secret: string, source: DeviceSessionProof, targetUserId: string) {
+  async switchTo(secret: string, source: DeviceSessionProof, targetUserId: string, recoveryNonce: string) {
+    const recoveryHash = hashDeviceRosterSecret(recoveryNonce);
     const result = await serial(async tx => {
       const now = new Date();
       const roster = await authorizedRoster(tx, secret, source, now);
@@ -155,13 +160,61 @@ export const deviceAccountManager = {
       if (rotated.count !== 1) throw new DeviceAccountError('CONFLICT');
       const moved = await tx.deviceAccountRoster.updateMany({
         where: { id: roster.id, activeSessionId: source.sessionId, expiresAt: { gt: now } },
-        data: { activeSessionId: target.id },
+        data: { activeSessionId: target.id, recoveryHash, recoverySourceSessionId: source.sessionId,
+          recoveryTargetTokenHash: tokenHash(pair.accessToken), recoveryExpiresAt: new Date(now.getTime() + RECOVERY_MS) },
       });
       if (moved.count !== 1) throw new DeviceAccountError('CONFLICT');
       return { userId: target.userId, token: pair.accessToken, refreshToken: pair.refreshToken, expiresIn: pair.expiresIn };
     });
     disconnectRevokedSessions(source.userId, source.sessionId);
     return result;
+  },
+
+  /**
+   * Recover a lost switch response only with the original signed access proof,
+   * the same device secret and the caller-generated nonce. Never rotate a pair
+   * again or recover a different session. A consumed/expired receipt requires
+   * normal authentication. The HTTP transport must remain disabled until the
+   * client can durably stage the nonce before initiating the switch.
+   */
+  async recoverSwitch(secret: string, source: DeviceSessionProof, targetUserId: string, nonce: string) {
+    const receiptHash = hashDeviceRosterSecret(nonce);
+    let claims: unknown;
+    try { claims = jwt.verify(source.accessToken, config.jwt.accessToken.secret()); }
+    catch (error) {
+      if (error instanceof jwt.JsonWebTokenError) throw new DeviceAccountError('REAUTHENTICATE');
+      throw error;
+    }
+    if (!claims || typeof claims !== 'object' || !('type' in claims) || claims.type !== 'access' ||
+      !('userId' in claims) || claims.userId !== source.userId ||
+      !('sessionId' in claims) || claims.sessionId !== source.sessionId) throw new DeviceAccountError('UNAUTHORIZED');
+    return serial(async tx => {
+      const now = new Date();
+      const roster = await tx.deviceAccountRoster.findUnique({
+        where: { secretHash: hashDeviceRosterSecret(secret) }, include: { memberships: true },
+      });
+      if (!roster || roster.expiresAt <= now || roster.recoveryHash !== receiptHash ||
+          roster.recoverySourceSessionId !== source.sessionId || !roster.recoveryExpiresAt ||
+          roster.recoveryExpiresAt <= now) throw new DeviceAccountError('REAUTHENTICATE');
+      if (!roster.memberships.some(m => m.sessionId === source.sessionId && m.userId === source.userId) ||
+          !roster.memberships.some(m => m.sessionId === roster.activeSessionId && m.userId === targetUserId)) {
+        throw new DeviceAccountError('UNAUTHORIZED');
+      }
+      const old = await tx.session.findUnique({ where: { id: source.sessionId }, include: includeSession });
+      const target = await tx.session.findUnique({ where: { id: roster.activeSessionId }, include: includeSession });
+      if (!old || !old.deviceAccountParked || old.userId !== source.userId || old.token !== source.accessToken ||
+          !isSwitchableSession(old, now) || !target || target.deviceAccountParked ||
+          target.userId !== targetUserId || !isSwitchableSession(target, now) ||
+          target.expiresAt <= now || !target.refreshToken ||
+          tokenHash(target.token) !== roster.recoveryTargetTokenHash) throw new DeviceAccountError('REAUTHENTICATE');
+      const consumed = await tx.deviceAccountRoster.updateMany({
+        where: { id: roster.id, activeSessionId: target.id, recoveryHash: receiptHash, recoveryExpiresAt: { gt: now } },
+        data: clearReceipt,
+      });
+      if (consumed.count !== 1) throw new DeviceAccountError('CONFLICT');
+      return { userId: target.userId, token: target.token, refreshToken: target.refreshToken,
+        expiresIn: Math.floor((target.expiresAt.getTime() - now.getTime()) / 1000) };
+    });
   },
 
   async remove(secret: string, source: DeviceSessionProof, targetUserId: string) {
