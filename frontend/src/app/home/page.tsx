@@ -23,6 +23,7 @@ import { apiDelete, apiGet, apiPost } from '@/lib/apiClient';
 import { startVisiblePolling } from '@/lib/visiblePolling';
 import { createSocket } from '@/lib/socketClient';
 import { useToast } from '@/components/ui/Toast';
+import { openHomeProfilePostShare } from '@/lib/homeProfilePostShare';
 import { canDownloadPostVideo, downloadPostVideo } from '@/lib/postVideoDownload';
 import Avatar from '@/components/ui/Avatar';
 import StoryTray from '@/components/story/StoryTray';
@@ -192,6 +193,7 @@ export default function HomePage() {
   const [reelCommentsFor, setReelCommentsFor] = useState<Item>();
   const [repostFor, setRepostFor] = useState<Item>();
   const [moreFor, setMoreFor] = useState<Item>();
+  const shareHandledRef = useRef(false);
   const [deletePostFor, setDeletePostFor] = useState<Item>();
   const [deletePostSending, setDeletePostSending] = useState(false);
   const [gifts, setGifts] = useState<GiftCatalogItem[]>([]);
@@ -443,32 +445,28 @@ export default function HomePage() {
     if (blockSuspendedAction()) return; if (!token) return; setGiftFor(item); setGifts([]); setGiftError(''); void loadGiftData(); };
   const share = async (destination: string, target?: Item) => {
     if (blockSuspendedAction()) return;
-    if (!target || !token) return;
+    if (!target || !token || shareHandledRef.current) return;
+    shareHandledRef.current = true;
+    setMoreFor(undefined);
     const id = cleanId(target);
     const isReel = isVideoItem(target);
-    // Reels have their own detail route and (like the Reels page) no backend
-    // share endpoint, so we just share the /reels/:id link. Posts use the feed
-    // share endpoint.
     const url = `${location.origin}${detailPathFor(target)}`;
     try {
-      if (destination === 'NATIVE' && !navigator.share) {
-        toast.error('Device sharing is unavailable', 'Use Copy link instead.');
-        return;
-      }
       if (destination === 'NATIVE') {
-        // The device share sheet can be cancelled; do not report success first.
-        await navigator.share({ title: 'VANTA', text: target.content, url });
+        await openHomeProfilePostShare(url, typeof target.content === 'string' ? target.content : undefined);
       } else if (destination === 'COPY_LINK') {
         await navigator.clipboard.writeText(url);
+        toast.success('Link copied');
       } else if (destination === 'MESSAGE') {
         router.push(`/chat?share=${encodeURIComponent(url)}`);
+      } else {
+        return;
       }
-      if (!isReel) await apiPost(`/api/feed/${id}/share`, { destination }, token);
-      if (destination === 'COPY_LINK') toast.success('Link copied');
-      else if (destination === 'NATIVE') toast.success('Shared successfully');
-      setMoreFor(undefined);
+      // A tracking failure must not undo a local copy or report it as failed.
+      if (!isReel) void apiPost(`/api/feed/${id}/share`, { destination }, token).catch(() => {});
+    } catch (reason: any) {
+      if (reason?.name !== 'AbortError') toast.error('Share failed', reason?.message);
     }
-    catch (reason: any) { toast.error('Share failed', reason?.message); }
   };
   const repost = async (target: Item) => {
     if (blockSuspendedAction()) return;
@@ -506,7 +504,7 @@ export default function HomePage() {
         {user?.status === 'SUSPENDED' && <SuspensionFeedNotice />}
         <button type="button" onClick={openPostModal} className="mb-4 hidden w-full items-center gap-3 rounded-lg border border-white/[.08] bg-[#0d0d0f] px-4 py-3 text-left text-sm text-[#666] transition hover:border-white/[.14] hover:bg-[#151517] hover:text-[#b8b8b8] "><Avatar src={user?.avatar || user?.avatarUrl || (user?.profile as any)?.avatar || (user?.profile as any)?.avatarUrl} alt={user?.username || 'You'} size="md"/><span className="flex-1">Share something with VANTA...</span><span className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[.08] text-[#b8b8b8]"><ImageIcon size={17}/></span></button>
         {!online && <div className="mb-4 flex items-center gap-2 rounded-lg border border-white/[.08] bg-[var(--surface)] px-3 py-2.5 text-xs text-[#b8b8b8]"><WifiOff size={14}/>You are offline. Some actions are unavailable.</div>}
-        {loading && !items.length ? <FeedSkeleton/> : error && !items.length ? <ErrorState retry={() => fetchFeed(true)}/> : !visible.length ? <EmptyFeed discover={() => router.push('/discover')}/> : <div className="space-y-2">{visible.map(item => <div key={item.id} className="[content-visibility:auto] [contain-intrinsic-size:auto_400px]"><FeedPostCard item={item} currentUserId={user?.id} onLike={() => optimistic(item, 'like')} onSave={() => optimistic(item, 'save')} onComment={item => { if (isVideoItem(item)) { if (token) setReelCommentsFor(item); else router.push('/login'); } else router.push(`/post/${encodeURIComponent(cleanId(item))}/reply`); }} onShare={target => { if (!blockSuspendedAction()) setRepostFor(target); }} onGift={openGift} onFollow={follow} onMore={setMoreFor} compactCaption feedCompactMedia hideFollowButton/></div>)}<div ref={sentinel} className="flex justify-center py-6">{loadingMore && <Loader2 className="animate-spin text-[#666]"/>}{loadMoreError && <button type="button" onClick={() => void fetchFeed(false, cursor)} className="rounded-lg px-4 py-2 text-xs text-[#c9a227] hover:bg-white/[.05]">Couldn't load more posts. Retry</button>}{!hasMore && <span className="text-xs text-[#666]">You&apos;re all caught up.</span>}</div></div>}
+        {loading && !items.length ? <FeedSkeleton/> : error && !items.length ? <ErrorState retry={() => fetchFeed(true)}/> : !visible.length ? <EmptyFeed discover={() => router.push('/discover')}/> : <div className="space-y-2">{visible.map(item => <div key={item.id} className="[content-visibility:auto] [contain-intrinsic-size:auto_400px]"><FeedPostCard item={item} currentUserId={user?.id} onLike={() => optimistic(item, 'like')} onSave={() => optimistic(item, 'save')} onComment={item => { if (isVideoItem(item)) { if (token) setReelCommentsFor(item); else router.push('/login'); } else router.push(`/post/${encodeURIComponent(cleanId(item))}/reply`); }} onShare={target => { if (!blockSuspendedAction()) setRepostFor(target); }} onGift={openGift} onFollow={follow} onMore={target => { shareHandledRef.current = false; setMoreFor(target); }} compactCaption feedCompactMedia hideFollowButton/></div>)}<div ref={sentinel} className="flex justify-center py-6">{loadingMore && <Loader2 className="animate-spin text-[#666]"/>}{loadMoreError && <button type="button" onClick={() => void fetchFeed(false, cursor)} className="rounded-lg px-4 py-2 text-xs text-[#c9a227] hover:bg-white/[.05]">Couldn't load more posts. Retry</button>}{!hasMore && <span className="text-xs text-[#666]">You&apos;re all caught up.</span>}</div></div>}
       </main>
       </div>
     </PullToRefresh>
