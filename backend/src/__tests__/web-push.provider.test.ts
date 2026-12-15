@@ -30,6 +30,7 @@ describe("webPushProvider SDK options", () => {
       title: "Test notification",
       body: "Synthetic payload",
       ttlSeconds,
+      data: { vantaRecipient: 'not-the-device-owner' },
     };
 
     await jest.isolateModulesAsync(async () => {
@@ -46,6 +47,7 @@ describe("webPushProvider SDK options", () => {
       // while substituting only the outbound send to prevent network traffic.
       const send = jest.spyOn(sdk, "sendNotification").mockImplementation(
         async (subscription, body, options) => {
+          expect(JSON.parse(String(body)).data.vantaRecipient).toBe(device.userId);
           actualTtl = Number(sdk.generateRequestDetails(subscription, body, options).headers.TTL);
           return { statusCode: 201, headers: {}, body: "" };
         },

@@ -8,8 +8,8 @@ export function deviceAccountsEligible(user: { role?: string; status?: string; a
 }
 export type DeviceRoster = { activeId: string; accounts: DeviceAccount[]; switchableIds?: string[] };
 export type SwitchPair = { userId: string; token: string; refreshToken: string; expiresIn: number };
-export const DEVICE_ACCOUNT_SWITCH_PILOT = DEVICE_ACCOUNT_PREVIEW && process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_SWITCH_PILOT === 'true';
-export const DEVICE_ACCOUNT_ANDROID_PILOT = DEVICE_ACCOUNT_SWITCH_PILOT && process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_ANDROID_PILOT === 'true';
+export const DEVICE_ACCOUNT_SWITCH_PILOT = DEVICE_ACCOUNT_PREVIEW && process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_SWITCH_ENABLED === 'true';
+export const DEVICE_ACCOUNT_ANDROID_PILOT = DEVICE_ACCOUNT_SWITCH_PILOT && process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_ANDROID_ENABLED === 'true';
 export class DeviceAccountApiError extends Error {
   constructor(public readonly status: number, public readonly code?: string) { super('Account operation unavailable. Please retry.'); }
 }

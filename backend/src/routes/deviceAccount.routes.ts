@@ -55,11 +55,11 @@ function handle(handler: (req: AuthenticatedRequest, res: Response) => Promise<v
     }
   };
 }
-// Explicit isolated pilot allowlist: the release is off by default. Both
-// identities must be individually configured synthetic test accounts.
-function pilotAllowed(source: string, target: string) {
-  const ids = new Set((process.env.DEVICE_ACCOUNT_SWITCH_PILOT_IDS || '').split(',').map(id => id.trim()).filter(Boolean));
-  return process.env.DEVICE_ACCOUNT_SWITCH_PILOT === 'true' && source !== target && ids.has(source) && ids.has(target);
+// Production gate; authorization remains in the transactional manager:
+// distinct authenticated adult USER/CREATOR sessions, roster cookie, exact
+// membership, parked target, refresh proof, rotation and replay protection.
+function switchEnabled(source: string, target: string) {
+  return process.env.DEVICE_ACCOUNT_SWITCH_ENABLED === 'true' && source !== target;
 }
 function switchInput(req: AuthenticatedRequest) {
   const target = req.body?.userId;
@@ -74,7 +74,7 @@ function switchInput(req: AuthenticatedRequest) {
 router.post('/recover', handle(async (req, res) => {
   const { target, nonce } = switchInput(req);
   const source = candidateProof(req.get('authorization')?.replace(/^Bearer /, ''));
-  if (!pilotAllowed(source.userId, target)) { res.status(403).json({ code: 'ISOLATION_PENDING' }); return; }
+  if (!switchEnabled(source.userId, target)) { res.status(403).json({ code: 'ISOLATION_PENDING' }); return; }
   res.json(await deviceAccountManager.recoverSwitch(secret(req), source, target, nonce));
 }));
 router.use(authenticate);
@@ -83,7 +83,7 @@ router.get('/', handle(async (req, res) => {
   if (!req.cookies?.[COOKIE]) { res.status(404).json({ code: 'NOT_INITIALIZED' }); return; }
   const source = proof(req);
   const roster = await deviceAccountManager.list(secret(req), source);
-  res.json({ ...roster, switchableIds: roster.accounts.filter(account => !account.requiresSignIn && pilotAllowed(source.userId, account.id)).map(account => account.id) });
+  res.json({ ...roster, switchableIds: roster.accounts.filter(account => !account.requiresSignIn && switchEnabled(source.userId, account.id)).map(account => account.id) });
 }));
 router.post('/initialize', handle(async (req, res) => {
   if (req.cookies?.[COOKIE]) { res.status(409).json({ code: 'ALREADY_INITIALIZED' }); return; }
@@ -103,7 +103,7 @@ router.post('/remove', handle(async (req, res) => {
 router.post('/switch', handle(async (req, res) => {
   const source = proof(req);
   const { target, nonce } = switchInput(req);
-  if (!pilotAllowed(source.userId, target)) { res.status(409).json({ code: 'ISOLATION_PENDING' }); return; }
+  if (!switchEnabled(source.userId, target)) { res.status(409).json({ code: 'ISOLATION_PENDING' }); return; }
   res.json(await deviceAccountManager.switchTo(secret(req), source, target, nonce));
 }));
 export default router;

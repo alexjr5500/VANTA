@@ -11,6 +11,7 @@ type Props = {
   activeId: string;
   busy: boolean;
   switchingEnabled?: boolean;
+  switchableIds?: readonly string[];
   error?: string | null;
   onClose: () => void;
   onSwitch: (id: string) => void;
@@ -21,7 +22,7 @@ type Props = {
 /** Shared presentation for the profile, navigation and Settings entry points.
  * Callbacks belong to the authenticated session coordinator, never the dialog.
  */
-export default function AccountSwitcher({ open, accounts, activeId, busy, switchingEnabled = false, error, onClose, onSwitch, onAdd, onRemove }: Props) {
+export default function AccountSwitcher({ open, accounts, activeId, busy, switchingEnabled = false, switchableIds, error, onClose, onSwitch, onAdd, onRemove }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const roster = accountRoster(accounts, activeId);
@@ -46,7 +47,7 @@ export default function AccountSwitcher({ open, accounts, activeId, busy, switch
           const active = account.id === activeId;
           return (
             <div key={account.id} className="flex min-h-16 flex-wrap items-center gap-2 py-2">
-              <button type="button" disabled={busy || active || !activeKnown || !switchingEnabled} onClick={() => onSwitch(account.id)}
+              <button type="button" disabled={busy || active || !activeKnown || !switchingEnabled || account.requiresSignIn || (switchableIds !== undefined && !switchableIds.includes(account.id))} onClick={() => onSwitch(account.id)}
                 className="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left">
                 <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--surface-active)] font-semibold">{(account.displayName || account.username).slice(0, 1).toUpperCase()}</span>
                 <span className="min-w-0 flex-1">
@@ -68,7 +69,7 @@ export default function AccountSwitcher({ open, accounts, activeId, busy, switch
         })}
       </div>
       {!activeKnown && <p role="status" className="py-2 text-sm">Account information unavailable.</p>}
-      {!switchingEnabled && <p className="py-2 text-xs text-[var(--text-secondary)]">Account switching is not available in this preview.</p>}
+      {!switchingEnabled && <p className="py-2 text-xs text-[var(--text-secondary)]">Switching requires a supported, updated device and a valid saved session.</p>}
       {error && <p role="alert" className="py-2 text-sm">{error}</p>}
       <button type="button" disabled={busy || !canAddDeviceAccount(accounts, activeId)} onClick={onAdd} className="mt-2 flex min-h-12 w-full items-center gap-3 rounded-xl px-2 text-left disabled:opacity-50">
         <Plus size={22} aria-hidden="true" /> Add another account

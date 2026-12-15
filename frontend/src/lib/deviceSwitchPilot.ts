@@ -24,7 +24,7 @@ export async function pilotPlatformReady(): Promise<boolean> {
     const native = await import('./nativePushHandoff');
     return native.nativeHandoffSupported() && !localStorage.getItem(native.NATIVE_HANDOFF_PENDING);
   }
-  return noExistingBrowserPush();
+  return true;
 }
 export async function noExistingBrowserPush(): Promise<boolean> {
   // The initial pilot deliberately excludes existing push subscriptions,
@@ -63,14 +63,18 @@ export async function beginPilotSwitch(sourceId: string, targetId: string, fence
     localStorage.setItem(PENDING_DEVICE_SWITCH, JSON.stringify(pending));
     fence();
     const native = isAndroid() ? await import('./nativePushHandoff') : null;
+    const web = !native ? await import('./webPushHandoff') : null;
     try {
       const fresh = native ? await native.prepareNativePushHandoff(token) : null;
+      if (web) await web.prepareWebPushHandoff(token);
       let pair: SwitchPair;
       try { pair = await switchDeviceAccount(token, targetId, pending.nonce); }
       catch { pair = await recoverDeviceAccount(token, targetId, pending.nonce); }
       await commitPair(pair, targetId);
       if (native && fresh) await native.finishNativePushHandoff(targetId, pair.token, fresh);
+      if (web) await web.finishWebPushHandoff(targetId);
     } catch {
+      if (web) await web.setWebPushFence(null).catch(() => {});
       if (native) await native.setNativePushFence(null).catch(() => {});
       // Ambiguous/expired recovery is fail closed. Never guess the active owner.
       clearLocalSession();
@@ -90,8 +94,10 @@ export async function recoverPendingPilotSwitch(): Promise<boolean> {
     const pending = parsePendingSwitch(raw);
     const token = localStorage.getItem(TOKEN);
     const native = isAndroid() ? await import('./nativePushHandoff') : null;
+    const web = !native ? await import('./webPushHandoff') : null;
     try {
       if (native) await native.setNativePushFence(null);
+      if (web) await web.setWebPushFence(null);
       if (!pending || !token) throw new Error('Invalid recovery');
       const owner = sessionIdentity(token,'access')?.userId;
       if (owner === pending.targetId) {
@@ -108,7 +114,9 @@ export async function recoverPendingPilotSwitch(): Promise<boolean> {
         if (!active) throw new Error('Missing recovered credentials');
         await native.resumeNativePushHandoff(pending.targetId, active);
       }
+      if (web) await web.finishWebPushHandoff(pending.targetId);
     } catch {
+      if (web) await web.setWebPushFence(null).catch(() => {});
       if (native) await native.setNativePushFence(null).catch(() => {});
       clearLocalSession();
     }
