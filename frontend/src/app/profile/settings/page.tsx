@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Accessibility, ArrowLeft, Bell, ChevronRight, CircleEllipsis, Database, Globe, LockKeyhole, MessageCircle, Mic, Newspaper, Search, ShieldCheck, SlidersHorizontal, User, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { deviceAccountsEligible, openDeviceAccounts } from '@/lib/deviceAccountApi';
 import { useLocalizedUiText } from '@/lib/i18n/useLocalizedUiText';
 import { useScrollRestore } from '@/components/settings/SettingsUI';
 
@@ -103,6 +104,7 @@ export default function SettingsPage() {
       </header>
       <h1 className="sr-only">{tr('Settings')}</h1>
       <nav aria-label={tr('Settings')} className="space-y-2">
+        {deviceAccountsEligible(user) && (!searching || terms.every(term => 'add manage switch accounts'.includes(term))) && <button type="button" onClick={openDeviceAccounts} className="flex min-h-[58px] w-full items-center gap-4 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-3 text-left text-[var(--foreground)]"><User size={21} className="text-[var(--vanta-gold)]" aria-hidden="true" /><span className="flex-1">{tr('Add and manage accounts')}</span><ChevronRight size={17} aria-hidden="true" /></button>}
         {rows.map(({ title, href, label, icon: Icon }) => (
           <Link key={title} href={href} prefetch={false} onClick={saveScroll}
             className="flex min-h-[58px] items-center gap-4 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-3 text-[var(--foreground)] transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]">

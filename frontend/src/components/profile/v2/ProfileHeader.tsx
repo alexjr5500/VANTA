@@ -2,6 +2,9 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { useAuth } from '@/context/AuthContext';
+import { deviceAccountsEligible, openDeviceAccounts } from '@/lib/deviceAccountApi';
+import { ChevronDown } from 'lucide-react';
 import { CalendarDays, Gift, Link2, MapPin, MessageCircle, Pencil, Share2, UserCheck, UserPlus } from 'lucide-react';
 import VerificationBadge from '@/components/ui/VerificationBadge';
 import Avatar from '@/components/ui/Avatar';
@@ -22,6 +25,7 @@ type Props = {
 };
 
 export default function ProfileHeader({ profile, own, onFollow, onMessage, onGift, onCopy, onPeople, followPending = false }: Props) {
+  const { user } = useAuth();
   const avatar = resolveMediaUrl(profile.profile?.avatarUrl || profile.avatarUrl || profile.avatar || '');
   const cover = resolveMediaUrl(profile.bannerUrl || profile.profile?.bannerUrl || '' ) || '';
   const stats = {
@@ -70,7 +74,7 @@ export default function ProfileHeader({ profile, own, onFollow, onMessage, onGif
           <h1>{displayName}</h1>
           {profile.verified && <VerificationBadge type={profile.verificationType || 'GOLD'} size="md" />}
         </div>
-        <p className="profile-handle">@{profile.username}</p>
+        {own && user?.id === profile.id && deviceAccountsEligible(user) ? <button type="button" aria-label="Switch account" onClick={openDeviceAccounts} className="profile-handle inline-flex items-center gap-1">@{profile.username}<ChevronDown size={15} aria-hidden="true" /></button> : <p className="profile-handle">@{profile.username}</p>}
         {profile.bio && <p className="profile-bio">{profile.bio}</p>}
         <div className="profile-meta">
           {(profile.location || profile.city || profile.country) && <span><MapPin size={14} />{profile.location || [profile.city, profile.country].filter(Boolean).join(', ')}</span>}
