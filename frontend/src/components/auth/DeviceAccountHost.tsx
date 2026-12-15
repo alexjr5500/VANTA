@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { authLogin, authComplete2FALogin, authLogout } from '@/lib/authApi';
-import { deviceAccountsEligible, loadDeviceRoster, enrollDeviceAccount, removeDeviceAccount, DEVICE_ACCOUNT_SWITCH_PILOT, OPEN_DEVICE_ACCOUNTS, type DeviceRoster } from '@/lib/deviceAccountApi';
+import { deviceAccountsEligible, loadDeviceRoster, enrollDeviceAccount, removeDeviceAccount, DeviceAccountApiError, DEVICE_ACCOUNT_SWITCH_PILOT, OPEN_DEVICE_ACCOUNTS, type DeviceRoster } from '@/lib/deviceAccountApi';
 import AccountSwitcher from './AccountSwitcher';
 import { pilotPlatformReady } from '@/lib/deviceSwitchPilot';
 
@@ -40,7 +40,13 @@ export default function DeviceAccountHost() {
     locked.current = true; setBusy(true); setError(null);
     const current = generation.current;
     try { await work(); }
-    catch { if (current === generation.current) setError('Account operation unavailable. Check your sign-in and retry.'); }
+    catch (failure) { if (current === generation.current) {
+      setError(failure instanceof DeviceAccountApiError && failure.status === 403
+        ? 'Account management was rejected by the server. Please retry or contact support.'
+        : failure instanceof DeviceAccountApiError && failure.status === 401
+          ? 'Your session needs to be refreshed. Please reopen account management.'
+          : 'Account operation unavailable. Please retry.');
+    } }
     finally { locked.current = false; setBusy(false); }
   }, [eligible]);
   useEffect(() => {

@@ -16,7 +16,8 @@ router.use((req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   const origin = req.get('origin');
   if (!origin || !origin.startsWith('https://') || !isOriginAllowed(origin, buildAllowedOrigins(), true) ||
       req.get('x-vanta-device-request') !== '1') {
-    res.status(403).json({ error: 'Request origin rejected' }); return;
+    console.warn('[device-accounts] origin validation rejected', { method: req.method, hasOrigin: Boolean(origin), hasRequestMarker: req.get('x-vanta-device-request') === '1' });
+    res.status(403).json({ code: 'DEVICE_ORIGIN_REJECTED', error: 'Request origin rejected' }); return;
   }
   next();
 });
