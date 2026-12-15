@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { isConstrainedNetwork } from '@/lib/networkBudget';
 import StoryTextCanvas from '@/components/story/StoryTextCanvas';
 import FeedPostShareSheet from '@/components/social/FeedPostShareSheet';
+import { openHomeProfilePostShare as openStatusDeviceShare } from '@/lib/homeProfilePostShare';
 
 type ViewerUser = { id: string; username: string; fullName?: string; avatar?: string; verified?: boolean; verificationType?: VerificationType | null };
 type Story = { id: string; userId: string; createdAt?: string; mediaUrl: string; mediaType?: string; caption?: string; textStyle?: string | null; views?: number; viewed?: boolean; duration?: number; likeCount?: number; reshareCount?: number; commentCount?: number; likedByMe?: boolean; resharedFromUsername?: string; user?: ViewerUser; author?: ViewerUser };
@@ -103,6 +104,9 @@ export default function StoryViewerPage({ params }: { params: Promise<{ id: stri
   // through the story API; each story payload carries likeCount / reshareCount /
   // commentCount / likedByMe so the owner sees real engagement numbers.
   const [shareOpen, setShareOpen] = useState(false);
+  const shareBusyRef = useRef(false);
+  const shareGenerationRef = useRef(0);
+  const [shareFeedback, setShareFeedback] = useState<{ text: string; error: boolean; storyId: string } | null>(null);
   const [storyMenuOpen, setStoryMenuOpen] = useState(false);
   const [reshareOpen, setReshareOpen] = useState(false);
   const [reshareText, setReshareText] = useState('');
@@ -174,6 +178,17 @@ const flat = useMemo(
 
   const current = position !== null && flat[position] ? flat[position] : null;
   const currentStoryId = current?.story.id;
+  useEffect(() => {
+    shareGenerationRef.current += 1;
+    shareBusyRef.current = false;
+    setShareFeedback(null);
+    return () => { shareGenerationRef.current += 1; };
+  }, [currentStoryId]);
+  useEffect(() => {
+    if (!shareFeedback) return;
+    const timer = window.setTimeout(() => setShareFeedback(null), 2200);
+    return () => window.clearTimeout(timer);
+  }, [shareFeedback]);
   const mediaKey = `${currentStoryId ?? ''}:${mediaAttempt}`;
   const mediaReady = current?.story.mediaType?.toUpperCase() === 'TEXT' || readyMedia === mediaKey;
   const mediaFailed = failedMedia === mediaKey;
@@ -559,40 +574,34 @@ const creator = current.group.user || {};
   };
 
   const handleShareAction = async (destination: string) => {
-    if (!current) return;
+    if (!current || !shareOpen || shareBusyRef.current) return;
+    if (!['COPY_LINK', 'NATIVE', 'MESSAGE'].includes(destination)) return;
     const url = storyShareUrl();
-    if (destination === 'COPY_LINK') {
-      try {
+    if (!url) return;
+    const generation = shareGenerationRef.current;
+    const storyId = current.story.id;
+    shareBusyRef.current = true;
+    setShareFeedback(null);
+    setShareOpen(false);
+    try {
+      if (destination === 'COPY_LINK') {
         await navigator.clipboard.writeText(url);
-        setShareOpen(false);
-        resumeStory('share');
-        toast.success('Story link copied');
-      } catch (reason: any) {
-        toast.error('Could not copy link', reason?.message);
-      }
-      return;
-    }
-    if (destination === 'NATIVE') {
-      if (navigator.share) {
-        try {
-          await navigator.share({ title: 'VANTA Story', text: current.story.caption || `Story by ${creator.fullName || creator.username || 'VANTA'}`, url });
-        } catch { /* User dismissed the native share sheet. */ }
+        if (shareGenerationRef.current === generation) setShareFeedback({ text: 'Story link copied', error: false, storyId });
+      } else if (destination === 'NATIVE') {
+        await openStatusDeviceShare(url, current.story.caption || `Story by ${creator.fullName || creator.username || 'VANTA'}`);
       } else {
-        try {
-          await navigator.clipboard.writeText(url);
-          toast.success('Story link copied');
-        } catch (reason: any) {
-          toast.error('Could not copy link', reason?.message);
-        }
+        router.push(`/chat?share=${encodeURIComponent(url)}`);
+        return;
       }
-      setShareOpen(false);
-      resumeStory('share');
-      return;
-    }
-    if (destination === 'MESSAGE') {
-      router.push(`/chat?share=${encodeURIComponent(url)}`);
-      setShareOpen(false);
-      return;
+    } catch (reason: any) {
+      if (shareGenerationRef.current === generation && reason?.name !== 'AbortError') {
+        setShareFeedback({ text: destination === 'COPY_LINK' ? 'Could not copy link' : (reason?.message || 'Could not open device sharing'), error: true, storyId });
+      }
+    } finally {
+      if (shareGenerationRef.current === generation) {
+        shareBusyRef.current = false;
+        resumeStory('share');
+      }
     }
   };
 
@@ -842,6 +851,7 @@ const creator = current.group.user || {};
           </section>
         </>
       )}
+{shareFeedback?.storyId === currentStoryId && shareFeedback && <div role={shareFeedback.error ? 'alert' : 'status'} className="pointer-events-none absolute inset-x-4 bottom-[max(5rem,calc(var(--vanta-edge-safe-bottom,0px)+5rem))] z-[85] mx-auto w-fit max-w-[calc(100%-2rem)] rounded-xl bg-black/90 px-4 py-2.5 text-center text-sm font-medium text-white">{shareFeedback.text}</div>}
 {shareOpen && <FeedPostShareSheet title="Share story" close={() => { setShareOpen(false); resumeStory('share'); }} share={destination => void handleShareAction(destination)} />}
 
       {/* Reshare composer — posts this story to MY OWN Status (WhatsApp-style
