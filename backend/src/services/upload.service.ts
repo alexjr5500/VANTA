@@ -7,7 +7,7 @@ import { promisify } from "util";
 import { v2 as cloudinary } from "cloudinary";
 import { prisma } from "../prisma";
 import { imageOptimizer } from "./image-optimizer.service";
-import { convertProfileClip } from "./profile-motion.service";
+import { convertProfileClip, type ProfileClipRange } from "./profile-motion.service";
 import { createPrivateMediaUrl } from "./private-media.service";
 import { assertVerificationUploadAvailable, isCloudinaryStorageConfigured } from "./cloudinary-storage-config";
 import { DurableQueueRepository } from "./durable-queue.repository";
@@ -495,24 +495,31 @@ const personalProfileStorage = createStorage(file =>
   ALLOWED_VIDEO_TYPES.includes(normalizeMimeType(file.mimetype)) ? profileClipStage : uploadDir);
 export const uploadPersonalAvatar = multer({
   storage: personalProfileStorage,
-  limits: { fileSize: UPLOAD_LIMITS.AVATAR },
+  limits: { fileSize: UPLOAD_LIMITS.VIDEO, files: 1, fields: 4 },
   fileFilter: createFileFilter([...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES]),
 });
 export const uploadPersonalBanner = multer({
   storage: personalProfileStorage,
-  limits: { fileSize: UPLOAD_LIMITS.BANNER },
+  limits: { fileSize: UPLOAD_LIMITS.VIDEO, files: 1, fields: 4 },
   fileFilter: createFileFilter([...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES]),
 });
 
-export async function preparePersonalProfileMedia(file: Express.Multer.File, kind: "avatar" | "banner"): Promise<Express.Multer.File> {
+export async function preparePersonalProfileMedia(file: Express.Multer.File, kind: "avatar" | "banner", selection?: ProfileClipRange): Promise<Express.Multer.File> {
   const mime = normalizeMimeType(file.mimetype);
-  if (!ALLOWED_VIDEO_TYPES.includes(mime)) return file;
+  const maxBytes = kind === "avatar" ? UPLOAD_LIMITS.AVATAR : UPLOAD_LIMITS.BANNER;
+  if (!ALLOWED_VIDEO_TYPES.includes(mime)) {
+    if (file.size > maxBytes) {
+      removeLocalFile(file.path);
+      throw new Error(`Photo or GIF exceeds the ${maxBytes / 1024 / 1024} MB limit.`);
+    }
+    return file;
+  }
   const filename = `${Date.now()}-${crypto.randomBytes(16).toString("hex")}.gif`;
   const finalPath = path.join(uploadDir, filename);
   const temp = path.join(profileClipStage, `${crypto.randomUUID()}.gif`);
   try {
     verifyFileContent(file);
-    const size = await convertProfileClip(file.path, temp, mime, kind, kind === "avatar" ? UPLOAD_LIMITS.AVATAR : UPLOAD_LIMITS.BANNER);
+    const size = await convertProfileClip(file.path, temp, mime, kind, maxBytes, selection);
     fs.renameSync(temp, finalPath);
     return { ...file, filename, path: finalPath, originalname: filename, mimetype: "image/gif", size };
   } finally {
