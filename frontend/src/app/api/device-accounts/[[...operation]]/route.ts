@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { resolveDeviceAccountOrigin } from '@/lib/deviceAccountOrigin';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -12,11 +13,11 @@ async function forward(req: NextRequest, context: { params: Promise<{ operation?
   const parts = (await context.params).operation ?? [];
   const op = parts.join('/');
   if ((req.method === 'GET' && op !== '') || (req.method === 'POST' && !operations.has(op))) return reject(404);
-  const origin = req.nextUrl.origin;
-  // Browser request must be same-origin, including for cookie-authenticated GET.
-  if (!origin.startsWith('https://') || req.headers.get('sec-fetch-site') !== 'same-origin' ||
-      (req.method === 'POST' && req.headers.get('origin') !== origin) ||
-      req.headers.get('x-vanta-device-request') !== '1') return reject(403);
+  const origin = resolveDeviceAccountOrigin(req.headers, req.nextUrl.origin, req.method);
+  if (!origin) {
+    console.warn('[device-accounts] rejected public origin', { method: req.method, operation: op || 'list' });
+    return NextResponse.json({code:'DEVICE_ORIGIN_REJECTED',error:'Account management unavailable on this origin.'}, {status:403,headers:{'Cache-Control':'private, no-store'}});
+  }
   const authorization = req.headers.get('authorization');
   if (!authorization?.startsWith('Bearer ') || authorization.length > 8192) return reject(401);
   const base = process.env.NEXT_PUBLIC_API_URL;
@@ -37,6 +38,7 @@ async function forward(req: NextRequest, context: { params: Promise<{ operation?
   try {
     const response = await fetch(upstream, { method: req.method, headers, body, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000) });
     const result = new NextResponse(await response.text(), { status: response.status, headers: { 'content-type': 'application/json', 'cache-control': 'private, no-store' } });
+    if (!response.ok && !(op === '' && response.status === 404)) console.warn('[device-accounts] upstream rejected', {operation:op || 'list',status:response.status,origin});
     const setCookie = response.headers.get('set-cookie');
     if (op === 'initialize' && response.status === 201 && setCookie?.startsWith(COOKIE + '=')) result.headers.set('set-cookie', setCookie);
     return result;
