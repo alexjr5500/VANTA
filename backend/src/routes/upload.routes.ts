@@ -7,6 +7,8 @@ import {
   uploadVideo,
   uploadAvatarMulter,
   uploadBannerMulter,
+  uploadPersonalAvatar,
+  uploadPersonalBanner,
   uploadThumbnail,
   uploadChunk,
 } from "../services";
@@ -62,11 +64,11 @@ router.post("/multiple", upload.array("files", 10), uploadMultipleFiles);
 // PROFILE UPLOADS
 // ============================================================================
 
-// Avatar upload (5MB max, images only)
-router.post("/avatar", uploadAvatarMulter.single("avatar"), uploadAvatar);
+// Personal avatar upload (5MB max; images or short clips)
+router.post("/avatar", uploadPersonalAvatar.single("avatar"), uploadAvatar);
 
-// Banner upload (10MB max, images only)
-router.post("/banner", uploadBannerMulter.single("banner"), uploadBanner);
+// Personal banner upload (10MB max; images or short clips)
+router.post("/banner", uploadPersonalBanner.single("banner"), uploadBanner);
 
 // Profile media upload
 router.post("/profile-media", uploadImage.single("media"), uploadProfileMedia);
