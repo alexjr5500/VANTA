@@ -3,12 +3,14 @@ import { promisify } from "node:util";
 import { stat, unlink } from "node:fs/promises";
 
 const exec = promisify(execFile);
+let activeConversions = 0;
 export const PROFILE_CLIP_MAX_SECONDS = 3;
 
 export function assertProfileClipMetadata(metadata: any): void {
   const streams = Array.isArray(metadata?.streams) ? metadata.streams : [];
-  const video = streams.find((stream: any) => stream.codec_type === "video" && !stream.disposition?.attached_pic);
-  if (!video) throw new Error("Choose a supported video clip.");
+  const videos = streams.filter((stream: any) => stream.codec_type === "video");
+  const video = videos[0];
+  if (videos.length !== 1 || video?.disposition?.attached_pic) throw new Error("Choose a supported video clip.");
   const durations = [metadata?.format?.duration, ...streams.map((stream: any) => stream.duration)]
     .map(Number).filter((duration: number) => Number.isFinite(duration) && duration > 0);
   if (!durations.length) throw new Error("Unable to verify profile clip duration.");
@@ -26,6 +28,8 @@ export function assertProfileClipMetadata(metadata: any): void {
 export async function convertProfileClip(
   input: string, output: string, mime: string, kind: "avatar" | "banner", maxBytes: number,
 ): Promise<number> {
+  if (activeConversions >= 2) throw new Error("Profile animation processing is busy. Please try again.");
+  activeConversions += 1;
   const format = mime === "video/webm" ? "matroska" : "mov";
   const inputArgs = ["-protocol_whitelist", "file,pipe", "-f", format];
   try {
@@ -48,5 +52,7 @@ export async function convertProfileClip(
     await unlink(output).catch(() => undefined);
     if (error instanceof Error && /^(Choose a|Unable to verify|Profile and cover|Animated photo)/.test(error.message)) throw error;
     throw new Error("Unable to process this clip. Choose a supported video of 3 seconds or less.");
+  } finally {
+    activeConversions -= 1;
   }
 }
