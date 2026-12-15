@@ -5,7 +5,6 @@ import { useRouter, usePathname } from 'next/navigation';
 import { storage } from '@/lib/platformStorage';
 import { DEVICE_ACCOUNT_PREVIEW, DEVICE_ACCOUNT_SWITCH_PILOT } from '@/lib/deviceAccountApi';
 import { beginPilotSwitch, recoverPendingPilotSwitch, PENDING_DEVICE_SWITCH } from '@/lib/deviceSwitchPilot';
-import { canRemountSwitchInPlace } from '@/lib/accountSwitchDestination';
 import { LoaderCircle } from 'lucide-react';
 import { consistentSession, sameSessionIdentity } from '@/lib/sessionSnapshot';
 import { authGetMe, authRefreshToken, authLogout } from '@/lib/authApi';
@@ -486,23 +485,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       cancelAllRequests(); disconnectAllSockets(); invalidateCache();
       setSwitchingAccount(true);
       setCrossTabReloading(true);
-    }, result => {
-      const { pathname: path, search, hash } = window.location;
-      if (!canRemountSwitchInPlace(path, search, hash, result.destination)) return false;
-      // Old children were unmounted behind the neutral transition. Recheck the
-      // persisted credentials, clear request/socket caches again, then mount
-      // a new account-keyed provider tree with the already verified profile.
-      if (!consistentSession(result.token, result.refreshToken, result.owner) ||
-          localStorage.getItem(TOKEN_STORAGE_KEY) !== result.token ||
-          localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY) !== result.refreshToken) return false;
-      cancelAllRequests(); disconnectAllSockets(); invalidateCache();
-      sessionGeneration.current++;
-      tokenRef.current = result.token; refreshTokenRef.current = result.refreshToken; userRef.current = result.owner;
-      needsRefresh.current = false; loggingOut.current = false;
-      setToken(result.token); setRefreshToken(result.refreshToken); setUser(result.owner);
-      setError(null); setIsLoading(false); setIsRefreshing(false);
-      setSwitchingAccount(false); setCrossTabReloading(false);
-      return true;
     });
   }, []);
 

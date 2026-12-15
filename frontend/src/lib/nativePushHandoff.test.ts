@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { prepareNativePushHandoff, finishNativePushHandoff, resumeNativePushHandoff, NATIVE_HANDOFF_PENDING } from './nativePushHandoff';
+import { prepareNativePushHandoff, finishNativePushHandoff, resumeNativePushHandoff, stageNativePushRegistration, completeNativePushRegistration, NATIVE_HANDOFF_PENDING } from './nativePushHandoff';
 import { apiDelete } from './apiClient';
 import { registerDevice } from './pushApi';
 vi.mock('./apiClient', () => ({apiDelete: vi.fn()}));
@@ -28,6 +28,14 @@ describe('native push handoff orchestration', () => {
     expect(order).toEqual(['fence:null','unregister','rotate','register','fence:bob']);
     expect(registerDevice).toHaveBeenCalledWith(fresh,expect.objectContaining({appVersion:'android-owner-v1'}),'access-b');
     expect(data.has(NATIVE_HANDOFF_PENDING)).toBe(false);
+  });
+  it('can register while verifying the target but does not open its notification fence early',async()=>{
+    const token=await prepareNativePushHandoff('access-a');
+    const registered=await stageNativePushRegistration('bob','access-b',token);
+    expect(order).toEqual(['fence:null','unregister','rotate','register']);
+    expect(data.get(NATIVE_HANDOFF_PENDING)).toMatch(/^ready:/);
+    await completeNativePushRegistration('bob',token,registered);
+    expect(order.at(-1)).toBe('fence:bob');
   });
   it('refuses older APKs without the pre-display receiver safeguard',async()=>{
     delete win.__VANTA_NATIVE_PUSH_STATE__.ownerSafeDelivery;

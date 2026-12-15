@@ -62,19 +62,28 @@ export async function prepareNativePushHandoff(sourceToken: string): Promise<str
   localStorage.setItem(NATIVE_HANDOFF_PENDING, 'ready:' + await digest(fresh));
   return fresh;
 }
-export async function finishNativePushHandoff(targetId: string, targetToken: string, freshToken: string): Promise<void> {
+export async function stageNativePushRegistration(targetId: string, targetToken: string, freshToken: string): Promise<boolean> {
   const state = parseNativePushState(w().__VANTA_NATIVE_PUSH_STATE__);
   if (!state.ownerAwarePush || !state.ownerSafeDelivery || state.token !== freshToken || localStorage.getItem(NATIVE_HANDOFF_PENDING) !== 'ready:' + await digest(freshToken)) throw new Error('Native token changed');
   if (state.permission === 'granted' && !getDevicePushDisabled(targetId)) {
     const device = await registerDevice(freshToken, { platform: 'android', provider: 'fcm', appVersion: 'android-owner-v1' }, targetToken);
     if (!device?.isActive) throw new Error('Target push registration unconfirmed');
-    await setNativePushFence(targetId);
-  } else {
-    // Disabled notifications remain fenced closed.
-    await setNativePushFence(null);
+    return true;
   }
+  return false;
+}
+export async function completeNativePushRegistration(targetId: string, freshToken: string, registered: boolean): Promise<void> {
+  const state = parseNativePushState(w().__VANTA_NATIVE_PUSH_STATE__);
+  if (!state.ownerSafeDelivery || state.token !== freshToken ||
+      localStorage.getItem(NATIVE_HANDOFF_PENDING) !== 'ready:' + await digest(freshToken)) throw new Error('Native registration changed');
+  // Permission/opt-out can change during profile verification. Only open if
+  // registration AND the current permission/preference are still confirmed.
+  await setNativePushFence(registered && state.permission === 'granted' && !getDevicePushDisabled(targetId) ? targetId : null);
   localStorage.setItem(NATIVE_PUSH_OWNER, targetId);
   localStorage.removeItem(NATIVE_HANDOFF_PENDING);
+}
+export async function finishNativePushHandoff(targetId: string, targetToken: string, freshToken: string): Promise<void> {
+  await completeNativePushRegistration(targetId, freshToken, await stageNativePushRegistration(targetId, targetToken, freshToken));
 }
 export async function resumeNativePushHandoff(targetId: string, targetToken: string): Promise<void> {
   const fresh = parseNativePushState(w().__VANTA_NATIVE_PUSH_STATE__).token;
