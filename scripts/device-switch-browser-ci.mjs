@@ -115,7 +115,10 @@ try{
   await trigger('alice','bob');
   await awaitOwner('bob','Bob active');
   assert.equal(switches,1);
-  if(!androidPilot){assert.equal(await evaluate('localStorage.getItem("vanta_web_push_owner")'),'bob');}
+  if(!androidPilot){
+    assert.equal(await evaluate('localStorage.getItem("vanta_web_push_owner")'),'bob');
+    assert.equal(await evaluate('caches.open("vanta-notification-owner-v1").then(c=>c.match(location.origin+"/__vanta_notification_owner")).then(r=>r.json()).then(r=>r.owner)'),'bob');
+  }
   if(androidPilot){
     assert.equal(pushOwner,'bob');
     assert.equal(await evaluate('localStorage.getItem("fixture_owner")'),'bob');
@@ -125,7 +128,10 @@ try{
   await trigger('bob','alice');
   await awaitOwner('alice','Alice recovered');
   assert.equal(recoveries,1);
-  if(!androidPilot){assert.equal(await evaluate('localStorage.getItem("vanta_web_push_owner")'),'alice');}
+  if(!androidPilot){
+    assert.equal(await evaluate('localStorage.getItem("vanta_web_push_owner")'),'alice');
+    assert.equal(await evaluate('caches.open("vanta-notification-owner-v1").then(c=>c.match(location.origin+"/__vanta_notification_owner")).then(r=>r.json()).then(r=>r.owner)'),'alice');
+  }
   if(androidPilot){
     assert.equal(pushOwner,'alice');
     assert.equal(await evaluate('localStorage.getItem("fixture_owner")'),'alice');
@@ -135,6 +141,7 @@ try{
   await trigger('alice','bob');
   await awaitOwner(null,'mismatch cleared');
   assert.equal(switches,3);
+  if(!androidPilot) assert.equal(await evaluate('caches.open("vanta-notification-owner-v1").then(c=>c.match(location.origin+"/__vanta_notification_owner")).then(r=>r.json()).then(r=>r.owner)'),null);
   if(androidPilot){
     assert.equal(pushOwner,null);
     assert.equal(await evaluate('localStorage.getItem("fixture_owner")'),'');

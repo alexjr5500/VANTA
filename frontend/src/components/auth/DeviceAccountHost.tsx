@@ -60,7 +60,7 @@ export default function DeviceAccountHost() {
   const closeAdd = () => { setAdding(false); setChallenge(null); setError(null); };
   if (!eligible || !id) return null;
   return <>
-    <AccountSwitcher open={open && !adding} accounts={roster?.accounts ?? []} activeId={id} busy={busy} error={error} switchingEnabled={pilotReady && Boolean(roster?.switchableIds?.length)}
+    <AccountSwitcher open={open && !adding} accounts={roster?.accounts ?? []} activeId={id} busy={busy} error={error} switchingEnabled={pilotReady && Boolean(roster?.switchableIds?.length)} switchableIds={roster?.switchableIds ?? []}
       onClose={() => { if (!busy) setOpen(false); }}
       onAdd={() => { setError(null); setAdding(true); }}
       onSwitch={target => void execute(async () => {

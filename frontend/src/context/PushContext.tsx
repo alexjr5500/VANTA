@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { ReactNode } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { DEVICE_ACCOUNT_SWITCH_PILOT } from '@/lib/deviceAccountApi';
-import { PENDING_DEVICE_SWITCH } from '@/lib/deviceSwitchPilot';
+import { PENDING_DEVICE_SWITCH, noExistingBrowserPush } from '@/lib/deviceSwitchPilot';
 import { WEB_PUSH_MANAGED, WEB_PUSH_OWNER, setWebPushFence } from '@/lib/webPushHandoff';
 import { sessionIdentity } from '@/lib/sessionSnapshot';
 import { NATIVE_HANDOFF_PENDING, NATIVE_PUSH_OWNER, setNativePushFence } from '@/lib/nativePushHandoff';
@@ -62,7 +62,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
     operation.current = true;
     setBusy(true);
     const current = () => latest.current.userId === userId && Boolean(latest.current.token) &&
-      (!DEVICE_ACCOUNT_SWITCH_PILOT || !localStorage.getItem(PENDING_DEVICE_SWITCH));
+      (!DEVICE_ACCOUNT_SWITCH_PILOT || (!localStorage.getItem(PENDING_DEVICE_SWITCH) && sessionIdentity(localStorage.getItem('vanta_token'), 'access')?.userId === userId));
     const publish = (next: PushStatus, id: string | null = null) => {
       if (current()) { setStatus(next); setDeviceId(id); }
     };
@@ -72,7 +72,11 @@ export function PushProvider({ children }: { children: ReactNode }) {
       const webManaged = !android && localStorage.getItem(WEB_PUSH_MANAGED) === '1';
       if (webManaged && localStorage.getItem(WEB_PUSH_OWNER) !== userId) {
         await setWebPushFence(null);
-        publish('disabled'); return {ok:false, reason:'notification-owner-changed'};
+        // A new normal login may enable push only with no old local subscription.
+        if (intent !== 'enable' || !await noExistingBrowserPush()) {
+          publish('disabled'); return {ok:false, reason:'notification-owner-changed'};
+        }
+        localStorage.setItem(WEB_PUSH_OWNER, userId);
       }
       // Until the first successful handoff, suppress native passive registration
       // in the isolated pilot. Never downgrade a recipient-aware registration.
