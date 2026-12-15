@@ -45,3 +45,8 @@ export function assertRosterCapacity(members: readonly { userId: string }[], can
   if (members.some(member => member.userId === candidateId)) throw new DeviceAccountError('DUPLICATE');
   if (members.length >= MAX_DEVICE_ACCOUNTS) throw new DeviceAccountError('LIMIT');
 }
+
+// The server allowlist is authoritative, independent of the browser build.
+export function isDeviceAccountPilotId(id: string | null | undefined, csv = process.env.DEVICE_ACCOUNT_SWITCH_PILOT_IDS || ''): boolean {
+  return Boolean(id && csv.split(',').map(value => value.trim()).filter(Boolean).includes(id));
+}

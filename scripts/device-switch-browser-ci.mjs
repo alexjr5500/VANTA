@@ -47,7 +47,7 @@ const api=createServer(async(req,res)=>{
     let content=await readFile('frontend/src/lib/'+name+'.ts','utf8');
     content=ts.transpileModule(content,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
     // Browser has no process global; the flags do not control this test's explicitly invoked coordinator.
-    content=content.replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_PREVIEW','"true"').replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_SWITCH_PILOT','"true"').replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_ANDROID_PILOT',JSON.stringify(androidPilot?'true':'false'));
+    content=content.replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_PREVIEW','"true"').replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_SWITCH_PILOT','"true"').replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_ANDROID_PILOT',JSON.stringify(androidPilot?'true':'false')).replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_SWITCH_PILOT_IDS',JSON.stringify('alice,bob'));
     return send(200,content,'text/javascript');
   }
   if(path==='/me'){

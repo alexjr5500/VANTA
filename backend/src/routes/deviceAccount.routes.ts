@@ -5,7 +5,7 @@ import { authenticate, rateLimiter } from '../security';
 import type { AuthenticatedRequest } from '../security/authMiddleware';
 import { config } from '../security/config';
 import { deviceAccountManager, type DeviceSessionProof } from '../security/deviceAccountManager';
-import { DeviceAccountError } from '../security/deviceAccountPolicy';
+import { DeviceAccountError, isDeviceAccountPilotId } from '../security/deviceAccountPolicy';
 import { buildAllowedOrigins, isOriginAllowed } from '../security/cors';
 
 const router = Router();
@@ -58,8 +58,7 @@ function handle(handler: (req: AuthenticatedRequest, res: Response) => Promise<v
 // Explicit isolated pilot allowlist: the release is off by default. Both
 // identities must be individually configured synthetic test accounts.
 function pilotAllowed(source: string, target: string) {
-  const ids = new Set((process.env.DEVICE_ACCOUNT_SWITCH_PILOT_IDS || '').split(',').map(id => id.trim()).filter(Boolean));
-  return process.env.DEVICE_ACCOUNT_SWITCH_PILOT === 'true' && source !== target && ids.has(source) && ids.has(target);
+  return process.env.DEVICE_ACCOUNT_SWITCH_PILOT === 'true' && source !== target && isDeviceAccountPilotId(source) && isDeviceAccountPilotId(target);
 }
 function switchInput(req: AuthenticatedRequest) {
   const target = req.body?.userId;
@@ -78,6 +77,10 @@ router.post('/recover', handle(async (req, res) => {
   res.json(await deviceAccountManager.recoverSwitch(secret(req), source, target, nonce));
 }));
 router.use(authenticate);
+router.use((req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  if (!isDeviceAccountPilotId(req.user?.userId)) { res.sendStatus(404); return; }
+  next();
+});
 
 router.get('/', handle(async (req, res) => {
   if (!req.cookies?.[COOKIE]) { res.status(404).json({ code: 'NOT_INITIALIZED' }); return; }
@@ -92,7 +95,9 @@ router.post('/initialize', handle(async (req, res) => {
   res.status(201).json({ initialized: true });
 }));
 router.post('/enroll', handle(async (req, res) => {
-  const account = await deviceAccountManager.enroll(secret(req), proof(req), candidateProof(req.body?.candidateToken));
+  const candidate = candidateProof(req.body?.candidateToken);
+  if (!isDeviceAccountPilotId(candidate.userId)) { res.sendStatus(403); return; }
+  const account = await deviceAccountManager.enroll(secret(req), proof(req), candidate);
   res.status(201).json({ account });
 }));
 router.post('/remove', handle(async (req, res) => {

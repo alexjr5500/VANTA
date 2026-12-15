@@ -2,8 +2,12 @@ import type { DeviceAccount } from './accountSwitching';
 export const DEVICE_ACCOUNT_PREVIEW = process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_PREVIEW === 'true';
 export const OPEN_DEVICE_ACCOUNTS = 'vanta:open-device-accounts';
 export function openDeviceAccounts() { window.dispatchEvent(new Event(OPEN_DEVICE_ACCOUNTS)); }
-export function deviceAccountsEligible(user: { role?: string; status?: string; ageEligibility?: string } | null) {
-  return DEVICE_ACCOUNT_PREVIEW && user?.status === 'ACTIVE' && user.ageEligibility === 'adult' &&
+// Public build-time allowlist contains ONLY dedicated synthetic QA account IDs.
+export function isPilotAccountId(id: string | undefined | null, csv = process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_SWITCH_PILOT_IDS || ''): boolean {
+  return Boolean(id && csv.split(',').map(value => value.trim()).filter(Boolean).includes(id));
+}
+export function deviceAccountsEligible(user: { id?: string; role?: string; status?: string; ageEligibility?: string } | null) {
+  return DEVICE_ACCOUNT_PREVIEW && isPilotAccountId(user?.id) && user?.status === 'ACTIVE' && user.ageEligibility === 'adult' &&
     ['USER', 'CREATOR'].includes(user.role ?? '');
 }
 export type DeviceRoster = { activeId: string; accounts: DeviceAccount[]; switchableIds?: string[] };

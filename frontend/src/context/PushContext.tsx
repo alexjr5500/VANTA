@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { DEVICE_ACCOUNT_SWITCH_PILOT, DEVICE_ACCOUNT_ANDROID_PILOT } from '@/lib/deviceAccountApi';
+import { DEVICE_ACCOUNT_SWITCH_PILOT, DEVICE_ACCOUNT_ANDROID_PILOT, isPilotAccountId } from '@/lib/deviceAccountApi';
 import { PENDING_DEVICE_SWITCH } from '@/lib/deviceSwitchPilot';
 import { NATIVE_HANDOFF_PENDING, NATIVE_PUSH_OWNER, setNativePushFence } from '@/lib/nativePushHandoff';
 import { getPermissionState, isPushSupported, registerServiceWorker, subscribeAndRegister, unsubscribeAndUnregister, type PushPermissionState } from '@/lib/pushClient';
@@ -35,6 +35,7 @@ const PushContext = createContext<PushContextValue | undefined>(undefined);
 export function PushProvider({ children }: { children: ReactNode }) {
   const { token, user } = useAuth();
   const userId = user?.id;
+  const pilotUser = isPilotAccountId(userId);
   const [supported, setSupported] = useState(false);
   const [status, setStatus] = useState<PushStatus>('unsupported');
   const [permission, setPermission] = useState<PushPermissionState>('default');
@@ -51,10 +52,10 @@ export function PushProvider({ children }: { children: ReactNode }) {
 
   const syncInternal = useCallback(async (intent: 'passive' | 'enable' | 'disable' | 'refresh'): Promise<Result> => {
     if (!token || !userId || user?.status === 'SUSPENDED') return { ok: false, reason: 'no-session' };
-    if (DEVICE_ACCOUNT_SWITCH_PILOT && localStorage.getItem(PENDING_DEVICE_SWITCH)) return { ok: false, reason: 'switch-pending' };
+    if (DEVICE_ACCOUNT_SWITCH_PILOT && pilotUser && localStorage.getItem(PENDING_DEVICE_SWITCH)) return { ok: false, reason: 'switch-pending' };
     // Isolated browser pilot has no push delivery; do not create a new subscription
     // during the acceptance run. Normal production remains unaffected.
-    if (DEVICE_ACCOUNT_SWITCH_PILOT && !/\bVANTAAndroid\b/.test(navigator.userAgent) && intent !== 'disable') {
+    if (DEVICE_ACCOUNT_SWITCH_PILOT && pilotUser && !/\bVANTAAndroid\b/.test(navigator.userAgent) && intent !== 'disable') {
       setStatus('disabled'); return { ok: false, reason: 'pilot-push-disabled' };
     }
     if (operation.current) {
@@ -64,13 +65,19 @@ export function PushProvider({ children }: { children: ReactNode }) {
     operation.current = true;
     setBusy(true);
     const current = () => latest.current.userId === userId && Boolean(latest.current.token) &&
-      (!DEVICE_ACCOUNT_SWITCH_PILOT || !localStorage.getItem(PENDING_DEVICE_SWITCH));
+      (!DEVICE_ACCOUNT_SWITCH_PILOT || !pilotUser || !localStorage.getItem(PENDING_DEVICE_SWITCH));
     const publish = (next: PushStatus, id: string | null = null) => {
       if (current()) { setStatus(next); setDeviceId(id); }
     };
     const android = /\bVANTAAndroid\b/.test(navigator.userAgent);
     try {
-      const ownerMode = android && DEVICE_ACCOUNT_ANDROID_PILOT;
+      const ownerMode = android && DEVICE_ACCOUNT_ANDROID_PILOT && pilotUser;
+      // Never downgrade a pilot-managed install to legacy push when a non-pilot
+      // account signs in. Use a separate QA install/profile for the pilot.
+      if (android && !ownerMode && (localStorage.getItem(NATIVE_HANDOFF_PENDING) || localStorage.getItem(NATIVE_PUSH_OWNER))) {
+        await setNativePushFence(null).catch(() => {});
+        publish('disabled'); return { ok: false, reason: 'pilot-install-reset-required' };
+      }
       // Until the first successful handoff, suppress native passive registration
       // in the isolated pilot. Never downgrade a recipient-aware registration.
       if (ownerMode && (localStorage.getItem(NATIVE_HANDOFF_PENDING) || localStorage.getItem(NATIVE_PUSH_OWNER) !== userId)) {
@@ -192,15 +199,15 @@ export function PushProvider({ children }: { children: ReactNode }) {
         queueMicrotask(() => { void latestSync.current(); });
       }
     }
-  }, [token, userId, native, user?.status]);
+  }, [token, userId, native, user?.status, pilotUser]);
 
   const sync = useCallback(async (intent: 'passive' | 'enable' | 'disable' | 'refresh'): Promise<Result> => {
-    if (DEVICE_ACCOUNT_ANDROID_PILOT && /\bVANTAAndroid\b/.test(navigator.userAgent)) {
+    if (DEVICE_ACCOUNT_ANDROID_PILOT && pilotUser && /\bVANTAAndroid\b/.test(navigator.userAgent)) {
       if (!navigator.locks) return { ok: false, reason: 'native-lock-unavailable' };
       return navigator.locks.request('vanta-auth-token-refresh', () => syncInternal(intent));
     }
     return syncInternal(intent);
-  }, [syncInternal]);
+  }, [syncInternal, pilotUser]);
   const passive = useCallback(() => sync('passive'), [sync]);
   latestSync.current = passive;
   useEffect(() => {

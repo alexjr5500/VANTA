@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { authLogin, authComplete2FALogin, authLogout } from '@/lib/authApi';
-import { deviceAccountsEligible, loadDeviceRoster, enrollDeviceAccount, removeDeviceAccount, DEVICE_ACCOUNT_SWITCH_PILOT, OPEN_DEVICE_ACCOUNTS, type DeviceRoster } from '@/lib/deviceAccountApi';
+import { deviceAccountsEligible, loadDeviceRoster, enrollDeviceAccount, removeDeviceAccount, isPilotAccountId, DEVICE_ACCOUNT_SWITCH_PILOT, OPEN_DEVICE_ACCOUNTS, type DeviceRoster } from '@/lib/deviceAccountApi';
 import AccountSwitcher from './AccountSwitcher';
 import { pilotPlatformReady } from '@/lib/deviceSwitchPilot';
 
@@ -92,7 +92,7 @@ export default function DeviceAccountHost() {
           if (result.requiresTwoFactor && result.userId && result.twoFactorChallenge) {
             setChallenge({ userId: result.userId, token: result.twoFactorChallenge }); return;
           }
-          if (!result.token || !result.user || result.user.id === id) {
+          if (!result.token || !result.user || result.user.id === id || !isPilotAccountId(result.user.id)) {
             if (result.token && result.token !== source) await authLogout(result.token).catch(() => {});
             throw new Error('Invalid candidate');
           }

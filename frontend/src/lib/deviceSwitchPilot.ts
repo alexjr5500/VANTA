@@ -1,4 +1,4 @@
-import { DEVICE_ACCOUNT_ANDROID_PILOT, recoverDeviceAccount, switchDeviceAccount, type SwitchPair } from './deviceAccountApi';
+import { DEVICE_ACCOUNT_ANDROID_PILOT, isPilotAccountId, recoverDeviceAccount, switchDeviceAccount, type SwitchPair } from './deviceAccountApi';
 import { consistentSession, sessionIdentity } from './sessionSnapshot';
 import { authGetMe, type AuthUser } from './authApi';
 
@@ -53,7 +53,7 @@ async function commitPair(pair: SwitchPair, target: string): Promise<void> {
   for (const key of ['sparklive_token', 'sparklive_refresh_token', 'sparklive_user']) localStorage.removeItem(key);
 }
 export async function beginPilotSwitch(sourceId: string, targetId: string, fence: () => void): Promise<void> {
-  if (!sourceId || !targetId || sourceId === targetId || !await pilotPlatformReady()) throw new Error('Pilot platform or account unavailable');
+  if (!isPilotAccountId(sourceId) || !isPilotAccountId(targetId) || sourceId === targetId || !await pilotPlatformReady()) throw new Error('Pilot platform or account unavailable');
   await navigator.locks.request(LOCK, async () => {
     if (localStorage.getItem(PENDING_DEVICE_SWITCH)) throw new Error('Switch already pending');
     const token = localStorage.getItem(TOKEN);
@@ -92,7 +92,7 @@ export async function recoverPendingPilotSwitch(): Promise<boolean> {
     const native = isAndroid() ? await import('./nativePushHandoff') : null;
     try {
       if (native) await native.setNativePushFence(null);
-      if (!pending || !token) throw new Error('Invalid recovery');
+      if (!pending || !token || !isPilotAccountId(pending.sourceId) || !isPilotAccountId(pending.targetId)) throw new Error('Invalid recovery');
       const owner = sessionIdentity(token,'access')?.userId;
       if (owner === pending.targetId) {
         const refresh = localStorage.getItem(REFRESH);
