@@ -487,12 +487,12 @@ export const uploadBannerMulter = multer({
 
 // Only personal profile routes accept clips. Group/channel/community upload
 // contracts continue to use the existing image-only multer instances.
-// Original clips may contain audio. Stage them under a dot-directory that
-// Express static does not serve, then delete them after conversion.
+// Original clips may contain audio. Stage all personal uploads under a
+// dot-directory that Express static does not serve; publish only validated
+// photos/GIFs or the selected converted animation.
 const profileClipStage = path.join(uploadDir, ".profile-motion");
 fs.mkdirSync(profileClipStage, { recursive: true, mode: 0o700 });
-const personalProfileStorage = createStorage(file =>
-  ALLOWED_VIDEO_TYPES.includes(normalizeMimeType(file.mimetype)) ? profileClipStage : uploadDir);
+const personalProfileStorage = createStorage(profileClipStage);
 export const uploadPersonalAvatar = multer({
   storage: personalProfileStorage,
   limits: { fileSize: UPLOAD_LIMITS.VIDEO, files: 1, fields: 4 },
@@ -508,11 +508,16 @@ export async function preparePersonalProfileMedia(file: Express.Multer.File, kin
   const mime = normalizeMimeType(file.mimetype);
   const maxBytes = kind === "avatar" ? UPLOAD_LIMITS.AVATAR : UPLOAD_LIMITS.BANNER;
   if (!ALLOWED_VIDEO_TYPES.includes(mime)) {
-    if (file.size > maxBytes) {
+    try {
+      if (file.size > maxBytes) throw new Error(`Photo or GIF exceeds the ${maxBytes / 1024 / 1024} MB limit.`);
+      verifyFileContent(file);
+      const finalPath = path.join(uploadDir, file.filename);
+      fs.renameSync(file.path, finalPath);
+      return { ...file, path: finalPath, destination: uploadDir };
+    } catch (error) {
       removeLocalFile(file.path);
-      throw new Error(`Photo or GIF exceeds the ${maxBytes / 1024 / 1024} MB limit.`);
+      throw error;
     }
-    return file;
   }
   const filename = `${Date.now()}-${crypto.randomBytes(16).toString("hex")}.gif`;
   const finalPath = path.join(uploadDir, filename);
@@ -521,7 +526,7 @@ export async function preparePersonalProfileMedia(file: Express.Multer.File, kin
     verifyFileContent(file);
     const size = await convertProfileClip(file.path, temp, mime, kind, maxBytes, selection);
     fs.renameSync(temp, finalPath);
-    return { ...file, filename, path: finalPath, originalname: filename, mimetype: "image/gif", size };
+    return { ...file, filename, path: finalPath, destination: uploadDir, originalname: filename, mimetype: "image/gif", size };
   } finally {
     removeLocalFile(file.path);
     removeLocalFile(temp);
