@@ -91,9 +91,18 @@ export async function beginPilotSwitch(sourceId: string, targetId: string, fence
           verifyPair(pair, targetId),
           native.stageNativePushRegistration(targetId, pair.token, fresh),
         ]);
-        if (profile.status !== 'fulfilled' || registration.status !== 'fulfilled') throw new Error('Target handoff unconfirmed');
-        persistPair(pair, profile.value);
-        await native.completeNativePushRegistration(targetId, fresh, registration.value);
+        if (profile.status !== 'fulfilled' || registration.status !== 'fulfilled') {
+          await native.cancelStagedNativePushRegistration(pair.token, fresh).catch(() => {});
+          throw new Error('Target handoff unconfirmed');
+        }
+        try {
+          persistPair(pair, profile.value);
+          await native.completeNativePushRegistration(targetId, fresh, registration.value);
+        } catch (error) {
+          await native.setNativePushFence(null).catch(() => {});
+          await native.cancelStagedNativePushRegistration(pair.token, fresh).catch(() => {});
+          throw error;
+        }
       } else {
         await commitPair(pair, targetId);
         if (web) await web.finishWebPushHandoff(targetId);

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { prepareNativePushHandoff, finishNativePushHandoff, resumeNativePushHandoff, stageNativePushRegistration, completeNativePushRegistration, NATIVE_HANDOFF_PENDING } from './nativePushHandoff';
+import { prepareNativePushHandoff, finishNativePushHandoff, resumeNativePushHandoff, stageNativePushRegistration, completeNativePushRegistration, cancelStagedNativePushRegistration, NATIVE_HANDOFF_PENDING } from './nativePushHandoff';
 import { apiDelete } from './apiClient';
 import { registerDevice } from './pushApi';
 vi.mock('./apiClient', () => ({apiDelete: vi.fn()}));
@@ -36,6 +36,13 @@ describe('native push handoff orchestration', () => {
     expect(data.get(NATIVE_HANDOFF_PENDING)).toMatch(/^ready:/);
     await completeNativePushRegistration('bob',token,registered);
     expect(order.at(-1)).toBe('fence:bob');
+  });
+  it('can cancel staged registration when target verification fails',async()=>{
+    const token=await prepareNativePushHandoff('access-a');
+    await stageNativePushRegistration('bob','access-b',token);
+    await cancelStagedNativePushRegistration('access-b',token);
+    expect(order).toEqual(['fence:null','unregister','rotate','register','unregister']);
+    expect(order).not.toContain('fence:bob');
   });
   it('refuses older APKs without the pre-display receiver safeguard',async()=>{
     delete win.__VANTA_NATIVE_PUSH_STATE__.ownerSafeDelivery;

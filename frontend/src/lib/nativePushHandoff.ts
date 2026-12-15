@@ -72,6 +72,12 @@ export async function stageNativePushRegistration(targetId: string, targetToken:
   }
   return false;
 }
+export async function cancelStagedNativePushRegistration(targetToken: string, freshToken: string): Promise<void> {
+  // A failed profile verification never opens the local fence. Also remove the
+  // staged registration, including an ambiguous network response if possible.
+  const result = await apiDelete<{ success?: boolean }>('/api/push/devices', targetToken, { token: freshToken });
+  if (result?.success !== true) throw new Error('Staged registration cleanup unconfirmed');
+}
 export async function completeNativePushRegistration(targetId: string, freshToken: string, registered: boolean): Promise<void> {
   const state = parseNativePushState(w().__VANTA_NATIVE_PUSH_STATE__);
   if (!state.ownerSafeDelivery || state.token !== freshToken ||
