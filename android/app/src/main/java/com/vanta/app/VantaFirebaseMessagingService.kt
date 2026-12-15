@@ -20,6 +20,33 @@ class VantaFirebaseMessagingService : FirebaseMessagingService() {
             .apply()
     }
 
+    // The Firebase SDK can render legacy notification+data messages itself
+    // before onMessageReceived. Intercept its incoming intent under the same
+    // lock as owner changes. Keep NEW_TOKEN and other SDK events unchanged.
+    // This override relies on the pinned Firebase Messaging SDK implementation;
+    // compilation and the regression contract must be checked on SDK upgrades.
+    override fun handleIntent(intent: Intent) {
+        if (intent.action != "com.google.android.c2dm.intent.RECEIVE" &&
+            intent.action != "com.google.firebase.messaging.RECEIVE_DIRECT_BOOT") {
+            super.handleIntent(intent)
+            return
+        }
+        synchronized(OWNER_DISPLAY_LOCK) {
+            val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (prefs.getBoolean(KEY_OWNER_MODE, false)) {
+                val owner = prefs.getString(KEY_ACTIVE_OWNER, null)
+                if (!allowsManagedDelivery(owner, intent.getStringExtra("vantaRecipient"))) return
+                // Even an owner-matching message must use our own renderer.
+                // An unexpected notification payload cannot use the SDK path.
+                if (intent.getStringExtra("gcm.n.e") == "1" ||
+                    intent.getStringExtra("gcm.notification.e") == "1") return
+            } else if (intent.hasExtra("vantaRecipient")) {
+                return
+            }
+            super.handleIntent(intent)
+        }
+    }
+
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
         synchronized(OWNER_DISPLAY_LOCK) {
@@ -33,7 +60,7 @@ class VantaFirebaseMessagingService : FirebaseMessagingService() {
         // notification+data messages cannot be accepted in this mode.
         if (prefs.getBoolean(KEY_OWNER_MODE, false)) {
             val owner = prefs.getString(KEY_ACTIVE_OWNER, null)
-            if (owner.isNullOrBlank() || message.data["vantaRecipient"] != owner) return
+            if (!allowsManagedDelivery(owner, message.data["vantaRecipient"]) || message.notification != null) return
         } else if (message.data.containsKey("vantaRecipient")) {
             return
         }
@@ -97,6 +124,7 @@ class VantaFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     companion object {
+        internal fun allowsManagedDelivery(owner: String?, recipient: String?): Boolean = !owner.isNullOrBlank() && owner == recipient
         const val PREFS = "vanta_native_push"
         const val KEY_FCM_TOKEN = "fcm_token"
         // Shared by receiver and the trusted WebView bridge: an old notification

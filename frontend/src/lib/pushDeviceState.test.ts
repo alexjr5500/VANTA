@@ -27,6 +27,14 @@ describe('native notification state', () => {
     expect(sameNativePushState(legacy, upgraded)).toBe(false);
     expect(sameNativePushState(upgraded, { ...upgraded })).toBe(true);
   });
+  it('distinguishes native persisted owner mode and the stronger receive-path capability', () => {
+    const old = parseNativePushState({token,ownerAwarePush:true});
+    const next = parseNativePushState({token,ownerAwarePush:true,ownerSafeDelivery:true,managedOwnerMode:true});
+    expect(old.ownerSafeDelivery).toBeUndefined();
+    expect(next.ownerSafeDelivery).toBe(true);
+    expect(next.managedOwnerMode).toBe(true);
+    expect(sameNativePushState(old,next)).toBe(false);
+  });
   it('persists opt-out per account, including across reads, and supports explicit re-enable', () => {
     const data = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => data.set(key, value), removeItem: (key: string) => data.delete(key) });

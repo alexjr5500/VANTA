@@ -10,7 +10,7 @@ describe('native push handoff orchestration', () => {
   beforeEach(() => {
     vi.clearAllMocks(); order=[]; data=new Map();
     vi.stubGlobal('localStorage',{getItem:(k:string)=>data.get(k)??null,setItem:(k:string,v:string)=>data.set(k,v),removeItem:(k:string)=>data.delete(k)});
-    win=Object.assign(new EventTarget(), {__VANTA_NATIVE_SETTINGS__:{nonce:'fixture'}, __VANTA_NATIVE_PUSH_STATE__:{ownerAwarePush:true,token:old,permission:'granted'}});
+    win=Object.assign(new EventTarget(), {__VANTA_NATIVE_SETTINGS__:{nonce:'fixture'}, __VANTA_NATIVE_PUSH_STATE__:{ownerAwarePush:true,ownerSafeDelivery:true,token:old,permission:'granted'}});
     const ack=(name:string,id:string,ok=true)=>win.dispatchEvent(new CustomEvent(name,{detail:{requestId:id,ok}}));
     win.VantaNativeSettings={
       setPushOwnerFence: (_nonce:string,owner:string|null,id:string)=>{order.push('fence:'+owner);ack('vanta-native-push-owner-result',id);},
@@ -28,6 +28,11 @@ describe('native push handoff orchestration', () => {
     expect(order).toEqual(['fence:null','unregister','rotate','register','fence:bob']);
     expect(registerDevice).toHaveBeenCalledWith(fresh,expect.objectContaining({appVersion:'android-owner-v1'}),'access-b');
     expect(data.has(NATIVE_HANDOFF_PENDING)).toBe(false);
+  });
+  it('refuses older APKs without the pre-display receiver safeguard',async()=>{
+    delete win.__VANTA_NATIVE_PUSH_STATE__.ownerSafeDelivery;
+    await expect(prepareNativePushHandoff('access-a')).rejects.toThrow();
+    expect(order).toEqual([]);
   });
   it('keeps the fence closed when old registration cannot be removed',async()=>{
     vi.mocked(apiDelete).mockResolvedValueOnce({success:false});

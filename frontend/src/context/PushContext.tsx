@@ -68,7 +68,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
     };
     const android = /\bVANTAAndroid\b/.test(navigator.userAgent);
     try {
-      const ownerMode = android && Boolean(localStorage.getItem(NATIVE_PUSH_OWNER) || localStorage.getItem(NATIVE_HANDOFF_PENDING));
+      const ownerMode = android && Boolean(native.managedOwnerMode || localStorage.getItem(NATIVE_PUSH_OWNER) || localStorage.getItem(NATIVE_HANDOFF_PENDING));
       const webManaged = !android && localStorage.getItem(WEB_PUSH_MANAGED) === '1';
       if (webManaged && localStorage.getItem(WEB_PUSH_OWNER) !== userId) {
         await setWebPushFence(null);
@@ -80,7 +80,8 @@ export function PushProvider({ children }: { children: ReactNode }) {
       }
       // Until the first successful handoff, suppress native passive registration
       // in the isolated pilot. Never downgrade a recipient-aware registration.
-      if (ownerMode && (localStorage.getItem(NATIVE_HANDOFF_PENDING) || localStorage.getItem(NATIVE_PUSH_OWNER) !== userId)) {
+      if (ownerMode && (!native.ownerSafeDelivery || localStorage.getItem(NATIVE_HANDOFF_PENDING) || localStorage.getItem(NATIVE_PUSH_OWNER) !== userId)) {
+        await setNativePushFence(null).catch(() => {});
         publish('disabled'); return { ok: false, reason: 'native-handoff-required' };
       }
       setSupported(android || isPushSupported());

@@ -14,7 +14,8 @@ async function digest(token: string) {
 export function nativeHandoffSupported(): boolean {
   const native = w();
   return Boolean(native.__VANTA_NATIVE_SETTINGS__?.nonce && native.VantaNativeSettings?.setPushOwnerFence &&
-    native.VantaNativeSettings?.rotateFencedPushToken && parseNativePushState(native.__VANTA_NATIVE_PUSH_STATE__).ownerAwarePush);
+    native.VantaNativeSettings?.rotateFencedPushToken && parseNativePushState(native.__VANTA_NATIVE_PUSH_STATE__).ownerAwarePush &&
+    parseNativePushState(native.__VANTA_NATIVE_PUSH_STATE__).ownerSafeDelivery);
 }
 function bridgeAck(event: string, invoke: (nonce: string, requestId: string) => void): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -63,7 +64,7 @@ export async function prepareNativePushHandoff(sourceToken: string): Promise<str
 }
 export async function finishNativePushHandoff(targetId: string, targetToken: string, freshToken: string): Promise<void> {
   const state = parseNativePushState(w().__VANTA_NATIVE_PUSH_STATE__);
-  if (!state.ownerAwarePush || state.token !== freshToken || localStorage.getItem(NATIVE_HANDOFF_PENDING) !== 'ready:' + await digest(freshToken)) throw new Error('Native token changed');
+  if (!state.ownerAwarePush || !state.ownerSafeDelivery || state.token !== freshToken || localStorage.getItem(NATIVE_HANDOFF_PENDING) !== 'ready:' + await digest(freshToken)) throw new Error('Native token changed');
   if (state.permission === 'granted' && !getDevicePushDisabled(targetId)) {
     const device = await registerDevice(freshToken, { platform: 'android', provider: 'fcm', appVersion: 'android-owner-v1' }, targetToken);
     if (!device?.isActive) throw new Error('Target push registration unconfirmed');
