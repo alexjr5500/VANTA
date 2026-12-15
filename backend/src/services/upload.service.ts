@@ -425,9 +425,9 @@ const ALL_ALLOWED = [
 // CATEGORY-SPECIFIC MULTER INSTANCES
 // ============================================================================
 
-const createStorage = (destination: string) =>
+const createStorage = (destination: string | ((file: Express.Multer.File) => string)) =>
   multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, destination),
+    destination: (_req, file, cb) => cb(null, typeof destination === "function" ? destination(file) : destination),
     filename: (_req, file, cb) => {
       const safeName = sanitizeFilename(file.originalname);
       const ext = path.extname(safeName).toLowerCase() || "";
@@ -487,13 +487,19 @@ export const uploadBannerMulter = multer({
 
 // Only personal profile routes accept clips. Group/channel/community upload
 // contracts continue to use the existing image-only multer instances.
+// Original clips may contain audio. Stage them under a dot-directory that
+// Express static does not serve, then delete them after conversion.
+const profileClipStage = path.join(uploadDir, ".profile-motion");
+fs.mkdirSync(profileClipStage, { recursive: true, mode: 0o700 });
+const personalProfileStorage = createStorage(file =>
+  ALLOWED_VIDEO_TYPES.includes(normalizeMimeType(file.mimetype)) ? profileClipStage : uploadDir);
 export const uploadPersonalAvatar = multer({
-  storage: createStorage(uploadDir),
+  storage: personalProfileStorage,
   limits: { fileSize: UPLOAD_LIMITS.AVATAR },
   fileFilter: createFileFilter([...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES]),
 });
 export const uploadPersonalBanner = multer({
-  storage: createStorage(uploadDir),
+  storage: personalProfileStorage,
   limits: { fileSize: UPLOAD_LIMITS.BANNER },
   fileFilter: createFileFilter([...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES]),
 });
@@ -503,7 +509,7 @@ export async function preparePersonalProfileMedia(file: Express.Multer.File, kin
   if (!ALLOWED_VIDEO_TYPES.includes(mime)) return file;
   const filename = `${Date.now()}-${crypto.randomBytes(16).toString("hex")}.gif`;
   const finalPath = path.join(uploadDir, filename);
-  const temp = path.join(uploadDir, `.profile-motion-${crypto.randomUUID()}.gif`);
+  const temp = path.join(profileClipStage, `${crypto.randomUUID()}.gif`);
   try {
     verifyFileContent(file);
     const size = await convertProfileClip(file.path, temp, mime, kind, kind === "avatar" ? UPLOAD_LIMITS.AVATAR : UPLOAD_LIMITS.BANNER);
