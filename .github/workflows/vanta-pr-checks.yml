@@ -298,6 +298,7 @@ jobs:
         run: >
           npm --prefix backend run test -- --runInBand
           src/__tests__/media-hls.ffmpeg.integration.test.ts
+          src/__tests__/profile-motion.test.ts
           src/__tests__/media-operations.test.ts
           src/__tests__/media-thumbnail-job.test.ts
           src/__tests__/media-storage-readiness.test.ts
