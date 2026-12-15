@@ -3810,6 +3810,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   // Group/channel conversations retain sender identity for each run.
                   const isGroupLike = activeConv?.type === 'group' || activeConv?.type === 'channel';
                   const showSenderIdentity = activeConv.type === 'channel' || (isGroupLike && !inSameRun);
+                  const reserveGroupAvatar = activeConv.type === 'group' && !msg.isOwn;
+                  const showGroupAvatar = reserveGroupAvatar && endsIncomingGroup;
                   return <div key={msg.id} className={cn(activeConv.type === 'channel' ? 'mb-3' : activeConv.type === 'direct' ? cn('vanta-direct-message-item', inSameRun && 'vanta-direct-message-run') : inSameRun ? 'mt-[3px]' : 'mt-2')}>{showDate && <div className={cn("my-4 flex justify-center", activeConv.type === 'direct' && 'vanta-direct-date-divider')}><span className="vanta-chat-date rounded-full bg-[#243646]/95 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-sm">{dateLabel}</span></div>}{msg.id === firstUnreadId && <div className="vanta-unread-divider my-4 flex items-center gap-3"><span className="h-px flex-1 bg-[#d6a83f]/25"/><span className="rounded-full border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-[#f2c75c]">New messages</span><span className="h-px flex-1 bg-[#d6a83f]/25"/></div>}
                   <div
                     id={`message-${msg.id}`}
@@ -3833,7 +3835,20 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   >
                     {selectedMessageIds.size > 0 && !msg.pending && <span aria-hidden="true" className={cn('absolute top-1/2 z-10 grid h-[22px] w-[22px] -translate-y-1/2 place-items-center rounded-full border-2 transition-colors duration-150', activeConv.type === 'direct' ? 'vanta-direct-selection-indicator' : 'left-2.5', selectedMessageIds.has(msg.id) ? (activeConv.type === 'direct' ? 'border-[var(--active)] bg-[var(--active)] text-[var(--active-foreground)]' : 'scale-100 border-[#e8c65f] bg-gradient-to-b from-[#f2d777] to-[#c49a2f] text-[#17130a]') : activeConv.type === 'direct' ? 'border-[var(--border-strong)] bg-transparent text-transparent' : 'scale-95 border-white/30 bg-black/30 text-transparent')}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>}
                     <div className={cn('flex w-full min-w-0 items-start gap-2.5', activeConv.type === 'channel' ? 'justify-center' : msg.isOwn ? 'flex-row-reverse' : 'flex-row')}>
-                      <div className={cn('min-w-[3.5rem]', activeConv.type === 'channel' ? 'w-full max-w-[520px]' : activeConv.type === 'direct' ? 'vanta-direct-bubble-wrap w-fit max-w-[min(85vw,410px)]' : 'w-fit max-w-[calc(100%-2.75rem)]')}>
+                      {reserveGroupAvatar && (
+                        <div className="flex w-10 shrink-0 self-end items-center justify-center" data-group-sender-avatar-slot="">
+                          {showGroupAvatar && <button
+                            type="button"
+                            aria-label={`View ${senderName}'s profile`}
+                            disabled={selectedMessageIds.size > 0 || !msg.sender.username || (msg.sender.username === 'User' && !msg.sender.fullName && !msg.sender.avatar)}
+                            onClick={() => router.push(`/profile/${encodeURIComponent(msg.sender.username)}`)}
+                            className="grid h-11 w-10 place-items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 disabled:cursor-default"
+                          >
+                            <Avatar userId={msg.sender.id} src={msg.sender.avatar} alt={senderName} size="sm" />
+                          </button>}
+                        </div>
+                      )}
+                      <div className={cn('min-w-[3.5rem]', activeConv.type === 'channel' ? 'w-full max-w-[520px]' : activeConv.type === 'direct' ? 'vanta-direct-bubble-wrap w-fit max-w-[min(85vw,410px)]' : reserveGroupAvatar ? 'w-fit max-w-[calc(100%-3.125rem)]' : 'w-fit max-w-[calc(100%-2.75rem)]')}>
                         {showSenderIdentity && (
                           <div className={cn('mb-1 flex max-w-[min(100%,420px)] items-center gap-2', msg.isOwn && 'justify-end')}>
                             <button
