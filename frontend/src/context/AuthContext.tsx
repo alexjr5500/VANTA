@@ -194,6 +194,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   // Clear session
   const clearSession = useCallback(async () => {
+    if (!/\bVANTAAndroid\b/.test(navigator.userAgent)) {
+      const web = await import('@/lib/webPushHandoff');
+      if (localStorage.getItem(web.WEB_PUSH_MANAGED)) await web.setWebPushFence(null).catch(() => {});
+    }
     if (DEVICE_ACCOUNT_ANDROID_PILOT && /\bVANTAAndroid\b/.test(navigator.userAgent)) {
       const native = await import('@/lib/nativePushHandoff');
       if (localStorage.getItem(native.NATIVE_PUSH_OWNER) || localStorage.getItem(native.NATIVE_HANDOFF_PENDING)) {

@@ -107,7 +107,7 @@ export const webPushProvider: PushProvider = {
       type: payload.type,
       title: payload.title,
       body: payload.body,
-      data: payload.data || {},
+      data: { ...(payload.data || {}), vantaRecipient: device.userId },
       actions: payload.actions || [],
       tag: payload.tag || undefined,
       priority: payload.priority,

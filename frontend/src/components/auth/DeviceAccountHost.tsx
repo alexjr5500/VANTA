@@ -107,7 +107,7 @@ export default function DeviceAccountHost() {
           <><label className="block">Email or username<input name="identifier" required autoComplete="username" className="block w-full rounded-lg border border-[var(--border-strong)] bg-transparent p-3" /></label>
           <label className="block">Password<input name="password" type="password" required autoComplete="current-password" className="block w-full rounded-lg border border-[var(--border-strong)] bg-transparent p-3" /></label></>}
         {error && <p role="alert" className="text-sm">{error}</p>}
-        <p className="text-xs text-[var(--text-secondary)]">Preview: switching is restricted to approved test accounts on supported devices.</p>
+        <p className="text-xs text-[var(--text-secondary)]">Add accounts you own. Each account keeps its own messages, notifications and wallet.</p>
         <div className="flex justify-end gap-3"><button type="button" disabled={busy} onClick={closeAdd} className="min-h-11 px-3">Cancel</button><button disabled={busy} type="submit" className="min-h-11 px-3 font-semibold text-[var(--vanta-gold)]">{busy ? 'Working…' : 'Continue'}</button></div>
       </form>}
     </dialog>

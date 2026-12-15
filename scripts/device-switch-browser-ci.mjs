@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import ts from 'typescript';
 const profile=await mkdtemp(join(tmpdir(),'vanta-switch-'));
 const androidPilot=process.env.VANTA_SWITCH_ANDROID_BRIDGE_CI==='true';
-const modules=new Set(['deviceSwitchPilot','deviceAccountApi','sessionSnapshot','nativePushHandoff','pushDeviceState']);
+const modules=new Set(['deviceSwitchPilot','deviceAccountApi','sessionSnapshot','nativePushHandoff','pushDeviceState','webPushHandoff']);
 const handoffEvents=[], requestStages=[];
 let pushOwner='alice', pushToken='synthetic-android-token-original';
 const token=(owner,type)=>'e30.'+Buffer.from(JSON.stringify({userId:owner,sessionId:'session-'+owner,type})).toString('base64url')+'.synthetic';
@@ -27,6 +27,8 @@ const api=createServer(async(req,res)=>{
     </script>`:'';
     return send(200,'<!doctype html><meta charset=utf-8>'+bridge+'<h1>Device switch test</h1>','text/html');
   }
+  if(path==='/vanta-sw.js')return send(200,await readFile('frontend/public/vanta-sw.js','utf8'),'text/javascript');
+  if(path==='/pushClient')return send(200,'export async function unsubscribeAndUnregister(){return true}','text/javascript');
   if(path==='/authApi')return send(200,'export async function authGetMe(token){const r=await fetch("/me",{headers:{authorization:"Bearer "+token}});if(!r.ok)throw Error("unauthorized");return r.json()}','text/javascript');
   if(path==='/apiClient')return send(200,'export async function apiDelete(path,token,body){const r=await fetch(path,{method:"DELETE",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify(body)});if(!r.ok)throw Error("unregister failed");return r.json()}','text/javascript');
   if(path==='/pushApi')return send(200,'export async function registerDevice(token,input,auth){const r=await fetch("/api/push/devices",{method:"POST",headers:{authorization:"Bearer "+auth,"content-type":"application/json"},body:JSON.stringify({token,...input})});if(!r.ok)return null;return r.json()}','text/javascript');
@@ -47,7 +49,7 @@ const api=createServer(async(req,res)=>{
     let content=await readFile('frontend/src/lib/'+name+'.ts','utf8');
     content=ts.transpileModule(content,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
     // Browser has no process global; the flags do not control this test's explicitly invoked coordinator.
-    content=content.replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_PREVIEW','"true"').replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_SWITCH_PILOT','"true"').replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_ANDROID_PILOT',JSON.stringify(androidPilot?'true':'false'));
+    content=content.replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_PREVIEW','"true"').replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_SWITCH_ENABLED','"true"').replaceAll('process.env.NEXT_PUBLIC_DEVICE_ACCOUNT_ANDROID_ENABLED',JSON.stringify(androidPilot?'true':'false'));
     return send(200,content,'text/javascript');
   }
   if(path==='/me'){
@@ -113,6 +115,7 @@ try{
   await trigger('alice','bob');
   await awaitOwner('bob','Bob active');
   assert.equal(switches,1);
+  if(!androidPilot){assert.equal(await evaluate('localStorage.getItem("vanta_web_push_owner")'),'bob');}
   if(androidPilot){
     assert.equal(pushOwner,'bob');
     assert.equal(await evaluate('localStorage.getItem("fixture_owner")'),'bob');
@@ -122,6 +125,7 @@ try{
   await trigger('bob','alice');
   await awaitOwner('alice','Alice recovered');
   assert.equal(recoveries,1);
+  if(!androidPilot){assert.equal(await evaluate('localStorage.getItem("vanta_web_push_owner")'),'alice');}
   if(androidPilot){
     assert.equal(pushOwner,'alice');
     assert.equal(await evaluate('localStorage.getItem("fixture_owner")'),'alice');

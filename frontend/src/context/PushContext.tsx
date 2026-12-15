@@ -3,8 +3,10 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { DEVICE_ACCOUNT_SWITCH_PILOT, DEVICE_ACCOUNT_ANDROID_PILOT } from '@/lib/deviceAccountApi';
+import { DEVICE_ACCOUNT_SWITCH_PILOT } from '@/lib/deviceAccountApi';
 import { PENDING_DEVICE_SWITCH } from '@/lib/deviceSwitchPilot';
+import { WEB_PUSH_MANAGED, WEB_PUSH_OWNER, setWebPushFence } from '@/lib/webPushHandoff';
+import { sessionIdentity } from '@/lib/sessionSnapshot';
 import { NATIVE_HANDOFF_PENDING, NATIVE_PUSH_OWNER, setNativePushFence } from '@/lib/nativePushHandoff';
 import { getPermissionState, isPushSupported, registerServiceWorker, subscribeAndRegister, unsubscribeAndUnregister, type PushPermissionState } from '@/lib/pushClient';
 import { fetchPushConfig, registerDevice, unregisterDeviceByToken } from '@/lib/pushApi';
@@ -52,11 +54,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
   const syncInternal = useCallback(async (intent: 'passive' | 'enable' | 'disable' | 'refresh'): Promise<Result> => {
     if (!token || !userId || user?.status === 'SUSPENDED') return { ok: false, reason: 'no-session' };
     if (DEVICE_ACCOUNT_SWITCH_PILOT && localStorage.getItem(PENDING_DEVICE_SWITCH)) return { ok: false, reason: 'switch-pending' };
-    // Isolated browser pilot has no push delivery; do not create a new subscription
-    // during the acceptance run. Normal production remains unaffected.
-    if (DEVICE_ACCOUNT_SWITCH_PILOT && !/\bVANTAAndroid\b/.test(navigator.userAgent) && intent !== 'disable') {
-      setStatus('disabled'); return { ok: false, reason: 'pilot-push-disabled' };
-    }
+    if (DEVICE_ACCOUNT_SWITCH_PILOT && sessionIdentity(localStorage.getItem('vanta_token'), 'access')?.userId !== userId) return { ok: false, reason: 'state-changed' };
     if (operation.current) {
       if (intent === 'passive') pendingPassive.current = true;
       return { ok: false, reason: 'in-flight' };
@@ -70,7 +68,12 @@ export function PushProvider({ children }: { children: ReactNode }) {
     };
     const android = /\bVANTAAndroid\b/.test(navigator.userAgent);
     try {
-      const ownerMode = android && DEVICE_ACCOUNT_ANDROID_PILOT;
+      const ownerMode = android && Boolean(localStorage.getItem(NATIVE_PUSH_OWNER) || localStorage.getItem(NATIVE_HANDOFF_PENDING));
+      const webManaged = !android && localStorage.getItem(WEB_PUSH_MANAGED) === '1';
+      if (webManaged && localStorage.getItem(WEB_PUSH_OWNER) !== userId) {
+        await setWebPushFence(null);
+        publish('disabled'); return {ok:false, reason:'notification-owner-changed'};
+      }
       // Until the first successful handoff, suppress native passive registration
       // in the isolated pilot. Never downgrade a recipient-aware registration.
       if (ownerMode && (localStorage.getItem(NATIVE_HANDOFF_PENDING) || localStorage.getItem(NATIVE_PUSH_OWNER) !== userId)) {
@@ -94,6 +97,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
           for (const value of tokens) if (!await unregisterDeviceByToken(value, token)) ok = false;
           if (ok && registered.current?.userId === userId) registered.current = null;
         } else {
+          if (webManaged) await setWebPushFence(null);
           ok = await unsubscribeAndUnregister(token);
         }
         publish(ok ? 'disabled' : 'network-error');
@@ -169,6 +173,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
         publish(currentPermission === 'denied' ? 'permission-denied' : 'permission-pending');
         return { ok: false, reason: currentPermission === 'denied' ? 'permission-denied' : 'permission-pending' };
       }
+      if (webManaged) await setWebPushFence(null);
       const result = await subscribeAndRegister(token, { requestPermission: intent === 'enable' });
       if (!current()) {
         if (result.ok) await unsubscribeAndUnregister(token);
@@ -176,6 +181,10 @@ export function PushProvider({ children }: { children: ReactNode }) {
       }
       setPermission(result.permission || currentPermission);
       if (result.ok && result.permission === 'granted' && result.deviceId) {
+        if (webManaged) {
+          if (!current()) return {ok:false,reason:'state-changed'};
+          await setWebPushFence(userId);
+        }
         publish('enabled', result.deviceId);
         return { ok: true };
       }
@@ -195,8 +204,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
   }, [token, userId, native, user?.status]);
 
   const sync = useCallback(async (intent: 'passive' | 'enable' | 'disable' | 'refresh'): Promise<Result> => {
-    if (DEVICE_ACCOUNT_ANDROID_PILOT && /\bVANTAAndroid\b/.test(navigator.userAgent)) {
-      if (!navigator.locks) return { ok: false, reason: 'native-lock-unavailable' };
+    if (DEVICE_ACCOUNT_SWITCH_PILOT && navigator.locks) {
       return navigator.locks.request('vanta-auth-token-refresh', () => syncInternal(intent));
     }
     return syncInternal(intent);

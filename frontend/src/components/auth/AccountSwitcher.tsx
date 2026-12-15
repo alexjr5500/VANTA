@@ -68,7 +68,7 @@ export default function AccountSwitcher({ open, accounts, activeId, busy, switch
         })}
       </div>
       {!activeKnown && <p role="status" className="py-2 text-sm">Account information unavailable.</p>}
-      {!switchingEnabled && <p className="py-2 text-xs text-[var(--text-secondary)]">Account switching is not available in this preview.</p>}
+      {!switchingEnabled && <p className="py-2 text-xs text-[var(--text-secondary)]">Switching requires a supported, updated device and a valid saved session.</p>}
       {error && <p role="alert" className="py-2 text-sm">{error}</p>}
       <button type="button" disabled={busy || !canAddDeviceAccount(accounts, activeId)} onClick={onAdd} className="mt-2 flex min-h-12 w-full items-center gap-3 rounded-xl px-2 text-left disabled:opacity-50">
         <Plus size={22} aria-hidden="true" /> Add another account
