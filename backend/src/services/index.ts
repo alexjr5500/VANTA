@@ -27,6 +27,8 @@ export {
   uploadVideo,
   uploadAvatarMulter,
   uploadBannerMulter,
+  uploadPersonalAvatar,
+  uploadPersonalBanner,
   uploadThumbnail,
   uploadDocument,
   verifyFileContent,
