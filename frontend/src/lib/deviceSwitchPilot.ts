@@ -22,7 +22,7 @@ export async function noExistingBrowserPush(): Promise<boolean> {
   // The initial pilot deliberately excludes existing push subscriptions,
   // including stale local registration records. No silent token re-parenting.
   try {
-    if (localStorage.getItem('vanta_push_subscription_token')) return false;
+    if (localStorage.getItem('vanta_push_subscription_token') || localStorage.getItem('vanta_push_device_id')) return false;
     if (!('serviceWorker' in navigator)) return true;
     const registrations = await navigator.serviceWorker.getRegistrations();
     for (const registration of registrations) if (await registration.pushManager?.getSubscription()) return false;
@@ -45,7 +45,7 @@ async function commitPair(pair: SwitchPair, target: string): Promise<void> {
   for (const key of ['sparklive_token', 'sparklive_refresh_token', 'sparklive_user']) localStorage.removeItem(key);
 }
 export async function beginPilotSwitch(sourceId: string, targetId: string, fence: () => void): Promise<void> {
-  if (!canPilotSwitch() || !await noExistingBrowserPush()) throw new Error('This pilot requires a browser without push registration');
+  if (!sourceId || !targetId || sourceId === targetId || !canPilotSwitch() || !await noExistingBrowserPush()) throw new Error('This pilot requires distinct accounts and a browser without push registration');
   await navigator.locks.request(LOCK, async () => {
     if (localStorage.getItem(PENDING_DEVICE_SWITCH)) throw new Error('Switch already pending');
     const token = localStorage.getItem(TOKEN);
@@ -78,8 +78,16 @@ export async function recoverPendingPilotSwitch(): Promise<boolean> {
     const pending = parsePendingSwitch(raw);
     const token = localStorage.getItem(TOKEN);
     try {
-      if (!pending || !token || sessionIdentity(token,'access')?.userId !== pending.sourceId) throw new Error('Invalid recovery');
-      await commitPair(await recoverDeviceAccount(token, pending.targetId, pending.nonce), pending.targetId);
+      if (!pending || !token) throw new Error('Invalid recovery');
+      const owner = sessionIdentity(token,'access')?.userId;
+      if (owner === pending.targetId) {
+        const refresh = localStorage.getItem(REFRESH);
+        if (!refresh) throw new Error('Incomplete target credentials');
+        await commitPair({ userId: pending.targetId, token, refreshToken: refresh, expiresIn: 0 }, pending.targetId);
+      } else {
+        if (owner !== pending.sourceId) throw new Error('Invalid recovery');
+        await commitPair(await recoverDeviceAccount(token, pending.targetId, pending.nonce), pending.targetId);
+      }
     } catch { clearLocalSession(); }
     localStorage.removeItem(PENDING_DEVICE_SWITCH);
     return true;

@@ -104,6 +104,7 @@ internal object VantaCallNotifications {
                 setData(Uri.Builder().scheme("vanta-call").authority(callId).appendPath(action).build())
                 putExtra(VantaFirebaseMessagingService.EXTRA_NOTIFICATION_ROUTE, route)
                 putExtra(EXTRA_CALL_ID, callId)
+                message.data["vantaRecipient"]?.let { putExtra(VantaFirebaseMessagingService.EXTRA_NOTIFICATION_OWNER, it) }
             }
             return PendingIntent.getActivity(context, 0, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

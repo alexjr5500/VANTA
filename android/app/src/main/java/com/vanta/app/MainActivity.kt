@@ -1350,7 +1350,8 @@ class MainActivity : Activity() {
                             report(false)
                         } else {
                             publishNativeFcmToken(newToken)
-                            report(true)
+                            // publishNativeFcmToken queues the token event on the same WebView.
+                            target.post { report(true) }
                         }
                     }
                 }

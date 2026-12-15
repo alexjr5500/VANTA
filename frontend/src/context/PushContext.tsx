@@ -3,6 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { DEVICE_ACCOUNT_SWITCH_PILOT } from '@/lib/deviceAccountApi';
+import { PENDING_DEVICE_SWITCH } from '@/lib/deviceSwitchPilot';
 import { getPermissionState, isPushSupported, registerServiceWorker, subscribeAndRegister, unsubscribeAndUnregister, type PushPermissionState } from '@/lib/pushClient';
 import { fetchPushConfig, registerDevice, unregisterDeviceByToken } from '@/lib/pushApi';
 import { EMPTY_NATIVE_PUSH, parseNativePushState, sameNativePushState, getDevicePushDisabled, setDevicePushDisabled, type NativePushState } from '@/lib/pushDeviceState';
@@ -48,6 +50,12 @@ export function PushProvider({ children }: { children: ReactNode }) {
 
   const sync = useCallback(async (intent: 'passive' | 'enable' | 'disable' | 'refresh'): Promise<Result> => {
     if (!token || !userId || user?.status === 'SUSPENDED') return { ok: false, reason: 'no-session' };
+    if (DEVICE_ACCOUNT_SWITCH_PILOT && localStorage.getItem(PENDING_DEVICE_SWITCH)) return { ok: false, reason: 'switch-pending' };
+    // Isolated browser pilot has no push delivery; do not create a new subscription
+    // during the acceptance run. Normal production remains unaffected.
+    if (DEVICE_ACCOUNT_SWITCH_PILOT && !/\bVANTAAndroid\b/.test(navigator.userAgent) && intent !== 'disable') {
+      setStatus('disabled'); return { ok: false, reason: 'pilot-push-disabled' };
+    }
     if (operation.current) {
       if (intent === 'passive') pendingPassive.current = true;
       return { ok: false, reason: 'in-flight' };
