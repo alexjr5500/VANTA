@@ -6,7 +6,7 @@ import { storage } from '@/lib/platformStorage';
 import { authGetMe, authRefreshToken, authLogout } from '@/lib/authApi';
 import type { AuthUser } from '@/lib/authApi';
 import { ApiError } from '@/lib/api';
-import { apiGet, invalidateCache } from '@/lib/apiClient';
+import { apiGet, invalidateCache, cancelAllRequests } from '@/lib/apiClient';
 import { disconnectAllSockets } from '@/lib/socketClient';
 import { unregisterDeviceByToken } from '@/lib/pushApi';
 import { unsubscribeAndUnregister } from '@/lib/pushClient';
@@ -147,7 +147,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     if (typeof BroadcastChannel === 'undefined') return;
     const channel = new BroadcastChannel(USER_SYNC_CHANNEL);
     channel.onmessage = ({ data }) => {
-      if (!data?.user) return;
+      // Profile broadcasts are updates to the same authenticated owner, not a login.
+      if (!data?.user || data.user.id !== userRef.current?.id) return;
       setUser(data.user);
       userRef.current = data.user;
       if (data.mediaUpdate) emitProfileMediaUpdate(data.mediaUpdate);
@@ -160,6 +161,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const clearSession = useCallback(async () => {
     sessionGeneration.current++;
     needsRefresh.current = false;
+    cancelAllRequests();
+    disconnectAllSockets();
     invalidateCache();
     setToken(null);
     setRefreshToken(null);
@@ -372,6 +375,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     sessionGeneration.current++;
     loggingOut.current = false;
     needsRefresh.current = false;
+    if (userRef.current?.id !== userData.id) {
+      cancelAllRequests();
+      disconnectAllSockets();
+    }
     invalidateCache();
     setToken(accessToken);
     setRefreshToken(newRefreshToken || null);
@@ -579,7 +586,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         revalidateAccount,
       }}
     >
-      {children}
+      <React.Fragment key={user?.id ?? 'anonymous'}>{children}</React.Fragment>
     </AuthContext.Provider>
   );
 };

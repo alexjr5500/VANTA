@@ -9,6 +9,7 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '../prisma';
 import { config } from './config';
 import { sessionManager } from './sessionManager';
+import { disconnectRevokedSessions } from './socketSessionLifecycle';
 import {
   assertRosterCapacity, createDeviceRosterSecret, DeviceAccountError,
   DEVICE_ROSTER_LIFETIME_MS, hashDeviceRosterSecret, isSwitchableSession,
@@ -31,7 +32,7 @@ function serial<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
 async function authenticatedSession(tx: Tx, proof: DeviceSessionProof, now: Date) {
   const session = await tx.session.findUnique({ where: { id: proof.sessionId }, include: includeSession });
   if (!session || session.userId !== proof.userId || session.token !== proof.accessToken ||
-      session.expiresAt <= now || !isSwitchableSession(session, now)) {
+      session.deviceAccountParked || session.expiresAt <= now || !isSwitchableSession(session, now)) {
     throw new DeviceAccountError('UNAUTHORIZED');
   }
   return session;
@@ -72,7 +73,7 @@ export const deviceAccountManager = {
   },
 
   async enroll(secret: string, source: DeviceSessionProof, candidate: DeviceSessionProof) {
-    return serial(async tx => {
+    const account = await serial(async tx => {
       const now = new Date();
       const roster = await authorizedRoster(tx, secret, source, now);
       // The caller must prove BOTH distinct existing authenticated sessions;
@@ -82,11 +83,20 @@ export const deviceAccountManager = {
       if (await tx.deviceAccountMembership.findUnique({ where: { sessionId: target.id } })) {
         throw new DeviceAccountError('DUPLICATE');
       }
+      // Park the candidate atomically before publishing roster membership.
+      // Expiring the access token protects legacy token consumers too.
+      const parked = await tx.session.updateMany({
+        where: { id: target.id, userId: target.userId, token: target.token, refreshToken: target.refreshToken, deviceAccountParked: false },
+        data: { deviceAccountParked: true, expiresAt: now },
+      });
+      if (parked.count !== 1) throw new DeviceAccountError('CONFLICT');
       await tx.deviceAccountMembership.create({
         data: { rosterId: roster.id, userId: target.userId, sessionId: target.id },
       });
       return { id: target.userId, username: target.user.username, displayName: target.user.fullName };
     });
+    disconnectRevokedSessions(candidate.userId, candidate.sessionId);
+    return account;
   },
 
   async list(secret: string, source: DeviceSessionProof) {
@@ -109,13 +119,13 @@ export const deviceAccountManager = {
   },
 
   async switchTo(secret: string, source: DeviceSessionProof, targetUserId: string) {
-    return serial(async tx => {
+    const result = await serial(async tx => {
       const now = new Date();
       const roster = await authorizedRoster(tx, secret, source, now);
       const membership = roster.memberships.find(member => member.userId === targetUserId);
       if (!membership || membership.sessionId === source.sessionId) throw new DeviceAccountError('UNAUTHORIZED');
       const target = await tx.session.findUnique({ where: { id: membership.sessionId }, include: includeSession });
-      if (!target || target.userId !== membership.userId || !isSwitchableSession(target, now) || !target.refreshToken) {
+      if (!target || !target.deviceAccountParked || target.userId !== membership.userId || !isSwitchableSession(target, now) || !target.refreshToken) {
         throw new DeviceAccountError('REAUTHENTICATE');
       }
       // The persisted refresh credential must still be cryptographically valid.
@@ -133,9 +143,14 @@ export const deviceAccountManager = {
       const pair = sessionManager.generateTokenPair(target.userId, target.user.role, target.id);
       // Keep the original refresh deadline; switching cannot renew remember-me lifetime.
       const expiresAt = new Date(now.getTime() + pair.expiresIn * 1000);
+      const parked = await tx.session.updateMany({
+        where: { id: source.sessionId, userId: source.userId, token: source.accessToken, deviceAccountParked: false },
+        data: { deviceAccountParked: true, expiresAt: now },
+      });
+      if (parked.count !== 1) throw new DeviceAccountError('CONFLICT');
       const rotated = await tx.session.updateMany({
-        where: { id: target.id, userId: target.userId, token: target.token, refreshToken: target.refreshToken, refreshExpiresAt: { gt: now } },
-        data: { token: pair.accessToken, refreshToken: pair.refreshToken, expiresAt, lastActiveAt: now },
+        where: { id: target.id, userId: target.userId, token: target.token, refreshToken: target.refreshToken, deviceAccountParked: true, refreshExpiresAt: { gt: now } },
+        data: { token: pair.accessToken, refreshToken: pair.refreshToken, expiresAt, lastActiveAt: now, deviceAccountParked: false },
       });
       if (rotated.count !== 1) throw new DeviceAccountError('CONFLICT');
       const moved = await tx.deviceAccountRoster.updateMany({
@@ -145,10 +160,12 @@ export const deviceAccountManager = {
       if (moved.count !== 1) throw new DeviceAccountError('CONFLICT');
       return { userId: target.userId, token: pair.accessToken, refreshToken: pair.refreshToken, expiresIn: pair.expiresIn };
     });
+    disconnectRevokedSessions(source.userId, source.sessionId);
+    return result;
   },
 
   async remove(secret: string, source: DeviceSessionProof, targetUserId: string) {
-    return serial(async tx => {
+    const removedSessionId = await serial(async tx => {
       const roster = await authorizedRoster(tx, secret, source, new Date());
       const member = roster.memberships.find(item => item.userId === targetUserId);
       if (!member || member.sessionId === source.sessionId) throw new DeviceAccountError('UNAUTHORIZED');
@@ -156,10 +173,16 @@ export const deviceAccountManager = {
       // other sessions of that user and the account itself remain untouched.
       const revoked = await tx.session.deleteMany({ where: { id: member.sessionId, userId: member.userId } });
       if (revoked.count !== 1) throw new DeviceAccountError('CONFLICT');
+      return member.sessionId;
     });
+    disconnectRevokedSessions(targetUserId, removedSessionId);
   },
 
   async cleanupExpired(now = new Date()) {
-    return prisma.deviceAccountRoster.deleteMany({ where: { expiresAt: { lte: now } } });
+    return serial(async tx => {
+      // Never turn an expired roster's parked credentials back into a usable session.
+      await tx.session.deleteMany({ where: { deviceAccountParked: true, deviceAccountMembership: { is: { roster: { expiresAt: { lte: now } } } } } });
+      return tx.deviceAccountRoster.deleteMany({ where: { expiresAt: { lte: now } } });
+    });
   },
 };

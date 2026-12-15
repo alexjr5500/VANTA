@@ -1439,6 +1439,7 @@ model Session {
   oauthExchangeCode      String?   @unique
   oauthExchangeExpiresAt DateTime?
 
+  deviceAccountParked Boolean @default(false)
   deviceAccountMembership DeviceAccountMembership?
 
   @@index([userId])

@@ -132,7 +132,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     if (hasContent) {
       const confirmed = window.confirm('Save this post as a draft before closing?');
       if (confirmed) {
-        if (user?.id) savePostDraft(user.id, media.map((m) => ({ type: m.type, url: m.url, name: m.name })), visibility, replyAudience);
+        if (user?.id) savePostDraft(user.id, content, media.map((m) => ({ type: m.type, url: m.url, name: m.name })), visibility, replyAudience);
       }
     }
     setContent('');
