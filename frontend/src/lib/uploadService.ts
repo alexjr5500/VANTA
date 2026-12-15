@@ -242,16 +242,23 @@ function createCompressedImageFile(blob: Blob, prefix: string, source: File): Fi
 // DIRECT UPLOAD (XHR with progress)
 // ============================================================================
 
+type ProfileUploadRange = { start: number; end: number };
+
 function directUpload(
   path: string,
   fieldName: string,
   file: File,
   token: string,
-  onProgress?: (percent: number) => void
+  onProgress?: (percent: number) => void,
+  profileRange?: ProfileUploadRange
 ): Promise<UploadResult> {
   return new Promise((resolve) => {
     const url = `${API_BASE_URL}${path}`;
     const formData = new FormData();
+    if (profileRange) {
+      formData.append('trimStart', profileRange.start.toFixed(6));
+      formData.append('trimEnd', profileRange.end.toFixed(6));
+    }
     formData.append(fieldName, file);
 
     const xhr = new XMLHttpRequest();
@@ -315,11 +322,12 @@ function directUpload(
 export async function uploadAvatar(
   file: File,
   token: string,
-  onProgress?: (progress: UploadProgress) => void
+  onProgress?: (progress: UploadProgress) => void,
+  profileRange?: ProfileUploadRange
 ): Promise<UploadResult> {
   file = normalizeUploadFile(file);
   const validationError = validateFile(file, {
-    maxSize: MAX_AVATAR_SIZE,
+    maxSize: file.type.startsWith('video/') && profileRange ? MAX_VIDEO_SIZE : MAX_AVATAR_SIZE,
     allowedTypes: [...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES],
     fieldName: 'Avatar',
   });
@@ -340,7 +348,8 @@ export async function uploadAvatar(
       'avatar',
       compressedFile,
       token,
-      (percent) => onProgress?.({ percent: 30 + percent * 0.7, status: 'uploading' })
+      (percent) => onProgress?.({ percent: 30 + percent * 0.7, status: 'uploading' }),
+      profileRange
     );
 
     if (result.url) {
@@ -363,11 +372,12 @@ export async function uploadAvatar(
 export async function uploadBanner(
   file: File,
   token: string,
-  onProgress?: (progress: UploadProgress) => void
+  onProgress?: (progress: UploadProgress) => void,
+  profileRange?: ProfileUploadRange
 ): Promise<UploadResult> {
   file = normalizeUploadFile(file);
   const validationError = validateFile(file, {
-    maxSize: MAX_BANNER_SIZE,
+    maxSize: file.type.startsWith('video/') && profileRange ? MAX_VIDEO_SIZE : MAX_BANNER_SIZE,
     allowedTypes: [...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES],
     fieldName: 'Banner',
   });
@@ -388,7 +398,8 @@ export async function uploadBanner(
       'banner',
       compressedFile,
       token,
-      (percent) => onProgress?.({ percent: 30 + percent * 0.7, status: 'uploading' })
+      (percent) => onProgress?.({ percent: 30 + percent * 0.7, status: 'uploading' }),
+      profileRange
     );
 
     if (result.url) {
