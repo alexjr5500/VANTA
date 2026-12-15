@@ -5,6 +5,9 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useAuth } from '@/context/AuthContext';
+import DeviceAccountHost from '@/components/auth/DeviceAccountHost';
+import { deviceAccountsEligible, openDeviceAccounts } from '@/lib/deviceAccountApi';
+import { useAccountSwitchHold } from '@/lib/useAccountSwitchHold';
 import { useVAiAccess } from '@/lib/useVAiAccess';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { bottomNavScrollDecision, rememberRouteOffset, takeRouteOffset } from '@/lib/navigationInteraction';
@@ -256,6 +259,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { user, logout } = useAuth();
+  const accountHold = useAccountSwitchHold(openDeviceAccounts, deviceAccountsEligible(user));
   useEffect(() => {
     if (!user?.id || pathname !== '/home') return;
     return scheduleStartupResources();
@@ -612,6 +616,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       isVAiPage ? 'h-[var(--vanta-vh,100dvh)]' : 'h-[100dvh]',
       persistentSettingsNav && 'vanta-settings-viewport'
     )}>
+      <DeviceAccountHost key={user?.id ?? 'anonymous'} />
       {!isChatPage && <BackgroundEffects />}
 
       <div className="relative z-10 flex h-full min-h-0 flex-col overflow-hidden">
@@ -779,7 +784,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 const Icon = item.icon;
                 const active = item.href === '/chat' ? isChatPage : pathname === item.href || pathname?.startsWith(`${item.href}/`);
                 return (
-                  <Link key={item.href} href={item.href} tabIndex={hideBottomNav ? -1 : undefined} style={{ color: active ? '#c9a227' : undefined }} className={cn('flex min-h-12 flex-col items-center justify-center gap-1 text-[10px] transition', active ? '!text-[#c9a227]' : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]')} aria-current={active ? 'page' : undefined}>
+                  <Link key={item.href} href={item.href} {...(item.href === '/profile' && deviceAccountsEligible(user) ? accountHold : {})} tabIndex={hideBottomNav ? -1 : undefined} style={{ color: active ? '#c9a227' : undefined }} className={cn('flex min-h-12 flex-col items-center justify-center gap-1 text-[10px] transition', active ? '!text-[#c9a227]' : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]')} aria-current={active ? 'page' : undefined}>
                     <span className="relative inline-flex">
                       <Icon size={item.href === '/chat' ? 22 : 20} strokeWidth={active ? 2.4 : 1.8} style={{ color: active ? '#c9a227' : undefined }} className={active ? '!text-[#c9a227]' : undefined} />
                       {item.href === '/chat' && chatUnread > 0 && (

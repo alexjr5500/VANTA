@@ -7,6 +7,10 @@ on:
   pull_request:
     paths:
       - 'android/**'
+      - 'frontend/src/context/AuthContext.tsx'
+      - 'frontend/src/lib/sessionSnapshot*'
+      - 'frontend/src/components/auth/DeviceAccountHost.tsx'
+      - 'backend/src/security/deviceAccount*'
       - '.github/workflows/android-compile-check.yml'
       - '.github/workflows/android-release.yml'
 

@@ -1439,6 +1439,9 @@ model Session {
   oauthExchangeCode      String?   @unique
   oauthExchangeExpiresAt DateTime?
 
+  deviceAccountParked Boolean @default(false)
+  deviceAccountMembership DeviceAccountMembership?
+
   @@index([userId])
   @@index([refreshToken])
   @@index([expiresAt])
@@ -4201,4 +4204,33 @@ model AgeEligibilityReview {
 
   @@index([status, expiresAt])
   @@index([status, closedAt])
+}
+
+ 
+// Device roster credentials are separate from normal login and stored as hashes.
+// Memberships cascade when the underlying independently authenticated session is revoked.
+model DeviceAccountRoster {
+  id              String   @id @default(cuid())
+  secretHash      String   @unique
+  activeSessionId String
+  recoveryHash String?
+  recoverySourceSessionId String?
+  recoveryTargetTokenHash String?
+  recoveryExpiresAt DateTime?
+  createdAt       DateTime @default(now())
+  expiresAt       DateTime
+  memberships     DeviceAccountMembership[]
+
+  @@index([expiresAt])
+}
+
+model DeviceAccountMembership {
+  rosterId  String
+  userId    String
+  sessionId String @unique
+  createdAt DateTime @default(now())
+  roster    DeviceAccountRoster @relation(fields: [rosterId], references: [id], onDelete: Cascade)
+  session   Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@id([rosterId, userId])
 }

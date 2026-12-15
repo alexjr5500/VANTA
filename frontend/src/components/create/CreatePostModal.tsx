@@ -132,7 +132,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     if (hasContent) {
       const confirmed = window.confirm('Save this post as a draft before closing?');
       if (confirmed) {
-        savePostDraft(content, media.map((m) => ({ type: m.type, url: m.url, name: m.name })), visibility, replyAudience);
+        if (user?.id) savePostDraft(user.id, content, media.map((m) => ({ type: m.type, url: m.url, name: m.name })), visibility, replyAudience);
       }
     }
     setContent('');
@@ -149,7 +149,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     setError(null);
     onClose();
     closeAll();
-  }, [content, media, visibility, replyAudience, hasContent, isSubmitting, editingMedia, onClose, closeAll]);
+  }, [content, media, visibility, replyAudience, hasContent, isSubmitting, editingMedia, onClose, closeAll, user?.id]);
 
   // Handle Escape with the latest draft and modal state. While a keyboard
   // still overlaps the viewport, dismiss it before dismissing the editor.
@@ -343,7 +343,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
             </header>
             {!isStory && showDrafts && (
               <div className="absolute right-4 top-[calc(var(--vanta-creation-safe-top)+52px)] z-30 max-h-[calc(100%-var(--vanta-creation-safe-top)-52px-var(--vanta-creation-safe-bottom))] w-[min(92vw,400px)] overflow-y-auto overscroll-contain">
-                <DraftManager onClose={() => setShowDrafts(false)} onSelectDraft={restoreDraft} />
+                <DraftManager key={user?.id ?? 'anonymous'} ownerId={user?.id ?? ''} onClose={() => setShowDrafts(false)} onSelectDraft={restoreDraft} />
               </div>
             )}
 

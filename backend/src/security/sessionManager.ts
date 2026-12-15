@@ -198,6 +198,8 @@ export class SessionManager {
       throw new InvalidRefreshSessionError('Invalid refresh token');
     }
 
+    if (session.deviceAccountParked) throw new InvalidRefreshSessionError('Session inactive');
+
     if (session.refreshExpiresAt && session.refreshExpiresAt < new Date()) {
       await prisma.session.delete({ where: { id: session.id } });
       throw new InvalidRefreshSessionError('Refresh token expired');
@@ -251,7 +253,7 @@ export class SessionManager {
     // update allows two concurrent refresh requests to both rotate the same
     // credential and both receive apparently valid token pairs.
     const rotated = await prisma.session.updateMany({
-      where: { id: session.id, userId: decoded.userId, refreshToken },
+      where: { id: session.id, userId: decoded.userId, refreshToken, deviceAccountParked: false },
       data: {
         token: newAccessToken,
         refreshToken: newRefreshToken,
@@ -263,7 +265,7 @@ export class SessionManager {
     if (rotated.count !== 1) {
       // Another request already consumed this refresh token. Revoke the
       // session, including any pair minted by the winning concurrent request.
-      await prisma.session.deleteMany({ where: { id: session.id, userId: decoded.userId } });
+      await prisma.session.deleteMany({ where: { id: session.id, userId: decoded.userId, deviceAccountParked: false } });
       await auditLog.log({
         userId: decoded.userId,
         action: 'REFRESH_TOKEN_REUSE_DETECTED',
