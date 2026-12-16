@@ -6,7 +6,7 @@ export const SECTION_OPTIONS = {
 export type SectionArea = keyof typeof SECTION_OPTIONS;
 type SectionValue<A extends SectionArea> = typeof SECTION_OPTIONS[A][number]['value'];
 export function parseDefaultSection<A extends SectionArea>(area: A, raw: unknown): SectionValue<A> {
-  return (SECTION_OPTIONS[area].some(item => item.value === raw) ? raw : SECTION_OPTIONS[area][0].value) as SectionValue<A>;
+  return (SECTION_OPTIONS[area].some(item => item.value === raw) ? raw : (area === 'timeline' ? 'forYou' : SECTION_OPTIONS[area][0].value)) as SectionValue<A>;
 }
 export function readDefaultSection<A extends SectionArea>(area: A): SectionValue<A> {
   try { return parseDefaultSection(area, localStorage.getItem('vanta_default_section:' + area)); }
