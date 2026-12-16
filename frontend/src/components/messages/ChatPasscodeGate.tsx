@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { LockKeyhole } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { chatLockKey, readChatLock, verifyChatPin } from '@/lib/chatPasscode';
+import { chatLockKey, readChatLock, validChatPin, verifyChatPin } from '@/lib/chatPasscode';
 
 type State = 'checking' | 'open' | 'locked' | 'error';
 
@@ -43,14 +43,14 @@ function DeviceGate({ userId, children }: { userId: string; children: ReactNode 
     };
   }, [userId]);
 
-  const unlock = async () => {
-    if (inFlight.current || pin.length !== 6) return;
+  const unlock = async (candidate: string) => {
+    if (inFlight.current || !validChatPin(candidate) || state !== 'locked') return;
     inFlight.current = true;
     setBusy(true);
     setError('');
     const current = revision.current;
     try {
-      await verifyChatPin(userId, pin);
+      await verifyChatPin(userId, candidate);
       if (active.current && current === revision.current && document.visibilityState === 'visible') setState('open');
     } catch (caught) {
       if (active.current && current === revision.current) setError(caught instanceof Error ? caught.message : 'Unable to unlock chat.');
@@ -64,9 +64,15 @@ function DeviceGate({ userId, children }: { userId: string; children: ReactNode 
   return <div className="mx-auto flex min-h-[65vh] max-w-sm flex-col items-center justify-center gap-5 px-5 pb-20 text-center">
     <LockKeyhole size={36} className="text-[var(--vanta-gold)]" aria-hidden="true" />
     <h1 className="text-xl font-semibold">{state === 'checking' ? 'Checking chat lock' : 'Chat is locked'}</h1>
-    {state === 'error' ? <p role="alert" className="text-sm opacity-80">Unable to read the device lock. Chat stays closed while the lock cannot be checked.</p> : state === 'locked' && <form className="w-full space-y-4" onSubmit={(event) => { event.preventDefault(); void unlock(); }}>
+    {state === 'error' ? <p role="alert" className="text-sm opacity-80">Unable to read the device lock. Chat stays closed while the lock cannot be checked.</p> : state === 'locked' && <form className="w-full space-y-4" onSubmit={(event) => { event.preventDefault(); void unlock(pin); }}>
       <label className="block text-sm" htmlFor="unlock-chat">Enter your six-digit passcode</label>
-      <input id="unlock-chat" type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={pin} onChange={event => setPin(event.target.value.replace(/\D/g, '').slice(0, 6))} disabled={busy} className="min-h-12 w-full rounded-xl border border-white/15 bg-[var(--surface)] px-4 text-center text-lg tracking-[0.4em]" />
+      <input id="unlock-chat" type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={pin} onChange={event => {
+        if (inFlight.current) return;
+        const next = event.target.value.replace(/\D/g, '').slice(0, 6);
+        setPin(next);
+        setError('');
+        if (validChatPin(next)) void unlock(next);
+      }} disabled={busy} enterKeyHint="done" className="min-h-12 w-full rounded-xl border border-white/15 bg-[var(--surface)] px-4 text-center text-lg tracking-[0.4em]" />
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
       <button type="submit" disabled={busy || pin.length !== 6} className="min-h-12 w-full rounded-xl bg-[var(--vanta-gold)] font-semibold text-[#1f2630] disabled:opacity-50">{busy ? 'Checking…' : 'Unlock chat'}</button>
     </form>}
