@@ -27,7 +27,8 @@ const categories = [
 
 const searchable = [
   { title: 'Edit profile', href: '/profile/editprofile', icon: User },
-  { title: 'Username and account information', href: '/settings/account', icon: User },
+  { title: 'Username and account information', href: '/settings/account/information', icon: User },
+  { title: 'Email address', href: '/settings/account/information', icon: User },
   { title: 'Payments and wallet security', href: '/settings/payments', icon: LockKeyhole },
   { title: 'Verified Badge', href: '/verification/badge', icon: ShieldCheck },
   { title: 'Change password, email and two-factor authentication', href: '/settings/security', icon: LockKeyhole },
