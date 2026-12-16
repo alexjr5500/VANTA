@@ -50,7 +50,7 @@ const backdropVariants = {
 // Coordinates are relative to the original 52px floating trigger at (220,190).
 const origin = { x: 220, y: 190 };
 const slots = [{ x: 207, y: 88 }, { x: 145, y: 35 }, { x: 58, y: 65 }, { x: 40, y: 155 }];
-const ease = [0.22, 1, 0.36, 1] as const;
+const ease: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 export default function CreateHub({ open, onClose }: CreateHubProps) {
   const router = useRouter();
@@ -112,13 +112,14 @@ export default function CreateHub({ open, onClose }: CreateHubProps) {
   return (
     <AnimatePresence>
       {open && (
-        <>
+        <React.Fragment key="create-wheel">
           <motion.button
             type="button"
             aria-label="Close create menu"
             tabIndex={-1}
             className="fixed inset-0 z-[var(--z-modal-backdrop)] cursor-default bg-black/60"
             variants={backdropVariants}
+            transition={{ duration: reduceMotion ? 0 : 0.22 }}
             initial="hidden"
             animate="visible"
             exit="hidden"
@@ -131,7 +132,7 @@ export default function CreateHub({ open, onClose }: CreateHubProps) {
             role="dialog"
             aria-modal="true"
             aria-label="Create"
-            className="pointer-events-none fixed right-4 z-[var(--z-modal)] h-[216px] w-[246px]"
+            className="vanta-create-wheel pointer-events-none fixed right-4 z-[var(--z-modal)] h-[216px] w-[246px]"
             style={{ bottom: 'calc(5.25rem + var(--vanta-native-safe-bottom, env(safe-area-inset-bottom)))' }}
             initial={false}
           >
@@ -184,7 +185,7 @@ export default function CreateHub({ open, onClose }: CreateHubProps) {
               );
             })}
           </motion.section>
-        </>
+        </React.Fragment>
       )}
     </AnimatePresence>
   );
