@@ -213,7 +213,7 @@ export default function NotificationSettingsPage() {
 
       {/* Intro */}
       <div className="-mt-2">
-        <p className="text-sm leading-relaxed text-white/45">
+        <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
           Choose what you want to be notified about. Changes save
           automatically.
         </p>
@@ -244,7 +244,7 @@ export default function NotificationSettingsPage() {
             {paused && (
               <div className="flex items-center gap-2.5 bg-[var(--settings-accent-softer)] px-4 py-3">
                 <Info size={13} className="shrink-0 text-[var(--settings-accent-text)]" aria-hidden="true" />
-                <p className="text-xs leading-relaxed text-white/40">
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                   Device push is paused for this account, including chat and live push. Their in-app categories have separate controls.
                 </p>
               </div>
@@ -261,7 +261,7 @@ export default function NotificationSettingsPage() {
             />
             {nativeAndroid && pushOnThisDevice && <div className="px-4 pb-3">
               <button type="button" disabled={testBusy || paused || loadError} onClick={() => void testNotification()}
-                className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-white/[0.12] px-3 text-xs font-medium text-white disabled:opacity-50">
+                className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-xs font-medium text-[var(--text-primary)] disabled:opacity-50">
                 <BellRing size={14} aria-hidden="true" /> {testBusy ? 'Sending…' : 'Send test notification'}
               </button>
             </div>}
@@ -271,7 +271,7 @@ export default function NotificationSettingsPage() {
                   type="button"
                   disabled={push.busy}
                   onClick={() => void changeDevicePush(push.status === 'permission-denied' ? 'enable' : 'refresh')}
-                  className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-white/[0.12] px-3 text-xs font-medium text-white transition hover:bg-white/[0.05]"
+                  className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-xs font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
                 >
                   <RefreshCw size={13} aria-hidden="true" /> Try again
                 </button>
