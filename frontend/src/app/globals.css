@@ -5007,12 +5007,17 @@ html.light .vanta-post-polish {
   to { background-position: -120% 0; }
 }
 @keyframes vanta-content-enter {
-  from { opacity: 0; transform: translateY(3px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 .vanta-content-reveal { animation: vanta-content-enter 240ms ease-out both; }
 @media (prefers-reduced-motion: reduce) {
   .vanta-skeleton { animation: none; background-image: none; }
   .vanta-content-reveal { animation: none; }
   .vanta-story-tray *, .vanta-story-tray { transition-duration: 0s !important; }
+}
+
+/* On short landscape screens keep the wheel inside the available viewport. */
+@media (max-height: 360px) {
+  .vanta-create-wheel { transform: scale(.8); transform-origin: right bottom; }
 }
