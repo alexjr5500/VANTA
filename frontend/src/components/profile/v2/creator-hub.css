@@ -1297,3 +1297,17 @@ html.vanta-native-global-edge .profile-page .profile-sticky-nav .profile-tabs {
   outline: 2px solid var(--profile-text);
   outline-offset: -2px;
 }
+
+
+/* Approved profile spacing: start the statistics under the metadata text,
+   not its calendar icon (14px icon + 6px gap). Keep four equal columns. */
+.profile-page .profile-header .profile-overview .profile-stats {
+  box-sizing: border-box;
+  padding-inline-start: 20px;
+}
+
+/* Inset the profile feed's leading avatar column without changing Home.
+   The shared post's caption, media and actions retain their alignment. */
+.profile-page .profile-post-feed > article {
+  padding-inline-start: 16px;
+}
