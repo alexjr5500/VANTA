@@ -4993,3 +4993,31 @@ html.light .vanta-post-polish {
 .vanta-channel-link-card:not(.vanta-channel-link-small) .vanta-link-copy { order: -1; }
 .vanta-channel-link-card a.vanta-link-preview:has(.vanta-link-rich) { border-inline-start: 3px solid var(--active); }
 .vanta-channel-reference-overlay { overscroll-behavior: contain; }
+
+
+/* Motion polish: neutral theme surfaces, no extra gold or layout delays. */
+.vanta-skeleton {
+  background-color: var(--border-strong);
+  background-image: linear-gradient(100deg, transparent 20%, var(--surface-hover) 50%, transparent 80%);
+  background-size: 220% 100%;
+  animation: vanta-skeleton-sweep 1.65s ease-in-out infinite;
+}
+@keyframes vanta-skeleton-sweep {
+  from { background-position: 180% 0; }
+  to { background-position: -120% 0; }
+}
+@keyframes vanta-content-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.vanta-content-reveal { animation: vanta-content-enter 240ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .vanta-skeleton { animation: none; background-image: none; }
+  .vanta-content-reveal { animation: none; }
+  .vanta-story-tray *, .vanta-story-tray { transition-duration: 0s !important; }
+}
+
+/* On short landscape screens keep the wheel inside the available viewport. */
+@media (max-height: 360px) {
+  .vanta-create-wheel { transform: scale(.8); transform-origin: right bottom; }
+}

@@ -20,7 +20,13 @@ describe('UI feedback consistency', () => {
     const html = renderToStaticMarkup(<><CardTitle>Title</CardTitle><CardDescription>Description</CardDescription><Skeleton /></>);
     expect(html).toContain('text-[var(--text-primary)]');
     expect(html).toContain('text-[var(--text-secondary)]');
-    expect(html).toContain('motion-safe:animate-pulse');
+    expect(html).toContain('vanta-skeleton');
+    expect(html).toContain('aria-hidden="true"');
+    const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
+    expect(css).toMatch(/\.vanta-skeleton\s*\{[^}]*background-color:\s*var\(--border-strong\)[^}]*animation:\s*vanta-skeleton-sweep/);
+    expect(css).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{\s*\.vanta-skeleton\s*\{[^}]*animation:\s*none/);
+    expect(css).toMatch(/\.vanta-content-reveal\s*\{\s*animation:\s*vanta-content-enter/);
+    expect(css).toMatch(/\.vanta-content-reveal\s*\{\s*animation:\s*none/);
   });
   it('keeps menu route and feedback state accessibility contracts', () => {
     expect(read('AppLayout.tsx')).toContain("aria-current={isActive ? 'page' : undefined}");
