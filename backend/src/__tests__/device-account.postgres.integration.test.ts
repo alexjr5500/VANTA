@@ -83,6 +83,31 @@ suite('two-account device roster PostgreSQL transaction and recovery', () => {
     expect(back.userId).toBe('alice');
     expect((await mockDb.session.findUniqueOrThrow({where:{id:b.sessionId}})).deviceAccountParked).toBe(true);
   });
+  test('logs out only the departing account and retains two other saved sessions', async () => {
+    const c = await seed('charlie');
+    const {secret}=await deviceAccountManager.create(a);
+    await deviceAccountManager.enroll(secret,a,b);
+    await deviceAccountManager.enroll(secret,a,c);
+    const nonce=createDeviceRosterSecret();
+    const switched=await deviceAccountManager.switchTo(secret,a,b.userId,nonce,true);
+    expect(await mockDb.session.findUnique({where:{id:a.sessionId}})).toBeNull();
+    expect((await mockDb.session.findUniqueOrThrow({where:{id:c.sessionId}})).deviceAccountParked).toBe(true);
+    await expect(deviceAccountManager.recoverSwitch(secret,a,'bob',nonce)).rejects.toThrow();
+    await expect(deviceAccountManager.recoverSwitch(secret,a,'bob',createDeviceRosterSecret(),true)).rejects.toThrow();
+    const recovered=await deviceAccountManager.recoverSwitch(secret,a,'bob',nonce,true);
+    expect(recovered.token).toBe(switched.token);
+    await expect(deviceAccountManager.recoverSwitch(secret,a,'bob',nonce,true)).rejects.toThrow();
+    const bob={...b,accessToken:switched.token};
+    expect((await deviceAccountManager.list(secret,bob)).accounts.map(x=>x.id)).toEqual(['bob','charlie']);
+    await expect(deviceAccountManager.closeLast(secret,bob)).rejects.toThrow('CONFLICT');
+    const next=await deviceAccountManager.switchTo(secret,bob,'charlie',createDeviceRosterSecret(),true);
+    expect(await mockDb.session.findUnique({where:{id:b.sessionId}})).toBeNull();
+    const charlie={...c,accessToken:next.token};
+    expect((await deviceAccountManager.list(secret,charlie)).accounts.map(x=>x.id)).toEqual(['charlie']);
+    await deviceAccountManager.closeLast(secret,charlie);
+    expect(await mockDb.session.count()).toBe(0);
+    expect(await mockDb.deviceAccountRoster.count()).toBe(0);
+  });
   test('rejects cross-roster access and prevents concurrent activation of two accounts', async () => {
     const {secret}=await deviceAccountManager.create(a);
     await deviceAccountManager.enroll(secret,a,b);
