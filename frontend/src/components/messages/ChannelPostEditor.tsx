@@ -1,8 +1,8 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ArrowLeft, Bold, Italic, Strikethrough, Undo2, Redo2, Send, Paperclip } from 'lucide-react';
-import { type ChannelPreviewMode } from '@/lib/linkify';
+import { ArrowLeft, Bold, Italic, Strikethrough, Undo2, Redo2, Send, Paperclip, Link2 } from 'lucide-react';
+import { channelPreviewHref, type ChannelPreviewMode } from '@/lib/linkify';
 import { ChannelLinkStrip } from './ChannelLinkPreviewEditor';
 
 export default function ChannelPostEditor({ text, onChange, mode, onRemovePreview, onOpenPreview, onSend, onClose, onAttachment, hasAttachments, busy }: { text: string; onChange: (text: string)=>void; mode: ChannelPreviewMode; onRemovePreview: ()=>void; onOpenPreview: ()=>void; onSend: ()=>void; onClose: ()=>void; onAttachment: ()=>void; hasAttachments: boolean; busy: boolean }) {
@@ -51,6 +51,7 @@ export default function ChannelPostEditor({ text, onChange, mode, onRemovePrevie
           <button type="button" className={controls+' shrink-0'} onPointerDown={e=>e.preventDefault()} onClick={()=>format('**')} aria-label="Bold"><Bold size={19}/></button>
           <button type="button" className={controls+' shrink-0'} onPointerDown={e=>e.preventDefault()} onClick={()=>format('_')} aria-label="Italic"><Italic size={19}/></button>
           <button type="button" className={controls+' shrink-0'} onPointerDown={e=>e.preventDefault()} onClick={()=>format('~~')} aria-label="Strikethrough"><Strikethrough size={19}/></button>
+          {mode === 'off' && channelPreviewHref(text) && <button type="button" className={controls+' shrink-0'} onClick={onOpenPreview} aria-label="Restore link preview"><Link2 size={19}/></button>}
           <button type="button" className={controls+' shrink-0'} onClick={onAttachment} aria-label="Add attachment"><Paperclip size={21}/></button>
         </div>
         <button type="button" disabled={busy||(!text.trim()&&!hasAttachments)} onClick={onSend} className="vanta-channel-reference-send grid h-11 w-11 shrink-0 place-items-center rounded-full disabled:opacity-40" aria-label="Publish post"><Send size={20}/></button>
