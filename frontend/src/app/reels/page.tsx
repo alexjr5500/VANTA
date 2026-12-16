@@ -1016,7 +1016,7 @@ function ReelCard({ reel, isOwn, index, active, preferReduced, preload, muted, s
             <button type="button" onClick={() => void fullscreen()} className="grid h-9 w-9 place-items-center rounded-full bg-black/45 text-white backdrop-blur" aria-label="Enter fullscreen"><Maximize size={16} /></button>
           </div>
 
-          <AnimatePresence>{likedPulse && <motion.div initial={{ opacity: 0, scale: .5 }} animate={{ opacity: 1, scale: [0.5, 1.2, 1] }} exit={{ opacity: 0, scale: 1.25 }} className="pointer-events-none absolute inset-0 z-20 grid place-items-center"><Heart size={84} fill="#f2c75c" stroke="#c9a227" className="drop-shadow-[0_0_18px_rgba(242,199,92,.9)]" /></motion.div>}</AnimatePresence>
+          <AnimatePresence>{likedPulse && <motion.div initial={{ opacity: 0, scale: .5 }} animate={{ opacity: 1, scale: [0.5, 1.2, 1] }} exit={{ opacity: 0, scale: 1.25 }} className="pointer-events-none absolute inset-0 z-20 grid place-items-center"><Heart size={84} fill="rgb(var(--theme-accent-light-rgb))" stroke="var(--vanta-gold)" style={{ filter: "drop-shadow(0 0 18px rgb(var(--theme-accent-light-rgb) / .9))" }} /></motion.div>}</AnimatePresence>
 
           <div className="absolute bottom-[calc(1.25rem_+_var(--vanta-native-reel-action-offset,calc(4rem_+_env(safe-area-inset-bottom))))] left-4 right-20 z-10">
             <div className="flex flex-wrap items-center gap-2">

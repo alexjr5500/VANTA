@@ -784,9 +784,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 const Icon = item.icon;
                 const active = item.href === '/chat' ? isChatPage : pathname === item.href || pathname?.startsWith(`${item.href}/`);
                 return (
-                  <Link key={item.href} href={item.href} {...(item.href === '/profile' && deviceAccountsEligible(user) ? accountHold : {})} tabIndex={hideBottomNav ? -1 : undefined} style={{ color: active ? '#c9a227' : undefined }} className={cn('flex min-h-12 flex-col items-center justify-center gap-1 text-[10px] transition', active ? '!text-theme-accent-base' : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]')} aria-current={active ? 'page' : undefined}>
+                  <Link key={item.href} href={item.href} {...(item.href === '/profile' && deviceAccountsEligible(user) ? accountHold : {})} tabIndex={hideBottomNav ? -1 : undefined} style={{ color: active ? 'var(--vanta-gold)' : undefined }} className={cn('flex min-h-12 flex-col items-center justify-center gap-1 text-[10px] transition', active ? '!text-theme-accent-base' : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]')} aria-current={active ? 'page' : undefined}>
                     <span className="relative inline-flex">
-                      <Icon size={item.href === '/chat' ? 22 : 20} strokeWidth={active ? 2.4 : 1.8} style={{ color: active ? '#c9a227' : undefined }} className={active ? '!text-theme-accent-base' : undefined} />
+                      <Icon size={item.href === '/chat' ? 22 : 20} strokeWidth={active ? 2.4 : 1.8} style={{ color: active ? 'var(--vanta-gold)' : undefined }} className={active ? '!text-theme-accent-base' : undefined} />
                       {item.href === '/chat' && chatUnread > 0 && (
                         <span className="absolute -right-3 -top-2 grid h-4 min-w-4 place-items-center rounded-full bg-theme-accent-base px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[var(--nav-surface)]" aria-label={`${chatUnread} unread messages`}>
                           {chatUnread > 99 ? '99+' : chatUnread}

@@ -39,8 +39,8 @@ function ProgressRing({ progress, size = 34, stroke = 3 }: { progress: number; s
       />
       <defs>
         <linearGradient id="vantaUploadGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#f2c75c" />
-          <stop offset="100%" stopColor="#c9a227" />
+          <stop offset="0%" stopColor="rgb(var(--theme-accent-light-rgb))" />
+          <stop offset="100%" stopColor="rgb(var(--theme-accent-base-rgb))" />
         </linearGradient>
       </defs>
     </svg>

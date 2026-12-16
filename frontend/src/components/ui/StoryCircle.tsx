@@ -109,9 +109,9 @@ function SegmentedRing({
       })}
       <defs>
         <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#dfbd55" />
-          <stop offset="55%" stopColor="#c9a227" />
-          <stop offset="100%" stopColor="#a48220" />
+          <stop offset="0%" stopColor="rgb(var(--theme-accent-bright-rgb))" />
+          <stop offset="55%" stopColor="rgb(var(--theme-accent-base-rgb))" />
+          <stop offset="100%" stopColor="rgb(var(--theme-accent-dark-rgb))" />
         </linearGradient>
       </defs>
     </svg>

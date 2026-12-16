@@ -3565,7 +3565,7 @@ html.vanta-native-android .vanta-entity-create footer {
 /* Keep published mentions and hashtags gold even when a generic anchor style wins. */
 a.vanta-inline-tag, a.vanta-inline-tag:visited, a.vanta-inline-tag:hover, a.vanta-inline-tag:active {
   color: var(--vanta-gold-bright) !important;
-  -webkit-text-fill-color: #dfbd55 !important;
+  -webkit-text-fill-color: var(--vanta-gold-bright) !important;
   text-decoration: none;
 }
 html.vanta-native-android .vanta-reply-toolbar { padding-bottom: 0 !important; }
@@ -3606,9 +3606,9 @@ a.vanta-link-preview:has(.vanta-link-rich) {
 .vanta-link-title, .vanta-link-description { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .vanta-link-title { color: var(--text-primary); font-weight: 650; font-size: 14px; line-height: 1.3; }
 .vanta-link-description { color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
-.vanta-link-domain { color: #dfbd55; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+.vanta-link-domain { color: var(--vanta-gold-bright); font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
 
-span.vanta-inline-tag { color: #dfbd55 !important; -webkit-text-fill-color: #dfbd55 !important; }
+span.vanta-inline-tag { color: var(--vanta-gold-bright) !important; -webkit-text-fill-color: var(--vanta-gold-bright) !important; }
 
 /* Community follow-up: restore fully enclosed cards on the annotated screens.
    Scoped classes override the old flat-section rules without changing DM UI. */
@@ -4895,7 +4895,7 @@ body:has(.chat-screen[data-chat-create-open="true"]) nav[aria-label="Mobile navi
 }
 .vanta-entity-create :is(input, textarea)::placeholder { color: rgba(255,255,255,.58); }
 .vanta-entity-create textarea { resize: none; }
-.vanta-entity-create select { min-width: 0; width: 100%; color: #f2c75c; }
+.vanta-entity-create select { min-width: 0; width: 100%; color: rgb(var(--theme-accent-light-rgb)); }
 .vanta-new-message input { font-size: 16px; }
 html.vanta-native-global-edge .vanta-entity-create > footer {
   padding-bottom: max(8px, var(--vanta-edge-safe-bottom, 0px)) !important;
