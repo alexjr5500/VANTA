@@ -231,7 +231,7 @@ export default function ReelUploader({ open, selectedFile, onChooseAnother, onCl
             {submitting && (
               <div className="shrink-0 border-b border-white/[0.06] px-4 py-2">
                 <p className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]">
-                  <Loader2 size={13} className="animate-spin text-[#dfbd55]" />
+                  <Loader2 size={13} className="animate-spin text-theme-accent-bright" />
                   Preparing your Reel… the upload continues in the background.
                 </p>
               </div>
