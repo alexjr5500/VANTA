@@ -118,7 +118,7 @@ export default function SchedulePage() {
     <div className="w-full pb-24">
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="mb-6">
         <PageHeader title="Schedule" back="/profile" actions={
-          <button onClick={openCreate} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#F2C75C] px-3 text-xs font-semibold text-black hover:bg-[#d6a83f]"><Plus size={15}/> Schedule Stream</button>
+          <button onClick={openCreate} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-theme-accent-light px-3 text-xs font-semibold text-black hover:bg-[#d6a83f]"><Plus size={15}/> Schedule Stream</button>
         }/>
       </motion.div>
       {error && !showModal && <div role="alert" className="mb-4 flex items-center gap-2 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-xs text-red-300"><AlertCircle size={15}/>{error}<button className="ml-auto" onClick={()=>setError('')}><X size={14}/></button></div>}
@@ -140,7 +140,7 @@ export default function SchedulePage() {
           {Array.from({length:daysInMonth},(_,i)=>{
             const day=i+1, key=localDateKey(new Date(year,month,day)), today=key===localDateKey(new Date()), selected=key===selectedDate;
             const hasStream=streams.some(s=>localDateKey(new Date(s.scheduledAt))===key);
-            return <button key={key} onClick={()=>setSelectedDate(key)} aria-pressed={selected} className={cn('relative aspect-square rounded-lg text-xs font-medium',selected?'bg-[#c9a227] text-[#17130a]':today?'border border-white/20 text-white':'text-white/55 hover:bg-white/5')}>{day}{hasStream&&!selected&&<span className="absolute bottom-1 left-1/2 -translate-x-1/2 h-1 w-1 rounded-full bg-[#d6a83f]"/>}</button>;
+            return <button key={key} onClick={()=>setSelectedDate(key)} aria-pressed={selected} className={cn('relative aspect-square rounded-lg text-xs font-medium',selected?'bg-theme-accent-base text-[#17130a]':today?'border border-white/20 text-white':'text-white/55 hover:bg-white/5')}>{day}{hasStream&&!selected&&<span className="absolute bottom-1 left-1/2 -translate-x-1/2 h-1 w-1 rounded-full bg-[#d6a83f]"/>}</button>;
           })}
         </div>
       </div>
@@ -177,7 +177,7 @@ export default function SchedulePage() {
               <label className="block text-xs text-white/60">Duration<select value={duration} onChange={e=>setDuration(Number(e.target.value))} className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#27303b] px-3 py-3 text-sm text-white">{durationOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
               <div><p className="mb-2 text-xs text-white/60">Category</p><div className="grid grid-cols-4 gap-2">{Object.entries(CATEGORIES).map(([key,Icon])=><button type="button" key={key} aria-pressed={category===key} onClick={()=>setCategory(key)} className={cn('flex flex-col items-center gap-1 rounded-lg border p-2 text-[10px] capitalize',category===key?'border-[#d6a83f]/50 bg-[#d6a83f]/10 text-[#e7c56c]':'border-white/[0.06] bg-white/[0.02] text-white/45')}><Icon size={15}/>{key}</button>)}</div></div>
             </div>
-            <div className="mt-6 flex justify-end gap-2 border-t border-white/[0.06] pt-4"><button onClick={()=>setShowModal(false)} className="rounded-lg border border-white/10 px-4 py-2.5 text-sm text-white/65">Cancel</button><button disabled={saving} onClick={()=>void saveStream()} className="inline-flex items-center gap-2 rounded-lg bg-[#c9a227] px-4 py-2.5 text-sm font-semibold text-[#17130a] disabled:opacity-50">{saving&&<Loader2 size={14} className="animate-spin"/>}{editing?'Save Changes':'Schedule'}</button></div>
+            <div className="mt-6 flex justify-end gap-2 border-t border-white/[0.06] pt-4"><button onClick={()=>setShowModal(false)} className="rounded-lg border border-white/10 px-4 py-2.5 text-sm text-white/65">Cancel</button><button disabled={saving} onClick={()=>void saveStream()} className="inline-flex items-center gap-2 rounded-lg bg-theme-accent-base px-4 py-2.5 text-sm font-semibold text-[#17130a] disabled:opacity-50">{saving&&<Loader2 size={14} className="animate-spin"/>}{editing?'Save Changes':'Schedule'}</button></div>
           </motion.div>
         </>}
       </AnimatePresence>

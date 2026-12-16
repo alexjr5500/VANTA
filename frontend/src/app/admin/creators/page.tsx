@@ -147,7 +147,7 @@ export default function CreatorsPage() {
                 <button
                   onClick={() => void runVerify(creator)}
                   disabled={busyId === creator.id}
-                  className={`p-2 rounded-xl hover:bg-[#c8c8cc]/10 transition-colors ${creator.isVerified ? (creator.verificationType === 'BLUE' ? 'text-[#3b82f6]' : 'text-[#f2c75c]') : 'text-[#c8c8cc]'}`}
+                  className={`p-2 rounded-xl hover:bg-[#c8c8cc]/10 transition-colors ${creator.isVerified ? (creator.verificationType === 'BLUE' ? 'text-[#3b82f6]' : 'text-theme-accent-light') : 'text-[#c8c8cc]'}`}
                   title={creator.isVerified ? 'Unverify Creator' : 'Verify Creator (Gold)'}
                   aria-label={creator.isVerified ? 'Unverify Creator' : 'Verify Creator'}
                 ><Shield size={14} /></button>

@@ -84,7 +84,7 @@ export default function ProfileClipEditor({ file, kind, onCancel, onApply }: {
           onTimeUpdate={event => { const video = event.currentTarget; if (duration && !video.paused && video.currentTime >= range.end) video.currentTime = range.start; }}
           onEnded={event => { const video = event.currentTarget; video.currentTime = range.start; void video.play().catch(() => setPlaying(false)); }}
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => setError('Unable to open this video. Choose a supported file.')} />}
-        <button type="button" onClick={play} disabled={!duration || !!error} aria-label={playing ? 'Pause selected segment' : 'Play selected segment'} className="absolute inset-0 grid place-items-center disabled:opacity-40"><span className={`grid h-11 w-11 place-items-center rounded-full bg-black/60 text-[#f2c75c] ${playing ? 'opacity-0 focus-visible:opacity-100' : ''}`}>{playing ? <Pause size={20}/> : <Play size={20}/>}</span></button>
+        <button type="button" onClick={play} disabled={!duration || !!error} aria-label={playing ? 'Pause selected segment' : 'Play selected segment'} className="absolute inset-0 grid place-items-center disabled:opacity-40"><span className={`grid h-11 w-11 place-items-center rounded-full bg-black/60 text-theme-accent-light ${playing ? 'opacity-0 focus-visible:opacity-100' : ''}`}>{playing ? <Pause size={20}/> : <Play size={20}/>}</span></button>
       </div>
       {duration > 0 && <div className="mt-4">
         <div className="relative h-14 overflow-hidden rounded-lg border border-white/15 bg-black/30" style={strip ? {backgroundImage: `url("${strip}")`, backgroundSize: '100% 100%'} : undefined}>

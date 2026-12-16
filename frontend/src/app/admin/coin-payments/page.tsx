@@ -25,7 +25,7 @@ const statusConfig: Record<string, { label: string; color: string }> = {
   FAILED: { label: 'Failed', color: 'bg-red-500/15 text-red-400' },
   EXPIRED: { label: 'Expired', color: 'bg-orange-500/15 text-orange-400' },
   CANCELLED: { label: 'Cancelled', color: 'bg-gray-500/15 text-gray-400' },
-  REFUNDED: { label: 'Refunded', color: 'bg-[#c8c8cc]/15 text-[#f2c75c]' },
+  REFUNDED: { label: 'Refunded', color: 'bg-[#c8c8cc]/15 text-theme-accent-light' },
 };
 
 export default function CoinPaymentsPage() {
