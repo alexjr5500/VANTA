@@ -752,7 +752,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         />
 
         {(isHomePage || isDiscoverPage || pathname === '/profile' || (pathname?.startsWith('/profile/') && !isEditProfilePage && !persistentSettingsNav)) && (
-          <button type="button" onClick={openCreateHub} aria-label="Create" style={{ bottom: 'calc(5.25rem + var(--vanta-native-safe-bottom, env(safe-area-inset-bottom)))' }} className="vanta-floating-action fixed right-4 z-40 grid h-[52px] w-[52px] place-items-center">
+          <button id="vanta-create-trigger" type="button" onClick={openCreateHub} aria-label="Create" aria-haspopup="dialog" aria-expanded={createHubOpen} aria-controls={createHubOpen ? "vanta-create-hub" : undefined} tabIndex={createHubOpen ? -1 : 0} style={{ bottom: 'calc(5.25rem + var(--vanta-native-safe-bottom, env(safe-area-inset-bottom)))' }} className="vanta-floating-action fixed right-4 z-40 grid h-[52px] w-[52px] place-items-center">
             <Plus size={25} strokeWidth={2.5} />
           </button>
         )}
