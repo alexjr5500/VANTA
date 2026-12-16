@@ -4974,3 +4974,22 @@ html.light .vanta-post-polish {
   --theme-accent-soft-rgb: 229 195 90;
   --theme-accent-warm-rgb: 216 180 75;
 }
+
+
+/* Reference-matched channel composer: all surfaces follow the active VANTA theme. */
+.vanta-channel-reference-send { background: var(--active) !important; color: var(--active-foreground) !important; }
+.vanta-channel-integrated-input { overflow: visible; color: var(--text-primary); }
+.vanta-channel-screen .vanta-channel-integrated-input textarea { background: transparent !important; caret-color: var(--text-primary); display: block; }
+.vanta-channel-integrated-input textarea::placeholder, .vanta-channel-gallery-caption textarea::placeholder, .vanta-channel-reference-overlay textarea::placeholder { color: var(--text-secondary); }
+.vanta-channel-screen .vanta-channel-reference-overlay textarea { background: transparent !important; color: var(--text-primary); caret-color: var(--text-primary); }
+.vanta-channel-screen .vanta-channel-gallery-caption textarea { background: transparent !important; color: var(--text-primary); caret-color: var(--text-primary); }
+.vanta-channel-reference-gallery .vanta-chat-attachment-tabs { background: var(--surface) !important; border-color: var(--border); }
+.vanta-channel-reference-gallery .vanta-chat-attachment-tabs button { color: var(--text-primary); background: transparent; }
+.vanta-channel-reference-gallery .vanta-chat-attachment-tabs button:first-child { color: var(--active); background: var(--surface-secondary); }
+.vanta-channel-reference-gallery .vanta-chat-attachment-tabs button:first-child svg { color: var(--active); }
+.vanta-channel-reference-gallery { color: var(--text-primary); }
+.vanta-channel-post [data-channel-engagement] { margin-top: 4px; padding-top: 4px; }
+.vanta-channel-link-card:not(.vanta-channel-link-small) .vanta-link-rich { flex-direction: column; }
+.vanta-channel-link-card:not(.vanta-channel-link-small) .vanta-link-copy { order: -1; }
+.vanta-channel-link-card a.vanta-link-preview:has(.vanta-link-rich) { border-inline-start: 3px solid var(--active); }
+.vanta-channel-reference-overlay { overscroll-behavior: contain; }
