@@ -51,6 +51,7 @@ function AccountInformationContent({ token }: { token: string | null }) {
   }, [token, revision]);
 
   const username = profile?.username || user?.username || '';
+  const email = profile?.email ?? user?.email ?? '';
   const open = (type: Editor) => {
     if (!token || !user || blockSuspendedAction()) return;
     setNotice('');
@@ -58,7 +59,7 @@ function AccountInformationContent({ token }: { token: string | null }) {
   };
   const saved = (type: Editor, value: string, requestToken: string) => {
     if (!alive.current || requestToken !== getAccessToken()) return;
-    setProfile(previous => ({ username: previous?.username || username, email: previous?.email, [type]: value }));
+    setProfile(previous => ({ username: previous?.username || username, email: previous?.email ?? email, [type]: value }));
     setEditor(null);
     setNotice(type === 'username' ? 'Username updated' : 'Email address updated and verified');
     setRevision(previous => previous + 1);
@@ -79,7 +80,7 @@ function AccountInformationContent({ token }: { token: string | null }) {
         <button type="button" className={rowClass} disabled={!token || !user} onClick={() => open('email')}>
           <Mail size={21} strokeWidth={1.8} className="shrink-0 text-[var(--text-primary)]" aria-hidden="true" />
           <span className="flex-1 text-sm font-medium">{tr('Email address')}</span>
-          <span className="max-w-[40%] truncate text-xs text-[var(--text-secondary)]">{profile?.email || ''}</span>
+          <span className="max-w-[40%] truncate text-xs text-[var(--text-secondary)]">{email}</span>
           <ChevronRight size={15} className="shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
         </button>
         <SettingsLink href="/profile/editprofile" icon={Pencil} title="Edit profile" description="Name, bio, photo and cover" />
