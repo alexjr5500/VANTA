@@ -1016,7 +1016,7 @@ function ReelCard({ reel, isOwn, index, active, preferReduced, preload, muted, s
             <button type="button" onClick={() => void fullscreen()} className="grid h-9 w-9 place-items-center rounded-full bg-black/45 text-white backdrop-blur" aria-label="Enter fullscreen"><Maximize size={16} /></button>
           </div>
 
-          <AnimatePresence>{likedPulse && <motion.div initial={{ opacity: 0, scale: .5 }} animate={{ opacity: 1, scale: [0.5, 1.2, 1] }} exit={{ opacity: 0, scale: 1.25 }} className="pointer-events-none absolute inset-0 z-20 grid place-items-center"><Heart size={84} fill="rgb(var(--theme-accent-light-rgb))" stroke="var(--vanta-gold)" style={{ filter: "drop-shadow(0 0 18px rgb(var(--theme-accent-light-rgb) / .9))" }} /></motion.div>}</AnimatePresence>
+          <AnimatePresence>{likedPulse && <motion.div initial={{ opacity: 0, scale: .5 }} animate={{ opacity: 1, scale: [0.5, 1.2, 1] }} exit={{ opacity: 0, scale: 1.25 }} className="pointer-events-none absolute inset-0 z-20 grid place-items-center"><Heart size={84} fill="rgb(var(--theme-accent-light-rgb))" stroke="var(--vanta-gold)" /></motion.div>}</AnimatePresence>
 
           <div className="absolute bottom-[calc(1.25rem_+_var(--vanta-native-reel-action-offset,calc(4rem_+_env(safe-area-inset-bottom))))] left-4 right-20 z-10">
             <div className="flex flex-wrap items-center gap-2">
@@ -1034,7 +1034,7 @@ function ReelCard({ reel, isOwn, index, active, preferReduced, preload, muted, s
 
           <div className="absolute bottom-[calc(1.5rem_+_var(--vanta-native-reel-action-offset,calc(4rem_+_env(safe-area-inset-bottom))))] right-3 z-10 flex flex-col items-center gap-3 ">
             <div className="flex flex-col items-center gap-0.5 text-[10px] leading-3 text-white/65" aria-label={`${reel.views} views`}><span className="grid h-7 w-10 place-items-center"><Eye size={18} /></span><span>{formatCount(reel.views)}</span></div>
-            <Action icon={<Heart className={reel.isLiked ? 'fill-theme-accent-light text-theme-accent-base drop-shadow-[0_0_6px_rgba(242,199,92,.85)]' : 'text-[#8a8a8a]'} />} label={formatCount(reel.likes)} ariaLabel={reel.isLiked ? 'Unlike Reel' : 'Like Reel'} onClick={onLike} active={reel.isLiked} />
+            <Action icon={<Heart className={reel.isLiked ? 'fill-theme-accent-light text-theme-accent-base' : 'text-[#8a8a8a]'} />} label={formatCount(reel.likes)} ariaLabel={reel.isLiked ? 'Unlike Reel' : 'Like Reel'} onClick={onLike} active={reel.isLiked} />
             <Action icon={<MessageCircle />} label={formatCount(reel.comments)} ariaLabel="Open comments" onClick={onComment} />
             <Action icon={<Share2 />} label={formatCount(reel.shares || 0)} ariaLabel={`Share Reel · ${reel.shares || 0} shares`} onClick={onShare} />
             <Action icon={<Gift className={reel.isGifted ? 'fill-current' : ''} />} label={formatCount(reel.gifts || 0)} ariaLabel={`Send a gift · ${reel.gifts || 0} gifts`} onClick={onGift} active={Boolean(reel.isGifted)} />
