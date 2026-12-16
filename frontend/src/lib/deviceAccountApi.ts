@@ -31,6 +31,7 @@ export async function loadDeviceRoster(token: string): Promise<DeviceRoster> {
     return request<DeviceRoster>('', token);
   }
 }
+export const reconnectDeviceRoster = (token: string) => request('reconnect', token, {});
 export const enrollDeviceAccount = (token: string, candidateToken: string) => request('enroll', token, { candidateToken });
 export const removeDeviceAccount = (token: string, userId: string) => request('remove', token, { userId });
 export const switchDeviceAccount = (token: string, userId: string, nonce: string) => request<SwitchPair>('switch', token, { userId, nonce });

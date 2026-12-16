@@ -33,12 +33,13 @@ function serial<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
   return prisma.$transaction(work, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
 
-async function authenticatedSession(tx: Tx, proof: DeviceSessionProof, now: Date) {
+async function authenticatedSession(tx: Tx, proof: DeviceSessionProof, now: Date, candidate = false) {
   const session = await tx.session.findUnique({ where: { id: proof.sessionId }, include: includeSession });
   if (!session || session.userId !== proof.userId || session.token !== proof.accessToken ||
-      session.deviceAccountParked || session.expiresAt <= now || !isSwitchableSession(session, now)) {
+      session.deviceAccountParked || session.expiresAt <= now) {
     throw new DeviceAccountError('UNAUTHORIZED');
   }
+  if (!isSwitchableSession(session, now)) throw new DeviceAccountError(candidate ? 'CANDIDATE_INELIGIBLE' : 'REAUTHENTICATE');
   return session;
 }
 
@@ -50,7 +51,7 @@ async function authorizedRoster(tx: Tx, secret: string, proof: DeviceSessionProo
   });
   if (!roster || roster.expiresAt <= now || roster.activeSessionId !== source.id ||
       !roster.memberships.some(member => member.userId === source.userId && member.sessionId === source.id)) {
-    throw new DeviceAccountError('UNAUTHORIZED');
+    throw new DeviceAccountError('ROSTER_STALE');
   }
   return roster;
 }
@@ -76,13 +77,40 @@ export const deviceAccountManager = {
     return { secret, expiresAt };
   },
 
+  // Explicit user-confirmed reconnect. Never attach a newly authenticated
+  // session to an old roster merely because the browser presents its cookie.
+  // If this exact live session owns an existing roster, discard that roster
+  // and revoke ONLY its parked sessions. Otherwise leave old rosters untouched.
+  async reconnect(proof: DeviceSessionProof) {
+    const secret = createDeviceRosterSecret();
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + DEVICE_ROSTER_LIFETIME_MS);
+    await serial(async tx => {
+      const source = await authenticatedSession(tx, proof, now);
+      const existing = await tx.deviceAccountMembership.findUnique({
+        where: { sessionId: source.id }, include: { roster: { include: { memberships: true } } },
+      });
+      if (existing) {
+        if (existing.userId !== source.userId || existing.roster.activeSessionId !== source.id) throw new DeviceAccountError('UNAUTHORIZED');
+        const otherIds = existing.roster.memberships.filter(member => member.sessionId !== source.id).map(member => member.sessionId);
+        await tx.session.deleteMany({ where: { id: { in: otherIds }, deviceAccountParked: true } });
+        await tx.deviceAccountRoster.delete({ where: { id: existing.rosterId } });
+      }
+      await tx.deviceAccountRoster.create({ data: {
+        secretHash: hashDeviceRosterSecret(secret), activeSessionId: source.id, expiresAt,
+        memberships: { create: { userId: source.userId, sessionId: source.id } },
+      } });
+    });
+    return { secret, expiresAt };
+  },
+
   async enroll(secret: string, source: DeviceSessionProof, candidate: DeviceSessionProof) {
     const account = await serial(async tx => {
       const now = new Date();
       const roster = await authorizedRoster(tx, secret, source, now);
       // The caller must prove BOTH distinct existing authenticated sessions;
       // a username or user ID alone cannot enroll a target account.
-      const target = await authenticatedSession(tx, candidate, now);
+      const target = await authenticatedSession(tx, candidate, now, true);
       assertRosterCapacity(roster.memberships, target.userId);
       if (await tx.deviceAccountMembership.findUnique({ where: { sessionId: target.id } })) {
         throw new DeviceAccountError('DUPLICATE');

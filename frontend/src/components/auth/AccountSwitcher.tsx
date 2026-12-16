@@ -13,6 +13,8 @@ type Props = {
   busy: boolean;
   loading?: boolean;
   onRetry?: () => void;
+  reconnectNeeded?: boolean;
+  onReconnect?: () => void;
   switchingEnabled?: boolean;
   switchableIds?: readonly string[];
   error?: string | null;
@@ -25,7 +27,7 @@ type Props = {
 /** Shared presentation for the profile, navigation and Settings entry points.
  * Callbacks belong to the authenticated session coordinator, never the dialog.
  */
-export default function AccountSwitcher({ open, accounts, activeId, busy, loading = false, onRetry, switchingEnabled = false, switchableIds, error, onClose, onSwitch, onAdd, onRemove }: Props) {
+export default function AccountSwitcher({ open, accounts, activeId, busy, loading = false, onRetry, reconnectNeeded = false, onReconnect, switchingEnabled = false, switchableIds, error, onClose, onSwitch, onAdd, onRemove }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const roster = accountRoster(accounts, activeId);
@@ -74,7 +76,7 @@ export default function AccountSwitcher({ open, accounts, activeId, busy, loadin
       {loading && <div role="status" className="flex items-center gap-3 py-4 text-sm text-[var(--text-secondary)]"><LoaderCircle size={20} className="shrink-0 text-[var(--vanta-gold)] motion-safe:animate-spin" aria-hidden="true" />{activeKnown ? 'Refreshing accounts…' : 'Loading your accounts…'}</div>}
       {!loading && !activeKnown && !error && <p role="status" className="py-2 text-sm">Your saved accounts could not be loaded.</p>}
       {!loading && !error && activeKnown && roster.length > 1 && !switchingEnabled && <p className="py-2 text-xs text-[var(--text-secondary)]">Switching requires a supported, updated device and a valid saved session.</p>}
-      {error && !loading && <div role="alert" className="py-2 text-sm">{error}{onRetry && <button type="button" disabled={busy} onClick={onRetry} className="ml-2 min-h-11 font-semibold text-[var(--vanta-gold)]">Retry</button>}</div>}
+      {error && !loading && <div role="alert" className="py-2 text-sm">{error}{reconnectNeeded ? <div className="mt-2"><p className="text-xs text-[var(--text-secondary)]">This resets the saved list on this device. Other accounts will need to be added again. It does not delete any account.</p><button type="button" disabled={busy} onClick={onReconnect} className="min-h-11 font-semibold text-[var(--vanta-gold)]">Reconnect account list</button></div> : onRetry && <button type="button" disabled={busy} onClick={onRetry} className="ml-2 min-h-11 font-semibold text-[var(--vanta-gold)]">Retry</button>}</div>}
       <button type="button" disabled={busy || loading || Boolean(error) || !canAddDeviceAccount(accounts, activeId)} onClick={onAdd} className="mt-2 flex min-h-12 w-full items-center gap-3 rounded-xl px-2 text-left disabled:opacity-50">
         <Plus size={22} aria-hidden="true" /> Add another account
       </button>
