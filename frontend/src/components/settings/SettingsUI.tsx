@@ -190,12 +190,12 @@ export function SettingsGroup({
 }) {
   const tr = useLocalizedUiText();
   return (
-    <section className="space-y-2.5">
+    <section className="space-y-1">
       {(title || description) && (
         <div className="flex items-center gap-2 px-1">
           {Icon && (
             <span
-              className="grid h-5 w-5 shrink-0 place-items-center rounded-md text-[var(--vanta-gold)]"
+              className="grid h-5 w-5 shrink-0 place-items-center text-[var(--text-secondary)]"
               aria-hidden="true"
             >
               <Icon size={12} strokeWidth={2.5} />
@@ -203,7 +203,7 @@ export function SettingsGroup({
           )}
           <div className="min-w-0 flex-1">
             {title && (
-              <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+              <h2 className="text-xs font-semibold text-[var(--text-secondary)]">
                 {tr(title)}
               </h2>
             )}
@@ -216,7 +216,7 @@ export function SettingsGroup({
           {right && <span className="shrink-0">{right}</span>}
         </div>
       )}
-      <div className="space-y-2">{children}</div>
+      <div>{children}</div>
     </section>
   );
 }
@@ -248,14 +248,14 @@ export function SettingsLink({
       href={settingsLinkWithReturn(href, pathname)}
       prefetch={false}
       onClick={saveScroll}
-      className="group flex min-h-[62px] items-center gap-3.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-3 transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]"
+      className="group flex min-h-[56px] items-center gap-3.5 px-2 py-3 transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]"
     >
       {Icon && (
         <span
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-[var(--active-soft)] text-[var(--active)] transition-colors"
+          className="grid h-7 w-7 shrink-0 place-items-center text-[var(--text-primary)] transition-colors"
           aria-hidden="true"
         >
-          <Icon size={17} strokeWidth={1.9} />
+          <Icon size={21} strokeWidth={1.8} />
         </span>
       )}
       <span className="min-w-0 flex-1">
@@ -270,7 +270,7 @@ export function SettingsLink({
       </span>
       {trailing}
       {value && (
-        <span className="max-w-[140px] shrink-0 truncate text-xs text-[var(--text-secondary)]">
+        <span className="max-w-[35%] shrink-0 truncate text-xs text-[var(--text-secondary)]">
           {value}
         </span>
       )}
@@ -304,16 +304,16 @@ export function ToggleRow({
   saved?: boolean;
 }) {
   return (
-    <div className="flex min-h-[62px] items-center gap-3.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+    <div className="flex min-h-[56px] items-center gap-3.5 px-2 py-3">
       {Icon && (
         <span
           className={cn(
-            'grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-[var(--active-soft)] transition-colors',
-            'text-[var(--active)]'
+            'grid h-7 w-7 shrink-0 place-items-center transition-colors',
+            'text-[var(--text-primary)]'
           )}
           aria-hidden="true"
         >
-          <Icon size={17} strokeWidth={1.9} />
+          <Icon size={21} strokeWidth={1.8} />
         </span>
       )}
       <div className="min-w-0 flex-1">
@@ -388,16 +388,16 @@ export function SelectRow({
         disabled={disabled}
         aria-expanded={open}
         className={cn(
-          'flex min-h-[62px] w-full items-center gap-3.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-3 text-left transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]',
+          'flex min-h-[56px] w-full items-center gap-3.5 px-2 py-3 text-left transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]',
           disabled && 'opacity-40'
         )}
       >
         {Icon && (
           <span
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-[var(--active-soft)] text-[var(--active)]"
+            className="grid h-7 w-7 shrink-0 place-items-center text-[var(--text-primary)]"
             aria-hidden="true"
           >
-            <Icon size={17} strokeWidth={1.9} />
+            <Icon size={21} strokeWidth={1.8} />
           </span>
         )}
         <span className="min-w-0 flex-1">
@@ -413,7 +413,7 @@ export function SelectRow({
         {right}
         {saved && <SavedChip />}
         {current && (
-          <span className="max-w-[140px] shrink-0 truncate text-xs text-[var(--text-secondary)]">
+          <span className="max-w-[35%] shrink-0 truncate text-xs text-[var(--text-secondary)]">
             {current.label}
           </span>
         )}

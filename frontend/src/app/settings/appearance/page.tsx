@@ -96,10 +96,10 @@ export default function AppearanceSettingsPage() {
               disabled={!ready || saving}
               aria-pressed={active}
               onClick={() => chooseAccent(option.value as Accent)}
-              className={cn('flex w-full min-h-[58px] items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] disabled:opacity-50',active ? 'border-[var(--active-border)] bg-[var(--active-soft)]' : 'border-[var(--border-strong)] bg-[var(--surface)]')}
+              className={cn('flex w-full min-h-[58px] items-center gap-3 px-2 py-2.5 text-left transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] disabled:opacity-50',active ? 'bg-[var(--active-soft)]' : 'bg-transparent')}
             >
-              <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-lg border transition-colors',
-                active ? 'border-[var(--active-border)] bg-[var(--active-soft)]' : 'border-[var(--border)] bg-[var(--surface)]')}>
+              <span className={cn('grid h-8 w-8 shrink-0 place-items-center transition-colors',
+                active ? 'text-[var(--active-bright)]' : 'text-[var(--text-muted)]')}>
                 <span className={cn('h-3.5 w-3.5 rounded-full', option.swatch)} />
               </span>
               <span className="min-w-0 flex-1">
@@ -122,10 +122,10 @@ export default function AppearanceSettingsPage() {
               disabled={!ready || saving}
               aria-pressed={active}
               onClick={() => chooseDensity(option.value as Density)}
-              className={cn('flex w-full min-h-[58px] items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] disabled:opacity-50',active ? 'border-[var(--active-border)] bg-[var(--active-soft)]' : 'border-[var(--border-strong)] bg-[var(--surface)]')}
+              className={cn('flex w-full min-h-[58px] items-center gap-3 px-2 py-2.5 text-left transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] disabled:opacity-50',active ? 'bg-[var(--active-soft)]' : 'bg-transparent')}
             >
-              <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-lg border transition-colors',
-                active ? 'border-[var(--active-border)] bg-[var(--active-soft)] text-[var(--active-bright)]' : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]')}>
+              <span className={cn('grid h-8 w-8 shrink-0 place-items-center transition-colors',
+                active ? 'text-[var(--active-bright)]' : 'text-[var(--text-muted)]')}>
                 <SlidersHorizontal size={16} strokeWidth={1.9} />
               </span>
               <span className="min-w-0 flex-1">

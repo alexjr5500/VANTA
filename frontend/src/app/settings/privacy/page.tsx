@@ -215,7 +215,7 @@ return (
       />
 
       <div className="-mt-2">
-        <p className="text-sm leading-relaxed text-white/45">
+        <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
           Control who can see your profile, reach you and interact with
           your content.
         </p>
@@ -332,7 +332,7 @@ return (
             </div>
             <div className="px-4 pb-3 pt-2">
               {blocked.length === 0 ? (
-                <p className="px-1 py-2 text-xs text-white/30">
+                <p className="px-1 py-2 text-xs text-[var(--text-secondary)]">
                   No blocked accounts.
                 </p>
               ) : (
@@ -340,16 +340,16 @@ return (
                   {blocked.map((user) => (
                     <div
                       key={user.id}
-                      className="flex items-center justify-between gap-3 rounded-[10px] bg-white/[0.025] px-3.5 py-2.5"
+                      className="flex items-center justify-between gap-3 min-h-14 px-2 py-2.5"
                     >
-                      <span className="truncate text-sm text-white/80">
+                      <span className="truncate text-sm text-[var(--text-primary)]">
                         @{user.username}
                       </span>
                       <button
                         type="button"
                         onClick={() => unblock(user.id)}
                         disabled={loadError || !!busy}
-                        className="flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs text-white/40 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-40"
+                        className="flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-40"
                       >
                         {busy === `unblock-${user.id}` ? (
                           <Loader2 size={12} className="animate-spin" />
@@ -398,7 +398,7 @@ return (
             </div>
             <div className="px-4 pb-3 pt-2">
               {muted.length === 0 ? (
-                <p className="px-1 py-2 text-xs text-white/30">
+                <p className="px-1 py-2 text-xs text-[var(--text-secondary)]">
                   No muted accounts.
                 </p>
               ) : (
@@ -406,16 +406,16 @@ return (
                   {muted.map((user) => (
                     <div
                       key={user.id}
-                      className="flex items-center justify-between gap-3 rounded-[10px] bg-white/[0.025] px-3.5 py-2.5"
+                      className="flex items-center justify-between gap-3 min-h-14 px-2 py-2.5"
                     >
-                      <span className="truncate text-sm text-white/80">
+                      <span className="truncate text-sm text-[var(--text-primary)]">
                         @{user.username}
                       </span>
                       <button
                         type="button"
                         onClick={() => unmute(user.id)}
                         disabled={loadError || !!busy}
-                        className="flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs text-white/40 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-40"
+                        className="flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-40"
                       >
                         {busy === `unmute-${user.id}` ? (
                           <Loader2 size={12} className="animate-spin" />
