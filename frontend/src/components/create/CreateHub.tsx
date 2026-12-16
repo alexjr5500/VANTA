@@ -108,10 +108,10 @@ export default function CreateHub({ open, onClose }: CreateHubProps) {
     const Icon = option.icon;
     return (
       <>
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/[0.06] bg-[#171f29] text-[#e6bd58]">
-          <Icon size={21} strokeWidth={1.9} />
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/[0.06] bg-[#171f29] text-[var(--vanta-gold-bright)]">
+          <Icon size={18} strokeWidth={1.9} />
         </span>
-        <span className="text-center text-[12px] font-semibold leading-tight text-white">{option.label}</span>
+        <span className="text-center text-[11px] font-semibold leading-tight text-white">{option.label}</span>
       </>
     );
   };
@@ -124,7 +124,7 @@ export default function CreateHub({ open, onClose }: CreateHubProps) {
             type="button"
             aria-label="Close create menu"
             tabIndex={-1}
-            className="fixed inset-0 z-[var(--z-modal-backdrop)] cursor-default bg-black/55 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[var(--z-modal-backdrop)] cursor-default bg-black/35 backdrop-blur-[1px]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -148,7 +148,7 @@ export default function CreateHub({ open, onClose }: CreateHubProps) {
             <motion.div
               className="absolute bottom-0 right-0 origin-bottom-right [@media(max-height:420px)]:hidden"
               style={{
-                width: 'min(340px, calc(100vw - 54px), calc(var(--vanta-vh, 100dvh) - 124px - var(--vanta-native-safe-bottom, env(safe-area-inset-bottom))))',
+                width: 'min(244px, 64vw, calc(var(--vanta-vh, 100dvh) - 124px - var(--vanta-native-safe-bottom, env(safe-area-inset-bottom))))',
                 aspectRatio: '1',
               }}
               initial={reduceMotion ? false : { scale: 0.08, rotate: 18, opacity: 0 }}
@@ -162,7 +162,7 @@ export default function CreateHub({ open, onClose }: CreateHubProps) {
                     key={option.id}
                     d={sectorPath(index)}
                     fill={index % 2 === 0 ? '#242d38' : '#29323e'}
-                    fillOpacity="0.96"
+                    fillOpacity="0.98"
                     stroke="#ffffff"
                     strokeOpacity="0.055"
                     strokeWidth="0.8"
@@ -170,14 +170,14 @@ export default function CreateHub({ open, onClose }: CreateHubProps) {
                 ))}
               </svg>
               {creationOptions.map((option, index) => {
-                const [x, y] = point(246, (index + 0.5) * sectorAngle);
+                const [x, y] = point(240, (index + 0.5) * sectorAngle);
                 return (
                   <button
                     key={option.id}
                     type="button"
                     onClick={() => handleSelect(option)}
                     style={{ left: `${x / 3}%`, top: `${y / 3}%` }}
-                    className="pointer-events-auto absolute flex min-h-[64px] w-[72px] -translate-x-1/2 -translate-y-1/2 touch-manipulation flex-col items-center justify-center gap-1 rounded-xl hover:bg-white/[0.07] active:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d6a83f]/70"
+                    className="pointer-events-auto absolute flex min-h-[54px] w-[68px] -translate-x-1/2 -translate-y-1/2 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl hover:bg-white/[0.07] active:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--active-border)]"
                   >
                     {optionContent(option)}
                   </button>
@@ -188,7 +188,7 @@ export default function CreateHub({ open, onClose }: CreateHubProps) {
             {/* Keep every action reachable on short landscape screens. */}
             <div className="pointer-events-auto absolute bottom-9 right-0 hidden w-[min(260px,calc(100vw-64px))] grid-cols-2 gap-1 rounded-2xl border border-white/[0.08] bg-[#1F2630] p-2 [@media(max-height:420px)]:grid">
               {creationOptions.map(option => (
-                <button key={option.id} type="button" onClick={() => handleSelect(option)} className="flex min-h-[64px] items-center justify-center gap-1 rounded-xl hover:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d6a83f]/70">
+                <button key={option.id} type="button" onClick={() => handleSelect(option)} className="flex min-h-[64px] items-center justify-center gap-1 rounded-xl hover:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--active-border)]">
                   {optionContent(option)}
                 </button>
               ))}
@@ -199,7 +199,7 @@ export default function CreateHub({ open, onClose }: CreateHubProps) {
               data-create-pivot
               onClick={dismiss}
               aria-label="Close create wheel"
-              className="pointer-events-auto absolute left-0 top-0 grid h-[52px] w-[52px] -translate-x-1/2 -translate-y-1/2 touch-manipulation place-items-center rounded-full border border-[#d6a83f]/60 bg-[#1F2630] text-[#e6bd58] hover:bg-[#293442] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d6a83f]/70"
+              className="pointer-events-auto absolute left-0 top-0 grid h-[52px] w-[52px] -translate-x-1/2 -translate-y-1/2 touch-manipulation place-items-center rounded-full border border-[var(--active-border)] bg-[#1F2630] text-[var(--vanta-gold-bright)] hover:bg-[#293442] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--active-border)]"
             >
               <Plus size={25} strokeWidth={2.5} />
             </button>
@@ -208,7 +208,7 @@ export default function CreateHub({ open, onClose }: CreateHubProps) {
               data-vanta-back-close
               onClick={dismiss}
               aria-label="Close"
-              className="pointer-events-auto absolute left-0 top-[38px] grid h-11 w-11 -translate-x-1/2 touch-manipulation place-items-center rounded-full border border-white/[0.08] bg-[#1F2630] text-white/90 hover:bg-[#293442] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d6a83f]/70"
+              className="pointer-events-auto absolute left-0 top-[38px] grid h-11 w-11 -translate-x-1/2 touch-manipulation place-items-center rounded-full border border-white/[0.08] bg-[#1F2630] text-white/90 hover:bg-[#293442] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--active-border)]"
             >
               <X size={21} />
             </button>
