@@ -18,8 +18,8 @@ const iconByType: Record<string, any> = {
   follow: { icon: UserPlus, cls: 'bg-emerald-500/15 text-emerald-300' },
   live: { icon: Radio, cls: 'bg-red-500/15 text-red-300' },
   stream: { icon: Radio, cls: 'bg-red-500/15 text-red-300' },
-  gift: { icon: Gift, cls: 'bg-[#c9a227]/15 text-[#d9a83f]' },
-  wallet: { icon: Gift, cls: 'bg-[#c9a227]/15 text-[#d9a83f]' },
+  gift: { icon: Gift, cls: 'bg-theme-accent-base/15 text-[#d9a83f]' },
+  wallet: { icon: Gift, cls: 'bg-theme-accent-base/15 text-[#d9a83f]' },
   message: { icon: MessageCircle, cls: 'bg-sky-500/15 text-sky-300' },
   system: { icon: Bell, cls: 'bg-white/[0.06] text-white/60' },
   milestone: { icon: Bell, cls: 'bg-white/[0.06] text-white/60' },
@@ -94,13 +94,13 @@ return (
         <div className="flex items-center gap-1.5 rounded-full border border-white/[0.06] bg-white/[0.03] p-1">
           <button
             onClick={() => setUnreadOnly(false)}
-            className={cn('rounded-full px-3 py-1.5 text-xs font-medium transition-colors', !unreadOnly ? 'bg-[#c9a227] text-black' : 'text-white/40 hover:text-white')}
+            className={cn('rounded-full px-3 py-1.5 text-xs font-medium transition-colors', !unreadOnly ? 'bg-theme-accent-base text-black' : 'text-white/40 hover:text-white')}
           >
             All
           </button>
           <button
             onClick={() => setUnreadOnly(true)}
-            className={cn('rounded-full px-3 py-1.5 text-xs font-medium transition-colors', unreadOnly ? 'bg-[#c9a227] text-black' : 'text-white/40 hover:text-white')}
+            className={cn('rounded-full px-3 py-1.5 text-xs font-medium transition-colors', unreadOnly ? 'bg-theme-accent-base text-black' : 'text-white/40 hover:text-white')}
           >
             Unread{unreadCount > 0 ? ` (${unreadCount})` : ''}
           </button>

@@ -59,7 +59,7 @@ export default function ReplyAudienceSheet({ audience, onSelect, onClose }: Prop
               >
                 <Icon size={24} className="shrink-0 text-[var(--text-primary)]" />
                 <span className="min-w-0 flex-1 text-[15px]">{label}</span>
-                <span className={selected ? 'grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 border-[#c9a227] bg-[#c9a227] text-[#1f2630]' : 'h-6 w-6 shrink-0 rounded-full border-2 border-[var(--text-muted)]'} aria-hidden="true">
+                <span className={selected ? 'grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 border-theme-accent-base bg-theme-accent-base text-[#1f2630]' : 'h-6 w-6 shrink-0 rounded-full border-2 border-[var(--text-muted)]'} aria-hidden="true">
                   {selected && <Check size={15} strokeWidth={3} />}
                 </span>
               </button>
