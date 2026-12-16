@@ -1179,7 +1179,7 @@
     border: 1px solid rgba(214, 168, 63, 0.48);
     border-radius: 9999px;
     background: rgba(31, 38, 48, 0.96);
-    color: #f2c75c;
+    color: var(--vanta-gold-bright);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
@@ -1220,7 +1220,7 @@
     border: 1px solid rgba(214, 168, 63, 0.48);
     border-radius: 9999px;
     background: rgba(31, 38, 48, 0.96);
-    color: #f2c75c;
+    color: var(--vanta-gold-bright);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
     transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
     touch-action: manipulation;
@@ -2045,12 +2045,11 @@
 /* ═══════════════════════════════════════════════════════════════════
    THEME, ACCENT & DENSITY — REAL SETTINGS APPLIED AT THE `<html>` ROOT
    The ThemeContext sets:
-     <html data-theme="dark|light" data-accent="gold|monochrome" data-density="comfortable|compact">
+     <html data-theme="dark|light" data-accent="gold|violet" data-density="comfortable|compact">
    These rules translate those attributes into actual UI changes.
    ═══════════════════════════════════════════════════════════════════ */
 
-/* ── Settings accent tokens (default = monochrome, matching the app's
-      existing silver/white appearance). data-accent re-maps them. ── */
+/* Settings accent tokens; data-accent remaps the shared palette. */
 :root {
   --settings-accent: #b8b8b8;
   --settings-accent-strong: #f5f5f5;
@@ -2079,20 +2078,48 @@ html[data-accent="gold"] {
   --gradient-gold-subtle: linear-gradient(135deg, rgba(242, 199, 92, 0.16) 0%, rgba(214, 168, 63, 0.06) 50%, transparent 100%);
 }
 
-/* Monochrome accent — the original VANTA silvery look */
-html[data-accent="monochrome"] {
-  --settings-accent: #b8b8b8;
-  --settings-accent-strong: #f5f5f5;
-  --settings-accent-soft: rgba(184, 184, 184, 0.1);
-  --settings-accent-softer: rgba(184, 184, 184, 0.06);
-  --settings-accent-border: rgba(184, 184, 184, 0.3);
-  --settings-accent-ring: rgba(184, 184, 184, 0.45);
-  --settings-accent-text: #e8e8e8;
-
-  --gold: #f5f5f5;
-  --gold-bright: #ffffff;
-  --gradient-gold: linear-gradient(135deg, #ffffff 0%, #b8b8b8 100%);
-  --gradient-gold-subtle: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(184, 184, 184, 0.06) 50%, transparent 100%);
+/* Violet Purple remaps the app-wide legacy gold aliases, not the slate surfaces. */
+html[data-accent="violet"] {
+  --vanta-gold: #a78bfa;
+  --vanta-gold-bright: #c4b5fd;
+  --vanta-gold-deep: #8b5cf6;
+  --gold: var(--vanta-gold);
+  --gold-bright: var(--vanta-gold-bright);
+  --gold-glow: 0 8px 24px rgba(167, 139, 250, .12);
+  --gold-glow-strong: 0 12px 30px rgba(167, 139, 250, .16);
+  --gold-border: rgba(167, 139, 250, .3);
+  --gold-border-strong: rgba(167, 139, 250, .5);
+  --gold-bg: rgba(167, 139, 250, .08);
+  --gold-bg-strong: rgba(167, 139, 250, .14);
+  --gradient-gold: linear-gradient(135deg, #c4b5fd 0%, #a78bfa 58%, #8b5cf6 100%);
+  --gradient-gold-subtle: linear-gradient(135deg, rgba(196,181,253,.16) 0%, rgba(167,139,250,.06) 50%, transparent 100%);
+  --active: var(--vanta-gold);
+  --active-bright: var(--vanta-gold-bright);
+  --active-soft: rgba(167, 139, 250, .12);
+  --active-softer: rgba(167, 139, 250, .07);
+  --active-border: rgba(167, 139, 250, .45);
+  --active-glow: 0 8px 24px rgba(167, 139, 250, .14);
+  --settings-accent: var(--active);
+  --settings-accent-strong: var(--active-bright);
+  --settings-accent-soft: var(--active-soft);
+  --settings-accent-softer: var(--active-softer);
+  --settings-accent-border: var(--gold-border);
+  --settings-accent-ring: var(--gold-border-strong);
+  --settings-accent-text: #ddd6fe;
+  --shadow-gold: 0 8px 28px rgba(167,139,250,.16);
+  --shadow-gold-lg: 0 14px 42px rgba(167,139,250,.2);
+  --vc-gold: var(--active);
+  --vc-gold-hover: var(--active-bright);
+  --vc-gold-deep: var(--vanta-gold-deep);
+  --vc-gold-soft: var(--active-soft);
+  --vc-gold-border: var(--active-border);
+  --vc-focus: var(--active-bright);
+  --vc-chart-line: var(--active);
+  --vc-chart-fill: var(--gold-bg);
+  --live-border-gold: var(--active-border);
+  --live-accent-gold: var(--active-bright);
+  --live-accent-gold-deep: var(--active);
+  --live-glow-gold: 0 0 22px rgba(167,139,250,.2);
 }
 
 /* ── Light theme — sophisticated gray.
@@ -3530,7 +3557,7 @@ html.vanta-native-android .vanta-entity-create footer {
 
 /* Keep published mentions and hashtags gold even when a generic anchor style wins. */
 a.vanta-inline-tag, a.vanta-inline-tag:visited, a.vanta-inline-tag:hover, a.vanta-inline-tag:active {
-  color: #dfbd55 !important;
+  color: var(--vanta-gold-bright) !important;
   -webkit-text-fill-color: #dfbd55 !important;
   text-decoration: none;
 }
@@ -3545,7 +3572,7 @@ a.vanta-link-preview {
   border-radius: 8px;
   background: var(--surface);
   padding: 6px 10px;
-  color: #dfbd55;
+  color: var(--vanta-gold-bright);
   font-size: 0.9em;
   overflow-wrap: anywhere;
   text-decoration: none;
@@ -4896,7 +4923,7 @@ html.vanta-native-android:not(.vanta-native-global-edge) .vanta-creation-viewpor
 
 /* Composer-only readable ink; brand button fills and published artwork stay unchanged. */
 .vanta-post-polish {
-  --vanta-composer-accent-ink: #dfbd55;
+  --vanta-composer-accent-ink: var(--vanta-gold-bright);
   --vanta-composer-danger-ink: #ff9b9b;
 }
 html.light .vanta-post-polish {

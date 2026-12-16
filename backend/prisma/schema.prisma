@@ -1245,7 +1245,7 @@ model UserSettings {
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   theme             String   @default("dark")
   themeMode         String   @default("dark")
-  accent            String   @default("monochrome")
+  accent            String   @default("gold")
   density           String   @default("comfortable")
   language          String   @default("en")
   contentLanguages  String[] @default([])

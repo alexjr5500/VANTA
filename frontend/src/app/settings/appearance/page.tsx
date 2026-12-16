@@ -15,6 +15,7 @@ import { useToast } from '@/components/ui/Toast';
 import { useTheme, type Accent, type Density } from '@/context/ThemeContext';
 import { useAccessibility } from '@/context/AccessibilityContext';
 import { SettingsGroup, SettingsLink, ToggleRow } from '@/components/settings/SettingsUI';
+import { normalizeAccent } from '@/lib/appearanceAccent';
 import { cn } from '@/lib/utils';
 
 export default function AppearanceSettingsPage() {
@@ -35,7 +36,8 @@ export default function AppearanceSettingsPage() {
     apiGet<{ accent?: string; density?: string }>('/api/settings/privacy', token, { skipCache: true, signal: controller.signal })
       .then((data) => {
         if (cancel || !data) return;
-        if (data.accent === 'gold' || data.accent === 'monochrome') setAccent(data.accent);
+        const savedAccent = normalizeAccent(data.accent);
+        if (savedAccent) setAccent(savedAccent);
         if (data.density === 'compact' || data.density === 'comfortable') setDensity(data.density);
         setReady(true);
       })
@@ -76,7 +78,7 @@ export default function AppearanceSettingsPage() {
 
   const accentOptions = [
     { value: 'gold', label: 'Gold', description: 'VANTA gold -- the premium accent.', swatch: 'bg-[#c9a227]' },
-    { value: 'monochrome', label: 'Monochrome', description: 'The original VANTA silvery look.', swatch: 'bg-[#b8b8b8]' },
+    { value: 'violet', label: 'Violet Purple', description: 'VANTA violet purple — the premium accent.', swatch: 'bg-[#a78bfa]' },
   ];
 
   return (
@@ -84,7 +86,7 @@ export default function AppearanceSettingsPage() {
       <PageHeader sticky bleed title="Appearance" back="/settings" />
 
       <p className="text-sm opacity-70">VANTA uses its slate dark theme. Accent and density changes are saved to your account before being applied.</p>
-      <SettingsGroup icon={Palette} title="Accent Color" description="Choose accent colors for supported controls">
+      <SettingsGroup icon={Palette} title="Accent Color" description="Choose your accent color across VANTA">
         {accentOptions.map((option) => {
           const active = accent === option.value;
           return (
