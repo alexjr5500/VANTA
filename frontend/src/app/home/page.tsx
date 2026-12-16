@@ -161,7 +161,29 @@ function HomeFeedNavigation({ tab, onChange, onOption }: { tab: FeedTab; onChang
 }
 
 function FeedSkeleton() {
-  return <div className="divide-y divide-white/[.06]" role="status" aria-label="Loading feed" aria-busy="true">{[1, 2, 3].map(index => <div key={index} className="px-1 py-4"><div className="flex items-center gap-3"><div className="h-11 w-11 animate-pulse rounded-full bg-white/[.06]"/><div className="space-y-2"><div className="h-3 w-32 animate-pulse rounded bg-white/[.06]"/><div className="h-2.5 w-20 animate-pulse rounded bg-white/[.04]"/></div></div><div className="mt-4 aspect-[3/2] animate-pulse rounded-lg bg-white/[.035]"/></div>)}</div>;
+  return (
+    <div className="divide-y divide-[var(--border)]" role="status" aria-label="Loading feed" aria-busy="true">
+      {[1, 2, 3].map(index => (
+        <div key={index} className="px-1 py-4" aria-hidden="true">
+          <div className="flex items-center gap-3">
+            <div className="vanta-skeleton h-11 w-11 rounded-full" />
+            <div className="space-y-2">
+              <div className="vanta-skeleton h-3 w-32 rounded" />
+              <div className="vanta-skeleton h-2.5 w-20 rounded" />
+            </div>
+          </div>
+          <div className="mt-3 space-y-2">
+            <div className="vanta-skeleton h-3 w-4/5 rounded" />
+            <div className="vanta-skeleton h-3 w-3/5 rounded" />
+          </div>
+          <div className="vanta-skeleton mt-3 aspect-[3/2] rounded-lg" />
+          <div className="mt-3 flex gap-5">
+            {[0, 1, 2, 3].map(action => <div key={action} className="vanta-skeleton h-4 w-10 rounded" />)}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export default function HomePage() {
@@ -504,7 +526,7 @@ export default function HomePage() {
         {user?.status === 'SUSPENDED' && <SuspensionFeedNotice />}
         <button type="button" onClick={openPostModal} className="mb-4 hidden w-full items-center gap-3 rounded-lg border border-white/[.08] bg-[#0d0d0f] px-4 py-3 text-left text-sm text-[#666] transition hover:border-white/[.14] hover:bg-[#151517] hover:text-[#b8b8b8] "><Avatar src={user?.avatar || user?.avatarUrl || (user?.profile as any)?.avatar || (user?.profile as any)?.avatarUrl} alt={user?.username || 'You'} size="md"/><span className="flex-1">Share something with VANTA...</span><span className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[.08] text-[#b8b8b8]"><ImageIcon size={17}/></span></button>
         {!online && <div className="mb-4 flex items-center gap-2 rounded-lg border border-white/[.08] bg-[var(--surface)] px-3 py-2.5 text-xs text-[#b8b8b8]"><WifiOff size={14}/>You are offline. Some actions are unavailable.</div>}
-        {loading && !items.length ? <FeedSkeleton/> : error && !items.length ? <ErrorState retry={() => fetchFeed(true)}/> : !visible.length ? <EmptyFeed discover={() => router.push('/discover')}/> : <div className="space-y-2">{visible.map(item => <div key={item.id} className="[content-visibility:auto] [contain-intrinsic-size:auto_400px]"><FeedPostCard item={item} currentUserId={user?.id} onLike={() => optimistic(item, 'like')} onSave={() => optimistic(item, 'save')} onComment={item => { if (isVideoItem(item)) { if (token) setReelCommentsFor(item); else router.push('/login'); } else router.push(`/post/${encodeURIComponent(cleanId(item))}/reply`); }} onShare={target => { if (!blockSuspendedAction()) setRepostFor(target); }} onGift={openGift} onFollow={follow} onMore={target => { shareHandledRef.current = false; setMoreFor(target); }} compactCaption feedCompactMedia hideFollowButton/></div>)}<div ref={sentinel} className="flex justify-center py-6">{loadingMore && <Loader2 className="animate-spin text-[#666]"/>}{loadMoreError && <button type="button" onClick={() => void fetchFeed(false, cursor)} className="rounded-lg px-4 py-2 text-xs text-[#c9a227] hover:bg-white/[.05]">Couldn't load more posts. Retry</button>}{!hasMore && <span className="text-xs text-[#666]">You&apos;re all caught up.</span>}</div></div>}
+        {loading && !items.length ? <FeedSkeleton/> : error && !items.length ? <ErrorState retry={() => fetchFeed(true)}/> : !visible.length ? <EmptyFeed discover={() => router.push('/discover')}/> : <div className="space-y-2">{visible.map(item => <div key={item.id} className="vanta-content-reveal [content-visibility:auto] [contain-intrinsic-size:auto_400px]"><FeedPostCard item={item} currentUserId={user?.id} onLike={() => optimistic(item, 'like')} onSave={() => optimistic(item, 'save')} onComment={item => { if (isVideoItem(item)) { if (token) setReelCommentsFor(item); else router.push('/login'); } else router.push(`/post/${encodeURIComponent(cleanId(item))}/reply`); }} onShare={target => { if (!blockSuspendedAction()) setRepostFor(target); }} onGift={openGift} onFollow={follow} onMore={target => { shareHandledRef.current = false; setMoreFor(target); }} compactCaption feedCompactMedia hideFollowButton/></div>)}<div ref={sentinel} className="flex justify-center py-6">{loadingMore && <Loader2 className="animate-spin text-[#666]"/>}{loadMoreError && <button type="button" onClick={() => void fetchFeed(false, cursor)} className="rounded-lg px-4 py-2 text-xs text-[#c9a227] hover:bg-white/[.05]">Couldn't load more posts. Retry</button>}{!hasMore && <span className="text-xs text-[#666]">You&apos;re all caught up.</span>}</div></div>}
       </main>
       </div>
     </PullToRefresh>
