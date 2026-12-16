@@ -225,17 +225,44 @@ export function channelPreviewHref(text: string): string | undefined {
   return undefined;
 }
 
-/** Render a separate card instead of replacing the URL within the caption. */
-export function ChannelLinkCard({ text, draft = false }: { text: string; draft?: boolean }) {
+export type ChannelPreviewMode = 'above-large' | 'above-small' | 'below-large' | 'below-small' | 'off';
+export function channelPreviewMode(value: unknown): ChannelPreviewMode {
+  return value === 'above-large' || value === 'above-small' || value === 'below-small' || value === 'off' ? value : 'below-large';
+}
+
+/** Limited, safe formatting: React escapes all text and URLs retain existing navigation policy. */
+export function ChannelCaption({ text }: { text: string }) {
+  return <>{text.split(/((?:https?:\/\/|www\.)[^\s<>"']+|\*\*[^*\n]+\*\*|_[^_\n]+_|~~[^~\n]+~~)/g).map((part, i) => {
+    const options = { mentions: true, hashtags: true, preserveUrlText: true };
+    if (/^\*\*[^*\n]+\*\*$/.test(part)) return <strong key={i}>{renderTextWithLinks(part.slice(2,-2), 'linkify', options)}</strong>;
+    if (/^_[^_\n]+_$/.test(part)) return <em key={i}>{renderTextWithLinks(part.slice(1,-1), 'linkify', options)}</em>;
+    if (/^~~[^~\n]+~~$/.test(part)) return <s key={i}>{renderTextWithLinks(part.slice(2,-2), 'linkify', options)}</s>;
+    return <Fragment key={i}>{renderTextWithLinks(part, 'linkify', options)}</Fragment>;
+  })}</>;
+}
+
+/** Preview card remains separate from the original caption URL. */
+export function ChannelLinkCard({ text, draft = false, mode = 'below-large', onMode }: { text: string; draft?: boolean; mode?: ChannelPreviewMode; onMode?: (mode: ChannelPreviewMode) => void }) {
   const href = channelPreviewHref(text);
   const [settled, setSettled] = useState<string>();
   useEffect(() => {
-    if (!draft || !href) return;
+    if (!draft || !href || mode === 'off') return;
     const timer = window.setTimeout(() => setSettled(href), 600);
     return () => window.clearTimeout(timer);
-  }, [draft, href]);
-  if (!href || (draft && settled !== href)) return null;
-  return <div className={draft ? 'mb-2 max-h-44 overflow-y-auto rounded-xl border border-[#d6a83f]/25 bg-[var(--surface-secondary)]' : 'w-full min-w-0 px-1 pb-1'}>
-    {draft ? <div className="p-1" aria-label="Draft link preview"><div className="px-2 pt-1 text-xs font-medium text-[var(--text-secondary)]">Link preview</div><LinkPreviewContent href={href} children={linkPreviewLabel(href)} /></div> : renderTextWithLinks(href, undefined, { hashtags: false, richPreviews: true })}
+  }, [draft, href, mode]);
+  if (!href) return null;
+  if (!draft && mode === 'off') return null;
+  const small = mode.endsWith('small');
+  const above = mode.startsWith('above');
+  return <div className={['vanta-channel-link-card min-w-0', small ? 'vanta-channel-link-small' : '', draft ? 'mb-2 rounded-xl border border-[#d6a83f]/25 bg-[var(--surface-secondary)] p-2' : 'w-full px-1 pb-1'].join(' ')}>
+    {draft && onMode && <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-primary)]">
+      <span className="mr-auto font-medium">Link preview</span>
+      {mode === 'off' ? <button type="button" className="min-h-8 rounded px-2 text-[#d6a83f]" onClick={() => onMode('below-large')}>Restore</button> : <>
+        <button type="button" className="min-h-8 rounded border border-[#d6a83f]/25 px-2" onClick={() => onMode(above ? (small ? 'below-small' : 'below-large') : (small ? 'above-small' : 'above-large'))}>{above ? 'Move below' : 'Move above'}</button>
+        <button type="button" className="min-h-8 rounded border border-[#d6a83f]/25 px-2" onClick={() => onMode(above ? (small ? 'above-large' : 'above-small') : (small ? 'below-large' : 'below-small'))}>{small ? 'Enlarge' : 'Shrink'}</button>
+        <button type="button" className="min-h-8 rounded px-2 text-[var(--text-secondary)]" onClick={() => onMode('off')}>Remove</button>
+      </>}
+    </div>}
+    {mode !== 'off' && (draft ? settled === href && <div className="max-h-36 overflow-y-auto" aria-label="Draft link preview"><LinkPreviewContent href={href} children={linkPreviewLabel(href)} /></div> : renderTextWithLinks(href, undefined, { hashtags: false, richPreviews: true }))}
   </div>;
 }
