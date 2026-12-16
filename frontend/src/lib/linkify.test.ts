@@ -6,7 +6,7 @@ vi.mock('next/navigation', () => ({ useRouter: vi.fn() }));
 vi.mock('@/context/AuthContext', () => ({ useAuth: vi.fn() }));
 vi.mock('@/components/ui/Toast', () => ({ useToast: vi.fn() }));
 vi.mock('@/lib/apiClient', () => ({ apiGet: vi.fn() }));
-import { safeUrlHref, renderTextWithLinks, linkPreviewLabel, ValidatedMention } from './linkify';
+import { safeUrlHref, renderTextWithLinks, linkPreviewLabel, channelPreviewHref, ValidatedMention } from './linkify';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function stripReact(reactNodes: any[]): string {
@@ -129,5 +129,21 @@ describe('VANTA shared link appearance', () => {
     expect(linkPreviewLabel('https://example.com/private?value=secret')).toBe('example.com');
     expect(linkPreviewLabel('not a URL')).toBe('Open link');
     expect(stripReact(renderTextWithLinks('https://example.com/private'))).toBe('A[https://example.com/private]↗ example.com');
+  });
+});
+
+
+describe('channel caption links', () => {
+  it('keeps the exact referral URL inline without inserting a card between paragraphs', () => {
+    const url = 'https://example.com/join?ref=abc&campaign=channel';
+    const nodes = renderTextWithLinks('Join here: ' + url + '\nMore information', undefined, { preserveUrlText: true });
+    expect(stripReact(nodes)).toBe('Join here: A[' + url + ']' + url + '\nMore information');
+    expect(nodes[1]).toMatchObject({ props: { href: url, children: url } });
+  });
+  it('selects the first valid preview URL without dropping query parameters', () => {
+    expect(channelPreviewHref('Join https://example.com/?ref=123\nhttps://other.example')).toBe('https://example.com/?ref=123');
+    expect(channelPreviewHref('www.example.com')).toBe('https://www.example.com');
+    expect(channelPreviewHref('https://user:pass@example.com')).toBeUndefined();
+    expect(channelPreviewHref('plain text')).toBeUndefined();
   });
 });
