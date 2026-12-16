@@ -5033,5 +5033,9 @@ html.light .vanta-post-polish {
 
 /* On short landscape screens keep the wheel inside the available viewport. */
 @media (max-height: 360px) {
-  .vanta-create-wheel { transform: scale(.8); transform-origin: right bottom; }
+  /* Shrink around the FAB center, not the corner, so it never jumps. */
+  .vanta-create-wheel { transform: scale(.8); transform-origin: calc(100% - 26px) calc(100% - 26px); }
+  /* Inverse-size the close button so it remains the original 52px hit target. */
+  .vanta-create-wheel-trigger { width: 65px; height: 65px; right: -6.5px; bottom: -6.5px; }
+  .vanta-create-wheel-trigger svg { width: 31.25px; height: 31.25px; }
 }
