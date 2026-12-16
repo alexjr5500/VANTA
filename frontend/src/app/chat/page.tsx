@@ -2356,6 +2356,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         const [draft] = addDrafts([], [{file, fileType:video?'VIDEO':'IMAGE'}], f=>URL.createObjectURL(f));
         setAttachmentDrafts(old => [...old, draft]);
         setChannelSelectedMedia(old => ({...old,[item.id]:draft.id}));
+        setChannelGalleryExpanded(true);
       } catch { showToast?.({type:'error',title:'Could not open media',message:'Choose another photo or video.'}); }
       finally { channelPickLock.current = false; setChatPickingMediaId(null); }
       return;
@@ -3921,7 +3922,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                         activeConv.type === 'direct' && msg.type === 'CALL' && 'vanta-direct-call-record',
                         compactExpression && 'vanta-compact-expression',
                         activeConv.type === 'direct' && endsIncomingGroup && !msg.deletedAt && msg.type !== 'CALL' && 'vanta-bubble-tail',
-                        activeConv.type === 'channel' ? 'vanta-channel-post w-full !px-3 !py-3 rounded-2xl border text-white' : activeConv.type === 'direct'
+                        activeConv.type === 'channel' ? 'vanta-channel-post w-full !px-2 !py-2 rounded-2xl border text-white' : activeConv.type === 'direct'
                           ? msg.isOwn
                             ? 'bg-gradient-to-br from-[#5c54d9] to-[#2989de] text-white'
                             : 'bg-[#243444] text-white'
@@ -4236,7 +4237,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     </header> : <div className="flex h-10 shrink-0 items-center justify-center"><span className="h-1.5 w-14 rounded-full bg-white/20" aria-hidden="true" /></div>}
                     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                       <div className="grid grid-cols-3 gap-[3px]" aria-label="Recent device photos and videos">
-                        <button type="button" onClick={openCamera} disabled={isUploadingAttachment || hasBusyDraft(attachmentDrafts)} aria-label="Open camera" className="relative flex aspect-[3/4] items-start justify-end bg-[#0e141b] p-3 text-white disabled:opacity-50">
+                        <button type="button" onClick={openCamera} disabled={isUploadingAttachment || hasBusyDraft(attachmentDrafts)} aria-label="Open camera" className={cn('relative flex items-start justify-end p-3 text-white disabled:opacity-50', activeConv.type === 'channel' ? 'row-span-2 bg-[var(--surface-secondary)] min-h-full text-[var(--text-primary)]' : 'aspect-[3/4] bg-[#0e141b]')}>
                           <Camera size={25} />
                         </button>
                         {recentChatMedia.map((item, index) => (
@@ -4244,7 +4245,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img src={item.thumbnailUrl} alt="" loading={index < 8 ? "eager" : "lazy"} decoding="async" className="h-full w-full object-cover" />
                             {item.mimeType.startsWith('video/') && <span className="absolute bottom-2 left-2 flex items-center gap-1 rounded bg-black/65 px-1.5 py-0.5 text-xs text-white"><Play size={12} fill="currentColor" /> Video</span>}
-                            {activeConv.type === 'channel' && <span className={cn("absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full border-2 border-white text-xs font-bold", attachmentDrafts.some(d=>d.id===channelSelectedMedia[item.id]) ? 'bg-[#d6a83f] text-[#171b20]' : 'bg-black/40')}>{attachmentDrafts.some(d=>d.id===channelSelectedMedia[item.id]) ? attachmentDrafts.findIndex(d=>d.id===channelSelectedMedia[item.id])+1 : ''}</span>}
+                            {activeConv.type === 'channel' && <span className={cn("absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full border-2 border-white text-xs font-bold", attachmentDrafts.some(d=>d.id===channelSelectedMedia[item.id]) ? 'vanta-channel-reference-send' : 'bg-black/40')}>{attachmentDrafts.some(d=>d.id===channelSelectedMedia[item.id]) ? attachmentDrafts.findIndex(d=>d.id===channelSelectedMedia[item.id])+1 : ''}</span>}
                             {chatPickingMediaId === item.id && <Loader2 className="absolute right-3 top-3 animate-spin text-white" size={22} />}
                           </button>
                         ))}
@@ -4421,11 +4422,12 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     }}
                   />
                   </div>
+                  {activeConv.type === 'channel' && recordingState === 'idle' && (messageInput.trim() || attachmentDrafts.length>0) && <div className="flex justify-end px-1.5 pb-1.5"><button type="button" onClick={sendComposer} disabled={Boolean(chatPickingMediaId)||isUploadingAttachment||hasBusyDraft(attachmentDrafts)} className="vanta-channel-reference-send grid h-10 w-10 shrink-0 place-items-center rounded-full disabled:opacity-40" aria-label="Publish post"><Send size={19}/></button></div>}
                 </div>
                 {activeConv.type === 'direct' && (
                 <button onClick={() => { setComposerEmojiOpen(false); setShowAttachmentSheet(value => !value); }} disabled={isUploadingAttachment || hasBusyDraft(attachmentDrafts)} className="vanta-composer-attachment btn-icon h-10 w-10 shrink-0 rounded-full bg-white/[0.045] disabled:opacity-50" aria-label="Add attachment">{isUploadingAttachment ? <Loader2 size={17} className="animate-spin" /> : <Paperclip size={22} />}</button>
                 )}
-                {messageInput.trim() || attachmentDrafts.length ? (
+                {messageInput.trim() || attachmentDrafts.length ? (activeConv.type === 'channel' && recordingState === 'idle' ? null : (
                   <button
                     onClick={sendComposer}
                     className="vanta-direct-primary-action flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full bg-[#d6a83f] text-[#171b20] transition-colors hover:bg-[#f2c75c]"
@@ -4433,7 +4435,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   >
                     <Send size={16} />
                   </button>
-                ) : recordingState === 'idle' ? (
+                )) : recordingState === 'idle' ? (
                   <button
                     type="button"
                     onClick={() => void startVoiceRecording()}
