@@ -53,7 +53,7 @@ import { activeReplyFor, createReply, type ReplyState } from '@/lib/replyState';
 import { hasVisibleReadReceipt, outgoingReceiptState, shouldRefreshReadReceipts } from '@/lib/messageReceipt';
 import { isSecureMediaContext, mapMediaError } from '@/lib/mediaPermissions';
 import { addDrafts, hasBusyDraft, readyDraftCount, removeDraft, type AttachmentDraft } from '@/lib/attachmentDrafts';
-import { renderTextWithLinks } from '@/lib/linkify';
+import { ChannelLinkCard, renderTextWithLinks } from '@/lib/linkify';
 import { MentionSuggestions, useMentionSuggestions } from '@/components/social/MentionSuggestions';
 import { MentionTextarea } from '@/components/social/MentionTextarea';
 import { extractQuoteRef } from '@/lib/quotePost';
@@ -4008,7 +4008,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                               </>
                             );
                           })()}
-                          {(presentation.quote?.rest ?? presentation.text).trim() && <p className={cn('whitespace-pre-wrap break-normal [overflow-wrap:break-word]',activeConv.type === 'channel' ? 'w-full px-1 py-2' : 'px-3 py-2 max-w-[min(420px,65vw)]')}>{showMessageTime && !msg.deletedAt && !(activeConv.type !== 'direct' && msg.isOwn && hasAudioAttachment) && <span className={cn('vanta-message-time float-right ml-2 inline-flex translate-y-[3px] items-center gap-1 select-none text-[10px] leading-none tabular-nums', msg.isOwn ? 'text-white/75' : 'text-white/40')}>{currentDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}{msg.isOwn && (msg.failed ? <button onClick={() => retryFailedMessage(msg)} className="text-[9px] text-red-100">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : outgoingReceiptState(msg) === 'read' ? <CheckCheck size={12} aria-label="Read" /> : <Check size={12} aria-label="Sent" />)}</span>}{renderTextWithLinks(presentation.quote?.rest ?? presentation.text, 'linkify', { mentions: true, hashtags: true })}{msg.editedAt && <span className="ml-1 text-[9px] opacity-60">edited</span>}</p>}
+                          {(presentation.quote?.rest ?? presentation.text).trim() && <p className={cn('whitespace-pre-wrap break-normal [overflow-wrap:break-word]',activeConv.type === 'channel' ? 'w-full px-1 py-2' : 'px-3 py-2 max-w-[min(420px,65vw)]')}>{showMessageTime && !msg.deletedAt && !(activeConv.type !== 'direct' && msg.isOwn && hasAudioAttachment) && <span className={cn('vanta-message-time float-right ml-2 inline-flex translate-y-[3px] items-center gap-1 select-none text-[10px] leading-none tabular-nums', msg.isOwn ? 'text-white/75' : 'text-white/40')}>{currentDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}{msg.isOwn && (msg.failed ? <button onClick={() => retryFailedMessage(msg)} className="text-[9px] text-red-100">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : outgoingReceiptState(msg) === 'read' ? <CheckCheck size={12} aria-label="Read" /> : <Check size={12} aria-label="Sent" />)}</span>}{renderTextWithLinks(presentation.quote?.rest ?? presentation.text, 'linkify', { mentions: true, hashtags: true, preserveUrlText: activeConv.type === 'channel' })}{msg.editedAt && <span className="ml-1 text-[9px] opacity-60">edited</span>}</p>}
+                          {activeConv.type === 'channel' && !msg.deletedAt && <ChannelLinkCard text={presentation.quote?.rest ?? presentation.text} />}
                           {!msg.deletedAt && presentation.links.map(link => <div key={link.url} className="w-[min(320px,65vw)] max-w-full px-2 pb-2 pt-1">{activeConv.type === 'direct' ? <a href={link.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2.5 text-xs"><FileText size={16} className="shrink-0"/><span className="min-w-0 flex-1 truncate">{link.name}</span><span className="shrink-0">Open link</span></a> : link.kind === 'video' ? <video src={link.url} controls playsInline preload="metadata" className="max-h-64 w-full rounded-xl bg-black object-cover" /> : link.kind === 'image' ? <a href={link.url} target="_blank" rel="noreferrer"><img src={link.url} alt="" loading="lazy" className="max-h-64 w-full rounded-xl object-cover" /></a> : <a href={link.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-xl border border-white/[.12] bg-white/[.04] px-3 py-2 text-[13px] text-white"><FileText size={16} className="shrink-0 text-[#f2c75c]" /><span className="truncate">{link.name}</span></a>}</div>)}
                           {presentation.quote && <div className="w-[min(320px,65vw)] max-w-full px-2 pb-2 pt-1"><QuoteEmbed quote={presentation.quote!.ref} defer={activeConv.type === 'direct'} /></div>}
                           {!(presentation.quote?.rest ?? presentation.text).trim() && showMessageTime && !msg.deletedAt && !(activeConv.type !== 'direct' && msg.isOwn && hasAudioAttachment) && (
@@ -4128,20 +4129,20 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     const mediaDrafts = attachmentDrafts.filter(d => d.fileType === 'IMAGE' || d.fileType === 'VIDEO');
                     const fileDrafts = attachmentDrafts.filter(d => d.fileType === 'FILE');
                     const total = mediaDrafts.length;
-                    const visible = total > GRID_MAX_VISIBLE ? mediaDrafts.slice(0, GRID_MAX_VISIBLE) : mediaDrafts;
+                    const visible = activeConv.type === 'channel' ? mediaDrafts : total > GRID_MAX_VISIBLE ? mediaDrafts.slice(0, GRID_MAX_VISIBLE) : mediaDrafts;
                     const hiddenCount = total - visible.length;
                     return (<>
                       {total > 0 && (
-                        <div className={cn('grid w-full gap-1.5 overflow-hidden rounded-lg', gridAspectClass(total), gridColumnsClass(total))}>
+                        <div className={cn('w-full gap-1.5 rounded-lg', activeConv.type === 'channel' ? 'flex overflow-x-auto pb-1' : cn('grid overflow-hidden', gridAspectClass(total), gridColumnsClass(total)))}>
                           {visible.map((draft, index) => (
-                            <div key={draft.id} className={cn('relative min-w-0 overflow-hidden', gridTileClass(total, index))}>
+                            <div key={draft.id} className={cn('relative min-w-0 overflow-hidden', activeConv.type === 'channel' ? 'h-24 w-24 shrink-0 rounded-lg' : gridTileClass(total, index))}>
                               <div className="h-full w-full bg-black">{draft.fileType === 'IMAGE'
                                 ? <img src={draft.previewUrl} alt="Attachment preview" className="h-full w-full object-cover" />
                                 : <video src={draft.previewUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" />}</div>
                               {draft.status === 'failed' ? (
                                 <button onClick={() => void uploadAllAndSend()} className="absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full bg-[#d6a83f]/15 text-[#f2c75c]" aria-label="Retry upload"><RefreshCw size={10}/></button>
                               ) : (
-                                <button onClick={() => cancelAttachment(draft.id)} className="absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full bg-black/70 text-white/80" aria-label="Remove attachment"><X size={10}/></button>
+                                <button onClick={() => cancelAttachment(draft.id)} className={cn("absolute grid place-items-center rounded-full bg-black/70 text-white/90", activeConv.type === 'channel' ? 'right-1 top-1 z-[2] h-8 w-8' : '-bottom-1 -right-1 h-5 w-5')} aria-label="Remove attachment"><X size={activeConv.type === 'channel' ? 16 : 10}/></button>
                               )}
                               {draft.status === 'uploading' && <span className="absolute inset-0 grid place-items-center bg-black/40 text-[9px] text-white">{draft.progress}%</span>}
                               {draft.status === 'sending' && <span className="absolute inset-0 grid place-items-center bg-black/40 text-white/80"><Loader2 size={12} className="animate-spin"/></span>}
@@ -4286,7 +4287,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   </section>
                 </>
               )}
-              <div className={cn("flex items-center gap-1.5 bg-transparent px-0 py-0", activeConv.type !== 'channel' && 'vanta-direct-input-row')}>
+              {activeConv.type === 'channel' && recordingState === 'idle' && <ChannelLinkCard key={activeConversation} text={messageInput} draft />}
+              <div className={cn("flex gap-1.5 bg-transparent px-0 py-0", activeConv.type === 'channel' ? 'items-end' : 'items-center vanta-direct-input-row')}>
                 {/* Hidden native pickers — each invokes a distinct real device capability */}
                 <input ref={attachmentInputRef} type="file" className="hidden" accept="image/*,video/*" multiple onChange={handleAttachment} />
                 <input ref={cameraInputRef} type="file" className="hidden" accept="image/*,video/*" capture="environment" onChange={handleAttachment} />
@@ -4302,6 +4304,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 <div className="flex-1 relative">
                   <div className="absolute bottom-full left-0 right-0 mb-2 z-[95]"><MentionSuggestions mention={mentions} className="rounded-2xl" /></div>
                   <MentionTextarea
+                    nativeText={activeConv.type === 'channel'}
                     surfaceClassName="rounded-2xl bg-[#27313d] focus-within:bg-[#354252]"
                     ref={messageInputRef}
                     rows={1}
@@ -4317,7 +4320,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       // scroll inside the input. Keeps the composer compact.
                       const el = e.currentTarget;
                       el.style.height = 'auto';
-                      el.style.height = `${Math.min(el.scrollHeight, 100)}px`;
+                      el.style.height = `${Math.min(el.scrollHeight, activeConv.type === 'channel' ? 160 : 100)}px`;
                       if (!activeConversation || activeConv?.type === 'channel') return;
                       if (!typingActiveRef.current) {
                         typingActiveRef.current = true;
@@ -4340,14 +4343,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     placeholder={activeConv.type === 'channel' ? 'Write a channel post…' : 'Message'}
                     aria-label="Message"
                     mirrorTextColor={activeConv.type === 'direct' ? 'var(--chat-ink)' : undefined}
-                    className="min-h-10 max-h-[100px] w-full resize-none overflow-y-auto rounded-2xl border-0 bg-[#27313d] px-3.5 py-2.5 text-[16px] leading-5 text-white outline-none placeholder:text-white/40 focus:bg-[#354252]"
+                    className={cn("min-h-10 w-full resize-none overflow-y-auto rounded-2xl border-0 bg-[#27313d] px-3.5 py-2.5 text-[16px] leading-5 text-white outline-none placeholder:text-white/40 focus:bg-[#354252]", activeConv.type === 'channel' ? 'max-h-40' : 'max-h-[100px]')}
                     enterKeyHint="enter"
                     onKeyDown={e => {
                       if (mentions.onKeyDown(e)) return;
                       // Keep Enter as a newline on phones; the visible Send button
                       // is the only send action on mobile keyboards.
                       const isMobile = window.matchMedia('(max-width: 767px)').matches;
-                      if (!isMobile && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (messageInput.trim() || attachmentDrafts.length)) {
+                      if (activeConv.type !== 'channel' && !isMobile && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (messageInput.trim() || attachmentDrafts.length)) {
                         e.preventDefault();
                         sendComposer();
                       }
