@@ -144,10 +144,10 @@ export default function LivePage() {
               onClick={() => setTab(id)}
               className={cn(
                 'flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-1.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D6A83F]',
-                active ? 'bg-[var(--surface-active)] text-[#F2C75C]' : 'text-white/45 hover:text-white/80',
+                active ? 'bg-[var(--surface-active)] text-theme-accent-light' : 'text-white/45 hover:text-white/80',
               )}
             >
-              <Icon size={13} className={active ? 'text-[#F2C75C]' : 'text-current'} />
+              <Icon size={13} className={active ? 'text-theme-accent-light' : 'text-current'} />
               {label}
             </button>
           );

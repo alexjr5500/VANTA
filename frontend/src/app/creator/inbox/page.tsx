@@ -134,7 +134,7 @@ return (
                   <div className="flex items-center justify-between gap-2">
                     <p className="truncate text-xs text-white/45">{c.lastMessage?.content || (isGroup ? `${c.memberCount || 0} members` : 'No messages yet')}</p>
                     {c.unreadCount > 0 && (
-                      <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-[#c9a227] px-1.5 text-[10px] font-bold text-black">{c.unreadCount}</span>
+                      <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-theme-accent-base px-1.5 text-[10px] font-bold text-black">{c.unreadCount}</span>
                     )}
                   </div>
                 </div>

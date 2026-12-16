@@ -4,7 +4,8 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { storage } from '@/lib/platformStorage';
 
 type Theme = 'dark';
-export type Accent = 'gold' | 'monochrome';
+import { normalizeAccent, type Accent } from '@/lib/appearanceAccent';
+export type { Accent } from '@/lib/appearanceAccent';
 export type Density = 'comfortable' | 'compact';
 
 interface ThemeContextType {
@@ -34,7 +35,7 @@ function applyThemeAttributes(accent: Accent, density: Density) {
 }
 
 export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
-  const [accent, setAccentState] = useState<Accent>('monochrome');
+  const [accent, setAccentState] = useState<Accent>('gold');
   const [density, setDensityState] = useState<Density>('comfortable');
   const [mounted, setMounted] = useState(false);
 
@@ -45,7 +46,7 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
         storage.getItem(ACCENT_KEY),
         storage.getItem(DENSITY_KEY),
       ]);
-      const nextAccent: Accent = accentValue === 'monochrome' ? 'monochrome' : 'gold';
+      const nextAccent: Accent = normalizeAccent(accentValue) ?? 'gold';
       const nextDensity: Density = densityValue === 'compact' ? 'compact' : 'comfortable';
       setAccentState(nextAccent);
       setDensityState(nextDensity);

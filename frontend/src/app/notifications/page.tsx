@@ -293,11 +293,11 @@ export default function NotificationsPage() {
             <button type="button" onClick={() => router.push('/profile')} aria-label="Your profile" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-white/50"><Avatar userId={user?.id} src={(typeof user?.profile?.avatarUrl === 'string' ? user.profile.avatarUrl : null) || user?.avatarUrl || user?.avatar} alt="" size="sm" /></button>
           </div>
           <h1 className="text-base font-bold text-white">Notifications</h1>
-          <button onClick={() => router.push('/settings/notifications')} className="ml-auto flex h-10 w-10 items-center justify-center rounded-lg text-[#dfbd55] hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-[#dfbd55]" aria-label="Notification settings"><Settings size={23} /></button>
+          <button onClick={() => router.push('/settings/notifications')} className="ml-auto flex h-10 w-10 items-center justify-center rounded-lg text-theme-accent-bright hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-theme-accent-bright" aria-label="Notification settings"><Settings size={23} /></button>
         </div>
         <div className="grid grid-cols-3 border-b border-white/[0.08]" role="tablist" aria-label="Notification activity">
           {activityTabs.map(tab => <button key={tab.id} role="tab" aria-selected={activityTab === tab.id} onClick={() => { setActivityTab(tab.id); setFilterId('all'); }} className={cn('relative flex min-h-12 items-center justify-center gap-1.5 px-1 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/50', activityTab === tab.id ? 'text-[#d6a83f] after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-full after:bg-[#d6a83f]' : 'text-white/50 hover:text-white')}>
-            {tab.id === 'all' && <Bell size={17} className="text-[#dfbd55]" aria-hidden="true" />}{tab.label}
+            {tab.id === 'all' && <Bell size={17} className="text-theme-accent-bright" aria-hidden="true" />}{tab.label}
           </button>)}
         </div>
         <div className="flex min-h-11 items-center gap-2 border-b border-white/[0.07] px-4">

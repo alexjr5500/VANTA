@@ -516,7 +516,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
           <button
             type="button"
             onClick={openCamera}
-            className="flex items-center gap-2 rounded-lg border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-4 py-2.5 text-xs font-medium text-[#f2c75c] transition hover:bg-[#d6a83f]/20"
+            className="flex items-center gap-2 rounded-lg border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-4 py-2.5 text-xs font-medium text-theme-accent-light transition hover:bg-[#d6a83f]/20"
           >
             <Camera size={15} />
             Camera
@@ -655,15 +655,15 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
       {composerPreview && mediaFiles.length > 1 && <div className="space-y-1" aria-label="Attachment order">
         {mediaFiles.map((media, index) => <div key={media.id} className="flex min-w-0 items-center gap-1 rounded-lg border border-[var(--border)] px-2">
           <span className="min-w-0 flex-1 truncate text-xs">{index + 1}. {media.name}</span>
-          <button type="button" disabled={disabled || index === 0} onClick={() => moveAttachment(media.id, -1)} aria-label={`Move attachment ${index + 1} earlier`} className="grid h-11 w-11 place-items-center text-[#c9a227] disabled:opacity-30"><ChevronLeft size={20} /></button>
-          <button type="button" disabled={disabled || index === mediaFiles.length - 1} onClick={() => moveAttachment(media.id, 1)} aria-label={`Move attachment ${index + 1} later`} className="grid h-11 w-11 place-items-center text-[#c9a227] disabled:opacity-30"><ChevronRight size={20} /></button>
+          <button type="button" disabled={disabled || index === 0} onClick={() => moveAttachment(media.id, -1)} aria-label={`Move attachment ${index + 1} earlier`} className="grid h-11 w-11 place-items-center text-theme-accent-base disabled:opacity-30"><ChevronLeft size={20} /></button>
+          <button type="button" disabled={disabled || index === mediaFiles.length - 1} onClick={() => moveAttachment(media.id, 1)} aria-label={`Move attachment ${index + 1} later`} className="grid h-11 w-11 place-items-center text-theme-accent-base disabled:opacity-30"><ChevronRight size={20} /></button>
         </div>)}
       </div>}
       {composerPreview && altId && mediaFiles.some(media => media.id === altId) && <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3" aria-label="Photo description">
         <label className="block text-sm font-semibold" htmlFor="post-photo-alt">Describe this image</label>
         <p className="my-1 text-xs text-[var(--text-muted)]">Help people using screen readers understand the photo.</p>
         <textarea id="post-photo-alt" disabled={disabled} maxLength={1000} rows={4} value={mediaFiles.find(media => media.id === altId)?.altText || ''} onChange={event => { const value = event.target.value; setMediaFiles(previous => previous.map(media => media.id === altId ? { ...media, altText: value } : media)); }} className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 text-sm" />
-        <div className="flex items-center justify-between"><span className="text-xs text-[var(--text-muted)]">{mediaFiles.find(media => media.id === altId)?.altText?.length || 0}/1000</span><button type="button" onClick={() => setAltId(null)} className="min-h-10 rounded-full bg-[#c9a227] px-4 text-sm font-bold text-black">Done</button></div>
+        <div className="flex items-center justify-between"><span className="text-xs text-[var(--text-muted)]">{mediaFiles.find(media => media.id === altId)?.altText?.length || 0}/1000</span><button type="button" onClick={() => setAltId(null)} className="min-h-10 rounded-full bg-theme-accent-base px-4 text-sm font-bold text-black">Done</button></div>
       </section>}
 
       {/* Upload all complete message */}

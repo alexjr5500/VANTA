@@ -610,7 +610,7 @@ function ReelRailAction({ icon, label, ariaLabel, onClick, active }: { icon: Rea
       onClick={onClick}
       aria-label={ariaLabel}
       aria-pressed={active}
-      className={cn('flex min-h-10 min-w-10 flex-col items-center gap-0.5 text-[10px] leading-3 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 active:scale-95', active ? 'text-[#c9a227]' : 'text-[#8a8a8a] hover:text-white')}
+      className={cn('flex min-h-10 min-w-10 flex-col items-center gap-0.5 text-[10px] leading-3 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 active:scale-95', active ? 'text-theme-accent-base' : 'text-[#8a8a8a] hover:text-white')}
     >
       <span className="grid h-7 w-10 place-items-center">{icon}</span>
       <span className="tabular-nums">{label}</span>

@@ -799,11 +799,12 @@ export class UserService {
     }
 
     if (data.accent !== undefined) {
-      const accent = data.accent.trim().toLowerCase();
-      if (!['gold', 'monochrome'].includes(accent)) {
-        throw new Error('Accent must be gold or monochrome');
+      const accent = typeof data.accent === 'string' ? data.accent.trim().toLowerCase() : '';
+      if (!['gold', 'violet', 'monochrome'].includes(accent)) {
+        throw new Error('Accent must be gold or violet');
       }
-      settings.accent = accent;
+      // Older clients may still submit the retired accent identifier.
+      settings.accent = accent === 'monochrome' ? 'violet' : accent;
     }
 
     if (data.density !== undefined) {

@@ -120,7 +120,7 @@ describe('VANTA shared link appearance', () => {
     const anchors = nodes.filter(node => typeof node === 'object' && node !== null && 'type' in node && node.type === 'a');
     expect(anchors).toHaveLength(1);
     expect(nodes[0]).toMatchObject({ type: ValidatedMention, props: { username: 'alex', children: '@alex' } });
-    for (const anchor of anchors) expect(anchor).toMatchObject({ props: { className: 'vanta-inline-tag', style: { color: '#dfbd55' } } });
+    for (const anchor of anchors) expect(anchor).toMatchObject({ props: { className: 'vanta-inline-tag', style: { color: 'var(--vanta-gold-bright, #dfbd55)' } } });
   });
   it('supports a hostname-only mode for sensitive text surfaces', () => {
     expect(renderTextWithLinks('https://example.com', undefined, { richPreviews: false })[0]).toMatchObject({ props: { children: '↗ example.com' } });

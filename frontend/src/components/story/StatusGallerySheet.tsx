@@ -81,7 +81,7 @@ export default function StatusGallerySheet({
               ) : (
                 <div className="absolute inset-0 flex items-center justify-center text-white/65"><Film size={26} /></div>
               )}
-              <span className="absolute bottom-1 left-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#c9a227] px-1 text-[11px] font-bold text-black" aria-label={`Selected media ${item.selectionNumber}`}>{item.selectionNumber}</span>
+              <span className="absolute bottom-1 left-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-theme-accent-base px-1 text-[11px] font-bold text-black" aria-label={`Selected media ${item.selectionNumber}`}>{item.selectionNumber}</span>
               {item.kind === 'video' && (
                 <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] text-white">
                   {item.duration ? formatVideoTime(item.duration) : 'Video'}
@@ -113,7 +113,7 @@ export default function StatusGallerySheet({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={item.thumbnailUrl} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
                 {item.mimeType.startsWith('video/') && <Film className="absolute bottom-2 left-2 drop-shadow" size={19} />}
-                {selectedAlready && <span className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-[#c9a227] text-xs font-bold text-black">{selectedIndex + 1}</span>}
+                {selectedAlready && <span className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-theme-accent-base text-xs font-bold text-black">{selectedIndex + 1}</span>}
                 {pickingRecentId === item.id && <span className="absolute inset-0 grid place-items-center bg-black/55 text-xs">Adding…</span>}
               </button>
             );
@@ -133,7 +133,7 @@ export default function StatusGallerySheet({
 
         {nativeGalleryStatus === 'permission' && onGrantGallery && (
           <div className="flex justify-center px-5 py-4">
-            <button type="button" onClick={onGrantGallery} className="rounded-lg bg-[#c9a227] px-4 py-2 text-sm font-semibold text-black">
+            <button type="button" onClick={onGrantGallery} className="rounded-lg bg-theme-accent-base px-4 py-2 text-sm font-semibold text-black">
               Show recent photos
             </button>
           </div>
@@ -145,7 +145,7 @@ export default function StatusGallerySheet({
 
       {count > 0 && (
         <footer className="mt-auto shrink-0 border-t border-white/[0.07] bg-[#0b0b0e]/95 px-3 pt-1" style={{ paddingBottom: 'var(--vanta-creation-safe-bottom)' }}>
-          <button type="button" onClick={onNext} disabled={busy} className="disabled:opacity-40 flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#c9a227] text-[15px] font-bold text-black transition hover:bg-[#dfbd55] active:scale-[0.99]" aria-label={`Preview ${count} selected Status items`}>
+          <button type="button" onClick={onNext} disabled={busy} className="disabled:opacity-40 flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-theme-accent-base text-[15px] font-bold text-black transition hover:bg-theme-accent-bright active:scale-[0.99]" aria-label={`Preview ${count} selected Status items`}>
             Next ({count}) <ArrowRight size={19} />
           </button>
         </footer>

@@ -76,7 +76,7 @@ function GiftPickerContent({ gifts, balance, recipient, token, streamId, videoId
             to {recipient.fullName || recipient.username} <span className="text-[var(--text-muted)]">· @{recipient.username}</span>
           </p>
         </div>
-        <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-[#e5c35a]/25 bg-[#d8b44b]/[0.09] px-3 py-1.5 text-sm font-bold tabular-nums text-[var(--text-primary)]">
+        <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-theme-accent-soft/25 bg-theme-accent-warm/[0.09] px-3 py-1.5 text-sm font-bold tabular-nums text-[var(--text-primary)]">
           <VantaCoinIcon size={14} className="text-[var(--vanta-gold)]" />{number(balance)}
         </span>
         <button aria-label="Close gift picker" disabled={sending} onClick={onClose} className="-mr-1 grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"><X size={19} /></button>

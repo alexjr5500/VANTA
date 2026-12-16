@@ -103,9 +103,9 @@ export default function CreatorStudioPage() {
         {chart.length === 0 ? <p className="py-10 text-center text-xs text-console-text-3">Publish a post or reel and its views will chart here.</p> :
           <div className="flex h-44 items-end gap-1" role="img" aria-label="Views per recent content item">{chart.map(item => <div key={item.id} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${item.title}: ${item.views} views`}>
             <span className="max-w-full truncate text-[10px] tabular-nums text-console-text-3">{fmtCompact(item.views)}</span>
-            <div className={`w-full rounded-t-md ${item.type === 'reel' ? 'bg-gradient-to-t from-cyan-500/30 to-cyan-300' : 'bg-gradient-to-t from-[#8a6a1c] to-[#f2c75c]'}`} style={{ height: `${chartPercent(item.views, maxViews)}%` }} />
+            <div className={`w-full rounded-t-md ${item.type === 'reel' ? 'bg-gradient-to-t from-cyan-500/30 to-cyan-300' : 'bg-gradient-to-t from-[#8a6a1c] to-theme-accent-light'}`} style={{ height: `${chartPercent(item.views, maxViews)}%` }} />
           </div>)}</div>}
-        <div className="mt-3 flex gap-4 text-[11px] text-console-text-3"><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#f2c75c]" />Posts</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-cyan-300" />Reels</span></div>
+        <div className="mt-3 flex gap-4 text-[11px] text-console-text-3"><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-theme-accent-light" />Posts</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-cyan-300" />Reels</span></div>
       </div>
       <div className={`${card} space-y-4`}>
         <h3 className="text-sm font-semibold text-console-text">Engagement totals</h3>
@@ -128,14 +128,14 @@ export default function CreatorStudioPage() {
         <ul className="space-y-2">{col.items.length === 0 ? <li className="rounded-lg border border-dashed border-white/10 px-3 py-4 text-center text-[11px] text-console-text-3">Nothing here yet</li> : col.items.map(item => <li key={item.id} draggable onDragStart={() => setDragId(item.id)} onDragEnd={() => setDragId(null)} onDragOver={e => e.preventDefault()} onDrop={() => dropOn(item.id)} className={`cursor-grab rounded-lg border border-white/[0.08] bg-[#14151a] p-3 active:cursor-grabbing ${dragId === item.id ? 'opacity-40' : ''}`}>
           <Link href={creatorContentPath(item)} draggable={false} className="vc-focus block truncate text-sm font-medium text-console-text hover:text-console-gold">{item.title}</Link>
           <p className="mt-1 text-[11px] text-console-text-3">{timeAgo(item.createdAt)}</p>
-          <div className="mt-2 flex items-center gap-3 text-[11px] text-console-text-2"><span className="inline-flex items-center gap-1"><Eye size={12} className="text-cyan-300"/>{fmtCompact(item.views)}</span><span className="inline-flex items-center gap-1"><Heart size={12} className="text-[#f2c75c]"/>{fmtCompact(item.likes)}</span><span className="inline-flex items-center gap-1"><MessageCircle size={12}/>{fmtCompact(item.comments)}</span></div>
+          <div className="mt-2 flex items-center gap-3 text-[11px] text-console-text-2"><span className="inline-flex items-center gap-1"><Eye size={12} className="text-cyan-300"/>{fmtCompact(item.views)}</span><span className="inline-flex items-center gap-1"><Heart size={12} className="text-theme-accent-light"/>{fmtCompact(item.likes)}</span><span className="inline-flex items-center gap-1"><MessageCircle size={12}/>{fmtCompact(item.comments)}</span></div>
         </li>)}</ul></div>; })}</div>}
     </section>
   </div>;
 }
 
 function Metric({ icon, label, value, hint, tone }: { icon: React.ReactNode; label: string; value: string; hint: string; tone: 'gold' | 'cyan' }) {
-  return <div className="min-w-0 rounded-2xl border border-white/[0.08] bg-[#0f1013] p-4"><div className={`mb-2 flex items-center gap-2 ${tone === 'gold' ? 'text-[#f2c75c]' : 'text-cyan-300'}`}>{icon}<span className="text-xs text-console-text-3">{label}</span></div><p className="text-2xl font-semibold tracking-tight tabular-nums text-console-text">{value}</p><p className="mt-1 truncate text-[11px] text-console-text-3">{hint}</p></div>;
+  return <div className="min-w-0 rounded-2xl border border-white/[0.08] bg-[#0f1013] p-4"><div className={`mb-2 flex items-center gap-2 ${tone === 'gold' ? 'text-theme-accent-light' : 'text-cyan-300'}`}>{icon}<span className="text-xs text-console-text-3">{label}</span></div><p className="text-2xl font-semibold tracking-tight tabular-nums text-console-text">{value}</p><p className="mt-1 truncate text-[11px] text-console-text-3">{hint}</p></div>;
 }
 function Balance({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return <div className="flex items-center justify-between gap-4"><dt className="flex items-center gap-2 text-xs text-console-text-3">{icon}{label}</dt><dd className="text-sm font-semibold tabular-nums text-console-text">{value}</dd></div>;

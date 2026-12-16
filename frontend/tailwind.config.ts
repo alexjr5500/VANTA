@@ -17,6 +17,15 @@ const config: Config = {
     },
     extend: {
       colors: {
+        "theme-accent": {
+          base: "rgb(var(--theme-accent-base-rgb) / <alpha-value>)",
+          bright: "rgb(var(--theme-accent-bright-rgb) / <alpha-value>)",
+          light: "rgb(var(--theme-accent-light-rgb) / <alpha-value>)",
+          dark: "rgb(var(--theme-accent-dark-rgb) / <alpha-value>)",
+          deep: "rgb(var(--theme-accent-deep-rgb) / <alpha-value>)",
+          soft: "rgb(var(--theme-accent-soft-rgb) / <alpha-value>)",
+          warm: "rgb(var(--theme-accent-warm-rgb) / <alpha-value>)",
+        },
         // VANTA Console (Creator Studio + Admin Command Center) semantic tokens.
         // Pure alias layer over the --vc-* CSS variables declared in globals.css.
         console: {

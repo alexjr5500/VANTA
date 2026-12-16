@@ -109,7 +109,7 @@ export default function ExplorePage() {
           {[
             { name: 'DJ Electronica', handle: '@djelectronica', category: 'Music', viewers: '', live: true, banner: 'from-[#d6a83f]/20 via-[#c8c8cc]/20 to-[#c8c8cc]/10' },
             { name: 'TechHub Live', handle: '@techhub', category: 'Tech', viewers: '', live: true, banner: 'from-[#c8c8cc]/20 via-[#c8c8cc]/20 to-[#c8c8cc]/10' },
-            { name: 'ProGamerX', handle: '@progamerx', category: 'Gaming', viewers: '', live: true, banner: 'from-[#c8c8cc]/20 via-[#d6a83f]/20 to-[#f2c75c]/10' },
+            { name: 'ProGamerX', handle: '@progamerx', category: 'Gaming', viewers: '', live: true, banner: 'from-[#c8c8cc]/20 via-[#d6a83f]/20 to-theme-accent-light/10' },
             { name: 'ArtisticMaya', handle: '@artisticmaya', category: 'Art', viewers: '', banner: 'from-emerald-500/20 via-[#c8c8cc]/20 to-[#c8c8cc]/10' },
           ].map((creator, i) => (
             <motion.div

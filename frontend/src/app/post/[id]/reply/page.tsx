@@ -177,7 +177,7 @@ export default function DirectPostReplyPage({ params }: { params: Promise<{ id: 
           type="button"
           onClick={() => void submit()}
           disabled={!canSubmit}
-          className="min-h-10 min-w-[94px] rounded-full bg-[#c9a227] px-5 text-sm font-semibold text-[#1f2630] transition hover:bg-[#dfbd55] disabled:cursor-not-allowed disabled:bg-[var(--surface)] disabled:text-[var(--text-muted)]"
+          className="min-h-10 min-w-[94px] rounded-full bg-theme-accent-base px-5 text-sm font-semibold text-[#1f2630] transition hover:bg-theme-accent-bright disabled:cursor-not-allowed disabled:bg-[var(--surface)] disabled:text-[var(--text-muted)]"
         >
           {submitting ? <span className="flex items-center justify-center gap-2"><Loader2 size={15} className="animate-spin" />Posting</span> : 'Reply'}
         </button>
@@ -217,7 +217,7 @@ export default function DirectPostReplyPage({ params }: { params: Promise<{ id: 
                 </div>
               )}
               <p className="mt-4 text-sm text-[var(--text-muted)]">
-                Replying to <span className="font-medium text-[#dfbd55]">@{author.username}</span>
+                Replying to <span className="font-medium text-theme-accent-bright">@{author.username}</span>
               </p>
             </div>
           </div>

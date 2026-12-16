@@ -320,7 +320,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
                 <button
                   type="button"
                   onClick={() => void toggleSave()}
-                  className={toolClass(savedState ? '!text-[#dfbd55]' : 'text-white/55')}
+                  className={toolClass(savedState ? '!text-theme-accent-bright' : 'text-white/55')}
                   aria-label={savedState ? 'Remove from saved' : 'Save post'}
                   aria-pressed={savedState}
                 >
@@ -363,7 +363,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
               <button
                 type="button"
                 onClick={() => router.push('/login')}
-                className="mt-4 inline-flex min-h-10 items-center rounded-full bg-[#c9a227] px-5 text-sm font-semibold text-black transition hover:bg-[#dfbd55]"
+                className="mt-4 inline-flex min-h-10 items-center rounded-full bg-theme-accent-base px-5 text-sm font-semibold text-black transition hover:bg-theme-accent-bright"
               >
                 Sign in
               </button>

@@ -182,7 +182,7 @@ export default function EditProfilePage() {
           type="submit"
           form="edit-profile-form"
           disabled={!dirty || saving || editingMedia}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#F2C75C] px-3 text-xs font-semibold text-black transition hover:bg-[#d6a83f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 disabled:opacity-40"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-theme-accent-light px-3 text-xs font-semibold text-black transition hover:bg-[#d6a83f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 disabled:opacity-40"
         >
           {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
           {saving ? 'Saving…' : 'Save'}

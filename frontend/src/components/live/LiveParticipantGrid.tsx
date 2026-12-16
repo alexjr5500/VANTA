@@ -145,7 +145,7 @@ function Tile({ p, fit = 'cover' }: { p: StageParticipant; fit?: 'cover' | 'cont
               aria-label={`${p.username} is speaking`}
             >
               <span className="h-2 w-[2.5px] rounded-full bg-[#D6A83F]/90" />
-              <span className="h-3 w-[2.5px] rounded-full bg-[#F2C75C]" />
+              <span className="h-3 w-[2.5px] rounded-full bg-theme-accent-light" />
               <span className="h-2 w-[2.5px] rounded-full bg-[#D6A83F]/90" />
             </span>
           )}

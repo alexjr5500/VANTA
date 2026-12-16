@@ -268,7 +268,7 @@ function RoundChip({ onPress, active, label, children, className }: { onPress: (
       aria-label={label}
       className={cn(
         'grid h-10 w-10 place-items-center rounded-full border transition active:scale-95',
-        active ? 'border-[#D6A83F]/70 bg-[#D6A83F]/30 text-[#F2C75C]' : 'border-white/15 bg-black/40 text-white/90 hover:bg-black/60',
+        active ? 'border-[#D6A83F]/70 bg-[#D6A83F]/30 text-theme-accent-light' : 'border-white/15 bg-black/40 text-white/90 hover:bg-black/60',
         className,
       )}
     >
@@ -1257,7 +1257,7 @@ function GoLiveContent() {
                 disabled={!cam.stream || phase === 'REQUESTING_PERMISSIONS'}
                 aria-label={cam.isVideoOn ? 'Turn camera off' : 'Turn camera on'}
                 aria-pressed={cam.isVideoOn}
-                className={cn('flex min-h-14 w-14 flex-col items-center justify-center gap-1 rounded-2xl border text-[10px] font-semibold disabled:opacity-40 focus-visible:outline focus-visible:outline-[#D6A83F]', cam.isVideoOn ? 'border-white/15 bg-black/65 text-white' : 'border-[#D6A83F]/40 bg-black/80 text-[#F2C75C]')}
+                className={cn('flex min-h-14 w-14 flex-col items-center justify-center gap-1 rounded-2xl border text-[10px] font-semibold disabled:opacity-40 focus-visible:outline focus-visible:outline-[#D6A83F]', cam.isVideoOn ? 'border-white/15 bg-black/65 text-white' : 'border-[#D6A83F]/40 bg-black/80 text-theme-accent-light')}
               >
                 {cam.isVideoOn ? <Camera size={21} /> : <CameraOff size={21} />}
                 Camera
@@ -1268,7 +1268,7 @@ function GoLiveContent() {
             </div>
             {phase === 'REQUESTING_PERMISSIONS' && (
               <div role="status" className="absolute inset-x-4 top-1/2 mx-auto flex w-fit -translate-y-1/2 items-center gap-2 rounded-full bg-black/80 px-4 py-2.5 text-xs font-semibold text-white">
-                <Loader2 size={15} className="motion-safe:animate-spin text-[#F2C75C]" /> Preparing camera…
+                <Loader2 size={15} className="motion-safe:animate-spin text-theme-accent-light" /> Preparing camera…
               </div>
             )}
           </div>
@@ -1280,7 +1280,7 @@ function GoLiveContent() {
                 <p className="truncate text-sm font-semibold text-white">{displayName}</p>
                 <p className="mt-0.5 truncate text-xs text-white/50">@{user?.username || displayName}</p>
               </div>
-              <span className="shrink-0 rounded-full border border-white/10 px-2.5 py-1 text-[10px] font-semibold text-[#F2C75C]">Preview</span>
+              <span className="shrink-0 rounded-full border border-white/10 px-2.5 py-1 text-[10px] font-semibold text-theme-accent-light">Preview</span>
             </div>
 
             <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -1298,16 +1298,16 @@ function GoLiveContent() {
             />
 
             <button type="button" onClick={() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setSheet('category'); }} className="mt-2 flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-white/10 bg-white/[.04] px-3 text-left focus-visible:outline focus-visible:outline-[#D6A83F]">
-              <LayoutGrid size={16} className="shrink-0 text-[#F2C75C]" />
+              <LayoutGrid size={16} className="shrink-0 text-theme-accent-light" />
               <span className="flex-1 text-xs text-white/60">Category</span>
               <span className="max-w-[50%] truncate text-xs font-semibold text-white">{category}</span>
               <ChevronRight size={16} className="shrink-0 text-white/45" />
             </button>
             <div className="mt-2 grid grid-cols-2 gap-2">
-              <button type="button" aria-pressed={allowGifts} onClick={() => updateAllowGifts(!allowGifts)} className={cn('flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-semibold focus-visible:outline focus-visible:outline-[#D6A83F]', allowGifts ? 'border-[#D6A83F]/30 bg-[#D6A83F]/10 text-[#F2C75C]' : 'border-white/10 bg-white/[.04] text-white/60')}>
+              <button type="button" aria-pressed={allowGifts} onClick={() => updateAllowGifts(!allowGifts)} className={cn('flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-semibold focus-visible:outline focus-visible:outline-[#D6A83F]', allowGifts ? 'border-[#D6A83F]/30 bg-[#D6A83F]/10 text-theme-accent-light' : 'border-white/10 bg-white/[.04] text-white/60')}>
                 <Gift size={15} /> Gifts {allowGifts ? 'on' : 'off'}
               </button>
-              <button type="button" aria-pressed={allowGuests} onClick={() => updateAllowGuests(!allowGuests)} className={cn('flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-semibold focus-visible:outline focus-visible:outline-[#D6A83F]', allowGuests ? 'border-[#D6A83F]/30 bg-[#D6A83F]/10 text-[#F2C75C]' : 'border-white/10 bg-white/[.04] text-white/60')}>
+              <button type="button" aria-pressed={allowGuests} onClick={() => updateAllowGuests(!allowGuests)} className={cn('flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-semibold focus-visible:outline focus-visible:outline-[#D6A83F]', allowGuests ? 'border-[#D6A83F]/30 bg-[#D6A83F]/10 text-theme-accent-light' : 'border-white/10 bg-white/[.04] text-white/60')}>
                 <Users size={15} /> Guests {allowGuests ? 'on' : 'off'}
               </button>
             </div>
@@ -1337,20 +1337,20 @@ function GoLiveContent() {
                   <span className="flex items-center gap-1.5 text-[10px] font-semibold tabular-nums text-white/70"><span className="rounded bg-[#D6A83F] px-1.5 py-0.5 text-[9px] font-extrabold text-black">LIVE</span>{clock}</span>
                 </span>
               </button>
-              <span aria-label={`${formatNumber(viewers)} viewers`} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-black/65 px-3 text-xs font-bold tabular-nums text-white"><Eye size={15} className="text-[#F2C75C]" /> {formatNumber(viewers)}</span>
+              <span aria-label={`${formatNumber(viewers)} viewers`} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-black/65 px-3 text-xs font-bold tabular-nums text-white"><Eye size={15} className="text-theme-accent-light" /> {formatNumber(viewers)}</span>
               <button type="button" onClick={endLiveRef.current} aria-label="End live" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-rose-400/40 bg-rose-600/90 text-white focus-visible:outline focus-visible:outline-white"><X size={20} strokeWidth={2.5} /></button>
             </div>
             <div className="mt-2 flex min-w-0 items-start justify-between gap-2">
               <div className="min-w-0">
                 {title.trim() && <p className="max-w-[48vw] truncate rounded-full bg-black/60 px-3 py-1.5 text-xs font-medium text-white/90">{title}</p>}
-                {liveGiftCount > 0 && <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-semibold text-[#F2C75C]"><Gift size={13} /> {formatNumber(liveGiftCount)}</span>}
+                {liveGiftCount > 0 && <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-semibold text-theme-accent-light"><Gift size={13} /> {formatNumber(liveGiftCount)}</span>}
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <button type="button" onClick={() => void lk.toggleMicrophone()} aria-label={lk.isMicrophoneOn ? 'Mute microphone' : 'Unmute microphone'} aria-pressed={lk.isMicrophoneOn} className={cn('grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/15 bg-black/65 text-white focus-visible:outline focus-visible:outline-[#D6A83F]', !lk.isMicrophoneOn && 'border-rose-400/40 text-rose-300')} >{lk.isMicrophoneOn ? <Mic size={19} /> : <MicOff size={19} />}</button>
                 <button type="button" onClick={() => void lk.toggleCamera()} aria-label={lk.isCameraOn ? 'Turn camera off' : 'Turn camera on'} aria-pressed={lk.isCameraOn} className={cn('grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/15 bg-black/65 text-white focus-visible:outline focus-visible:outline-[#D6A83F]', !lk.isCameraOn && 'border-rose-400/40 text-rose-300')} >{lk.isCameraOn ? <Camera size={19} /> : <CameraOff size={19} />}</button>
               </div>
             </div>
-            {lkReconnecting && <div role="status" className="mt-2 flex justify-center"><span className="inline-flex items-center gap-1.5 rounded-full border border-[#D6A83F]/30 bg-black/80 px-3 py-1.5 text-xs font-semibold text-[#F2C75C]"><Loader2 size={13} className="motion-safe:animate-spin" /> Reconnecting…</span></div>}
+            {lkReconnecting && <div role="status" className="mt-2 flex justify-center"><span className="inline-flex items-center gap-1.5 rounded-full border border-[#D6A83F]/30 bg-black/80 px-3 py-1.5 text-xs font-semibold text-theme-accent-light"><Loader2 size={13} className="motion-safe:animate-spin" /> Reconnecting…</span></div>}
           </header>
 
           <div className={chrome.dock}>
@@ -1362,7 +1362,7 @@ function GoLiveContent() {
                     <p key={line.id} className="text-[11px] font-medium text-white/60 drop-shadow">{line.message}</p>
                   ) : (
                     <p key={line.id} className="line-clamp-2 break-words rounded-xl bg-black/65 px-2.5 py-1.5 text-[13px] leading-snug text-white/95 [overflow-wrap:anywhere]">
-                      <span className="font-bold text-[#F2C75C]">{line.user?.username || 'Viewer'}: </span>
+                      <span className="font-bold text-theme-accent-light">{line.user?.username || 'Viewer'}: </span>
                       <span className="text-white/90">{renderTextWithLinks(line.message, 'linkify', { mentions: true, hashtags: true })}</span>
                     </p>
                   ),
@@ -1448,7 +1448,7 @@ function GoLiveContent() {
             <p className="max-w-[220px] text-center text-[11px] leading-snug text-white/55">
               Starting the stream room and publishing your camera &amp; microphone.
             </p>
-            <Loader2 size={16} className="animate-spin text-[#F2C75C]" />
+            <Loader2 size={16} className="animate-spin text-theme-accent-light" />
           </div>
         </div>
       )}
@@ -1459,7 +1459,7 @@ function GoLiveContent() {
       {isEnding && (
         <div className="absolute inset-0 z-[60] flex items-center justify-center bg-black/30">
           <div className="flex flex-col items-center gap-2 rounded-3xl border border-white/10 bg-black/55 px-8 py-6">
-            <Loader2 size={22} className="animate-spin text-[#F2C75C]" />
+            <Loader2 size={22} className="animate-spin text-theme-accent-light" />
             <p className="text-sm font-bold text-white">Ending live…</p>
             <p className="text-[11px] text-white/55">Thanks for streaming!</p>
           </div>
@@ -1617,7 +1617,7 @@ function GoLiveContent() {
                 </div>
                 <h3 className="mt-3 text-base font-extrabold text-white">Guest request</h3>
                 <p className="mt-1 text-sm text-white/60">
-                  <span className="font-bold text-[#F2C75C]">@{guestRequest.username}</span> wants to join your live
+                  <span className="font-bold text-theme-accent-light">@{guestRequest.username}</span> wants to join your live
                 </p>
                 <p className="mt-2 text-[11px] text-white/40">They&apos;ll join with their camera &amp; microphone.</p>
 
@@ -1632,7 +1632,7 @@ function GoLiveContent() {
                   <button
                     type="button"
                     onClick={() => respondGuest(guestRequest.id, true)}
-                    className="flex-1 rounded-2xl bg-gradient-to-r from-[#D6A83F] to-[#F2C75C] py-3 text-sm font-extrabold text-black shadow-[0_8px_24px_rgba(214,168,63,0.35)] transition active:scale-[0.97]"
+                    className="flex-1 rounded-2xl bg-gradient-to-r from-[#D6A83F] to-theme-accent-light py-3 text-sm font-extrabold text-black shadow-[0_8px_24px_rgba(214,168,63,0.35)] transition active:scale-[0.97]"
                   >
                     Accept
                   </button>
@@ -1674,7 +1674,7 @@ function GoLiveContent() {
               {sheet === 'chat' && (
                 <HostLiveChatHistory lines={chatLines.map(line => ({ id: line.id, body: line.kind === 'system'
                   ? <span className="text-white/60">{line.message}</span>
-                  : <><b className="text-[#F2C75C]">{line.user?.username || 'Viewer'}: </b><span className="text-white/90">{renderTextWithLinks(line.message, 'linkify', { mentions: true, hashtags: true })}</span></> }))} />
+                  : <><b className="text-theme-accent-light">{line.user?.username || 'Viewer'}: </b><span className="text-white/90">{renderTextWithLinks(line.message, 'linkify', { mentions: true, hashtags: true })}</span></> }))} />
               )}
               {sheet === 'settings' && (
                 <div className="mt-3 space-y-1.5">
@@ -1744,7 +1744,7 @@ function GoLiveContent() {
                     active={allowGuests}
                   />
                   <button type="button" onClick={() => setSheet('guest-settings')} className="flex w-full items-center gap-3 rounded-2xl bg-white/[0.04] px-3 py-2.5 text-left text-sm transition hover:bg-white/[0.07]">
-                    <span className="grid h-9 w-9 place-items-center rounded-full bg-[#D6A83F]/10 text-[#F2C75C]"><Users size={16} /></span>
+                    <span className="grid h-9 w-9 place-items-center rounded-full bg-[#D6A83F]/10 text-theme-accent-light"><Users size={16} /></span>
                     <span className="flex-1"><span className="block font-semibold">Guest settings</span><span className="block text-[10px] text-white/40">Stage capacity and guest requests</span></span>
                     <ChevronRight size={15} className="text-white/40" />
                   </button>
@@ -1784,7 +1784,7 @@ function GoLiveContent() {
                 <div className="mt-3 space-y-3 pb-2">
                   <div className="rounded-2xl border border-white/[0.08] bg-white/[0.035] p-3">
                     <div className="flex items-start gap-3">
-                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#D6A83F]/15 text-[#F2C75C]"><Users size={18} /></span>
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#D6A83F]/15 text-theme-accent-light"><Users size={18} /></span>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold text-white">Guest stage</p>
                         <p className="mt-1 text-xs leading-relaxed text-white/50">Let viewers request to join your live. You stay in control and approve each guest before they enter the stage.</p>
@@ -1817,11 +1817,11 @@ function GoLiveContent() {
                         onClick={() => { setCategory(cat); setSheet('none'); }}
                         aria-pressed={selected}
                         className={cn('flex items-center gap-2 rounded-2xl border px-3 py-2.5 text-sm font-semibold transition active:scale-[0.98]',
-                          selected ? 'border-[#D6A83F]/70 bg-[#D6A83F]/15 text-[#F2C75C]' : 'border-white/[0.08] bg-white/[0.04] text-white/80 hover:bg-white/[0.08]')}
+                          selected ? 'border-[#D6A83F]/70 bg-[#D6A83F]/15 text-theme-accent-light' : 'border-white/[0.08] bg-white/[0.04] text-white/80 hover:bg-white/[0.08]')}
                       >
-                        <LayoutGrid size={14} className={selected ? 'text-[#F2C75C]' : 'text-white/35'} />
+                        <LayoutGrid size={14} className={selected ? 'text-theme-accent-light' : 'text-white/35'} />
                         <span className="truncate">{cat}</span>
-                        {selected && <Check size={14} className="ml-auto text-[#F2C75C]" />}
+                        {selected && <Check size={14} className="ml-auto text-theme-accent-light" />}
                       </button>
                     );
                   })}
@@ -1831,7 +1831,7 @@ function GoLiveContent() {
               {sheet === 'guests' && (
                 <div className="mt-3 space-y-3 pb-2">
                   <button type="button" onClick={() => setSheet('guest-settings')} className="flex w-full items-center gap-3 rounded-2xl border border-[#D6A83F]/25 bg-[#D6A83F]/[0.08] px-3 py-3 text-left transition hover:bg-[#D6A83F]/[0.12]">
-                    <span className="grid h-9 w-9 place-items-center rounded-full bg-[#D6A83F]/15 text-[#F2C75C]"><Settings size={16} /></span>
+                    <span className="grid h-9 w-9 place-items-center rounded-full bg-[#D6A83F]/15 text-theme-accent-light"><Settings size={16} /></span>
                     <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-white">Guest settings</span><span className="block text-[11px] text-white/45">Control who can join your stage</span></span>
                     <ChevronRight size={15} className="text-white/40" />
                   </button>
@@ -1895,7 +1895,7 @@ function GoLiveContent() {
                   {allowGuests && guestStage.guestCount < guestStage.guestLimit && (
                     <div>
                       <p className="mb-1.5 px-1 text-[10px] font-bold uppercase tracking-[0.14em] text-white/40">Invite viewers</p>
-                      <button type="button" className="mb-2 text-xs font-semibold text-[#F2C75C]" onClick={() => hostSocketRef.current?.emit('guest_invite_candidates', { streamId: streamIdRef.current })}>Refresh viewers</button>
+                      <button type="button" className="mb-2 text-xs font-semibold text-theme-accent-light" onClick={() => hostSocketRef.current?.emit('guest_invite_candidates', { streamId: streamIdRef.current })}>Refresh viewers</button>
                       {inviteCandidates.filter(g => !guestStage.guests.some(p => p.id === g.id)).map(g => (
                         <div key={g.id} className="mb-1.5 flex items-center gap-3 rounded-2xl bg-white/[0.04] px-3 py-2">
                           <Avatar src={g.avatar} alt={g.username} size="sm" />
@@ -1925,12 +1925,12 @@ function GoLiveContent() {
                       onClick={() => setGoal(g.id)}
                       className={cn('flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition', goal === g.id ? 'border-[#D6A83F]/70 bg-[#D6A83F]/10' : 'border-white/[0.06] bg-white/[0.04]')}
                     >
-                      <Trophy size={16} className={goal === g.id ? 'text-[#F2C75C]' : 'text-white/40'} />
+                      <Trophy size={16} className={goal === g.id ? 'text-theme-accent-light' : 'text-white/40'} />
                       <span className="flex-1">
                         <span className="block text-sm font-semibold">{g.label}</span>
                         <span className="block text-[11px] text-white/50">{g.sub}</span>
                       </span>
-                      {goal === g.id && <Check size={16} className="text-[#F2C75C]" />}
+                      {goal === g.id && <Check size={16} className="text-theme-accent-light" />}
                     </button>
                   ))}
                 </div>
@@ -1996,7 +1996,7 @@ function CameraControl({ onPress, label, active, children }: { onPress: () => vo
     >
       <span className={cn(
         'grid h-11 w-11 place-items-center rounded-full border shadow-lg',
-        active ? 'border-[#D6A83F]/70 bg-[#D6A83F]/30 text-[#F2C75C]' : 'border-white/20 bg-black/45 text-white/95 hover:bg-black/65',
+        active ? 'border-[#D6A83F]/70 bg-[#D6A83F]/30 text-theme-accent-light' : 'border-white/20 bg-black/45 text-white/95 hover:bg-black/65',
       )}>
         {children}
       </span>
@@ -2012,7 +2012,7 @@ function BottomNavTab({ active, label, onClick, children }: { active?: boolean; 
       onClick={onClick}
       className={cn(
         'flex h-9 flex-col items-center justify-center gap-0.5 rounded-xl px-4 text-[10px] font-bold uppercase tracking-widest transition active:scale-95',
-        active ? 'text-[#F2C75C]' : 'text-white/55 hover:text-white/80',
+        active ? 'text-theme-accent-light' : 'text-white/55 hover:text-white/80',
       )}
     >
       {children}
@@ -2053,7 +2053,7 @@ function LiveAction({ onPress, label, badge, active, children }: { onPress: () =
         className={cn(
           'relative grid h-11 w-11 place-items-center rounded-full border transition-colors focus-visible:outline focus-visible:outline-[#D6A83F]',
           active
-            ? 'border-[#D6A83F]/80 bg-black/80 text-[#F2C75C]'
+            ? 'border-[#D6A83F]/80 bg-black/80 text-theme-accent-light'
             : 'border-white/15 bg-black/65 text-white/90 hover:bg-black/80',
         )}
       >
@@ -2064,7 +2064,7 @@ function LiveAction({ onPress, label, badge, active, children }: { onPress: () =
           </span>
         )}
       </button>
-      <span className={cn('text-[9px] font-semibold uppercase tracking-wide drop-shadow', active ? 'text-[#F2C75C]' : 'text-white/75')}>{label}</span>
+      <span className={cn('text-[9px] font-semibold uppercase tracking-wide drop-shadow', active ? 'text-theme-accent-light' : 'text-white/75')}>{label}</span>
     </div>
   );
 }

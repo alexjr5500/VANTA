@@ -865,7 +865,7 @@
   }
 
   .badge-pink {
-    @apply badge bg-[#151517]0/20 text-[#f2c75c] border border-[#151517]0/20;
+    @apply badge bg-[#151517]0/20 text-theme-accent-light border border-[#151517]0/20;
   }
 
   .badge-green {
@@ -1179,7 +1179,7 @@
     border: 1px solid rgba(214, 168, 63, 0.48);
     border-radius: 9999px;
     background: rgba(31, 38, 48, 0.96);
-    color: #f2c75c;
+    color: var(--vanta-gold-bright);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
@@ -1189,7 +1189,7 @@
   }
 
   .vanta-floating-action:hover {
-    border-color: rgba(242, 199, 92, 0.66);
+    border-color: rgb(var(--theme-accent-light-rgb) / 0.66);
     background: #293442;
     box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
     transform: translateY(-1px);
@@ -1220,7 +1220,7 @@
     border: 1px solid rgba(214, 168, 63, 0.48);
     border-radius: 9999px;
     background: rgba(31, 38, 48, 0.96);
-    color: #f2c75c;
+    color: var(--vanta-gold-bright);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
     transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
     touch-action: manipulation;
@@ -1228,7 +1228,7 @@
   }
 
   .create-fab:hover {
-    border-color: rgba(242, 199, 92, 0.66);
+    border-color: rgb(var(--theme-accent-light-rgb) / 0.66);
     background: #293442;
     box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
     transform: translateY(-1px);
@@ -2045,12 +2045,11 @@
 /* ═══════════════════════════════════════════════════════════════════
    THEME, ACCENT & DENSITY — REAL SETTINGS APPLIED AT THE `<html>` ROOT
    The ThemeContext sets:
-     <html data-theme="dark|light" data-accent="gold|monochrome" data-density="comfortable|compact">
+     <html data-theme="dark|light" data-accent="gold|violet" data-density="comfortable|compact">
    These rules translate those attributes into actual UI changes.
    ═══════════════════════════════════════════════════════════════════ */
 
-/* ── Settings accent tokens (default = monochrome, matching the app's
-      existing silver/white appearance). data-accent re-maps them. ── */
+/* Settings accent tokens; data-accent remaps the shared palette. */
 :root {
   --settings-accent: #b8b8b8;
   --settings-accent-strong: #f5f5f5;
@@ -2079,20 +2078,55 @@ html[data-accent="gold"] {
   --gradient-gold-subtle: linear-gradient(135deg, rgba(242, 199, 92, 0.16) 0%, rgba(214, 168, 63, 0.06) 50%, transparent 100%);
 }
 
-/* Monochrome accent — the original VANTA silvery look */
-html[data-accent="monochrome"] {
-  --settings-accent: #b8b8b8;
-  --settings-accent-strong: #f5f5f5;
-  --settings-accent-soft: rgba(184, 184, 184, 0.1);
-  --settings-accent-softer: rgba(184, 184, 184, 0.06);
-  --settings-accent-border: rgba(184, 184, 184, 0.3);
-  --settings-accent-ring: rgba(184, 184, 184, 0.45);
-  --settings-accent-text: #e8e8e8;
-
-  --gold: #f5f5f5;
-  --gold-bright: #ffffff;
-  --gradient-gold: linear-gradient(135deg, #ffffff 0%, #b8b8b8 100%);
-  --gradient-gold-subtle: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(184, 184, 184, 0.06) 50%, transparent 100%);
+/* Violet Purple remaps the app-wide legacy gold aliases, not the slate surfaces. */
+html[data-accent="violet"] {
+  --theme-accent-base-rgb: 167 139 250;
+  --theme-accent-bright-rgb: 196 181 253;
+  --theme-accent-light-rgb: 210 196 255;
+  --theme-accent-dark-rgb: 139 92 246;
+  --theme-accent-deep-rgb: 139 92 246;
+  --theme-accent-soft-rgb: 196 181 253;
+  --theme-accent-warm-rgb: 180 155 252;
+  --vanta-gold: #a78bfa;
+  --vanta-gold-bright: #c4b5fd;
+  --vanta-gold-deep: #8b5cf6;
+  --gold: var(--vanta-gold);
+  --gold-bright: var(--vanta-gold-bright);
+  --gold-glow: 0 8px 24px rgba(167, 139, 250, .12);
+  --gold-glow-strong: 0 12px 30px rgba(167, 139, 250, .16);
+  --gold-border: rgba(167, 139, 250, .3);
+  --gold-border-strong: rgba(167, 139, 250, .5);
+  --gold-bg: rgba(167, 139, 250, .08);
+  --gold-bg-strong: rgba(167, 139, 250, .14);
+  --gradient-gold: linear-gradient(135deg, #c4b5fd 0%, #a78bfa 58%, #8b5cf6 100%);
+  --gradient-gold-subtle: linear-gradient(135deg, rgba(196,181,253,.16) 0%, rgba(167,139,250,.06) 50%, transparent 100%);
+  --active: var(--vanta-gold);
+  --active-bright: var(--vanta-gold-bright);
+  --active-soft: rgba(167, 139, 250, .12);
+  --active-softer: rgba(167, 139, 250, .07);
+  --active-border: rgba(167, 139, 250, .45);
+  --active-glow: 0 8px 24px rgba(167, 139, 250, .14);
+  --settings-accent: var(--active);
+  --settings-accent-strong: var(--active-bright);
+  --settings-accent-soft: var(--active-soft);
+  --settings-accent-softer: var(--active-softer);
+  --settings-accent-border: var(--gold-border);
+  --settings-accent-ring: var(--gold-border-strong);
+  --settings-accent-text: #ddd6fe;
+  --shadow-gold: 0 8px 28px rgba(167,139,250,.16);
+  --shadow-gold-lg: 0 14px 42px rgba(167,139,250,.2);
+  --vc-gold: var(--active);
+  --vc-gold-hover: var(--active-bright);
+  --vc-gold-deep: var(--vanta-gold-deep);
+  --vc-gold-soft: var(--active-soft);
+  --vc-gold-border: var(--active-border);
+  --vc-focus: var(--active-bright);
+  --vc-chart-line: var(--active);
+  --vc-chart-fill: var(--gold-bg);
+  --live-border-gold: var(--active-border);
+  --live-accent-gold: var(--active-bright);
+  --live-accent-gold-deep: var(--active);
+  --live-glow-gold: 0 0 22px rgba(167,139,250,.2);
 }
 
 /* ── Light theme — sophisticated gray.
@@ -2650,7 +2684,7 @@ html[data-density="compact"] .space-y-1 > :not([hidden]) ~ :not([hidden]) { marg
     transform: scale(0.94);
   }
   .live-orb[data-active='true'] {
-    background: rgba(201, 162, 39, 0.22);
+    background: rgb(var(--theme-accent-base-rgb) / 0.22);
     border-color: var(--live-border-gold);
   }
 
@@ -2665,7 +2699,7 @@ html[data-density="compact"] .space-y-1 > :not([hidden]) ~ :not([hidden]) { marg
   }
   /* Host tiles get a quiet gold identity ring — no size distortion. */
   .live-stage-tile[data-host='true'] {
-    border-color: rgba(242, 199, 92, 0.34);
+    border-color: rgb(var(--theme-accent-light-rgb) / 0.34);
   }
   /* Speaking state (driven by REAL LiveKit audio levels): a soft breathing
      glow that never flashes. */
@@ -3530,8 +3564,8 @@ html.vanta-native-android .vanta-entity-create footer {
 
 /* Keep published mentions and hashtags gold even when a generic anchor style wins. */
 a.vanta-inline-tag, a.vanta-inline-tag:visited, a.vanta-inline-tag:hover, a.vanta-inline-tag:active {
-  color: #dfbd55 !important;
-  -webkit-text-fill-color: #dfbd55 !important;
+  color: var(--vanta-gold-bright) !important;
+  -webkit-text-fill-color: var(--vanta-gold-bright) !important;
   text-decoration: none;
 }
 html.vanta-native-android .vanta-reply-toolbar { padding-bottom: 0 !important; }
@@ -3545,7 +3579,7 @@ a.vanta-link-preview {
   border-radius: 8px;
   background: var(--surface);
   padding: 6px 10px;
-  color: #dfbd55;
+  color: var(--vanta-gold-bright);
   font-size: 0.9em;
   overflow-wrap: anywhere;
   text-decoration: none;
@@ -3572,9 +3606,9 @@ a.vanta-link-preview:has(.vanta-link-rich) {
 .vanta-link-title, .vanta-link-description { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .vanta-link-title { color: var(--text-primary); font-weight: 650; font-size: 14px; line-height: 1.3; }
 .vanta-link-description { color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
-.vanta-link-domain { color: #dfbd55; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+.vanta-link-domain { color: var(--vanta-gold-bright); font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
 
-span.vanta-inline-tag { color: #dfbd55 !important; -webkit-text-fill-color: #dfbd55 !important; }
+span.vanta-inline-tag { color: var(--vanta-gold-bright) !important; -webkit-text-fill-color: var(--vanta-gold-bright) !important; }
 
 /* Community follow-up: restore fully enclosed cards on the annotated screens.
    Scoped classes override the old flat-section rules without changing DM UI. */
@@ -4049,7 +4083,7 @@ html.high-contrast .vanta-messaging-theme .vanta-direct-input-row textarea:focus
 .vanta-direct-chat .vanta-direct-reply-strip button:last-child,
 .vanta-direct-chat .vanta-direct-compose-notice button,
 .vanta-direct-chat .vanta-direct-recording-strip > button { min-height: var(--chat-target); min-width: var(--chat-target); }
-.vanta-direct-chat :is(.vanta-direct-reply-strip,.vanta-direct-recording-strip) [class*="text-[#f2c75c]"] { color: var(--chat-accent-ink); }
+.vanta-direct-chat :is(.vanta-direct-reply-strip,.vanta-direct-recording-strip) [class*="text-theme-accent-light"] { color: var(--chat-accent-ink); }
 .vanta-direct-chat .vanta-unread-divider > span { background: var(--chat-accent-soft); border-color: var(--chat-accent-soft); color: var(--chat-accent-ink); }
 .vanta-direct-chat .vanta-direct-primary-action { border-color: transparent; }
 .vanta-direct-chat .vanta-direct-selection-actions { display: grid; grid-template-columns: repeat(auto-fit,minmax(44px,1fr)); }
@@ -4689,7 +4723,7 @@ html.vanta-keyboard-overlap .vanta-channel-feed-tools { display: none; }
 /* Existing chat content remains legible in light mode without modifying other routes. */
 html.light :is(.vanta-channel-header,.vanta-channel-post,.vanta-channel-info) :is([class~="text-white"],[class~="text-white/85"],[class~="text-[#f5f5f5]"],[class~="text-[#c8c8cc]"]) { color: var(--channel-text); }
 html.light :is(.vanta-channel-header,.vanta-channel-viewport,.vanta-channel-info) :is([class~="text-white/40"],[class~="text-white/45"],[class~="text-white/50"],[class~="text-white/55"],[class~="text-white/60"],[class~="text-white/65"],[class~="text-[#c8c8cc]"]) { color: var(--channel-muted); }
-html.light :is(.vanta-channel-screen,.vanta-channel-info) :is([class~="text-[#f2c75c]"],[class~="text-[#d6a83f]"]) { color: var(--channel-accent); }
+html.light :is(.vanta-channel-screen,.vanta-channel-info) :is([class~="text-theme-accent-light"],[class~="text-[#d6a83f]"]) { color: var(--channel-accent); }
 
 /* Channel management: grouped destinations and independent detail surfaces. */
 .vanta-channel-panel, .vanta-channel-settings .vanta-community-card {
@@ -4718,7 +4752,7 @@ html.vanta-native-global-edge .vanta-channel-settings {
 html.light .vanta-channel-settings :is([class~="text-white"],[class~="text-white/90"],[class~="text-white/85"],[class~="text-white/80"],[class~="text-[#f5f5f5]"]) { color: var(--channel-text); }
 html.light .vanta-channel-settings :is([class~="text-white/25"],[class~="text-white/30"],[class~="text-white/35"],[class~="text-white/40"],[class~="text-white/45"],[class~="text-white/50"],[class~="text-white/55"],[class~="text-white/60"],[class~="text-white/65"],[class~="text-white/70"]) { color: var(--channel-muted); }
 html.light .vanta-channel-settings :is([class~="bg-[#151517]"],[class~="bg-[#18212b]"],[class~="bg-[#101012]"]) { background: var(--channel-card); }
-html.light .vanta-channel-settings :is([class~="text-[#f2c75c]"],[class~="text-[#d6a83f]"]) { color: var(--channel-accent); }
+html.light .vanta-channel-settings :is([class~="text-theme-accent-light"],[class~="text-[#d6a83f]"]) { color: var(--channel-accent); }
 @media (max-height: 560px) {
   .vanta-channel-feed-tools .vanta-channel-identity { display: none; }
 }
@@ -4728,7 +4762,7 @@ html.light .vanta-channel-settings :is([class~="text-[#f2c75c]"],[class~="text-[
 
 /* Channel chrome inherits VANTA semantic tokens in both themes. */
 .vanta-channel-screen .vanta-channel-composer :is(textarea,[class~="bg-[#27313d]"],[class~="bg-[#354252]"]) { background: var(--surface-secondary); color: var(--text-primary); }
-:is(.vanta-channel-screen,.vanta-channel-info,.vanta-channel-settings) :is([class~="text-[#f2c75c]"],[class~="text-[#d6a83f]"]) { color: var(--active); }
+:is(.vanta-channel-screen,.vanta-channel-info,.vanta-channel-settings) :is([class~="text-theme-accent-light"],[class~="text-[#d6a83f]"]) { color: var(--active); }
 
 /* Direct attachment controls stay visible instead of hiding actions offscreen. */
 .vanta-direct-chat .vanta-direct-attachment-actions {
@@ -4861,7 +4895,7 @@ body:has(.chat-screen[data-chat-create-open="true"]) nav[aria-label="Mobile navi
 }
 .vanta-entity-create :is(input, textarea)::placeholder { color: rgba(255,255,255,.58); }
 .vanta-entity-create textarea { resize: none; }
-.vanta-entity-create select { min-width: 0; width: 100%; color: #f2c75c; }
+.vanta-entity-create select { min-width: 0; width: 100%; color: rgb(var(--theme-accent-light-rgb)); }
 .vanta-new-message input { font-size: 16px; }
 html.vanta-native-global-edge .vanta-entity-create > footer {
   padding-bottom: max(8px, var(--vanta-edge-safe-bottom, 0px)) !important;
@@ -4896,7 +4930,7 @@ html.vanta-native-android:not(.vanta-native-global-edge) .vanta-creation-viewpor
 
 /* Composer-only readable ink; brand button fills and published artwork stay unchanged. */
 .vanta-post-polish {
-  --vanta-composer-accent-ink: #dfbd55;
+  --vanta-composer-accent-ink: var(--vanta-gold-bright);
   --vanta-composer-danger-ink: #ff9b9b;
 }
 html.light .vanta-post-polish {
@@ -4929,3 +4963,14 @@ html.light .vanta-post-polish {
 .vanta-channel-link-small .vanta-link-thumbnail { flex: 0 0 72px; width: 72px; height: 72px; object-fit: cover; }
 .vanta-channel-link-small .vanta-link-copy { flex: 1; min-width: 0; }
 .vanta-channel-composer .vanta-channel-link-card { margin-top: 4px; }
+
+/* Legacy shades retain their exact Gold appearance and support utility opacity. */
+:root {
+  --theme-accent-base-rgb: 201 162 39;
+  --theme-accent-bright-rgb: 223 189 85;
+  --theme-accent-light-rgb: 242 199 92;
+  --theme-accent-dark-rgb: 164 130 32;
+  --theme-accent-deep-rgb: 157 125 30;
+  --theme-accent-soft-rgb: 229 195 90;
+  --theme-accent-warm-rgb: 216 180 75;
+}

@@ -112,7 +112,7 @@
   background: #151b22;
 }
 [data-vanta-page="go-live"] {
-  --broadcast-accent: #dfbd55;
+  --broadcast-accent: var(--vanta-gold-bright);
 }
 [data-vanta-page="go-live"] [aria-label="Go Live setup"] > div:last-child {
   border-color: rgba(255,255,255,.1);

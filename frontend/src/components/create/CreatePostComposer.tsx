@@ -11,7 +11,7 @@ import { GO_LIVE_ROUTE } from '@/lib/goLiveEntry';
 
 const quickActions = [
   { id: 'photo', icon: Image, label: 'Photo', color: 'from-emerald-400 to-green-500' },
-  { id: 'live', icon: Video, label: 'Live', color: 'from-[#f2c75c] to-[#d6a83f]' },
+  { id: 'live', icon: Video, label: 'Live', color: 'from-theme-accent-light to-[#d6a83f]' },
   { id: 'emoji', icon: Smile, label: 'Emoji', color: 'from-amber-400 to-orange-500' },
   { id: 'post', icon: FileText, label: 'Post', color: 'from-[#c8c8cc] to-[#a855f7]' },
 ];

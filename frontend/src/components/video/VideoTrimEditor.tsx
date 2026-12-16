@@ -620,7 +620,7 @@ export default function VideoTrimEditor({
               >
                 <div className="mt-4 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-4 text-left">
                   <div className="flex items-center gap-3">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#c9a227]/15 text-[#dfbd55]">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-theme-accent-base/15 text-theme-accent-bright">
                       <Scissors size={18} />
                     </span>
                     <div className="min-w-0 flex-1">
@@ -633,7 +633,7 @@ export default function VideoTrimEditor({
 
                   <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#c9a227] to-[#dfbd55]"
+                      className="h-full rounded-full bg-gradient-to-r from-theme-accent-base to-theme-accent-bright"
                       style={{ width: `${Math.min(100, Math.max(0, processingProgress))}%` }}
                     />
                   </div>

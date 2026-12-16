@@ -101,7 +101,7 @@ export default function StatusComposer({ onBack, onClose }: StatusComposerProps)
           <ArrowLeft size={18} />
         </button>
         <h2 className="flex items-center gap-2 text-base font-semibold">
-          <MessagesSquare size={16} className="text-[#c9a227]" />
+          <MessagesSquare size={16} className="text-theme-accent-base" />
           New Status
         </h2>
         <button
@@ -147,7 +147,7 @@ export default function StatusComposer({ onBack, onClose }: StatusComposerProps)
           <p
             className={cn(
               'text-sm font-semibold tabular-nums tracking-wide transition-colors',
-              counts.overChars ? 'text-[#ff9b9b]' : limitReached ? 'text-[#dfbd55]' : 'text-white/80'
+              counts.overChars ? 'text-[#ff9b9b]' : limitReached ? 'text-theme-accent-bright' : 'text-white/80'
             )}
           >
             {counts.chars} / {STATUS_MAX_CHARS} characters
@@ -169,7 +169,7 @@ export default function StatusComposer({ onBack, onClose }: StatusComposerProps)
           onClick={() => void publish()}
           disabled={!text.trim() || publishing || input.composing || !statusTextFits(text)}
           aria-label="Publish Status"
-          className="flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#c9a227] text-[15px] font-bold text-black transition hover:bg-[#dfbd55] active:scale-[0.99] disabled:opacity-30"
+          className="flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-theme-accent-base text-[15px] font-bold text-black transition hover:bg-theme-accent-bright active:scale-[0.99] disabled:opacity-30"
         >
           {publishing ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />}
           {publishing ? 'Publishing…' : 'Publish Status'}

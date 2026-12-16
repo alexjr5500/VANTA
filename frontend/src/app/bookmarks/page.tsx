@@ -159,7 +159,7 @@ export default function BookmarksPage() {
                 )}
                 
                 {/* Remove Button */}
-                <button aria-label="Remove bookmark" aria-pressed={true} onClick={(event) => { event.stopPropagation(); void removeBookmark(bookmark.id); }} className="absolute top-2 right-2 flex h-9 w-9 items-center justify-center rounded-lg bg-black/75 text-[#dfbd55]">
+                <button aria-label="Remove bookmark" aria-pressed={true} onClick={(event) => { event.stopPropagation(); void removeBookmark(bookmark.id); }} className="absolute top-2 right-2 flex h-9 w-9 items-center justify-center rounded-lg bg-black/75 text-theme-accent-bright">
                   <BookmarkIcon size={17} saved />
                 </button>
               </div>

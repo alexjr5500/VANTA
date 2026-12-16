@@ -136,9 +136,9 @@
 .profile-pill.primary {
   border-color: rgba(214, 168, 63, 0.55);
   background: rgba(201, 162, 39, 0.16);
-  color: #f2c75c;
+  color: rgb(var(--theme-accent-light-rgb));
 }
-.profile-pill.primary:hover { border-color: rgba(242, 199, 92, 0.78); background: rgba(201, 162, 39, 0.24); color: #f2c75c; }
+.profile-pill.primary:hover { border-color: rgba(242, 199, 92, 0.78); background: rgba(201, 162, 39, 0.24); color: rgb(var(--theme-accent-light-rgb)); }
 .profile-pill:disabled { cursor: wait; opacity: 0.6; }
 .profile-icon { width: 34px; flex: none; padding: 0; border-radius: 50%; }
 .profile-actions .share-action:hover,
@@ -181,7 +181,7 @@
 .profile-button.primary {
   border-color: rgba(214, 168, 63, 0.52);
   background: #18181a;
-  color: #f2c75c;
+  color: rgb(var(--theme-accent-light-rgb));
   box-shadow: inset 2px 0 0 #d6a83f;
 }
 .profile-button.primary:hover { border-color: rgba(242, 199, 92, 0.72); background: #202023; }
@@ -749,7 +749,7 @@
 html.light .profile-pill,
 html.light .profile-icon { color: #f5f5f5; }
 html.light .profile-pill.primary,
-html.light .profile-icon.primary { color: #f2c75c; }
+html.light .profile-icon.primary { color: rgb(var(--theme-accent-light-rgb)); }
 
 html.light .tile-metrics,
 html.light .tile-actions button,

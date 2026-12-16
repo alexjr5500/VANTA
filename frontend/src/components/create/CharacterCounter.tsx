@@ -34,7 +34,7 @@ export default function CharacterCounter({ current, max, className, id }: Charac
             cy="16"
             r="13"
             fill="none"
-            stroke={isOverLimit ? 'var(--vanta-composer-danger-ink, #ff9b9b)' : 'var(--vanta-composer-accent-ink, #c9a227)'}
+            stroke={isOverLimit ? 'var(--vanta-composer-danger-ink, #ff9b9b)' : 'var(--vanta-composer-accent-ink, var(--vanta-gold))'}
             strokeWidth="2.5"
             strokeLinecap="round"
             strokeDasharray={`${2 * Math.PI * 13}`}
@@ -51,7 +51,7 @@ export default function CharacterCounter({ current, max, className, id }: Charac
       <span
         className={cn(
           'text-[13px] font-semibold tabular-nums leading-5 transition-colors',
-          isOverLimit ? 'text-[var(--vanta-composer-danger-ink,#ff9b9b)]' : isNearLimit ? 'text-[var(--vanta-composer-accent-ink,#dfbd55)]' : 'text-[var(--text-secondary)]'
+          isOverLimit ? 'text-[var(--vanta-composer-danger-ink,#ff9b9b)]' : isNearLimit ? 'text-[var(--vanta-composer-accent-ink,var(--vanta-gold-bright))]' : 'text-[var(--text-secondary)]'
         )}
       >
         {current} / {max}<span className="sr-only"> characters, {status}</span>

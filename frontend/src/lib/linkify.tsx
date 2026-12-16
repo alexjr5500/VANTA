@@ -97,7 +97,7 @@ export function ValidatedMention({ username, children }: { username: string; chi
       }
     } finally { if (pending.current === controller) pending.current = null; }
   };
-  return createElement('button', { type: 'button', className: 'vanta-inline-tag', style: { color: '#dfbd55', WebkitTextFillColor: '#dfbd55', display: 'inline', padding: 0, border: 0, background: 'none', font: 'inherit' }, onClick: activate }, children);
+  return createElement('button', { type: 'button', className: 'vanta-inline-tag', style: { color: 'var(--vanta-gold-bright, #dfbd55)', WebkitTextFillColor: 'var(--vanta-gold-bright, #dfbd55)', display: 'inline', padding: 0, border: 0, background: 'none', font: 'inherit' }, onClick: activate }, children);
 }
 
 /** Split a plain text segment into React nodes, linking mentions and hashtags. */
@@ -131,7 +131,7 @@ function renderTextTokens(
       key: keyRef.current++,
       href,
       className: 'vanta-inline-tag',
-      style: { color: '#dfbd55', WebkitTextFillColor: '#dfbd55' },
+      style: { color: 'var(--vanta-gold-bright, #dfbd55)', WebkitTextFillColor: 'var(--vanta-gold-bright, #dfbd55)' },
       onClick: (event: ReactMouseEvent) => event.stopPropagation(),
     }, `${marker}${value}`));
     lastIndex = tokenStart + value.length + 1;
