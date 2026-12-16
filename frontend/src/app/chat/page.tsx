@@ -55,8 +55,8 @@ import { isSecureMediaContext, mapMediaError } from '@/lib/mediaPermissions';
 import { addDrafts, hasBusyDraft, readyDraftCount, removeDraft, type AttachmentDraft } from '@/lib/attachmentDrafts';
 import ChannelPostEditor from '@/components/messages/ChannelPostEditor';
 import ChannelLinkPreviewEditor, { ChannelLinkStrip } from '@/components/messages/ChannelLinkPreviewEditor';
-import { Maximize2, Minimize2 } from 'lucide-react';
-import { ChannelCaption, ChannelLinkCard, channelPreviewMode, type ChannelPreviewMode, renderTextWithLinks } from '@/lib/linkify';
+import { Maximize2, Minimize2, Link2 } from 'lucide-react';
+import { ChannelCaption, ChannelLinkCard, channelPreviewHref, channelPreviewMode, type ChannelPreviewMode, renderTextWithLinks } from '@/lib/linkify';
 import { MentionSuggestions, useMentionSuggestions } from '@/components/social/MentionSuggestions';
 import { MentionTextarea } from '@/components/social/MentionTextarea';
 import { extractQuoteRef } from '@/lib/quotePost';
@@ -4422,7 +4422,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     }}
                   />
                   </div>
-                  {activeConv.type === 'channel' && recordingState === 'idle' && (messageInput.trim() || attachmentDrafts.length>0) && <div className="flex justify-end px-1.5 pb-1.5"><button type="button" onClick={sendComposer} disabled={Boolean(chatPickingMediaId)||isUploadingAttachment||hasBusyDraft(attachmentDrafts)} className="vanta-channel-reference-send grid h-10 w-10 shrink-0 place-items-center rounded-full disabled:opacity-40" aria-label="Publish post"><Send size={19}/></button></div>}
+                  {activeConv.type === 'channel' && recordingState === 'idle' && (messageInput.trim() || attachmentDrafts.length>0) && <div className="flex items-center justify-end gap-1 px-1.5 pb-1.5">{channelPreview === 'off' && channelPreviewHref(messageInput) && <button type="button" onClick={()=>setChannelPreviewEditorOpen(true)} className="mr-auto grid h-9 w-9 place-items-center text-[var(--text-secondary)]" aria-label="Restore link preview"><Link2 size={18}/></button>}<button type="button" onClick={sendComposer} disabled={Boolean(chatPickingMediaId)||isUploadingAttachment||hasBusyDraft(attachmentDrafts)} className="vanta-channel-reference-send grid h-10 w-10 shrink-0 place-items-center rounded-full disabled:opacity-40" aria-label="Publish post"><Send size={19}/></button></div>}
                 </div>
                 {activeConv.type === 'direct' && (
                 <button onClick={() => { setComposerEmojiOpen(false); setShowAttachmentSheet(value => !value); }} disabled={isUploadingAttachment || hasBusyDraft(attachmentDrafts)} className="vanta-composer-attachment btn-icon h-10 w-10 shrink-0 rounded-full bg-white/[0.045] disabled:opacity-50" aria-label="Add attachment">{isUploadingAttachment ? <Loader2 size={17} className="animate-spin" /> : <Paperclip size={22} />}</button>
