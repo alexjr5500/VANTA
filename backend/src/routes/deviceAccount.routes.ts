@@ -68,16 +68,17 @@ function switchInput(req: AuthenticatedRequest) {
   const nonce = req.body?.nonce;
   if (typeof target !== 'string' || !target || target.length > 128 ||
       typeof nonce !== 'string' || !/^[a-f0-9]{64}$/.test(nonce)) throw new DeviceAccountError('UNAUTHORIZED');
-  return { target, nonce };
+  if (req.body?.logoutSource !== undefined && typeof req.body.logoutSource !== 'boolean') throw new DeviceAccountError('UNAUTHORIZED');
+  return { target, nonce, logoutSource: req.body?.logoutSource === true };
 }
 // Recovery is intentionally before ordinary authenticate: a committed switch
 // parks the old access session. The manager verifies signed source proof,
 // exact parked token, device secret, nonce, target and receipt expiry.
 router.post('/recover', handle(async (req, res) => {
-  const { target, nonce } = switchInput(req);
+  const { target, nonce, logoutSource } = switchInput(req);
   const source = candidateProof(req.get('authorization')?.replace(/^Bearer /, ''));
   if (!switchEnabled(source.userId, target)) { res.status(403).json({ code: 'ISOLATION_PENDING' }); return; }
-  res.json(await deviceAccountManager.recoverSwitch(secret(req), source, target, nonce));
+  res.json(await deviceAccountManager.recoverSwitch(secret(req), source, target, nonce, logoutSource));
 }));
 router.use(authenticate);
 
@@ -107,10 +108,15 @@ router.post('/remove', handle(async (req, res) => {
   await deviceAccountManager.remove(secret(req), proof(req), req.body.userId);
   res.json({ removed: true });
 }));
+router.post('/close-last', handle(async (req, res) => {
+  await deviceAccountManager.closeLast(secret(req), proof(req));
+  res.clearCookie(COOKIE, { httpOnly: true, secure: true, sameSite: 'strict', path: '/api/device-accounts' });
+  res.json({ closed: true });
+}));
 router.post('/switch', handle(async (req, res) => {
   const source = proof(req);
-  const { target, nonce } = switchInput(req);
+  const { target, nonce, logoutSource } = switchInput(req);
   if (!switchEnabled(source.userId, target)) { res.status(409).json({ code: 'ISOLATION_PENDING' }); return; }
-  res.json(await deviceAccountManager.switchTo(secret(req), source, target, nonce));
+  res.json(await deviceAccountManager.switchTo(secret(req), source, target, nonce, logoutSource));
 }));
 export default router;

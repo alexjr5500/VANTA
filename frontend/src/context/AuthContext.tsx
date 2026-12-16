@@ -3,8 +3,8 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { storage } from '@/lib/platformStorage';
-import { DEVICE_ACCOUNT_PREVIEW, DEVICE_ACCOUNT_SWITCH_PILOT } from '@/lib/deviceAccountApi';
-import { beginPilotSwitch, recoverPendingPilotSwitch, PENDING_DEVICE_SWITCH } from '@/lib/deviceSwitchPilot';
+import { DEVICE_ACCOUNT_PREVIEW, DEVICE_ACCOUNT_SWITCH_PILOT, deviceAccountsEligible, getExistingDeviceRoster, closeLastDeviceAccount, DeviceAccountApiError } from '@/lib/deviceAccountApi';
+import { beginPilotSwitch, recoverPendingPilotSwitch, PENDING_DEVICE_SWITCH, pilotPlatformReady } from '@/lib/deviceSwitchPilot';
 import { LoaderCircle } from 'lucide-react';
 import { consistentSession, sameSessionIdentity } from '@/lib/sessionSnapshot';
 import { authGetMe, authRefreshToken, authLogout } from '@/lib/authApi';
@@ -502,13 +502,47 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     loggingOut.current = true;
     signOutPending.current = true;
     setSigningOut(true);
-    // Hide the authenticated tree and open the login route immediately. Keep
-    // the old credential private until rotation and server cleanup finish.
-    router.replace('/login');
+    // Hide private content immediately. For a managed roster, choose the next
+    // account before navigating; never send a valid multi-account roster through
+    // ordinary logout, which would leave its active pointer stale.
     cancelAllRequests();
     disconnectAllSockets();
     invalidateCache();
     const generation = sessionGeneration.current;
+    let closeLast = false;
+    const sourceId = userRef.current?.id;
+    if (deviceAccountsEligible(userRef.current) && sourceId) {
+      try {
+        await refreshInFlightRef.current;
+        if (generation !== sessionGeneration.current) throw new Error('Account changed');
+        const activeToken = tokenRef.current;
+        if (!activeToken) throw new Error('Session unavailable');
+        const roster = await getExistingDeviceRoster(activeToken);
+        if (roster.activeId !== sourceId || generation !== sessionGeneration.current) throw new Error('Account changed');
+        const target = roster.accounts.find(account => account.id !== sourceId && roster.switchableIds?.includes(account.id));
+        if (target) {
+          if (!DEVICE_ACCOUNT_SWITCH_PILOT || !await pilotPlatformReady()) throw new Error('Switch unavailable');
+          await beginPilotSwitch(sourceId, target.id, () => {
+            sessionGeneration.current++;
+            cancelAllRequests(); disconnectAllSockets(); invalidateCache();
+            setSwitchingAccount(true); setCrossTabReloading(true);
+          }, true);
+          return; // Handoff owns navigation, recovery and push registration.
+        }
+        if (roster.accounts.some(account => account.id !== sourceId)) throw new Error('No eligible saved account');
+        closeLast = true;
+      } catch (failure) {
+        // Missing or already stale rosters cannot be handed over. A temporary
+        // failure on a live roster must not silently invalidate other accounts.
+        if (!(failure instanceof DeviceAccountApiError && ['NOT_INITIALIZED', 'ROSTER_STALE'].includes(failure.code ?? ''))) {
+          loggingOut.current = false; signOutPending.current = false; setSigningOut(false);
+          const message = 'Could not safely switch saved accounts. Check your connection and saved accounts, then try again.';
+          setError(message); window.alert(message);
+          return;
+        }
+      }
+    }
+    router.replace('/login');
     const fence = fencePush().then(() => true, () => false);
     try {
       // Let a rotation already in progress settle before revoking the latest token.
@@ -524,8 +558,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             await unsubscribeAndUnregister(activeToken);
           }
         } catch { console.warn('Push unregister temporarily unavailable'); }
-        try { await authLogout(activeToken); }
-        catch { console.warn('Logout API call failed'); }
+        try {
+          if (closeLast) await closeLastDeviceAccount(activeToken);
+          else await authLogout(activeToken);
+        } catch { console.warn('Logout API call failed'); }
       }
       if (generation !== sessionGeneration.current) return;
       const fenced = await fence;
@@ -704,7 +740,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         switchPilotAccount,
       }}
     >
-      {signingOut && pathname !== '/login' ? (
+      {signingOut && pathname !== '/login' && !switchingAccount ? (
         <div role="status" aria-live="polite" className="fixed inset-0 flex flex-col items-center justify-center gap-5 bg-[var(--background)] text-[var(--foreground)]">
           <div className="text-2xl font-semibold tracking-[0.24em]">VANTA</div>
           <LoaderCircle size={32} className="text-[var(--vanta-gold)] motion-safe:animate-spin" aria-hidden="true" />
