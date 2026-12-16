@@ -4,7 +4,7 @@ import { resolveDeviceAccountOrigin } from '@/lib/deviceAccountOrigin';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 const COOKIE = '__Secure-vanta-device-roster';
-const operations = new Set(['initialize', 'enroll', 'remove', 'switch', 'recover']);
+const operations = new Set(['initialize', 'enroll', 'remove', 'switch', 'recover', 'reconnect']);
 function reject(status: number) {
   return NextResponse.json({ error: 'Account operation unavailable.' }, { status, headers: { 'Cache-Control': 'private, no-store' } });
 }
@@ -40,7 +40,7 @@ async function forward(req: NextRequest, context: { params: Promise<{ operation?
     const result = new NextResponse(await response.text(), { status: response.status, headers: { 'content-type': 'application/json', 'cache-control': 'private, no-store' } });
     if (!response.ok && !(op === '' && response.status === 404)) console.warn('[device-accounts] upstream rejected', {operation:op || 'list',status:response.status,origin});
     const setCookie = response.headers.get('set-cookie');
-    if (op === 'initialize' && response.status === 201 && setCookie?.startsWith(COOKIE + '=')) result.headers.set('set-cookie', setCookie);
+    if ((op === 'initialize' || op === 'reconnect') && response.status === 201 && setCookie?.startsWith(COOKIE + '=')) result.headers.set('set-cookie', setCookie);
     return result;
   } catch { return reject(503); }
 }

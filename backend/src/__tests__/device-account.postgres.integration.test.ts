@@ -91,6 +91,34 @@ suite('two-account device roster PostgreSQL transaction and recovery', () => {
     expect(results.filter(r=>r.status==='fulfilled')).toHaveLength(1);
     expect(await mockDb.session.count({where:{deviceAccountParked:false}})).toBe(1);
   });
+  test('a fresh session with a stale cookie can start a new list but cannot inherit old accounts', async () => {
+    const {secret}=await deviceAccountManager.create(a);
+    await deviceAccountManager.enroll(secret,a,b);
+    const id='alice-new-session';
+    const accessToken=jwt.sign({type:'access',userId:a.userId,sessionId:id},accessSecret,{expiresIn:'15m'});
+    const refreshToken=jwt.sign({type:'refresh',userId:a.userId,sessionId:id},refreshSecret,{expiresIn:'7d'});
+    await pool.query('INSERT INTO "Session"(id,"userId",token,"refreshToken","expiresAt","refreshExpiresAt") VALUES ($1,$2,$3,$4,$5,$6)',[id,a.userId,accessToken,refreshToken,new Date(Date.now()+900000),new Date(Date.now()+86400000)]);
+    const fresh={userId:a.userId,sessionId:id,accessToken};
+    await expect(deviceAccountManager.list(secret,fresh)).rejects.toThrow('ROSTER_STALE');
+    const next=await deviceAccountManager.reconnect(fresh);
+    expect((await deviceAccountManager.list(next.secret,fresh)).accounts.map(x=>x.id)).toEqual(['alice']);
+    expect((await deviceAccountManager.list(secret,a)).accounts.map(x=>x.id)).toEqual(['alice','bob']);
+    await expect(deviceAccountManager.switchTo(next.secret,fresh,'bob',createDeviceRosterSecret())).rejects.toThrow('UNAUTHORIZED');
+  });
+  test('explicit reconnect by exact active session revokes only its parked memberships', async () => {
+    const {secret}=await deviceAccountManager.create(a);
+    await deviceAccountManager.enroll(secret,a,b);
+    const next=await deviceAccountManager.reconnect(a);
+    await expect(deviceAccountManager.list(secret,a)).rejects.toThrow('ROSTER_STALE');
+    expect((await deviceAccountManager.list(next.secret,a)).accounts.map(x=>x.id)).toEqual(['alice']);
+    expect(await mockDb.session.findUnique({where:{id:b.sessionId}})).toBeNull();
+  });
+  test('reports an ineligible candidate without weakening privileged account policy', async () => {
+    const {secret}=await deviceAccountManager.create(a);
+    await pool.query('UPDATE "User" SET role=$1 WHERE id=$2',['ADMIN',b.userId]);
+    await expect(deviceAccountManager.enroll(secret,a,b)).rejects.toThrow('CANDIDATE_INELIGIBLE');
+    expect((await deviceAccountManager.list(secret,a)).accounts.map(x=>x.id)).toEqual(['alice']);
+  });
   test('refuses recovery after the issued pair has changed', async () => {
     const {secret}=await deviceAccountManager.create(a);
     await deviceAccountManager.enroll(secret,a,b);

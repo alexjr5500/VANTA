@@ -5,7 +5,7 @@ export const MAX_DEVICE_ACCOUNTS = 5;
 export const DEVICE_ROSTER_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 
 export class DeviceAccountError extends Error {
-  constructor(public readonly code: 'UNAUTHORIZED' | 'REAUTHENTICATE' | 'LIMIT' | 'DUPLICATE' | 'CONFLICT') {
+  constructor(public readonly code: 'UNAUTHORIZED' | 'REAUTHENTICATE' | 'LIMIT' | 'DUPLICATE' | 'CONFLICT' | 'ROSTER_STALE' | 'CANDIDATE_INELIGIBLE') {
     super(code);
     this.name = 'DeviceAccountError';
   }

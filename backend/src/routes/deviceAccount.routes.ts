@@ -47,6 +47,7 @@ function handle(handler: (req: AuthenticatedRequest, res: Response) => Promise<v
     catch (error) {
       if (error instanceof DeviceAccountError) {
         const status = error.code === 'UNAUTHORIZED' ? 403 : 409;
+        console.warn('[device-accounts] operation rejected', { method: req.method, operation: req.path, code: error.code });
         res.status(status).json({ code: error.code, error: 'Account operation unavailable. Sign in again or retry.' });
       } else if (typeof error === 'object' && error && 'code' in error && ['P2034', 'P2002'].includes(String(error.code))) {
         res.status(409).json({ code: 'CONFLICT', error: 'Account operation conflicted. Retry.' });
@@ -89,6 +90,11 @@ router.get('/', handle(async (req, res) => {
 router.post('/initialize', handle(async (req, res) => {
   if (req.cookies?.[COOKIE]) { res.status(409).json({ code: 'ALREADY_INITIALIZED' }); return; }
   const result = await deviceAccountManager.create(proof(req));
+  res.cookie(COOKIE, result.secret, { httpOnly: true, secure: true, sameSite: 'strict', path: '/api/device-accounts', expires: result.expiresAt });
+  res.status(201).json({ initialized: true });
+}));
+router.post('/reconnect', handle(async (req, res) => {
+  const result = await deviceAccountManager.reconnect(proof(req));
   res.cookie(COOKIE, result.secret, { httpOnly: true, secure: true, sameSite: 'strict', path: '/api/device-accounts', expires: result.expiresAt });
   res.status(201).json({ initialized: true });
 }));
