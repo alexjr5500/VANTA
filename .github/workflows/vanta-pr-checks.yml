@@ -234,7 +234,7 @@ jobs:
 
   durable-queue-postgres:
     name: Durable queue PostgreSQL integration and concurrency
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16
@@ -334,7 +334,7 @@ jobs:
 
   redis-cache:
     name: Redis cache adapter integration
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16
@@ -406,7 +406,7 @@ jobs:
 
   database-streaming-replication:
     name: Disposable PostgreSQL streaming replica and fenced failover
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -421,7 +421,7 @@ jobs:
 
   database-backup-restore:
     name: Disposable VANTA schema backup and media restore
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -446,7 +446,7 @@ jobs:
 
   backup-runtime-lock:
     name: Backup runtime dependency lock and image
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -469,7 +469,7 @@ jobs:
 
   backup-maintenance-volume-rehearsal:
     name: Disposable backup maintenance and volume rollback rehearsal
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -483,7 +483,7 @@ jobs:
 
   production-api-image:
     name: Production API image build and runtime contract
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
