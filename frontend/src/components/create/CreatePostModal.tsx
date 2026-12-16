@@ -335,7 +335,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                 <motion.button type="button" onClick={handleSubmit} disabled={!canSubmit || isSubmitting || showGallery || editingMedia}
                   whileTap={{ scale: 0.96 }}
                   className={cn('flex min-h-[42px] items-center justify-center gap-1.5 rounded-full px-5 text-sm font-bold transition-colors',
-                    canSubmit && !isSubmitting ? 'bg-[#c9a227] text-[#090b0e] hover:bg-[#dfbd55]' : 'cursor-not-allowed bg-[var(--surface)] text-[var(--text-primary)] opacity-40')}
+                    canSubmit && !isSubmitting ? 'bg-theme-accent-base text-[#090b0e] hover:bg-theme-accent-bright' : 'cursor-not-allowed bg-[var(--surface)] text-[var(--text-primary)] opacity-40')}
                   aria-label={intentMeta.submitLabel}>
                   {isSubmitting ? <><Loader2 size={15} className="animate-spin" />Posting…</> : intentMeta.submitLabel}
                 </motion.button>
@@ -365,7 +365,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       aria-label="Who can reply to this post"
                       aria-haspopup="dialog"
                       aria-expanded={showReplyAudience}
-                      className="flex shrink-0 items-center gap-1.5 rounded-full border border-[#c9a227]/45 px-3 py-1.5 text-[13px] font-semibold text-[var(--vanta-composer-accent-ink)] transition hover:bg-[var(--surface)] disabled:opacity-40"
+                      className="flex shrink-0 items-center gap-1.5 rounded-full border border-theme-accent-base/45 px-3 py-1.5 text-[13px] font-semibold text-[var(--vanta-composer-accent-ink)] transition hover:bg-[var(--surface)] disabled:opacity-40"
                     >
                       <Globe2 size={13} /> {({ EVERYONE: 'Everyone', VERIFIED: 'Verified', FOLLOWING: 'Following', MENTIONED: 'Mentioned', EXTENDED: 'Follow network' } as const)[replyAudience]} <ChevronDown size={12} />
                     </button>
@@ -439,7 +439,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       onClick={() => { setStoryKind('media'); uploaderRef.current?.openPicker('image'); }}
                       className={cn(
                         'flex min-w-0 flex-1 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition',
-                        storyKind === 'media' ? 'bg-[#d6a83f]/20 text-[#f2c75c]' : 'text-white/50 hover:text-white'
+                        storyKind === 'media' ? 'bg-[#d6a83f]/20 text-theme-accent-light' : 'text-white/50 hover:text-white'
                       )}
                     >
                       <ImageIcon size={14} />
@@ -452,7 +452,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       onClick={() => { setStoryKind('media'); uploaderRef.current?.openPicker('video'); }}
                       className={cn(
                         'flex min-w-0 flex-1 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition',
-                        storyKind === 'media' && media[0]?.type === 'video' ? 'bg-[#d6a83f]/20 text-[#f2c75c]' : 'text-white/50 hover:text-white'
+                        storyKind === 'media' && media[0]?.type === 'video' ? 'bg-[#d6a83f]/20 text-theme-accent-light' : 'text-white/50 hover:text-white'
                       )}
                     >
                       <Video size={14} />
@@ -465,7 +465,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       onClick={() => { setStoryKind('text'); setMedia([]); }}
                       className={cn(
                         'flex min-w-0 flex-1 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition',
-                        storyKind === 'text' ? 'bg-[#d6a83f]/20 text-[#f2c75c]' : 'text-white/50 hover:text-white'
+                        storyKind === 'text' ? 'bg-[#d6a83f]/20 text-theme-accent-light' : 'text-white/50 hover:text-white'
                       )}
                     >
                       <Type size={14} />

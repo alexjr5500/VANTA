@@ -165,9 +165,9 @@ const MobileMenu = memo(function MobileMenu({
             <div className="flex h-14 shrink-0 items-center justify-between px-4">
               <div className="flex items-center gap-2">
                   <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-secondary)]">
-                  <VantaLogo size={16} className="text-[#c9a227]" />
+                  <VantaLogo size={16} className="text-theme-accent-base" />
                 </div>
-                <span className="text-base font-semibold tracking-[.18em] text-[#c9a227]">VANTA</span>
+                <span className="text-base font-semibold tracking-[.18em] text-theme-accent-base">VANTA</span>
               </div>
               <button
                 type="button"
@@ -220,7 +220,7 @@ const MobileMenu = memo(function MobileMenu({
                       <span className="relative">
                         <Icon size={17} aria-hidden="true" className="text-[var(--active)]" />
                         {navBadgeFor(item.href) > 0 && (
-                          <span className="absolute -right-2 -top-2 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#c9a227] px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[var(--surface)]">
+                          <span className="absolute -right-2 -top-2 grid h-4 min-w-[16px] place-items-center rounded-full bg-theme-accent-base px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[var(--surface)]">
                             {navBadgeFor(item.href) > 99 ? '99+' : navBadgeFor(item.href)}
                           </span>
                         )}
@@ -627,7 +627,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               onClick={() => { router.push(notificationDestination(notificationToast) ?? '/notifications'); dismissLatestNotification(); }}
               className="vanta-edge-notification fixed right-4 top-4 z-[100] w-[min(360px,calc(100vw-2rem))] rounded-xl border border-white/10 bg-[#1F2630]/95 p-4 text-left shadow-2xl backdrop-blur-xl"
             >
-              <span className="flex items-start gap-3"><Bell className="mt-0.5 text-[#dfbd55]" size={18} /><span><strong className="block text-sm text-white">{notificationToast.title || 'New notification'}</strong><span className="mt-1 block text-xs text-white/60">{notificationToast.message}</span></span><X onClick={(event) => { event.stopPropagation(); dismissLatestNotification(); }} className="ml-auto text-white/40" size={15} /></span>
+              <span className="flex items-start gap-3"><Bell className="mt-0.5 text-theme-accent-bright" size={18} /><span><strong className="block text-sm text-white">{notificationToast.title || 'New notification'}</strong><span className="mt-1 block text-xs text-white/60">{notificationToast.message}</span></span><X onClick={(event) => { event.stopPropagation(); dismissLatestNotification(); }} className="ml-auto text-white/40" size={15} /></span>
             </motion.button>
           )}
         </AnimatePresence>
@@ -784,11 +784,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 const Icon = item.icon;
                 const active = item.href === '/chat' ? isChatPage : pathname === item.href || pathname?.startsWith(`${item.href}/`);
                 return (
-                  <Link key={item.href} href={item.href} {...(item.href === '/profile' && deviceAccountsEligible(user) ? accountHold : {})} tabIndex={hideBottomNav ? -1 : undefined} style={{ color: active ? '#c9a227' : undefined }} className={cn('flex min-h-12 flex-col items-center justify-center gap-1 text-[10px] transition', active ? '!text-[#c9a227]' : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]')} aria-current={active ? 'page' : undefined}>
+                  <Link key={item.href} href={item.href} {...(item.href === '/profile' && deviceAccountsEligible(user) ? accountHold : {})} tabIndex={hideBottomNav ? -1 : undefined} style={{ color: active ? '#c9a227' : undefined }} className={cn('flex min-h-12 flex-col items-center justify-center gap-1 text-[10px] transition', active ? '!text-theme-accent-base' : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]')} aria-current={active ? 'page' : undefined}>
                     <span className="relative inline-flex">
-                      <Icon size={item.href === '/chat' ? 22 : 20} strokeWidth={active ? 2.4 : 1.8} style={{ color: active ? '#c9a227' : undefined }} className={active ? '!text-[#c9a227]' : undefined} />
+                      <Icon size={item.href === '/chat' ? 22 : 20} strokeWidth={active ? 2.4 : 1.8} style={{ color: active ? '#c9a227' : undefined }} className={active ? '!text-theme-accent-base' : undefined} />
                       {item.href === '/chat' && chatUnread > 0 && (
-                        <span className="absolute -right-3 -top-2 grid h-4 min-w-4 place-items-center rounded-full bg-[#c9a227] px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[var(--nav-surface)]" aria-label={`${chatUnread} unread messages`}>
+                        <span className="absolute -right-3 -top-2 grid h-4 min-w-4 place-items-center rounded-full bg-theme-accent-base px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[var(--nav-surface)]" aria-label={`${chatUnread} unread messages`}>
                           {chatUnread > 99 ? '99+' : chatUnread}
                         </span>
                       )}
