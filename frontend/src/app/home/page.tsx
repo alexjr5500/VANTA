@@ -171,7 +171,7 @@ export default function HomePage() {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const downloadPost = async (target: Item) => { if (downloadingId) return; setDownloadingId(target.id); await downloadPostVideo(target, toast, p => { if (p === null) { setDownloadingId(null); setMoreFor(undefined); } }); };
   const { openPostModal, openStoryModal, openQuotePost } = useContentCreation();
-  const [tab, setTab] = useState<FeedTab>('latest');
+  const [tab, setTab] = useState<FeedTab>('forYou');
   const [sectionReady, setSectionReady] = useState(false);
   const skipRestoredFetch = useRef(false);
   const restoreTop = useRef<number | null>(null);
