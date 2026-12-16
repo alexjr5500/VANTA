@@ -14,7 +14,7 @@ export function ChannelLinkStrip({ text, mode, onOpen, onRemove }: { text: strin
     return () => window.clearTimeout(timer);
   }, [href]);
   if (!href || href !== settled) return null;
-  if (mode === 'off') return <button type="button" onClick={onOpen} className="flex min-h-8 items-center gap-2 px-3 text-xs text-[var(--text-secondary)]"><Link2 size={16}/> Restore link preview</button>;
+  if (mode === 'off') return null;
   return <div className="flex min-w-0 items-center gap-1 px-2 pt-2">
     <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-1 py-1" aria-label="Customize link preview">
       <Link2 size={24} className="shrink-0 text-[var(--vanta-gold-bright)]"/>
