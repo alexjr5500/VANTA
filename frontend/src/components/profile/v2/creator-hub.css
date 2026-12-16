@@ -1263,3 +1263,37 @@ html.vanta-native-global-edge .profile-page .profile-sticky-nav .profile-tabs {
 .profile-page .profile-post-feed article { padding-top: 10px; padding-bottom: 6px; }
 .profile-page .profile-empty { padding-inline: 22px; }
 .profile-page .profile-empty p { max-width: 280px; }
+
+
+/* Full-width cover artwork extends through the last profile metadata row.
+   Keep the original banner button and avatar geometry; fade only the artwork,
+   never the profile text, controls, or statistics. */
+.profile-page .profile-cover-region {
+  position: relative;
+  padding-bottom: 8px;
+  margin-bottom: -8px;
+}
+.profile-page .profile-cover-art {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-color: var(--profile-raised);
+  background-size: cover;
+  background-position: center 45%;
+  background-repeat: no-repeat;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 28%, rgba(0,0,0,.70) 48%, rgba(0,0,0,.25) 70%, rgba(0,0,0,.10) 88%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 28%, rgba(0,0,0,.70) 48%, rgba(0,0,0,.25) 70%, rgba(0,0,0,.10) 88%, transparent 100%);
+}
+.profile-page .profile-header .profile-cover-region > .profile-cover {
+  position: relative;
+  background: transparent;
+  border-radius: 0;
+  border: 0;
+}
+.profile-page .profile-header .profile-cover-region > .profile-cover::after {
+  content: none;
+}
+.profile-page .profile-cover-region > .profile-cover:focus-visible {
+  outline: 2px solid var(--profile-text);
+  outline-offset: -2px;
+}
