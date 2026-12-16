@@ -129,7 +129,7 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
               aria-label={option.label}
               aria-pressed={background === option.id}
               title={option.label}
-              className={cn('h-10 w-10 shrink-0 rounded-full border border-white/30 transition', background === option.id && 'ring-2 ring-[#dfbd55] ring-offset-2 ring-offset-transparent')}
+              className={cn('h-10 w-10 shrink-0 rounded-full border border-white/30 transition', background === option.id && 'ring-2 ring-theme-accent-bright ring-offset-2 ring-offset-transparent')}
               style={{ background: option.css }}
             />
           ))}
@@ -169,7 +169,7 @@ export default function TextStoryEditor({ onBack, onClose, onPublished, onPhoto,
               type="button"
               disabled={!canPublish}
               onClick={() => void handlePublish()}
-              className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#dfbd55] px-7 text-sm font-semibold text-[#101112] disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-theme-accent-bright px-7 text-sm font-semibold text-[#101112] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {publishing && <Loader2 size={16} className="animate-spin" />}
               {publishing ? 'Posting…' : 'Post status'}

@@ -689,7 +689,7 @@ useEffect(() => {
                 className={cn(
                   'relative block h-12 w-12 overflow-hidden rounded-lg',
                   item.id === activeId
-                    ? 'border-2 border-[#dfbd55] shadow-[0_0_12px_rgba(201,162,39,0.35)]'
+                    ? 'border-2 border-theme-accent-bright shadow-[0_0_12px_rgba(201,162,39,0.35)]'
                     : 'border border-white/[0.12] opacity-85 transition hover:border-white/25 hover:opacity-100'
                 )}
               >
@@ -705,7 +705,7 @@ useEffect(() => {
                   {index + 1}
                 </span>
                 {item.kind === 'video' && item.duration && item.duration > 0 && (
-                  <span className="absolute bottom-4 right-0.5 rounded bg-black/70 px-1 text-[8.5px] font-semibold tabular-nums text-[#dfbd55]">
+                  <span className="absolute bottom-4 right-0.5 rounded bg-black/70 px-1 text-[8.5px] font-semibold tabular-nums text-theme-accent-bright">
                     {formatVideoTime(item.duration)}
                   </span>
                 )}
@@ -730,7 +730,7 @@ useEffect(() => {
               'flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-dashed',
               items.length >= capacity
                 ? 'border-white/[0.07] bg-white/[0.01] text-white/25'
-                : 'border-[#c9a227]/45 bg-black/30 text-[#dfbd55] transition hover:border-[#c9a227] hover:bg-[#c9a227]/10 active:scale-95'
+                : 'border-theme-accent-base/45 bg-black/30 text-theme-accent-bright transition hover:border-theme-accent-base hover:bg-theme-accent-base/10 active:scale-95'
             )}
           >
             <Plus size={20} />
@@ -743,7 +743,7 @@ useEffect(() => {
           <div className="shrink-0 px-3 pb-1">
             <MentionSuggestions mention={captionMentions} className="mb-2 rounded-xl" />
             <div className="flex min-h-9 items-center gap-1.5 rounded-full border border-white/[0.06] bg-[var(--surface)] px-2.5 py-0.5">
-              <button type="button"  onClick={openGalleryPicker} aria-label="Add more media" className="shrink-0 text-[#dfbd55]"><ImageIcon size={18} /></button>
+              <button type="button"  onClick={openGalleryPicker} aria-label="Add more media" className="shrink-0 text-theme-accent-bright"><ImageIcon size={18} /></button>
               <MentionTextarea
                 nativeText
                 ref={captionRef}
@@ -772,7 +772,7 @@ useEffect(() => {
       )}
 
       {atQuota && (
-        <p role="alert" className="shrink-0 px-4 pb-1 text-center text-[11px] leading-4 text-[#dfbd55]">
+        <p role="alert" className="shrink-0 px-4 pb-1 text-center text-[11px] leading-4 text-theme-accent-bright">
           You&apos;ve reached today&apos;s Status publishing limit — verified creators go unlimited.
         </p>
       )}
@@ -788,7 +788,7 @@ useEffect(() => {
           <button type="button" onClick={publish}
             disabled={adding || Boolean(pickingRecentId) || items.length === 0 || atQuota || captionInput.composing || !statusTextFits(caption)}
             aria-label="Post Status"
-            className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black transition hover:bg-[#dfbd55] active:scale-95 disabled:opacity-35">
+            className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-theme-accent-base text-black transition hover:bg-theme-accent-bright active:scale-95 disabled:opacity-35">
             <Send size={21} fill="currentColor" />
           </button>
         </footer>

@@ -1189,7 +1189,7 @@
   }
 
   .vanta-floating-action:hover {
-    border-color: rgba(242, 199, 92, 0.66);
+    border-color: rgb(var(--theme-accent-light-rgb) / 0.66);
     background: #293442;
     box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
     transform: translateY(-1px);
@@ -1228,7 +1228,7 @@
   }
 
   .create-fab:hover {
-    border-color: rgba(242, 199, 92, 0.66);
+    border-color: rgb(var(--theme-accent-light-rgb) / 0.66);
     background: #293442;
     box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
     transform: translateY(-1px);
@@ -2684,7 +2684,7 @@ html[data-density="compact"] .space-y-1 > :not([hidden]) ~ :not([hidden]) { marg
     transform: scale(0.94);
   }
   .live-orb[data-active='true'] {
-    background: rgba(201, 162, 39, 0.22);
+    background: rgb(var(--theme-accent-base-rgb) / 0.22);
     border-color: var(--live-border-gold);
   }
 
@@ -2699,7 +2699,7 @@ html[data-density="compact"] .space-y-1 > :not([hidden]) ~ :not([hidden]) { marg
   }
   /* Host tiles get a quiet gold identity ring — no size distortion. */
   .live-stage-tile[data-host='true'] {
-    border-color: rgba(242, 199, 92, 0.34);
+    border-color: rgb(var(--theme-accent-light-rgb) / 0.34);
   }
   /* Speaking state (driven by REAL LiveKit audio levels): a soft breathing
      glow that never flashes. */
