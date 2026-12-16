@@ -25,6 +25,8 @@ const userSelect = {
 const includeSession = { user: { select: userSelect } } as const;
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 const RECOVERY_MS = 90_000;
+// Bind logout recovery to the exact revoked access token, not just its signed session ID.
+const logoutReceipt = (nonce: string, accessToken: string) => hashDeviceRosterSecret(tokenHash('logout:' + hashDeviceRosterSecret(nonce) + ':' + accessToken));
 const clearReceipt = { recoveryHash: null, recoverySourceSessionId: null, recoveryTargetTokenHash: null, recoveryExpiresAt: null } as const;
 
 function serial<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
@@ -150,8 +152,8 @@ export const deviceAccountManager = {
     });
   },
 
-  async switchTo(secret: string, source: DeviceSessionProof, targetUserId: string, recoveryNonce: string) {
-    const recoveryHash = hashDeviceRosterSecret(recoveryNonce);
+  async switchTo(secret: string, source: DeviceSessionProof, targetUserId: string, recoveryNonce: string, logoutSource = false) {
+    const recoveryHash = logoutSource ? logoutReceipt(recoveryNonce, source.accessToken) : hashDeviceRosterSecret(recoveryNonce);
     const result = await serial(async tx => {
       const now = new Date();
       const roster = await authorizedRoster(tx, secret, source, now);
@@ -192,6 +194,12 @@ export const deviceAccountManager = {
           recoveryTargetTokenHash: tokenHash(pair.accessToken), recoveryExpiresAt: new Date(now.getTime() + RECOVERY_MS) },
       });
       if (moved.count !== 1) throw new DeviceAccountError('CONFLICT');
+      if (logoutSource) {
+        // Move the active pointer BEFORE deleting the old session. Membership
+        // deletion cascades; every other parked session remains untouched.
+        const removed = await tx.session.deleteMany({ where: { id: source.sessionId, userId: source.userId, token: source.accessToken, deviceAccountParked: true } });
+        if (removed.count !== 1) throw new DeviceAccountError('CONFLICT');
+      }
       return { userId: target.userId, token: pair.accessToken, refreshToken: pair.refreshToken, expiresIn: pair.expiresIn };
     });
     disconnectRevokedSessions(source.userId, source.sessionId);
@@ -205,8 +213,8 @@ export const deviceAccountManager = {
    * normal authentication. The HTTP transport must remain disabled until the
    * client can durably stage the nonce before initiating the switch.
    */
-  async recoverSwitch(secret: string, source: DeviceSessionProof, targetUserId: string, nonce: string) {
-    const receiptHash = hashDeviceRosterSecret(nonce);
+  async recoverSwitch(secret: string, source: DeviceSessionProof, targetUserId: string, nonce: string, logoutSource = false) {
+    const receiptHash = logoutSource ? logoutReceipt(nonce, source.accessToken) : hashDeviceRosterSecret(nonce);
     let claims: unknown;
     try { claims = jwt.verify(source.accessToken, config.jwt.accessToken.secret()); }
     catch (error) {
@@ -224,14 +232,14 @@ export const deviceAccountManager = {
       if (!roster || roster.expiresAt <= now || roster.recoveryHash !== receiptHash ||
           roster.recoverySourceSessionId !== source.sessionId || !roster.recoveryExpiresAt ||
           roster.recoveryExpiresAt <= now) throw new DeviceAccountError('REAUTHENTICATE');
-      if (!roster.memberships.some(m => m.sessionId === source.sessionId && m.userId === source.userId) ||
+      if ((!logoutSource && !roster.memberships.some(m => m.sessionId === source.sessionId && m.userId === source.userId)) ||
           !roster.memberships.some(m => m.sessionId === roster.activeSessionId && m.userId === targetUserId)) {
         throw new DeviceAccountError('UNAUTHORIZED');
       }
       const old = await tx.session.findUnique({ where: { id: source.sessionId }, include: includeSession });
       const target = await tx.session.findUnique({ where: { id: roster.activeSessionId }, include: includeSession });
-      if (!old || !old.deviceAccountParked || old.userId !== source.userId || old.token !== source.accessToken ||
-          !isSwitchableSession(old, now) || !target || target.deviceAccountParked ||
+      if ((logoutSource ? old !== null : !old || !old.deviceAccountParked || old.userId !== source.userId || old.token !== source.accessToken || !isSwitchableSession(old, now)) ||
+          !target || target.deviceAccountParked ||
           target.userId !== targetUserId || !isSwitchableSession(target, now) ||
           target.expiresAt <= now || !target.refreshToken ||
           tokenHash(target.token) !== roster.recoveryTargetTokenHash) throw new DeviceAccountError('REAUTHENTICATE');
@@ -243,6 +251,17 @@ export const deviceAccountManager = {
       return { userId: target.userId, token: target.token, refreshToken: target.refreshToken,
         expiresIn: Math.floor((target.expiresAt.getTime() - now.getTime()) / 1000) };
     });
+  },
+
+  async closeLast(secret: string, source: DeviceSessionProof) {
+    await serial(async tx => {
+      const roster = await authorizedRoster(tx, secret, source, new Date());
+      if (roster.memberships.length !== 1) throw new DeviceAccountError('CONFLICT');
+      await tx.deviceAccountRoster.delete({ where: { id: roster.id } });
+      const removed = await tx.session.deleteMany({ where: { id: source.sessionId, userId: source.userId, token: source.accessToken, deviceAccountParked: false } });
+      if (removed.count !== 1) throw new DeviceAccountError('CONFLICT');
+    });
+    disconnectRevokedSessions(source.userId, source.sessionId);
   },
 
   async remove(secret: string, source: DeviceSessionProof, targetUserId: string) {
