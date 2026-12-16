@@ -6,13 +6,13 @@ import { accountSwitchDestination } from './accountSwitchDestination';
 export const PENDING_DEVICE_SWITCH = 'vanta_device_switch_pending';
 const TOKEN = 'vanta_token', REFRESH = 'vanta_refresh_token', USER = 'vanta_user';
 const LOCK = 'vanta-auth-token-refresh';
-type Pending = { sourceId: string; targetId: string; nonce: string };
+type Pending = { sourceId: string; targetId: string; nonce: string; logoutSource?: boolean };
 export function parsePendingSwitch(raw: string | null): Pending | null {
   if (!raw) return null;
   try {
     const p = JSON.parse(raw);
-    return typeof p.sourceId === 'string' && typeof p.targetId === 'string' && p.sourceId !== p.targetId &&
-      /^[a-f0-9]{64}$/.test(p.nonce) ? { sourceId: p.sourceId, targetId: p.targetId, nonce: p.nonce } : null;
+    return typeof p.sourceId === 'string' && typeof p.targetId === 'string' && p.sourceId !== p.targetId && (p.logoutSource === undefined || typeof p.logoutSource === 'boolean') &&
+      /^[a-f0-9]{64}$/.test(p.nonce) ? { sourceId: p.sourceId, targetId: p.targetId, nonce: p.nonce, ...(p.logoutSource ? { logoutSource: true } : {}) } : null;
   } catch { return null; }
 }
 export function canPilotSwitch(): boolean {
@@ -62,14 +62,14 @@ function persistPair(pair: SwitchPair, owner: AuthUser): void {
 async function commitPair(pair: SwitchPair, target: string): Promise<void> {
   persistPair(pair, await verifyPair(pair, target));
 }
-export async function beginPilotSwitch(sourceId: string, targetId: string, fence: () => void): Promise<void> {
+export async function beginPilotSwitch(sourceId: string, targetId: string, fence: () => void, logoutSource = false): Promise<void> {
   if (!sourceId || !targetId || sourceId === targetId || !await pilotPlatformReady()) throw new Error('Pilot platform or account unavailable');
   await navigator.locks.request(LOCK, async () => {
     if (localStorage.getItem(PENDING_DEVICE_SWITCH)) throw new Error('Switch already pending');
     const token = localStorage.getItem(TOKEN);
     if (!token || sessionIdentity(token,'access')?.userId !== sourceId || !await pilotPlatformReady()) throw new Error('Account changed');
     const destination = accountSwitchDestination(window.location.pathname);
-    const pending = { sourceId, targetId, nonce: nonce() };
+    const pending = { sourceId, targetId, nonce: nonce(), ...(logoutSource ? { logoutSource: true } : {}) };
     // Persist only transition metadata, never a second copy of credentials.
     localStorage.setItem(PENDING_DEVICE_SWITCH, JSON.stringify(pending));
     fence();
@@ -80,8 +80,8 @@ export async function beginPilotSwitch(sourceId: string, targetId: string, fence
       const fresh = native ? await native.prepareNativePushHandoff(token) : null;
       if (web) await web.prepareWebPushHandoff(token);
       let pair: SwitchPair;
-      try { pair = await switchDeviceAccount(token, targetId, pending.nonce); }
-      catch { pair = await recoverDeviceAccount(token, targetId, pending.nonce); }
+      try { pair = await switchDeviceAccount(token, targetId, pending.nonce, logoutSource); }
+      catch { pair = await recoverDeviceAccount(token, targetId, pending.nonce, logoutSource); }
       validatePair(pair, targetId);
       if (native && fresh) {
         // Registration and /me are independent authenticated network requests.
@@ -143,7 +143,7 @@ export async function recoverPendingPilotSwitch(): Promise<boolean> {
         await commitPair({ userId: pending.targetId, token, refreshToken: refresh, expiresIn: 0 }, pending.targetId);
       } else {
         if (owner !== pending.sourceId) throw new Error('Invalid recovery');
-        await commitPair(await recoverDeviceAccount(token, pending.targetId, pending.nonce), pending.targetId);
+        await commitPair(await recoverDeviceAccount(token, pending.targetId, pending.nonce, pending.logoutSource === true), pending.targetId);
       }
       if (native) {
         // Resume only if the completed rotation is proven by the persisted digest.
