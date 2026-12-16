@@ -26,7 +26,7 @@
 //    ("a@b.com") is left untouched.
 // ============================================================================
 
-import { createElement, Fragment, useEffect, useRef, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
+import { createElement, Fragment, useEffect, useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
@@ -56,6 +56,8 @@ export interface LinkifyOptions {
   hashtags?: boolean;
   /** Set false for tiny text-only surfaces or private/sensitive links. */
   richPreviews?: boolean;
+  /** Keep the complete typed URL as an inline link (channel captions). */
+  preserveUrlText?: boolean;
 }
 
 /** Normalise a detected URL token into a safe, openable href. */
@@ -192,11 +194,11 @@ export function renderTextWithLinks(text: string, linkClassName?: string, option
               event.preventDefault();window.location.assign(href);
             }
           },
-          className: [linkClassName, 'vanta-link-preview'].filter(Boolean).join(' '),
+          className: [linkClassName, options?.preserveUrlText ? 'vanta-inline-tag break-all' : 'vanta-link-preview'].filter(Boolean).join(' '),
           title: href,
           'aria-label': `Open link to ${linkPreviewLabel(href)}`,
         },
-        options?.richPreviews === false ? `↗ ${linkPreviewLabel(href)}` : createElement(LinkPreviewContent, { href, children: `↗ ${linkPreviewLabel(href)}` })
+        options?.preserveUrlText ? urlToken : options?.richPreviews === false ? `↗ ${linkPreviewLabel(href)}` : createElement(LinkPreviewContent, { href, children: `↗ ${linkPreviewLabel(href)}` })
       ),
     );
 
@@ -209,4 +211,31 @@ export function renderTextWithLinks(text: string, linkClassName?: string, option
   }
 
   return result;
+}
+
+/** First HTTP(S) URL in a channel caption; keep query strings intact. */
+export function channelPreviewHref(text: string): string | undefined {
+  for (const match of text.matchAll(new RegExp(URL_PATTERN.source, 'gi'))) {
+    try {
+      const href = safeUrlHref(match[0]);
+      const url = new URL(href);
+      if (['http:', 'https:'].includes(url.protocol) && url.hostname && !url.username && !url.password) return href;
+    } catch { /* Ignore incomplete URLs. */ }
+  }
+  return undefined;
+}
+
+/** Render a separate card instead of replacing the URL within the caption. */
+export function ChannelLinkCard({ text, draft = false }: { text: string; draft?: boolean }) {
+  const href = channelPreviewHref(text);
+  const [settled, setSettled] = useState<string>();
+  useEffect(() => {
+    if (!draft || !href) return;
+    const timer = window.setTimeout(() => setSettled(href), 600);
+    return () => window.clearTimeout(timer);
+  }, [draft, href]);
+  if (!href || (draft && settled !== href)) return null;
+  return <div className={draft ? 'mb-2 max-h-44 overflow-y-auto rounded-xl border border-[#d6a83f]/25 bg-[var(--surface-secondary)]' : 'w-full min-w-0 px-1 pb-1'}>
+    {draft ? <div className="p-1" aria-label="Draft link preview"><div className="px-2 pt-1 text-xs font-medium text-[var(--text-secondary)]">Link preview</div><LinkPreviewContent href={href} children={linkPreviewLabel(href)} /></div> : renderTextWithLinks(href, undefined, { hashtags: false, richPreviews: true })}
+  </div>;
 }
