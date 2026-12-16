@@ -72,12 +72,12 @@ export default function PropertyCard({ listing }: PropertyCardProps) {
           {isHomeVideo(cover) && <span className="absolute inset-0 flex items-center justify-center bg-black/25"><Play size={28} className="text-white" /></span>}
         </Link>
         <span className="absolute bottom-3 left-3 max-w-[calc(100%-4rem)] truncate rounded-full bg-black/65 px-3 py-1.5 text-[10px] font-semibold tracking-wide text-white backdrop-blur-sm">{type}</span>
-        <button type="button" onClick={() => void handleSave()} disabled={saving} className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full border border-white/15 bg-black/55 text-white shadow-lg backdrop-blur-md transition hover:bg-black/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c9a227] disabled:opacity-60" aria-label={saved ? 'Remove from saved homes' : 'Save this property'} aria-pressed={saved}>
+        <button type="button" onClick={() => void handleSave()} disabled={saving} className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full border border-white/15 bg-black/55 text-white shadow-lg backdrop-blur-md transition hover:bg-black/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-accent-base disabled:opacity-60" aria-label={saved ? 'Remove from saved homes' : 'Save this property'} aria-pressed={saved}>
           <BookmarkIcon size={17} saved={saved} />
         </button>
       </div>
       <div className="flex min-w-0 flex-1 flex-col px-0 pb-2 pt-3">
-        <Link href={'/homes/' + listing.id} className="block min-w-0 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#c9a227]">
+        <Link href={'/homes/' + listing.id} className="block min-w-0 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-theme-accent-base">
           <h3 className="line-clamp-2 min-h-[2.9em] break-words text-[13px] font-semibold leading-[1.45] text-white transition group-hover:text-[#e4c65d] sm:text-sm">{listing.title}</h3>
         </Link>
         <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[11px] leading-4 text-white/50 sm:text-xs"><MapPin size={13} className="shrink-0" /><span className="line-clamp-2 break-words">{homeLocationLine({area: listing.area, city: listing.city}, 'Location not specified')}</span></p>

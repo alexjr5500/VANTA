@@ -140,11 +140,11 @@ const statsCards = [
             value={search}
             onChange={(event) => { setSearch(event.target.value); setPage(1); }}
             placeholder="Search campaign or creator…"
-            className="w-full rounded-xl border border-white/[0.08] bg-[#0d0d0f] py-2 pl-9 pr-3 text-sm text-white outline-none focus:border-[#c9a227]/40"
+            className="w-full rounded-xl border border-white/[0.08] bg-[#0d0d0f] py-2 pl-9 pr-3 text-sm text-white outline-none focus:border-theme-accent-base/40"
           />
         </label>
         <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}
-          className="rounded-xl border border-white/[0.08] bg-[#0d0d0f] px-3 py-2 text-sm text-gray-300 outline-none focus:border-[#c9a227]/40">
+          className="rounded-xl border border-white/[0.08] bg-[#0d0d0f] px-3 py-2 text-sm text-gray-300 outline-none focus:border-theme-accent-base/40">
           <option value="">All statuses</option>
           <option value="ACTIVE">Active</option>
           <option value="PAUSED">Paused</option>
@@ -153,7 +153,7 @@ const statsCards = [
           <option value="ENDED">Ended</option>
         </select>
         <select value={typeFilter} onChange={(event) => { setTypeFilter(event.target.value); setPage(1); }}
-          className="rounded-xl border border-white/[0.08] bg-[#0d0d0f] px-3 py-2 text-sm text-gray-300 outline-none focus:border-[#c9a227]/40">
+          className="rounded-xl border border-white/[0.08] bg-[#0d0d0f] px-3 py-2 text-sm text-gray-300 outline-none focus:border-theme-accent-base/40">
           <option value="">All rewards</option>
           <option value="COINS">Coins</option>
           <option value="GIFT">Gift</option>

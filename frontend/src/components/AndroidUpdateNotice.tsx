@@ -41,7 +41,7 @@ export default function AndroidUpdateNotice() {
     setDismissed(value);
     try { localStorage.setItem(androidUpdateDismissKey, value); } catch { /* session-only dismissal */ }
   }
-  return <aside aria-label="VANTA app update" className="fixed left-3 right-3 top-[calc(3.5rem+var(--vanta-native-safe-top,env(safe-area-inset-top,0px)))] z-50 mx-auto max-w-md rounded-xl border border-[#c9a227]/50 bg-[var(--surface)] p-3 shadow-xl">
+  return <aside aria-label="VANTA app update" className="fixed left-3 right-3 top-[calc(3.5rem+var(--vanta-native-safe-top,env(safe-area-inset-top,0px)))] z-50 mx-auto max-w-md rounded-xl border border-theme-accent-base/50 bg-[var(--surface)] p-3 shadow-xl">
     <p role="status" className="text-sm font-semibold text-[var(--text-primary)]">VANTA app update available</p>
     <p className="mt-1 text-xs text-[var(--text-secondary)]">Version 0.1.{latest} is ready to download.</p>
     <div className="mt-3 flex flex-wrap gap-2">

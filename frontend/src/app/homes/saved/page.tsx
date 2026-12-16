@@ -94,7 +94,7 @@ export default function SavedHomesPage() {
         </button>
 
         <div className="mb-5">
-          <span className="text-sm font-bold uppercase tracking-wider text-[#c9a227]">VANTA Homes</span>
+          <span className="text-sm font-bold uppercase tracking-wider text-theme-accent-base">VANTA Homes</span>
           <h1 className="text-xl font-semibold text-white">Saved homes</h1>
           <p className="mt-1 text-sm text-white/50">Places you have bookmarked to revisit later.</p>
         </div>

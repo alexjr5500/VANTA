@@ -48,7 +48,7 @@ export default function StoryCard({
             type="button"
             aria-label={stories.length ? 'View your Status' : 'Add a Status'}
             onClick={stories.length ? onOpen : onCreate}
-            className="block rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#dfbd55]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0d0d0f]"
+            className="block rounded-full outline-none focus-visible:ring-2 focus-visible:ring-theme-accent-bright/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0d0d0f]"
           >
             <StoryCircle
               src={user.avatar}
@@ -71,7 +71,7 @@ export default function StoryCard({
               type="button"
               aria-label="Add a Status or Story"
               onClick={onCreate}
-              className={cn('absolute grid place-items-center rounded-full border-2 border-[#0d0d0f] bg-[#c9a227] text-black transition-all duration-300 active:scale-90', collapsed ? '-bottom-0.5 -right-0.5 h-5 w-5' : compact ? '-bottom-0.5 -right-0.5 h-6 w-6' : '-bottom-1 -right-1 h-[26px] w-[26px]')}
+              className={cn('absolute grid place-items-center rounded-full border-2 border-[#0d0d0f] bg-theme-accent-base text-black transition-all duration-300 active:scale-90', collapsed ? '-bottom-0.5 -right-0.5 h-5 w-5' : compact ? '-bottom-0.5 -right-0.5 h-6 w-6' : '-bottom-1 -right-1 h-[26px] w-[26px]')}
             >
               <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg>
             </button>
@@ -94,7 +94,7 @@ export default function StoryCard({
       type="button"
       aria-label={`${user.username || 'User'} — ${stories.length} active story${stories.length === 1 ? '' : 's'}${hasUnviewed ? ', unseen' : ''}`}
       onClick={onOpen}
-      className={cn("group flex shrink-0 flex-col items-center outline-none transition-all duration-300 ease-out focus-visible:ring-2 focus-visible:ring-[#dfbd55]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0d0d0f]", collapsed ? "w-[48px] gap-0" : "w-[78px] gap-1.5")}
+      className={cn("group flex shrink-0 flex-col items-center outline-none transition-all duration-300 ease-out focus-visible:ring-2 focus-visible:ring-theme-accent-bright/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0d0d0f]", collapsed ? "w-[48px] gap-0" : "w-[78px] gap-1.5")}
     >
       <span className={cn('relative block rounded-full transition-all duration-300', collapsed ? 'h-11 w-11' : compact ? 'h-[52px] w-[52px]' : 'h-[66px] w-[66px]')}>
         <StoryCircle

@@ -96,7 +96,7 @@ export default function MonetizationPage() {
       label: 'VANTA Coins',
       desc: 'The platform currency behind gifts, rewards and transfers.',
       value: `${Number(stats?.coins || 0).toLocaleString()} coins`,
-      tile: 'bg-[#c9a227]/15 text-[#d9a83f]',
+      tile: 'bg-theme-accent-base/15 text-[#d9a83f]',
       href: '/balance',
       cta: 'View balance',
     },
