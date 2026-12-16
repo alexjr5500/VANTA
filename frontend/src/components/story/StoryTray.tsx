@@ -190,9 +190,10 @@ export default function StoryTray({
           ) : (
             <div className="flex min-w-0 flex-1 items-center gap-1"
               onMouseEnter={() => { if (stacked && window.matchMedia('(hover: hover) and (pointer: fine)').matches) setGroupHovered(true); }}
-              onMouseLeave={() => setGroupHovered(false)}>
+              onMouseLeave={() => setGroupHovered(false)}
+              onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setGroupHovered(false); }}>
               {stacked && (
-                <button type="button" aria-label={groupExpanded ? 'Collapse status group' : 'Expand status group'}
+                <button type="button" aria-label={groupExpanded ? 'Collapse status group' : groupHovered ? 'Keep status group expanded' : 'Expand status group'}
                   aria-expanded={showGroup} onClick={() => { setGroupExpanded(value => !value); setGroupHovered(false); }}
                   className="group flex min-h-11 shrink-0 items-center gap-2 rounded-full px-1 text-xs text-[var(--text-secondary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]">
                   {!showGroup && <span aria-hidden="true" className="flex -space-x-3 motion-safe:transition-all">
@@ -206,7 +207,7 @@ export default function StoryTray({
                   {showGroup ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
                 </button>
               )}
-              {showGroup && <div className={cn('flex min-w-0 flex-1 gap-1.5 overflow-x-auto scrollbar-hide', stacked && 'vanta-content-reveal')}>
+              {showGroup && <div className={cn('flex min-w-0 flex-1 gap-1.5 overflow-x-auto scrollbar-hide', stacked && 'vanta-content-reveal')} onFocusCapture={() => { if (stacked) setGroupExpanded(true); }}>
               {otherGroups.map(group => {
               const opener = group.hasUnviewed
                 ? (group.stories.find(item => !item.viewed) || group.stories[0])
