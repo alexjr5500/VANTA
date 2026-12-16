@@ -54,6 +54,8 @@ import { hasVisibleReadReceipt, outgoingReceiptState, shouldRefreshReadReceipts 
 import { isSecureMediaContext, mapMediaError } from '@/lib/mediaPermissions';
 import { addDrafts, hasBusyDraft, readyDraftCount, removeDraft, type AttachmentDraft } from '@/lib/attachmentDrafts';
 import ChannelPostEditor from '@/components/messages/ChannelPostEditor';
+import ChannelLinkPreviewEditor, { ChannelLinkStrip } from '@/components/messages/ChannelLinkPreviewEditor';
+import { Maximize2, Minimize2 } from 'lucide-react';
 import { ChannelCaption, ChannelLinkCard, channelPreviewMode, type ChannelPreviewMode, renderTextWithLinks } from '@/lib/linkify';
 import { MentionSuggestions, useMentionSuggestions } from '@/components/social/MentionSuggestions';
 import { MentionTextarea } from '@/components/social/MentionTextarea';
@@ -693,11 +695,12 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   // the OS picker remains the fallback outside the VANTA Android app.
   const [showAttachmentSheet, setShowAttachmentSheet] = useState(false);
   const [channelEditorOpen, setChannelEditorOpen] = useState(false);
+  const [channelPreviewEditorOpen, setChannelPreviewEditorOpen] = useState(false);
   const [channelGalleryExpanded, setChannelGalleryExpanded] = useState(false);
   const [channelPreview, setChannelPreview] = useState<ChannelPreviewMode>('below-large');
   const [channelSelectedMedia, setChannelSelectedMedia] = useState<Record<string, string>>({});
   const channelPickLock = useRef(false);
-  useEffect(() => { setChannelEditorOpen(false); setChannelGalleryExpanded(false); setChannelPreview('below-large'); setChannelSelectedMedia({}); }, [activeConversation, user?.id]);
+  useEffect(() => { setChannelEditorOpen(false); setChannelPreviewEditorOpen(false); setChannelGalleryExpanded(false); setChannelPreview('below-large'); setChannelSelectedMedia({}); }, [activeConversation, user?.id]);
   useEffect(() => { if (!showAttachmentSheet) setChannelGalleryExpanded(false); }, [showAttachmentSheet]);
   const [recentChatMedia, setRecentChatMedia] = useState<NativeRecentMedia[]>([]);
   const [chatGalleryStatus, setChatGalleryStatus] = useState<NativeGalleryStatus>('unavailable');
@@ -1811,8 +1814,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     const onNativeBack = (event: Event) => {
       if (event.defaultPrevented) return;
       const handled = (close: () => void) => { event.preventDefault(); close(); };
-      if (channelEditorOpen) return handled(() => setChannelEditorOpen(false));
+      if (channelPreviewEditorOpen) return handled(() => setChannelPreviewEditorOpen(false));
       if (showAttachmentSheet) return handled(() => setShowAttachmentSheet(false));
+      if (channelEditorOpen) return handled(() => setChannelEditorOpen(false));
       if (composerEmojiOpen) return handled(() => setComposerEmojiOpen(false));
       if (callMenuOpen) return handled(() => setCallMenuOpen(false));
       if (directMenuOpen) return handled(() => setDirectMenuOpen(false));
@@ -1839,7 +1843,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     // closeMessageSelection is intentionally called via the latest render;
     // the effect re-registers when transient chat state changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [channelEditorOpen, showAttachmentSheet, composerEmojiOpen, callMenuOpen, directMenuOpen,
+  }, [channelPreviewEditorOpen, channelEditorOpen, showAttachmentSheet, composerEmojiOpen, callMenuOpen, directMenuOpen,
       messageSearchOpen, closeMessageSearch, contactPickerOpen, deleteConfirmMessage, deleteSelectedConfirmOpen,
       leaveDialog, createModalOpen, newMessageOpen, createStep, createType, photoCrop, pollDraft, selectedMessageIds.size, mediaViewer,
       detailsOpen, editEntityOpen, memberBrowserOpen, activeConversation, searchParams, closeChatSubview, handleCloseConversation]);
@@ -2601,6 +2605,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const sendComposer = () => {
     if (blockSuspendedAction()) return;
     if (!activeConversation || (!messageInput.trim() && !attachmentDrafts.length)) return;
+    if (activeConv?.type === 'channel') {
+      if (channelPickLock.current || isUploadingAttachment || hasBusyDraft(attachmentDrafts) || (editingMessage && attachmentDrafts.length)) return;
+      setShowAttachmentSheet(false); setChannelEditorOpen(false); setChannelPreviewEditorOpen(false);
+    }
     const hasReadyOrFailed = attachmentDrafts.some(item => item.status === 'ready' || item.status === 'failed');
     if (hasReadyOrFailed) {
       if (editingMessage) return;
@@ -4170,7 +4178,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   )}
                 </div>
               )}
-              {attachmentDrafts.length > 0 && (
+              {attachmentDrafts.length > 0 && !(activeConv.type === 'channel' && showAttachmentSheet) && (
                 <div className="vanta-direct-draft-strip mb-2 rounded-lg border border-white/[0.1] bg-[#101010] p-2">
                   {(() => {
                     const mediaDrafts = attachmentDrafts.filter(d => d.fileType === 'IMAGE' || d.fileType === 'VIDEO');
@@ -4220,11 +4228,12 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               {showAttachmentSheet && (
                 <>
                   <button type="button" aria-label="Close attachment picker" onClick={() => setShowAttachmentSheet(false)} className="fixed inset-0 z-[60] bg-black/60" />
-                  <section role="dialog" aria-modal="true" aria-label="Choose an attachment" className={cn("vanta-chat-attachment-sheet fixed inset-x-0 bottom-0 z-[70] flex max-h-[var(--chat-viewport-height,100dvh)] flex-col overflow-hidden bg-[var(--surface)]", activeConv.type === 'channel' && channelGalleryExpanded ? 'h-[var(--chat-viewport-height,100dvh)] pt-[env(safe-area-inset-top)]' : 'h-[min(68dvh,640px)] rounded-t-[26px] shadow-[0_-16px_60px_rgba(0,0,0,0.55)]')}>
-                    <div className="flex h-10 shrink-0 items-center justify-center">
-                      <span className="h-1.5 w-14 rounded-full bg-white/20" aria-hidden="true" />
-                    </div>
-                    {activeConv.type === 'channel' && <header className="flex items-center justify-between gap-2 px-3 pb-2 text-sm text-[var(--text-primary)]"><button type="button" onClick={()=>setChannelGalleryExpanded(v=>!v)} className="min-h-10 px-2 text-[#d6a83f]">{channelGalleryExpanded?'Collapse':'Expand gallery'}</button><span>{attachmentDrafts.length} selected</span><button type="button" onClick={()=>setShowAttachmentSheet(false)} className="min-h-10 rounded-full bg-[#d6a83f] px-4 font-semibold text-[#171b20]">Done</button></header>}
+                  <section role="dialog" aria-modal="true" aria-label="Choose an attachment" className={cn("vanta-chat-attachment-sheet fixed inset-x-0 bottom-0 flex", activeConv.type === 'channel' ? 'z-[105] vanta-channel-reference-gallery' : 'z-[70]', " max-h-[var(--chat-viewport-height,100dvh)] flex-col overflow-hidden bg-[var(--surface)]", activeConv.type === 'channel' && channelGalleryExpanded ? 'h-[var(--chat-viewport-height,100dvh)] pt-[env(safe-area-inset-top)]' : 'h-[min(68dvh,640px)] rounded-t-[26px] shadow-[0_-16px_60px_rgba(0,0,0,0.55)]')}>
+                    {activeConv.type === 'channel' ? <header className="flex shrink-0 items-center justify-between gap-2 px-2 py-1 text-[var(--text-primary)]">
+                      <button type="button" onClick={()=>setShowAttachmentSheet(false)} className="grid h-11 w-11 place-items-center" aria-label="Back to composer"><ArrowLeft size={21}/></button>
+                      <button type="button" onClick={()=>setChannelGalleryExpanded(v=>!v)} className="flex min-h-11 items-center gap-1 font-semibold">{attachmentDrafts.length?attachmentDrafts.length+' selected':'Gallery'}<ChevronDown size={14}/></button>
+                      <button type="button" onClick={()=>setChannelGalleryExpanded(v=>!v)} className="grid h-11 w-11 place-items-center" aria-label={channelGalleryExpanded?'Collapse gallery':'Expand gallery'}>{channelGalleryExpanded?<Minimize2 size={18}/>:<Maximize2 size={18}/>}</button>
+                    </header> : <div className="flex h-10 shrink-0 items-center justify-center"><span className="h-1.5 w-14 rounded-full bg-white/20" aria-hidden="true" /></div>}
                     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                       <div className="grid grid-cols-3 gap-[3px]" aria-label="Recent device photos and videos">
                         <button type="button" onClick={openCamera} disabled={isUploadingAttachment || hasBusyDraft(attachmentDrafts)} aria-label="Open camera" className="relative flex aspect-[3/4] items-start justify-end bg-[#0e141b] p-3 text-white disabled:opacity-50">
@@ -4235,7 +4244,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img src={item.thumbnailUrl} alt="" loading={index < 8 ? "eager" : "lazy"} decoding="async" className="h-full w-full object-cover" />
                             {item.mimeType.startsWith('video/') && <span className="absolute bottom-2 left-2 flex items-center gap-1 rounded bg-black/65 px-1.5 py-0.5 text-xs text-white"><Play size={12} fill="currentColor" /> Video</span>}
-                            {activeConv.type === 'channel' && <span className={cn("absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full border-2 border-white text-xs font-bold", attachmentDrafts.some(d=>d.id===channelSelectedMedia[item.id]) ? 'bg-[#d6a83f] text-[#171b20]' : 'bg-black/40')}>{attachmentDrafts.some(d=>d.id===channelSelectedMedia[item.id]) ? <Check size={16}/> : ''}</span>}
+                            {activeConv.type === 'channel' && <span className={cn("absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full border-2 border-white text-xs font-bold", attachmentDrafts.some(d=>d.id===channelSelectedMedia[item.id]) ? 'bg-[#d6a83f] text-[#171b20]' : 'bg-black/40')}>{attachmentDrafts.some(d=>d.id===channelSelectedMedia[item.id]) ? attachmentDrafts.findIndex(d=>d.id===channelSelectedMedia[item.id])+1 : ''}</span>}
                             {chatPickingMediaId === item.id && <Loader2 className="absolute right-3 top-3 animate-spin text-white" size={22} />}
                           </button>
                         ))}
@@ -4248,7 +4257,11 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                         <button type="button" onClick={() => { setShowAttachmentSheet(false); window.requestAnimationFrame(() => attachmentInputRef.current?.click()); }} className="m-4 rounded-xl bg-white/10 px-4 py-3 text-sm text-white">Browse device photos and videos</button>
                       )}
                     </div>
-                    <nav aria-label="Attachment options" className={cn("vanta-chat-attachment-tabs flex shrink-0 gap-1.5 overflow-x-auto border-t border-white/10 bg-[#1d2b38] px-3 pt-2 pb-[env(safe-area-inset-bottom,0px)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", activeConv.type === "direct" && "vanta-direct-attachment-actions")}>
+                    {activeConv.type === 'channel' && attachmentDrafts.length > 0 ? <div className="vanta-channel-gallery-caption shrink-0 px-2 pb-[max(6px,env(safe-area-inset-bottom))] pt-2">
+                      <div className="flex items-end gap-2 rounded-2xl bg-[var(--surface-secondary)] px-2 py-1">
+                        <textarea rows={1} value={messageInput} onChange={e=>{if(blockSuspendedAction())return;setMessageInput(e.target.value);e.currentTarget.style.height='auto';e.currentTarget.style.height=Math.min(e.currentTarget.scrollHeight,112)+'px';}} placeholder="Add a caption…" aria-label="Add a caption" className="max-h-28 min-h-11 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-3 text-sm outline-none"/>
+                        <button type="button" disabled={Boolean(chatPickingMediaId)||isUploadingAttachment||hasBusyDraft(attachmentDrafts)||Boolean(editingMessage)} onClick={sendComposer} className="vanta-channel-reference-send relative grid h-11 w-11 shrink-0 place-items-center rounded-full disabled:opacity-40" aria-label="Publish selected media"><Send size={20}/><span className="absolute -left-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full border border-[var(--surface)] bg-[var(--vanta-gold-bright)] px-1 text-[10px] text-[#171b20]">{attachmentDrafts.length}</span></button>
+                      </div></div> : <nav aria-label="Attachment options" className={cn("vanta-chat-attachment-tabs flex shrink-0 gap-1.5 overflow-x-auto border-t border-white/10 bg-[#1d2b38] px-3 pt-2 pb-[env(safe-area-inset-bottom,0px)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", activeConv.type === "direct" && "vanta-direct-attachment-actions")}>
                       <button type="button" onClick={() => { setShowAttachmentSheet(false); window.requestAnimationFrame(() => attachmentInputRef.current?.click()); }} className="flex min-w-[80px] shrink-0 flex-col items-center gap-1 rounded-2xl bg-[#254666] px-3 py-2 text-xs font-semibold text-[#51b7ff]"><ImageIcon size={24}/>Gallery</button>
                       <button type="button" onClick={() => { setShowAttachmentSheet(false); window.requestAnimationFrame(() => fileInputRef.current?.click()); }} className="flex min-w-[70px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white"><FileText size={24}/>File</button>
                       <button type="button" onClick={() => { setShowAttachmentSheet(false); openWallet(); }} disabled={specialSending} className="flex min-w-[70px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white disabled:opacity-40"><WalletIcon size={24}/>Money</button>
@@ -4256,7 +4269,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       <button type="button" onClick={() => { setShowAttachmentSheet(false); setPollDraft({ question: '', options: ['', ''], allowMultiple: false, imageFile: null }); }} disabled={specialSending || pollSubmitting} className="flex min-w-[75px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white disabled:opacity-40"><BarChart3 size={24}/>Poll</button>
                       <button type="button" onClick={() => { setShowAttachmentSheet(false); setContactPickerOpen(true); }} disabled={specialSending} className="flex min-w-[80px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white disabled:opacity-40"><User size={24}/>Contact</button>
                       <button type="button" onClick={() => { setShowAttachmentSheet(false); musicInputRef.current?.click(); }} disabled={specialSending} className="flex min-w-[70px] shrink-0 flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs text-white disabled:opacity-40"><Music2 size={24}/>Music</button>
-                    </nav>
+                    </nav>}
                   </section>
                 </>
               )}
@@ -4336,7 +4349,6 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   </section>
                 </>
               )}
-              {activeConv.type === 'channel' && recordingState === 'idle' && channelPreview.startsWith('above') && <ChannelLinkCard key={activeConversation} text={messageInput} draft mode={channelPreview} onMode={setChannelPreview}/>}
               <div className={cn("flex gap-1.5 bg-transparent px-0 py-0", activeConv.type === 'channel' ? 'items-end' : 'items-center vanta-direct-input-row')}>
                 {/* Hidden native pickers — each invokes a distinct real device capability */}
                 <input ref={attachmentInputRef} type="file" className="hidden" accept="image/*,video/*" multiple onChange={handleAttachment} />
@@ -4350,8 +4362,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   <button type="button" aria-label={composerEmojiOpen ? "Close expression picker" : "Choose emoji, GIF or sticker"} aria-expanded={composerEmojiOpen} disabled={recordingState !== 'idle'} onPointerDown={event => event.preventDefault()} onClick={toggleComposerEmoji}
                     className="vanta-composer-emoji grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/65 hover:text-white">{composerEmojiOpen ? <Keyboard size={21}/> : <Smile size={23}/>}</button>
                 )}
-                {activeConv.type === 'channel' && <button type="button" disabled={recordingState !== 'idle'} onClick={()=>{messageInputRef.current?.blur();setChannelEditorOpen(true);}} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#d6a83f]" aria-label="Expand post editor"><Pencil size={19}/></button>}
-                <div className="flex-1 relative">
+                <div className={cn("min-w-0 flex-1 relative", activeConv.type === 'channel' && 'vanta-channel-integrated-input rounded-2xl bg-[var(--surface-secondary)]')}>
+                  {activeConv.type === 'channel' && recordingState === 'idle' && <ChannelLinkStrip text={messageInput} mode={channelPreview} onOpen={()=>{messageInputRef.current?.blur();setChannelPreviewEditorOpen(true);}} onRemove={()=>setChannelPreview('off')}/>}
+                  <div className="relative">
+                  {activeConv.type === 'channel' && messageInput.trim() && <button type="button" disabled={recordingState !== 'idle'} onClick={()=>{messageInputRef.current?.blur();setChannelEditorOpen(true);}} className="absolute right-1 top-0 z-[2] grid h-9 w-9 place-items-center text-[var(--text-secondary)]" aria-label="Expand post editor"><Maximize2 size={16}/></button>}
                   <div className="absolute bottom-full left-0 right-0 mb-2 z-[95]"><MentionSuggestions mention={mentions} className="rounded-2xl" /></div>
                   <MentionTextarea
                     nativeText={activeConv.type === 'channel'}
@@ -4393,7 +4407,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     placeholder={activeConv.type === 'channel' ? 'Write a channel post…' : 'Message'}
                     aria-label="Message"
                     mirrorTextColor={activeConv.type === 'direct' ? 'var(--chat-ink)' : undefined}
-                    className={cn("min-h-10 w-full resize-none overflow-y-auto rounded-2xl border-0 bg-[#27313d] px-3.5 py-2.5 text-[16px] leading-5 text-white outline-none placeholder:text-white/40 focus:bg-[#354252]", activeConv.type === 'channel' ? 'max-h-40' : 'max-h-[100px]')}
+                    className={cn("min-h-10 w-full resize-none overflow-y-auto rounded-2xl border-0 bg-[#27313d] px-3.5 py-2.5 text-[16px] leading-5 text-white outline-none placeholder:text-white/40 focus:bg-[#354252]", activeConv.type === 'channel' ? 'max-h-40 !pr-10' : 'max-h-[100px]')}
                     enterKeyHint="enter"
                     onKeyDown={e => {
                       if (mentions.onKeyDown(e)) return;
@@ -4406,6 +4420,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       }
                     }}
                   />
+                  </div>
                 </div>
                 {activeConv.type === 'direct' && (
                 <button onClick={() => { setComposerEmojiOpen(false); setShowAttachmentSheet(value => !value); }} disabled={isUploadingAttachment || hasBusyDraft(attachmentDrafts)} className="vanta-composer-attachment btn-icon h-10 w-10 shrink-0 rounded-full bg-white/[0.045] disabled:opacity-50" aria-label="Add attachment">{isUploadingAttachment ? <Loader2 size={17} className="animate-spin" /> : <Paperclip size={22} />}</button>
@@ -4452,8 +4467,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   </button>
                 )}
               </div>
-              {activeConv.type === 'channel' && recordingState === 'idle' && !channelPreview.startsWith('above') && <ChannelLinkCard key={activeConversation} text={messageInput} draft mode={channelPreview} onMode={setChannelPreview}/>}
-              {activeConv.type === 'channel' && channelEditorOpen && <ChannelPostEditor initialText={messageInput} mode={channelPreview} onMode={setChannelPreview} onClose={()=>setChannelEditorOpen(false)} onDone={text=>{if(blockSuspendedAction())return;setMessageInput(text);setChannelEditorOpen(false);requestAnimationFrame(()=>{const el=messageInputRef.current;if(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,160)+'px';}});}}/>}
+              {activeConv.type === 'channel' && channelEditorOpen && <ChannelPostEditor text={messageInput} onChange={text=>{if(!blockSuspendedAction())setMessageInput(text);}} mode={channelPreview} onRemovePreview={()=>setChannelPreview('off')} onOpenPreview={()=>setChannelPreviewEditorOpen(true)} onAttachment={()=>{setChannelEditorOpen(false);setShowAttachmentSheet(true);}} onClose={()=>{setChannelEditorOpen(false);requestAnimationFrame(()=>{const el=messageInputRef.current;if(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,160)+'px';}});}} onSend={sendComposer} hasAttachments={attachmentDrafts.length>0} busy={isUploadingAttachment||hasBusyDraft(attachmentDrafts)}/>}
+              {activeConv.type === 'channel' && channelPreviewEditorOpen && <ChannelLinkPreviewEditor text={messageInput} mode={channelPreview} media={attachmentDrafts.filter(d=>d.fileType==='IMAGE'||d.fileType==='VIDEO').map(d=>({url:d.previewUrl,type:d.fileType}))} onApply={mode=>{setChannelPreview(mode);setChannelPreviewEditorOpen(false);}} onClose={()=>setChannelPreviewEditorOpen(false)}/>}
+
               {activeConv.type !== 'channel' && composerEmojiOpen && (
                 <ChatEmojiPanel key={activeConversation} onEmoji={insertComposerEmoji} onMedia={sendChatPanelMedia} preferences={expressionPreferences} onPreferencesChange={setExpressionPreferences} onClose={() => setComposerEmojiOpen(false)} onKeyboard={() => { setComposerEmojiOpen(false); messageInputRef.current?.focus({ preventScroll: true }); }} mediaDisabled={expressionSending || Boolean(editingMessage) || recordingState !== 'idle' || isUploadingAttachment || hasBusyDraft(attachmentDrafts)} />
               )}
