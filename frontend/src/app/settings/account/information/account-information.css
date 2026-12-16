@@ -27,5 +27,4 @@
 @media (prefers-reduced-motion: reduce) {
   .vanta-account-editor[open] { animation: none; }
 }
-[data-reduced-motion="true"] .vanta-account-editor[open],
-[data-reduced-motion="1"] .vanta-account-editor[open] { animation: none; }
+html.reduced-motion .vanta-account-editor[open] { animation: none; }
