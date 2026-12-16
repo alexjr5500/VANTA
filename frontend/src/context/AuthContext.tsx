@@ -6,6 +6,7 @@ import { storage } from '@/lib/platformStorage';
 import { DEVICE_ACCOUNT_PREVIEW, DEVICE_ACCOUNT_SWITCH_PILOT, deviceAccountsEligible, getExistingDeviceRoster, closeLastDeviceAccount, DeviceAccountApiError } from '@/lib/deviceAccountApi';
 import { beginPilotSwitch, recoverPendingPilotSwitch, PENDING_DEVICE_SWITCH, pilotPlatformReady } from '@/lib/deviceSwitchPilot';
 import { LoaderCircle } from 'lucide-react';
+import { ProfileSkeleton } from '@/components/profile/v2/ProfileSkeleton';
 import { consistentSession, sameSessionIdentity } from '@/lib/sessionSnapshot';
 import { authGetMe, authRefreshToken, authLogout } from '@/lib/authApi';
 import type { AuthUser } from '@/lib/authApi';
@@ -745,6 +746,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           <div className="text-2xl font-semibold tracking-[0.24em]">VANTA</div>
           <LoaderCircle size={32} className="text-[var(--vanta-gold)] motion-safe:animate-spin" aria-hidden="true" />
           <p className="text-sm font-medium">Signing out…</p>
+        </div>
+      ) : crossTabReloading && switchingAccount && (pathname === '/profile' || pathname?.startsWith('/profile/')) ? (
+        // Keep the source-account tree unmounted. The transition shows only
+        // the same owner-neutral placeholders used by the destination profile.
+        <div className="fixed inset-0 overflow-hidden bg-[var(--background)] pt-[var(--vanta-edge-safe-top,env(safe-area-inset-top,0px))]">
+          <ProfileSkeleton switching />
+          <div className="absolute inset-x-0 bottom-0 border-t border-[var(--border)] bg-[var(--nav-surface)] px-4 pb-[calc(1rem_+_var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom,0px)))] pt-4 text-center text-sm font-medium text-[var(--text-secondary)]">Switching accounts…</div>
         </div>
       ) : crossTabReloading ? (
         <div role="status" aria-live="polite" aria-busy="true" className="fixed inset-0 flex flex-col items-center justify-center gap-5 bg-[var(--background)] text-[var(--foreground)]">

@@ -5017,6 +5017,20 @@ html.light .vanta-post-polish {
   .vanta-story-tray *, .vanta-story-tray { transition-duration: 0s !important; }
 }
 
+/* The Create FAB and its close state share the current account theme. */
+#vanta-create-trigger, .vanta-create-wheel-trigger {
+  border-color: var(--active-border);
+  background: var(--header-surface);
+  color: var(--vanta-gold-bright);
+}
+#vanta-create-trigger:hover, .vanta-create-wheel-trigger:hover {
+  border-color: var(--gold-border-strong);
+  background: var(--surface-hover);
+}
+#vanta-create-trigger:focus-visible, .vanta-create-wheel-trigger:focus-visible {
+  outline-color: var(--vanta-gold-bright);
+}
+
 /* On short landscape screens keep the wheel inside the available viewport. */
 @media (max-height: 360px) {
   .vanta-create-wheel { transform: scale(.8); transform-origin: right bottom; }

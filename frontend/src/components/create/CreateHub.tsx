@@ -6,6 +6,7 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { useContentCreation } from './ContentCreationContext';
 import { GO_LIVE_ROUTE } from '@/lib/goLiveEntry';
+import { CREATE_OPTION_SIZE, CREATE_WHEEL_ORIGIN as origin, CREATE_WHEEL_SIZE, CREATE_WHEEL_SLOTS as slots } from './createWheelGeometry';
 import {
   ImagePlus,
   Clapperboard,
@@ -47,9 +48,6 @@ const backdropVariants = {
   visible: { opacity: 1 },
 };
 
-// Coordinates are relative to the original 52px floating trigger at (220,190).
-const origin = { x: 220, y: 190 };
-const slots = [{ x: 207, y: 88 }, { x: 145, y: 35 }, { x: 58, y: 65 }, { x: 40, y: 155 }];
 const ease: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 export default function CreateHub({ open, onClose }: CreateHubProps) {
@@ -132,14 +130,14 @@ export default function CreateHub({ open, onClose }: CreateHubProps) {
             role="dialog"
             aria-modal="true"
             aria-label="Create"
-            className="vanta-create-wheel pointer-events-none fixed right-4 z-[var(--z-modal)] h-[216px] w-[246px]"
-            style={{ bottom: 'calc(5.25rem + var(--vanta-native-safe-bottom, env(safe-area-inset-bottom)))' }}
+            className="vanta-create-wheel pointer-events-none fixed right-4 z-[var(--z-modal)]"
+            style={{ width: CREATE_WHEEL_SIZE, height: CREATE_WHEEL_SIZE, bottom: 'calc(5.25rem + var(--vanta-native-safe-bottom, env(safe-area-inset-bottom, 0px)))' }}
             initial={false}
           >
             {/* Only the small decorative shape layer is filtered; labels and
                 touch targets stay sharp and use the original theme tokens. */}
             {!reduceMotion && (
-              <svg aria-hidden="true" width="246" height="216" viewBox="0 0 246 216" className="pointer-events-none absolute inset-0 overflow-visible">
+              <svg aria-hidden="true" width={CREATE_WHEEL_SIZE} height={CREATE_WHEEL_SIZE} viewBox={`0 0 ${CREATE_WHEEL_SIZE} ${CREATE_WHEEL_SIZE}`} className="pointer-events-none absolute inset-0 overflow-visible">
                 <defs>
                   <filter id="vanta-create-goo" x="-20%" y="-20%" width="140%" height="140%" colorInterpolationFilters="sRGB">
                     <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur" />
@@ -158,7 +156,7 @@ export default function CreateHub({ open, onClose }: CreateHubProps) {
               </svg>
             )}
             <motion.button type="button" onClick={dismiss} data-vanta-back-close aria-label="Close create menu"
-              className="vanta-floating-action pointer-events-auto absolute bottom-0 right-0 grid place-items-center"
+              className="vanta-floating-action vanta-create-wheel-trigger pointer-events-auto absolute bottom-0 right-0 grid place-items-center"
               initial={reduceMotion ? false : { rotate: -90 }} animate={{ rotate: 0 }} exit={reduceMotion ? { opacity: 0 } : { rotate: 90, opacity: 0 }}
               transition={{ duration: reduceMotion ? 0 : 0.25 }}>
               <X size={25} strokeWidth={2.2} />
@@ -169,18 +167,18 @@ export default function CreateHub({ open, onClose }: CreateHubProps) {
               return (
                 <motion.button key={option.id} type="button" onClick={() => handleSelect(option)}
                   aria-label={option.label}
-                  style={{ left: slot.x - 35, top: slot.y - 35 }}
+                  style={{ left: slot.x - CREATE_OPTION_SIZE / 2, top: slot.y - CREATE_OPTION_SIZE / 2, width: CREATE_OPTION_SIZE, height: CREATE_OPTION_SIZE }}
                   initial={reduceMotion ? false : { x: origin.x - slot.x, y: origin.y - slot.y, scale: 0.45, opacity: 0 }}
                   animate={{ x: 0, y: 0, scale: 1, opacity: 1 }}
                   exit={reduceMotion ? { opacity: 0 } : { x: origin.x - slot.x, y: origin.y - slot.y, scale: 0.45, opacity: 0 }}
                   transition={{ duration: reduceMotion ? 0 : 0.28, ease, delay: reduceMotion ? 0 : i * 0.015 }}
                   className={cn(
-                    'pointer-events-auto absolute flex h-[70px] w-[70px] flex-col items-center justify-center gap-1 rounded-full border text-center',
+                    'pointer-events-auto absolute flex flex-col items-center justify-center gap-1 rounded-full border text-center',
                     'border-[var(--gold-border)] bg-[var(--header-surface)] text-[var(--vanta-gold)]',
                     'hover:bg-[var(--surface-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vanta-gold)]'
                   )}>
                   <Icon size={20} strokeWidth={1.9} aria-hidden="true" />
-                  <span className="max-w-[60px] text-[10px] font-semibold leading-tight text-[var(--text-primary)]">{option.label}</span>
+                  <span className="max-w-[62px] text-[10px] font-semibold leading-tight text-[var(--text-primary)]">{option.label}</span>
                 </motion.button>
               );
             })}
