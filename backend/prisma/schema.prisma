@@ -980,6 +980,7 @@ model Participant {
 }
 
 model Message {
+  channelLinkPreview String?
   id             String       @id @default(cuid())
   conversationId String
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)

@@ -4921,3 +4921,11 @@ html.light .vanta-post-polish {
     outline-offset: -2px;
   }
 }
+
+/* Channel link previews: full-width cards or compact thumbnails, using VANTA theme. */
+.vanta-channel-link-card a.vanta-link-preview:has(.vanta-link-rich) { width: 100%; max-width: 100%; margin: 0; }
+.vanta-channel-link-card .vanta-link-thumbnail { height: auto; max-height: 240px; object-fit: contain; }
+.vanta-channel-link-small .vanta-link-rich { flex-direction: row; align-items: center; }
+.vanta-channel-link-small .vanta-link-thumbnail { flex: 0 0 72px; width: 72px; height: 72px; object-fit: cover; }
+.vanta-channel-link-small .vanta-link-copy { flex: 1; min-width: 0; }
+.vanta-channel-composer .vanta-channel-link-card { margin-top: 4px; }
