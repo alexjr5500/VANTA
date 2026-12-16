@@ -106,7 +106,7 @@ export default function ChatSettingsPage() {
       <PageHeader sticky bleed title="Chat" back="/settings" />
 
       <div className="-mt-1">
-        <p className="text-sm leading-5 text-white/45">
+        <p className="text-sm leading-5 text-[var(--text-secondary)]">
           Tune how chats behave — messages, previews, typing and voice.
         </p>
       </div>
