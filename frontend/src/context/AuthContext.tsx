@@ -53,6 +53,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [crossTabReloading, setCrossTabReloading] = useState(false);
   const [switchingAccount, setSwitchingAccount] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const signOutPending = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const userRef = useRef<AuthUser | null>(null);
@@ -194,8 +196,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     return () => channel.close();
   }, []);
 
-  // Clear session
-  const clearSession = useCallback(async () => {
+  // Fence notification delivery independently of the session/UI transition.
+  const fencePush = useCallback(async () => {
     if (!/\bVANTAAndroid\b/.test(navigator.userAgent)) {
       const web = await import('@/lib/webPushHandoff');
       if (localStorage.getItem(web.WEB_PUSH_MANAGED)) {
@@ -209,6 +211,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         await native.setNativePushFence(null).catch(() => {});
       }
     }
+  }, []);
+
+  // Clear session
+  const clearSession = useCallback(async (alreadyFenced = false) => {
+    if (!alreadyFenced) await fencePush().catch(() => {});
     sessionGeneration.current++;
     needsRefresh.current = false;
     cancelAllRequests();
@@ -231,7 +238,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     await storage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
     await storage.removeItem(USER_STORAGE_KEY);
     for (const key of LEGACY_STORAGE_KEYS) await storage.removeItem(key);
-  }, []);
+  }, [fencePush]);
 
   // Refresh access token
   const refreshAccessToken = useCallback(async (currentRefreshToken: string) => {
@@ -323,7 +330,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     return refreshPromise;
   }, [clearSession]);
 
-  const getAccessToken = useCallback(() => tokenRef.current, []);
+  const getAccessToken = useCallback(() => loggingOut.current ? null : tokenRef.current, []);
   const renewAccessToken = useCallback(async () => {
     const existing = refreshTokenRef.current || await storage.getItem(REFRESH_TOKEN_STORAGE_KEY);
     if (!existing) return null;
@@ -444,6 +451,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   // Login
   const login = useCallback(async (userData: AuthUser, accessToken: string, newRefreshToken?: string) => {
+    if (signOutPending.current) throw new Error('Sign-out is still being secured. Try again shortly.');
     sessionGeneration.current++;
     loggingOut.current = false;
     needsRefresh.current = false;
@@ -492,7 +500,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const logout = useCallback(async () => {
     if (loggingOut.current) return;
     loggingOut.current = true;
+    signOutPending.current = true;
+    setSigningOut(true);
+    // Hide the authenticated tree and open the login route immediately. Keep
+    // the old credential private until rotation and server cleanup finish.
+    router.replace('/login');
+    cancelAllRequests();
+    disconnectAllSockets();
+    invalidateCache();
     const generation = sessionGeneration.current;
+    const fence = fencePush().then(() => true, () => false);
     try {
       // Let a rotation already in progress settle before revoking the latest token.
       await refreshInFlightRef.current;
@@ -511,11 +528,19 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         catch { console.warn('Logout API call failed'); }
       }
       if (generation !== sessionGeneration.current) return;
-      await clearSession();
+      const fenced = await fence;
+      if (generation !== sessionGeneration.current) return;
+      await clearSession(fenced);
       setError(null);
-      router.push('/login');
-    } finally { loggingOut.current = false; }
-  }, [clearSession, router]);
+    } finally {
+      // Do not expose a new login until notification cleanup has settled.
+      await fence;
+      loggingOut.current = false;
+      signOutPending.current = false;
+      setSigningOut(false);
+      router.replace('/login');
+    }
+  }, [clearSession, fencePush, router]);
 
   // Restore session on mount
   useEffect(() => {
@@ -612,7 +637,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   // Handle public/private routes
   useEffect(() => {
-    if (isLoading) return;
+    if (isLoading || signingOut) return;
 
     const accountRoute = pathname.startsWith('/account/');
     const accountStatus = user?.status || null;
@@ -656,18 +681,20 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       // Match only the existing public invitation path, not arbitrary URLs.
       router.replace(/^\/communities\/[A-Za-z0-9_-]+\/?$/.test(destination) ? destination : '/reels');
     }
-  }, [isLoading, token, refreshToken, pathname, router, user]);
+  }, [isLoading, signingOut, token, refreshToken, pathname, router, user]);
+
+  useEffect(() => { if (token && !signingOut) router.prefetch('/login'); }, [router, token, signingOut]);
 
   return (
     <AuthContext.Provider
       value={{
-        user,
-        token,
-        refreshToken,
+        user: signingOut ? null : user,
+        token: signingOut ? null : token,
+        refreshToken: signingOut ? null : refreshToken,
         login,
         updateUser,
         logout,
-        isLoading,
+        isLoading: isLoading || signingOut,
         error,
         setError,
         isRefreshing,
@@ -677,13 +704,19 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         switchPilotAccount,
       }}
     >
-      {crossTabReloading ? (
+      {signingOut && pathname !== '/login' ? (
+        <div role="status" aria-live="polite" className="fixed inset-0 flex flex-col items-center justify-center gap-5 bg-[var(--background)] text-[var(--foreground)]">
+          <div className="text-2xl font-semibold tracking-[0.24em]">VANTA</div>
+          <LoaderCircle size={32} className="text-[var(--vanta-gold)] motion-safe:animate-spin" aria-hidden="true" />
+          <p className="text-sm font-medium">Signing out…</p>
+        </div>
+      ) : crossTabReloading ? (
         <div role="status" aria-live="polite" aria-busy="true" className="fixed inset-0 flex flex-col items-center justify-center gap-5 bg-[var(--background)] text-[var(--foreground)]">
           <div className="text-2xl font-semibold tracking-[0.24em]">VANTA</div>
           <LoaderCircle size={32} className="text-[var(--vanta-gold)] motion-safe:animate-spin" aria-hidden="true" />
           <p className="text-sm font-medium">{switchingAccount ? 'Switching accounts…' : 'Restoring your session…'}</p>
         </div>
-      ) : <React.Fragment key={user?.id ?? 'anonymous'}>{children}</React.Fragment>}
+      ) : <React.Fragment key={signingOut ? 'anonymous' : user?.id ?? 'anonymous'}>{children}</React.Fragment>}
     </AuthContext.Provider>
   );
 };
