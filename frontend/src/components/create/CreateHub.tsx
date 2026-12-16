@@ -2,19 +2,10 @@
 
 import React from 'react';
 import { useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
-import { cn } from '@/lib/utils';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useContentCreation } from './ContentCreationContext';
 import { GO_LIVE_ROUTE } from '@/lib/goLiveEntry';
-import {
-  PenLine,
-  ImagePlus,
-  Clapperboard,
-  Radio,
-  X,
-  Zap,
-  ChevronRight,
-} from 'lucide-react';
+import { ImagePlus, Clapperboard, Radio, X, Zap, Plus } from 'lucide-react';
 
 interface CreateHubProps {
   open: boolean;
@@ -22,51 +13,42 @@ interface CreateHubProps {
 }
 
 const creationOptions = [
-  {
-    id: 'post',
-    icon: ImagePlus,
-    label: 'Create Post',
-  },
-  {
-    id: 'reel',
-    icon: Clapperboard,
-    label: 'Upload Reel',
-  },
-  {
-    id: 'livestream',
-    icon: Radio,
-    label: 'Go Live',
-  },
-  {
-    id: 'story',
-    icon: Zap,
-    label: 'Story',
-  },
-];
+  { id: 'post', icon: ImagePlus, label: 'Create Post' },
+  { id: 'reel', icon: Clapperboard, label: 'Upload Reel' },
+  { id: 'livestream', icon: Radio, label: 'Go Live' },
+  { id: 'story', icon: Zap, label: 'Story' },
+] as const;
 
-const backdropVariants = {
-  hidden: { opacity: 0 },
-  visible: { opacity: 1 },
+// A quarter wheel whose pivot is the exact centre of the existing 52px FAB.
+const pivot = 300;
+const radius = 296;
+const innerRadius = 42;
+const sectorAngle = 90 / creationOptions.length;
+const point = (r: number, degrees: number) => {
+  const angle = degrees * Math.PI / 180;
+  return [pivot - r * Math.cos(angle), pivot - r * Math.sin(angle)];
 };
-
-const modalVariants = {
-  hidden: { opacity: 0, y: '100%' },
-  visible: { opacity: 1, y: 0, transition: { type: 'spring', damping: 30, stiffness: 320 } },
-  exit: { opacity: 0, y: '100%', transition: { duration: 0.2, ease: 'easeIn' } },
-};
-
-const itemVariants = {
-  hidden: { opacity: 0, y: 10 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: { delay: 0.035 + i * 0.025, duration: 0.24, ease: [0.16, 1, 0.3, 1] },
-  }),
-};
+function sectorPath(index: number) {
+  const start = index * sectorAngle;
+  const end = (index + 1) * sectorAngle;
+  const a = point(radius, start);
+  const b = point(radius, end);
+  const c = point(innerRadius, end);
+  const d = point(innerRadius, start);
+  return `M ${a.join(' ')} A ${radius} ${radius} 0 0 1 ${b.join(' ')} L ${c.join(' ')} A ${innerRadius} ${innerRadius} 0 0 0 ${d.join(' ')} Z`;
+}
 
 export default function CreateHub({ open, onClose }: CreateHubProps) {
   const router = useRouter();
+  const reduceMotion = useReducedMotion();
   const { openPostModal, openStoryModal, openReelUploader } = useContentCreation();
+  const dialogRef = React.useRef<HTMLElement>(null);
+  const triggerRef = React.useRef<HTMLElement | null>(null);
+
+  const dismiss = React.useCallback(() => {
+    onClose();
+    triggerRef.current?.focus({ preventScroll: true });
+  }, [onClose]);
 
   const handleSelect = (option: typeof creationOptions[number]) => {
     onClose();
@@ -79,10 +61,10 @@ export default function CreateHub({ open, onClose }: CreateHubProps) {
         openStoryModal();
         break;
       case 'reel':
+        // Keep the native file picker synchronous with the original tap.
         openReelUploader();
         break;
       case 'livestream':
-        // Keep livestream creation on its dedicated pre-live screen.
         router.push(GO_LIVE_ROUTE);
         break;
     }
@@ -90,17 +72,49 @@ export default function CreateHub({ open, onClose }: CreateHubProps) {
 
   React.useEffect(() => {
     if (!open) return;
+    triggerRef.current = document.getElementById('vanta-create-trigger');
     const previousOverflow = document.body.style.overflow;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
     document.body.style.overflow = 'hidden';
+    const frame = window.requestAnimationFrame(() => {
+      dialogRef.current?.querySelector<HTMLButtonElement>('[data-create-pivot]')?.focus({ preventScroll: true });
+    });
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        dismiss();
+      }
+      if (event.key === 'Tab') {
+        const buttons = Array.from(dialogRef.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])
+          .filter(button => !button.disabled && button.getClientRects().length > 0);
+        if (!buttons.length) return;
+        const first = buttons[0];
+        const last = buttons[buttons.length - 1];
+        const active = document.activeElement;
+        if (!dialogRef.current?.contains(active) || (event.shiftKey && active === first) || (!event.shiftKey && active === last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
+      }
+    };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
+      window.cancelAnimationFrame(frame);
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [onClose, open]);
+  }, [dismiss, open]);
+
+  const optionContent = (option: typeof creationOptions[number]) => {
+    const Icon = option.icon;
+    return (
+      <>
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/[0.06] bg-[#171f29] text-[#e6bd58]">
+          <Icon size={21} strokeWidth={1.9} />
+        </span>
+        <span className="text-center text-[12px] font-semibold leading-tight text-white">{option.label}</span>
+      </>
+    );
+  };
 
   return (
     <AnimatePresence>
@@ -110,79 +124,94 @@ export default function CreateHub({ open, onClose }: CreateHubProps) {
             type="button"
             aria-label="Close create menu"
             tabIndex={-1}
-            className="fixed inset-0 z-[var(--z-modal-backdrop)] cursor-default bg-black/65 backdrop-blur-[2px]"
-            variants={backdropVariants}
-            initial="hidden"
-            animate="visible"
-            exit="hidden"
-            onClick={onClose}
+            className="fixed inset-0 z-[var(--z-modal-backdrop)] cursor-default bg-black/55 backdrop-blur-[2px]"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduceMotion ? 0 : 0.18 }}
+            onClick={dismiss}
           />
 
           <motion.section
+            ref={dialogRef}
             id="vanta-create-hub"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="vanta-create-title"
-            className="fixed inset-x-0 bottom-[var(--vanta-kb,0px)] z-[var(--z-modal)] mx-auto flex w-full max-w-[480px] flex-col"
-            variants={modalVariants}
-            initial="hidden"
-            animate="visible"
-            exit="exit"
+            aria-label="Create"
+            className="pointer-events-none fixed right-[42px] z-[var(--z-modal)] h-0 w-0"
+            style={{ bottom: 'calc(5.25rem + 26px + var(--vanta-native-safe-bottom, env(safe-area-inset-bottom)))' }}
+            initial={{ opacity: 1 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduceMotion ? 0 : 0.18 }}
           >
-            <div className="flex max-h-[min(560px,calc(var(--vanta-vh,100dvh)-1rem))] flex-col overflow-hidden rounded-t-[24px] border border-b-0 border-white/[0.08] bg-[#1F2630] pb-[var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))] shadow-[0_-18px_55px_rgba(0,0,0,0.45)]">
-              <div className="mx-auto mt-2.5 h-1 w-9 rounded-full bg-white/20" />
+            <motion.div
+              className="absolute bottom-0 right-0 origin-bottom-right [@media(max-height:420px)]:hidden"
+              style={{
+                width: 'min(340px, calc(100vw - 54px), calc(var(--vanta-vh, 100dvh) - 124px - var(--vanta-native-safe-bottom, env(safe-area-inset-bottom))))',
+                aspectRatio: '1',
+              }}
+              initial={reduceMotion ? false : { scale: 0.08, rotate: 18, opacity: 0 }}
+              animate={{ scale: 1, rotate: 0, opacity: 1 }}
+              exit={reduceMotion ? { opacity: 0 } : { scale: 0.08, rotate: 18, opacity: 0 }}
+              transition={reduceMotion ? { duration: 0 } : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <svg aria-hidden="true" className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 300 300">
+                {creationOptions.map((option, index) => (
+                  <path
+                    key={option.id}
+                    d={sectorPath(index)}
+                    fill={index % 2 === 0 ? '#242d38' : '#29323e'}
+                    fillOpacity="0.96"
+                    stroke="#ffffff"
+                    strokeOpacity="0.055"
+                    strokeWidth="0.8"
+                  />
+                ))}
+              </svg>
+              {creationOptions.map((option, index) => {
+                const [x, y] = point(246, (index + 0.5) * sectorAngle);
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => handleSelect(option)}
+                    style={{ left: `${x / 3}%`, top: `${y / 3}%` }}
+                    className="pointer-events-auto absolute flex min-h-[64px] w-[72px] -translate-x-1/2 -translate-y-1/2 touch-manipulation flex-col items-center justify-center gap-1 rounded-xl hover:bg-white/[0.07] active:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d6a83f]/70"
+                  >
+                    {optionContent(option)}
+                  </button>
+                );
+              })}
+            </motion.div>
 
-              <header className="flex shrink-0 items-center justify-between px-5 pb-3 pt-4">
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#d6a83f]/12 text-[#e6bd58]">
-                    <PenLine size={21} strokeWidth={2.2} />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 id="vanta-create-title" className="text-[17px] font-semibold tracking-tight text-white">Create</h2>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white/45 transition hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d6a83f]/70"
-                  aria-label="Close"
-                >
-                  <X size={18} />
+            {/* Keep every action reachable on short landscape screens. */}
+            <div className="pointer-events-auto absolute bottom-9 right-0 hidden w-[min(260px,calc(100vw-64px))] grid-cols-2 gap-1 rounded-2xl border border-white/[0.08] bg-[#1F2630] p-2 [@media(max-height:420px)]:grid">
+              {creationOptions.map(option => (
+                <button key={option.id} type="button" onClick={() => handleSelect(option)} className="flex min-h-[64px] items-center justify-center gap-1 rounded-xl hover:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d6a83f]/70">
+                  {optionContent(option)}
                 </button>
-              </header>
-
-              <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3 pt-1">
-                <div className="space-y-1.5">
-                  {creationOptions.map((option, i) => {
-                    const Icon = option.icon;
-                    return (
-                      <motion.button
-                        key={option.id}
-                        type="button"
-                        custom={i}
-                        variants={itemVariants}
-                        initial="hidden"
-                        animate="visible"
-                        onClick={() => handleSelect(option)}
-                        className={cn(
-                          'group flex min-h-[60px] w-full items-center gap-3.5 rounded-2xl px-3.5 py-3 text-left transition-colors',
-                          'border border-transparent bg-[#171f29]/75 hover:border-white/[0.07] hover:bg-[#263240] active:bg-[#2b3948]',
-                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#d6a83f]/70',
-                        )}
-                      >
-                        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#d6a83f]/10 text-[#e6bd58] transition-colors group-hover:bg-[#d6a83f]/15">
-                          <Icon size={20} strokeWidth={1.9} />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-semibold text-white">{option.label}</span>
-                        </span>
-                        <ChevronRight size={17} className="shrink-0 text-white/25 transition group-hover:translate-x-0.5 group-hover:text-white/55" />
-                      </motion.button>
-                    );
-                  })}
-                </div>
-              </div>
+              ))}
             </div>
+
+            <button
+              type="button"
+              data-create-pivot
+              onClick={dismiss}
+              aria-label="Close create wheel"
+              className="pointer-events-auto absolute left-0 top-0 grid h-[52px] w-[52px] -translate-x-1/2 -translate-y-1/2 touch-manipulation place-items-center rounded-full border border-[#d6a83f]/60 bg-[#1F2630] text-[#e6bd58] hover:bg-[#293442] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d6a83f]/70"
+            >
+              <Plus size={25} strokeWidth={2.5} />
+            </button>
+            <button
+              type="button"
+              data-vanta-back-close
+              onClick={dismiss}
+              aria-label="Close"
+              className="pointer-events-auto absolute left-0 top-[38px] grid h-11 w-11 -translate-x-1/2 touch-manipulation place-items-center rounded-full border border-white/[0.08] bg-[#1F2630] text-white/90 hover:bg-[#293442] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d6a83f]/70"
+            >
+              <X size={21} />
+            </button>
           </motion.section>
         </>
       )}
