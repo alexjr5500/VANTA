@@ -38,22 +38,22 @@ export default function ChannelPostEngagement({messageId, token, userId, views, 
     catch(err){setError(err instanceof Error?err.message:'Could not delete comment');}
     finally{setBusy(false);}
   };
-  return <div className="mt-1 text-white">
+  return <div className="vanta-channel-engagement mt-1">
     <div className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1">
       <div className="min-w-0 flex-1">{reactions}</div>
-      <div className="ml-auto flex shrink-0 items-center gap-2 text-[11px] tabular-nums text-white/55">
+      <div className="ml-auto flex shrink-0 items-center gap-2 text-[11px] tabular-nums vanta-channel-muted">
         <span className="inline-flex items-center gap-1" aria-label={views===undefined?'View count loading':views+' unique views'}><Eye size={13}/>{views===undefined?'—':views.toLocaleString()}</span>
         {timestamp}
       </div>
     </div>
-    {enabled&&<button type="button" aria-expanded={open} onClick={()=>setOpen(v=>!v)} className="mt-2 flex min-h-10 w-full items-center gap-2 border-t border-white/10 text-left text-xs text-theme-accent-light"><MessageCircle size={15}/>{count===undefined?'Comments':count+' comments'}<span className="ml-auto" aria-hidden="true">{open?'⌃':'›'}</span></button>}
-    {enabled&&open&&<div className="space-y-2 border-t border-white/10 pt-2">
+    {enabled&&<button type="button" aria-expanded={open} onClick={()=>setOpen(v=>!v)} className="vanta-channel-discussion mt-1 flex min-h-10 w-full items-center gap-2 border-t text-left text-xs font-medium"><MessageCircle size={15}/>{count===undefined?'Comments':count===0?'Start discussion':count===1?'1 comment':count+' comments'}<span className="ml-auto" aria-hidden="true">{open?'⌃':'›'}</span></button>}
+    {enabled&&open&&<div className="vanta-channel-discussion space-y-2 border-t pt-2">
       {error&&<p role="alert" className="text-xs text-red-300">{error}</p>}
-      <div className="flex justify-between"><span className="text-xs font-semibold">Discussion</span><button type="button" disabled={busy} onClick={()=>void load()} className="text-xs text-theme-accent-light">Refresh</button></div>
-      {comments.map(comment=><div key={comment.id} className="rounded-lg bg-white/5 p-2"><div className="flex items-center justify-between"><span className="text-xs font-semibold text-theme-accent-light">@{comment.user.username}</span>{(canModerate||comment.userId===userId)&&<button type="button" aria-label="Delete comment" disabled={busy} onClick={()=>void remove(comment.id)} className="grid h-8 w-8 place-items-center text-white/65"><Trash2 size={14}/></button>}</div><p className="select-text whitespace-pre-wrap break-words text-sm">{comment.content}</p></div>)}
-      {!busy&&!comments.length&&!error&&<p className="text-xs text-white/50">No comments yet.</p>}
-      {cursor&&<button type="button" disabled={busy} onClick={()=>void load(cursor)} className="min-h-10 w-full text-xs text-theme-accent-light">Load older comments</button>}
-      <form onSubmit={event=>{event.preventDefault();void send();}} className="flex items-end gap-2"><textarea aria-label="Write a comment" maxLength={1000} rows={2} value={draft} onChange={event=>setDraft(event.target.value)} placeholder="Write a comment" className="min-w-0 flex-1 resize-none rounded-lg bg-black/30 p-2 text-sm text-white outline-none focus:ring-1 focus:ring-[#d6a83f]"/><button type="submit" disabled={busy||!draft.trim()} className="min-h-11 rounded-lg bg-[#d6a83f] px-3 text-xs font-semibold text-black disabled:opacity-40">{busy?<Loader2 size={15} className="animate-spin"/>:'Send'}</button></form>
+      <div className="flex justify-between"><span className="text-xs font-semibold">Discussion</span><button type="button" disabled={busy} onClick={()=>void load()} className="text-xs vanta-channel-accent">Refresh</button></div>
+      {comments.map(comment=><div key={comment.id} className="vanta-channel-comment rounded-lg p-2"><div className="flex items-center justify-between"><span className="text-xs font-semibold vanta-channel-accent">@{comment.user.username}</span>{(canModerate||comment.userId===userId)&&<button type="button" aria-label="Delete comment" disabled={busy} onClick={()=>void remove(comment.id)} className="grid h-8 w-8 place-items-center vanta-channel-muted"><Trash2 size={14}/></button>}</div><p className="select-text whitespace-pre-wrap break-words text-sm">{comment.content}</p></div>)}
+      {!busy&&!comments.length&&!error&&<p className="text-xs vanta-channel-muted">No comments yet.</p>}
+      {cursor&&<button type="button" disabled={busy} onClick={()=>void load(cursor)} className="min-h-10 w-full text-xs vanta-channel-accent">Load older comments</button>}
+      <form onSubmit={event=>{event.preventDefault();void send();}} className="flex items-end gap-2"><textarea aria-label="Write a comment" maxLength={1000} rows={2} value={draft} onChange={event=>setDraft(event.target.value)} placeholder="Write a comment" className="min-w-0 flex-1 resize-none vanta-channel-comment-input rounded-lg p-2 text-sm outline-none"/><button type="submit" disabled={busy||!draft.trim()} className="min-h-11 vanta-channel-comment-send rounded-lg px-3 text-xs font-semibold disabled:opacity-40">{busy?<Loader2 size={15} className="animate-spin"/>:'Send'}</button></form>
     </div>}
   </div>;
 }
