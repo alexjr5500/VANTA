@@ -5,6 +5,8 @@ import { blockSuspendedAction } from '@/lib/suspensionActions';
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 import ChannelPostEngagement from '@/components/messages/ChannelPostEngagement';
 import ChannelSelectionBar from '@/components/messages/ChannelSelectionBar';
+import ChannelSharingPanel from '@/components/messages/ChannelSharingPanel';
+import SavedChatLibrary from '@/components/messages/SavedChatLibrary';
 import ChatReactionPicker from '@/components/messages/ChatReactionPicker';
 import { ChannelIdentity, ChannelAction, ChannelMediaPreview } from '@/components/messages/ChannelPresentation';
 import { ChannelManagementHub, ChannelSubscribers, type ChannelManagementTab } from '@/components/messages/ChannelManagement';
@@ -27,7 +29,7 @@ import {
   Loader2, Users, ArrowLeft, ArrowDown, X, UserPlus, Camera, BellOff, AtSign,
   Pin, Image as ImageIcon, FileText, Info, ChevronRight, Flag, Ban, Pencil, RefreshCw,
   Shield, Trash2, Crown, Globe2, Lock, UserMinus, Copy, Forward, Smile, Keyboard, MoreVertical, MapPin, BarChart3, Music2, Wallet as WalletIcon,
-  Mic, Square, Phone, Video, Play, QrCode, ChevronDown,
+  Mic, Square, Phone, Video, Play, QrCode, ChevronDown, Bookmark,
 } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
 import ImageCropEditor from '@/components/ui/ImageCropEditor';
@@ -234,6 +236,7 @@ interface Conversation {
   currentRole?: string;
   channelCanModerateDelete?: boolean;
   channelCanPublish?: boolean;
+  visibility?: string;
   channelCommentsEnabled?: boolean;
   entityId?: string;
   description?: string;
@@ -246,6 +249,7 @@ interface Message {
   text: string;
   type?: string;
   channelLinkPreview?: ChannelPreviewMode | null;
+  forwarded?: boolean;
   legacyPoll?: { question: string; options: string[]; imageUrl?: string | null } | null;
   pollVotes?: Array<{ userId: string; optionIndex: number }>;
   sender: { id: string; username: string; avatar?: string; verified?: boolean; fullName?: string; };
@@ -778,6 +782,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [conversationCursor, setConversationCursor] = useState<string | null>(null);
   const [selectedMessageIds, setSelectedMessageIds] = useState<Set<string>>(() => new Set());
+  const [sharePanelIds, setSharePanelIds] = useState<string[]>([]);
+  const [sharePanelBusy, setSharePanelBusy] = useState(false);
+  const [savedChatOpen, setSavedChatOpen] = useState(false);
+  useEffect(() => { setSharePanelIds([]); setSharePanelBusy(false); setSavedChatOpen(false); }, [token, user?.id]);
   const [selectedConversationIds, setSelectedConversationIds] = useState<Set<string>>(() => new Set());
   const [deleteConfirmMessage, setDeleteConfirmMessage] = useState<Message | null>(null);
   const [deleteSelectedConfirmOpen, setDeleteSelectedConfirmOpen] = useState(false);
@@ -1175,6 +1183,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           currentRole: conv.currentRole,
           channelCanModerateDelete: conv.channelCanModerateDelete,
           channelCanPublish: conv.channelCanPublish,
+          visibility: conv.visibility,
           channelCommentsEnabled: conv.channelCommentsEnabled,
           entityId: conv.entityId ?? conv.group?.id ?? conv.channel?.id,
           muted: Boolean(conv.mutedAt),
@@ -1211,7 +1220,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       const next = (data?.conversations ?? []).map((conv: any) => ({
         id: conv.id, type: (conv.type || (conv.isGroup ? 'GROUP' : 'DIRECT')).toLowerCase(), name: conv.name || conv.partner?.fullName || conv.partner?.username || 'Conversation', avatar: conv.partner?.avatar || conv.avatar,
         lastMessage: conv.lastMessage ? { text: conversationPreviewText(conv.lastMessage.content ?? conv.lastMessage.text ?? '', conv.lastMessage.type), sender: conv.lastMessage.sender?.username ?? 'Unknown', senderId: conv.lastMessage.senderId ?? conv.lastMessage.sender?.id, isOwn: (conv.lastMessage.senderId ?? conv.lastMessage.sender?.id) === user?.id, timestamp: conv.lastMessage.createdAt ?? conv.lastMessage.timestamp, read: Boolean(conv.lastMessage.read), type: conv.lastMessage.type ?? 'TEXT', hasAttachments: Array.isArray(conv.lastMessage.attachments) && conv.lastMessage.attachments.length > 0 } : undefined,
-        unread: conv.unreadCount ?? 0, description: conv.description, handle: conv.handle, participants: conv.participants ?? [], online: (conv.type || (conv.isGroup ? 'GROUP' : 'DIRECT')).toUpperCase() === 'DIRECT' ? Boolean(conv.partner?.userPresence?.isOnline ?? conv.partner?.isOnline ?? conv.online) : false, onlineMemberCount: typeof conv.onlineMemberCount === 'number' ? conv.onlineMemberCount : undefined, username: conv.partner?.username, verified: Boolean(conv.partner?.verified), verificationType: conv.partner?.verificationType || undefined, lastSeen: conv.partner?.userPresence?.lastActive, partnerId: conv.partner?.id, memberCount: conv.memberCount, currentRole: conv.currentRole, channelCanModerateDelete: conv.channelCanModerateDelete, channelCanPublish: conv.channelCanPublish, channelCommentsEnabled: conv.channelCommentsEnabled, entityId: conv.entityId,
+        unread: conv.unreadCount ?? 0, description: conv.description, handle: conv.handle, participants: conv.participants ?? [], online: (conv.type || (conv.isGroup ? 'GROUP' : 'DIRECT')).toUpperCase() === 'DIRECT' ? Boolean(conv.partner?.userPresence?.isOnline ?? conv.partner?.isOnline ?? conv.online) : false, onlineMemberCount: typeof conv.onlineMemberCount === 'number' ? conv.onlineMemberCount : undefined, username: conv.partner?.username, verified: Boolean(conv.partner?.verified), verificationType: conv.partner?.verificationType || undefined, lastSeen: conv.partner?.userPresence?.lastActive, partnerId: conv.partner?.id, memberCount: conv.memberCount, currentRole: conv.currentRole, channelCanModerateDelete: conv.channelCanModerateDelete, channelCanPublish: conv.channelCanPublish, visibility: conv.visibility, channelCommentsEnabled: conv.channelCommentsEnabled, entityId: conv.entityId,
       }));
       setConversations(previous => [...previous, ...next.filter((item: Conversation) => !previous.some(existing => existing.id === item.id))]);
       setConversationCursor(data?.nextCursor ?? null);
@@ -1815,6 +1824,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     const onNativeBack = (event: Event) => {
       if (event.defaultPrevented) return;
       const handled = (close: () => void) => { event.preventDefault(); close(); };
+      if (sharePanelIds.length) return handled(() => { if (!sharePanelBusy) setSharePanelIds([]); });
+      if (savedChatOpen) return handled(() => setSavedChatOpen(false));
       if (channelPreviewEditorOpen) return handled(() => setChannelPreviewEditorOpen(false));
       if (showAttachmentSheet) return handled(() => setShowAttachmentSheet(false));
       if (channelEditorOpen) return handled(() => setChannelEditorOpen(false));
@@ -1844,7 +1855,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     // closeMessageSelection is intentionally called via the latest render;
     // the effect re-registers when transient chat state changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [channelPreviewEditorOpen, channelEditorOpen, showAttachmentSheet, composerEmojiOpen, callMenuOpen, directMenuOpen,
+  }, [sharePanelIds.length, sharePanelBusy, savedChatOpen, channelPreviewEditorOpen, channelEditorOpen, showAttachmentSheet, composerEmojiOpen, callMenuOpen, directMenuOpen,
       messageSearchOpen, closeMessageSearch, contactPickerOpen, deleteConfirmMessage, deleteSelectedConfirmOpen,
       leaveDialog, createModalOpen, newMessageOpen, createStep, createType, photoCrop, pollDraft, selectedMessageIds.size, mediaViewer,
       detailsOpen, editEntityOpen, memberBrowserOpen, activeConversation, searchParams, closeChatSubview, handleCloseConversation]);
@@ -2744,6 +2755,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const closeMessageSelection = () => {
+    setSharePanelIds([]);
+    setSharePanelBusy(false);
     if (selectionHistoryRef.current) {
       selectionHistoryRef.current = false;
       window.history.back();
@@ -2784,6 +2797,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
+        if (sharePanelIds.length) { if (!sharePanelBusy) setSharePanelIds([]); return; }
         closeMessageSelection();
       }
     };
@@ -2793,7 +2807,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       window.removeEventListener('popstate', closeOnBack);
       window.removeEventListener('keydown', closeOnEscape);
     };
-  }, [selectedMessageIds.size]);
+  }, [selectedMessageIds.size, sharePanelIds.length, sharePanelBusy]);
 
   // Never allow the selection toolbar to leak into the conversation list.
   useEffect(() => {
@@ -2843,21 +2857,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     }
   };
 
-  const forwardSelectedMessages = async () => {
-    if (blockSuspendedAction()) return;
-    const selected = messages.filter(message => selectedMessageIds.has(message.id));
-    const content = selected.map(message => message.text || (message.attachments?.length ? '[Attachment]' : '')).filter(Boolean).join('\n\n');
-    if (!content) return;
-    try {
-      if (navigator.share) await navigator.share({ title: 'VANTA messages', text: content });
-      else {
-        await navigator.clipboard.writeText(content);
-        showToast?.({ type: 'success', title: 'Ready to forward', message: 'Selected messages copied. Paste them into a chat.' });
-      }
-      closeMessageSelection();
-    } catch (error: any) {
-      if (error?.name !== 'AbortError') showToast?.({ type: 'error', title: 'Forward failed', message: error?.message || 'Please try again.' });
+  const forwardSelectedMessages = () => {
+    if (blockSuspendedAction() || !token) return;
+    const selected = messages.filter(message => selectedMessageIds.has(message.id) && !message.pending && !message.deletedAt);
+    if (!selected.length || selected.length > 10) {
+      showToast?.({ type: 'error', title: 'Choose posts to share', message: 'Select between 1 and 10 messages.' });
+      return;
     }
+    setSharePanelIds(selected.map(message => message.id));
   };
 
   const cancelMessageLongPress = () => {
@@ -3540,6 +3547,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       animate={{ opacity: 1 }}
       data-chat-conversation-open={activeConversation && !showMobileList ? "true" : undefined}
       data-chat-create-open={newMessageOpen || createModalOpen ? "true" : undefined}
+      data-chat-library-open={savedChatOpen ? "true" : undefined}
       className={cn(
         'chat-screen fixed inset-x-0 top-[var(--chat-viewport-offset,0px)] h-[var(--chat-viewport-height,100dvh)] bottom-auto z-10 flex min-h-0 w-full max-w-none overflow-hidden overscroll-none bg-[var(--background)]',
         'vanta-messaging-theme',
@@ -3555,6 +3563,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         <div className="flex h-14 min-h-14 shrink-0 items-center justify-between border-b border-white/[0.08] px-4">
           <div className="flex items-center gap-3">
             <button type="button" onClick={() => router.push('/chat/requests')} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] px-3 text-xs font-medium text-[var(--vanta-gold)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]" aria-label="Message requests"><UserPlus size={16} /> Requests</button>
+            <button type="button" onClick={() => setSavedChatOpen(true)} aria-label="Open saved messages and bookmarks" className="vanta-share-icon"><Bookmark size={20}/></button>
           </div>
           <button type="button" onClick={() => router.push('/notifications')} aria-label="Open notifications" className="relative grid h-10 w-10 shrink-0 place-items-center rounded-lg text-[#dfbd55] transition hover:bg-white/[.06] hover:text-[#f2c75c]">
             <Bell size={18} />
@@ -3714,7 +3723,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               </header>
             ) : activeConv.type === 'channel' ? (
               <ChannelSelectionBar count={selectedMessageIds.size} allSelected={allChannelPostsSelected} canCopy={Boolean(channelSelectedText)}
-                onClose={closeMessageSelection} onCopy={() => void copySelectedChannelText()} onShareText={() => void shareSelectedChannelText()}
+                onClose={closeMessageSelection} onCopy={() => void copySelectedChannelText()} onShareText={() => void shareSelectedChannelText()} onShare={forwardSelectedMessages}
                 onToggleAll={() => { if (allChannelPostsSelected) closeMessageSelection(); else setSelectedMessageIds(new Set(selectableChannelPosts.map(message => message.id))); }}
                 onReply={canPublish && selectedReactionMessage ? () => { setReplyingTo(createReply(activeConversation as string, selectedReactionMessage)); closeMessageSelection(); } : undefined}
                 onEdit={canEditSelection && selectedReactionMessage ? () => { closeMessageSelection(); editExistingMessage(selectedReactionMessage); } : undefined}
@@ -3972,6 +3981,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                             ? 'rounded-tr-md border border-[#d6a83f]/35 bg-[#493b24] text-white'
                             : 'rounded-tl-md bg-[#252a31] text-white'
                       )}>
+                        {msg.forwarded && !msg.deletedAt && <div className="vanta-forwarded-label flex items-center gap-1 px-2 pt-1 text-[11px] font-medium"><Forward size={13}/>Forwarded message</div>}
                         {msg.deletedAt ? <span className="block text-sm italic text-white/60">Message deleted</span> : msg.type === 'CALL' ? (
                           <div className="vanta-chat-call-summary flex min-w-0 items-center gap-2 px-3 py-2 text-sm">
                             <CallRecordIcon size={16} className="shrink-0" aria-hidden="true" />
@@ -4917,6 +4927,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           onNewChannel={handleNewChannel}
         />
       )}
+
+      {sharePanelIds.length > 0 && token && activeConv && <ChannelSharingPanel key={token + ':' + sharePanelIds.join(',')} token={token} ids={sharePanelIds} publicChannel={activeConv.type === 'channel' && activeConv.visibility === 'PUBLIC'} textAvailable={Boolean(channelSelectedText)} onBusyChange={setSharePanelBusy} onClose={() => setSharePanelIds([])} onShareText={() => void shareSelectedChannelText()} onComplete={message => { showToast?.({ type: 'success', title: message }); closeMessageSelection(); void fetchConversations(); }}/>}
+      {savedChatOpen && token && <SavedChatLibrary key={token} token={token} onClose={() => setSavedChatOpen(false)} onOpenChat={id => { setSavedChatOpen(false); router.push('/chat?conversation=' + encodeURIComponent(id), { scroll: false }); }}/>}
 
       {blockConfirmOpen && activeConv && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 px-5 py-8 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setBlockConfirmOpen(false); }}>

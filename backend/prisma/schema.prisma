@@ -8,6 +8,7 @@ datasource db {
 }
 
 model User {
+  savedChatPosts SavedChatPost[]
   postPublicationReceipts PostPublicationReceipt[]
   issuedCommunityInvitations CommunityInvitation[] @relation("CommunityInviteIssuer")
   receivedCommunityInvitations CommunityInvitation[] @relation("CommunityInviteRecipient")
@@ -980,6 +981,7 @@ model Participant {
 }
 
 model Message {
+  savedChatPosts SavedChatPost[]
   channelLinkPreview String?
   id             String       @id @default(cuid())
   conversationId String
@@ -988,6 +990,7 @@ model Message {
   sender         User         @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
   content        String
   type           String       @default("TEXT")
+  forwarded      Boolean      @default(false)
   replyToId      String?
   replyTo        Message?     @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
   replies        Message[]    @relation("MessageReplies")
@@ -4236,4 +4239,21 @@ model DeviceAccountMembership {
   session   Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@id([rosterId, userId])
+}
+
+
+// Private, server-persisted references: access to the source is rechecked
+// whenever a saved item is read. Neither collection duplicates private media.
+model SavedChatPost {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messageId String
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  kind      String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, messageId, kind])
+  @@index([userId, kind, createdAt])
+  @@index([messageId])
 }

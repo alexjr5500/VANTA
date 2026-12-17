@@ -437,7 +437,7 @@ export class ChatService {
     };
   }
 
-  async sendMessage(conversationId: string, senderId: string, content: string, type = "TEXT", attachments: AttachmentInput[] = [], replyToId?: string, storyReply?: { storyId?: string; mediaUrl?: string; caption?: string; author?: string }, channelLinkPreview?: unknown) {
+  async sendMessage(conversationId: string, senderId: string, content: string, type = "TEXT", attachments: AttachmentInput[] = [], replyToId?: string, storyReply?: { storyId?: string; mediaUrl?: string; caption?: string; author?: string }, channelLinkPreview?: unknown, forwarded = false) {
     const conversation = await prisma.conversation.findUnique({
       where: { id: conversationId },
       include: { participants: { select: { userId: true, role: true } } },
@@ -518,6 +518,7 @@ export class ChatService {
         conversationId,
         senderId,
         content: safeContent,
+        ...(forwarded ? { forwarded: true } : {}),
         ...(conversation.type === "CHANNEL" ? { channelLinkPreview: validatedChannelPreview(channelLinkPreview) } : {}),
         type: storyReplyRef ? "STORY_REPLY" : (allowedTypes.has(type) ? type : "TEXT"),
         replyToId,
