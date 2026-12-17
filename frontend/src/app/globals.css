@@ -5262,3 +5262,11 @@ html.light[data-accent="violet"] .vanta-post-polish { --vanta-composer-accent-in
 .vanta-channel-screen .vanta-channel-composer { padding-inline: 6px; padding-top: 4px; background: var(--background); }
 .vanta-channel-screen .vanta-channel-composer .vanta-direct-primary-action, .vanta-channel-screen .vanta-channel-reference-send { width: 42px; height: 42px; background: var(--active); color: var(--active-foreground); border-color: transparent; box-shadow: none; }
 .vanta-channel-screen .vanta-channel-integrated-input textarea { background: var(--channel-card); color: var(--channel-text); padding-block: 8px; }
+
+/* Channel theme audit: semantic accents rather than legacy classic gold utilities. */
+.vanta-channel-screen .vanta-channel-composer .vanta-direct-primary-action { background: var(--active) !important; color: var(--active-foreground) !important; border-color: transparent !important; }
+.vanta-channel-screen .vanta-channel-post [data-channel-engagement] { border-top: 0; margin-top: 2px; padding-top: 2px; }
+.vanta-channel-screen .vanta-channel-action-rail details summary::-webkit-details-marker { display: none; }
+.vanta-channel-screen .vanta-channel-active-tab { color: var(--active); border-color: var(--active); }
+.vanta-channel-screen .vanta-channel-post-item .vanta-chat-date { color: var(--channel-muted); }
+.vanta-channel-screen .vanta-channel-composer :is([class~="text-theme-accent-light"],[class~="text-theme-accent-classic"],[class~="text-theme-accent-bright"]) { color: var(--active); }
