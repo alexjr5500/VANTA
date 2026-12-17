@@ -6,7 +6,7 @@ import Avatar from '@/components/ui/Avatar';
 import { findShareDestinations, forwardPosts, ForwardError, prepareShare, repostStory, savePostCollection, type DestinationPage, type SavedKind, type ShareDestination, type SharePost } from '@/lib/messageShare';
 import { streamVAi } from '@/lib/vAiStream';
 
-type Mode = 'forward' | 'story' | 'summary' | 'ask';
+type Mode = 'share' | 'forward' | 'story' | 'summary' | 'ask';
 type Props = {
   token: string;
   ids: string[];
@@ -49,7 +49,7 @@ export default function ChannelSharingPanel({ token, ids, publicChannel, textAva
     return () => { mounted.current = false; operation.current?.abort(); };
   }, []);
   useEffect(() => {
-    if (mode !== 'forward') return;
+    if (mode !== 'forward' && mode !== 'share') return;
     const controller = new AbortController();
     const version = ++searchVersion.current;
     setTarget(null); setLoading(true); setSearchError(''); setPage({ items: [], nextCursor: null });
@@ -144,7 +144,7 @@ export default function ChannelSharingPanel({ token, ids, publicChannel, textAva
       if (mounted.current && !controller.signal.aborted) setError(err instanceof Error ? err.message : 'V-Ai is unavailable');
     } finally { finish(controller); }
   };
-  const title = mode === 'forward' ? 'Forward to…' : mode === 'story' ? 'Repost to Story' : mode === 'summary' ? 'Summarize with V-Ai' : 'Ask V-Ai';
+  const title = mode === 'share' ? 'Share post' : mode === 'forward' ? 'Forward to…' : mode === 'story' ? 'Repost to Story' : mode === 'summary' ? 'Summarize with V-Ai' : 'Ask V-Ai';
   return (
     <div className={`vanta-sharing-layer absolute inset-0 z-[100] flex justify-center ${mode === 'forward' ? 'items-stretch' : 'items-end md:items-center'}`}>
       <section key={idsKey} ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={`vanta-sharing-panel flex min-h-0 w-full flex-col overflow-hidden ${mode === 'forward' ? 'vanta-forward-screen h-full max-w-none rounded-none border-0' : 'max-w-xl rounded-t-3xl border md:rounded-3xl'}`} onKeyDown={event => {
@@ -158,15 +158,16 @@ export default function ChannelSharingPanel({ token, ids, publicChannel, textAva
       }}>
         <header className="flex min-h-14 shrink-0 items-center gap-2 border-b px-3">
           {mode === 'forward' && <button type="button" disabled={busy} className="vanta-share-icon" onClick={close} aria-label="Back to channel"><ArrowLeft size={20}/></button>}
-          {mode !== 'forward' && <button type="button" disabled={busy} className="vanta-share-icon" onClick={() => switchMode('forward')} aria-label="Back to sharing"><ArrowLeft size={20}/></button>}
+          {mode !== 'forward' && mode !== 'share' && <button type="button" disabled={busy} className="vanta-share-icon" onClick={() => switchMode(initialMode === 'share' ? 'share' : 'forward')} aria-label="Back to sharing"><ArrowLeft size={20}/></button>}
           <div className="min-w-0 flex-1"><h2 className="text-base font-semibold">{title}</h2><p className="vanta-share-muted text-xs">{ids.length} selected</p></div>
           <button type="button" disabled={busy} className="vanta-share-icon" aria-label="Close sharing" onClick={close}><X size={21}/></button>
         </header>
         {error && <p role="alert" className="vanta-share-error mx-3 mt-3 rounded-xl p-3 text-sm">{error}</p>}
         {progress && <p role="status" className="vanta-share-muted flex items-center gap-2 px-4 py-2 text-xs"><Loader2 size={15} className="animate-spin"/>{progress}</p>}
-        {mode === 'forward' && <>
-          <div className="vanta-share-quick grid grid-cols-1 gap-2 px-3 py-3">
+        {(mode === 'forward' || mode === 'share') && <>
+          <div className={`vanta-share-quick grid gap-2 px-3 py-3 ${mode === 'share' ? 'grid-cols-3' : 'grid-cols-1'}`}>
             <button type="button" disabled={busy} onClick={() => void save('SAVED')}><Bookmark size={20}/><span>Saved Messages</span></button>
+            {mode === 'share' && <><button type="button" disabled={busy || !textAvailable} onClick={onShareText}><Share2 size={20}/><span>Share externally</span></button>{publicChannel && ids.length === 1 && <button type="button" disabled={busy} onClick={() => void openStory()}><PlusCircle size={20}/><span>Repost to Story</span></button>}</>}
           </div>
           <div className="shrink-0 px-3 pb-2">
             <label className="vanta-share-search flex min-h-11 items-center gap-2 rounded-xl border px-3"><Search size={18}/><input aria-label="Search forwarding destinations" placeholder="Search chats, contacts or channels" value={query} onChange={event => setQuery(event.target.value)} disabled={busy} className="w-full min-w-0 bg-transparent text-sm outline-none"/></label>
@@ -174,11 +175,11 @@ export default function ChannelSharingPanel({ token, ids, publicChannel, textAva
               {tabs.map(([value,label]) => <button role="tab" type="button" disabled={busy} aria-selected={filter===value} key={value} onClick={() => setFilter(value)} className="vanta-share-tab min-h-10 rounded-lg text-xs font-medium">{label}</button>)}
             </div>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
+          <div className={`min-h-0 flex-1 overflow-y-auto px-3 pb-2 ${mode === 'share' ? 'grid grid-cols-3 content-start gap-2 sm:grid-cols-4' : ''}`}>
             {loading && !page.items.length && <p role="status" className="vanta-share-muted p-4 text-center text-sm">Loading destinations…</p>}
             {searchError && <p role="alert" className="vanta-share-error p-3 text-sm">{searchError}</p>}
             {!loading && !searchError && !page.items.length && <p className="vanta-share-muted p-4 text-center text-sm">No eligible chats found{page.nextCursor ? ' on this page' : ''}.</p>}
-            {page.items.map(item => <button key={item.id} type="button" disabled={busy || forwardBlocked} aria-pressed={target?.id===item.id} onClick={() => setTarget(item)} className="vanta-share-destination flex min-h-14 w-full items-center gap-3 rounded-xl px-2 text-left">
+            {page.items.map(item => <button key={item.id} type="button" disabled={busy || forwardBlocked} aria-pressed={target?.id===item.id} onClick={() => setTarget(item)} className={`vanta-share-destination flex min-h-14 w-full items-center gap-3 rounded-xl px-2 ${mode === 'share' ? 'flex-col py-2 text-center' : 'text-left'}`}>
               <Avatar src={item.avatar} alt={item.name} size="md"/><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{item.name}</span><span className="vanta-share-muted block truncate text-xs">{item.username ? '@'+item.username : item.type==='CHANNEL' ? 'Channel' : item.type==='GROUP' ? 'Group' : 'Contact'}</span></span>{target?.id===item.id && <Check size={20} className="vanta-share-accent"/>}
             </button>)}
             {page.nextCursor && <button type="button" disabled={loading || busy} className="vanta-share-accent min-h-11 w-full text-sm" onClick={() => void loadMore()}>Load more</button>}
