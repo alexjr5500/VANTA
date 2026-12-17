@@ -635,7 +635,7 @@ function PlanManager({
             <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400">
               <span>${Number(p.price || 0).toFixed(2)} {p.currency || 'USD'}</span>
               <span>{p.durationMonths} mo</span>
-              <span className={p.badgeType === 'BLUE' ? 'text-blue-400' : p.badgeType === 'GOLD' ? 'text-theme-accent-classic' : 'text-gray-400'}>{p.badgeType === 'BLUE' || p.badgeType === 'GOLD' ? p.badgeType : 'Unspecified'}</span>
+              <span className={p.badgeType === 'BLUE' ? 'text-blue-400' : p.badgeType === 'GOLD' ? 'text-[var(--badge-gold-bright)]' : 'text-gray-400'}>{p.badgeType === 'BLUE' || p.badgeType === 'GOLD' ? p.badgeType : 'Unspecified'}</span>
             </div>
             {p.description && <p className="text-[11px] text-gray-400 mt-2">{p.description}</p>}
             {p.needsReview && <p className="mt-2 text-xs text-amber-300">Not available for purchase. Edit and review the badge details before enabling.</p>}

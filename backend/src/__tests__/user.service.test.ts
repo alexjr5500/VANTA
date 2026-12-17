@@ -556,6 +556,17 @@ describe('UserService', () => {
   });
 
   describe('updateUserSettings', () => {
+    test.each([['gold', 'gold'], ['violet', 'violet'], ['sapphire', 'sapphire'], [' Sapphire ', 'sapphire'], ['monochrome', 'violet']])('persists accent %s as %s', async (input, accent) => {
+      (prisma.userSettings.upsert as jest.Mock).mockResolvedValue({ userId: 'user1', accent });
+      await expect(userService.updateUserSettings('user1', { accent: input })).resolves.toMatchObject({ accent });
+      expect(prisma.userSettings.upsert).toHaveBeenCalledWith({
+        where: { userId: 'user1' }, create: { userId: 'user1', accent }, update: { accent },
+      });
+    });
+    test.each(['blue', 'red', null, 123])('rejects unsupported accent %s without saving', async (accent) => {
+      await expect(userService.updateUserSettings('user1', { accent })).rejects.toThrow('Accent must be gold, violet, or sapphire');
+      expect(prisma.userSettings.upsert).not.toHaveBeenCalled();
+    });
     test('rejects invalid content language codes',async()=>{
       await expect(userService.updateUserSettings('user1',{contentLanguages:['en','invalid']})).rejects.toThrow('Invalid content languages');
       await expect(userService.updateUserSettings('user1',{contentLanguages:'en'})).rejects.toThrow('Invalid content languages');

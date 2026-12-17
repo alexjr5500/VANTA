@@ -79,6 +79,7 @@ export default function AppearanceSettingsPage() {
   const accentOptions = [
     { value: 'gold', label: 'Gold', description: 'VANTA gold -- the premium accent.', swatch: 'bg-[#c9a227]' },
     { value: 'violet', label: 'Violet Purple', description: 'VANTA violet purple — the premium accent.', swatch: 'bg-[#a78bfa]' },
+    { value: 'sapphire', label: 'Sapphire Blue', description: 'VANTA sapphire blue — a refined cool accent.', swatch: 'bg-[#60a5fa]' },
   ];
 
   return (

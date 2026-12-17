@@ -178,7 +178,7 @@ function VerificationCell({ user }: { user: UserRecord }) {
     >
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
         <VerificationBadge type={user.verificationType} size="xs" />
-        <span className={cn('font-semibold', isBlue ? 'text-[#7db8f5]' : 'text-console-gold')}>
+        <span className={cn('font-semibold', isBlue ? 'text-[#7db8f5]' : 'text-[var(--badge-gold-bright)]')}>
           {isBlue ? 'Blue Verified' : 'Gold Verified'}
         </span>
       </span>
@@ -545,7 +545,7 @@ function VerificationManagerModal({
             {badgeActive && badge ? (
               <span className="inline-flex items-center gap-1.5">
                 <VerificationBadge type={badge.badgeType} size="xs" />
-                <span className={cn('text-xs font-semibold', badge.badgeType === 'BLUE' ? 'text-[#7db8f5]' : 'text-console-gold')}>
+                <span className={cn('text-xs font-semibold', badge.badgeType === 'BLUE' ? 'text-[#7db8f5]' : 'text-[var(--badge-gold-bright)]')}>
                   {badge.badgeType === 'BLUE' ? 'Blue Verified' : 'Gold Verified'}
                 </span>
               </span>

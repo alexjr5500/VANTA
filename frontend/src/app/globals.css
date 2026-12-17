@@ -33,6 +33,13 @@
     --gradient-gold: linear-gradient(135deg, #dfbd55 0%, #c9a227 58%, #a48220 100%);
     --gradient-gold-subtle: linear-gradient(135deg, rgba(242,199,92,.16) 0%, rgba(214,168,63,.06) 50%, transparent 100%);
 
+    /* Gold verification / tier badges are identity colors, never account accents. */
+    --badge-gold-bright: #dfbd55;
+    --badge-gold-base: #c9a227;
+    --badge-gold-deep: #a48220;
+    --badge-gold-gradient: linear-gradient(135deg, var(--badge-gold-bright), var(--badge-gold-base) 55%, var(--badge-gold-deep));
+    --badge-gold-glow: 0 8px 24px rgba(201, 162, 39, 0.12);
+
     /* Standard surfaces */
     --background: var(--vanta-black);
     --background-secondary: var(--vanta-obsidian);
@@ -596,9 +603,9 @@
   .verified-badge-gold {
     @apply inline-flex items-center justify-center;
     @apply w-4 h-4 rounded-full;
-    background: var(--gradient-gold);
+    background: var(--badge-gold-gradient);
     @apply text-black;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.45), var(--gold-glow);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.45), var(--badge-gold-glow);
   }
 
   /* VANTA coin display */
@@ -759,8 +766,8 @@
   .level-badge-gold {
     @apply inline-flex items-center justify-center w-5 h-5 rounded-full;
     @apply text-[9px] font-bold text-black;
-    background: var(--gradient-gold);
-    box-shadow: var(--gold-glow);
+    background: var(--badge-gold-gradient);
+    box-shadow: var(--badge-gold-glow);
   }
 
   /* Premium gradient button with animated border */
@@ -2045,7 +2052,7 @@
 /* ═══════════════════════════════════════════════════════════════════
    THEME, ACCENT & DENSITY — REAL SETTINGS APPLIED AT THE `<html>` ROOT
    The ThemeContext sets:
-     <html data-theme="dark|light" data-accent="gold|violet" data-density="comfortable|compact">
+     <html data-theme="dark|light" data-accent="gold|violet|sapphire" data-density="comfortable|compact">
    These rules translate those attributes into actual UI changes.
    ═══════════════════════════════════════════════════════════════════ */
 
@@ -2136,6 +2143,67 @@ html[data-accent="violet"] {
   --live-accent-gold: var(--active-bright);
   --live-accent-gold-deep: var(--active);
   --live-glow-gold: 0 0 22px rgba(167,139,250,.2);
+}
+
+/* Sapphire Blue — the same complete semantic palette, without changing badges
+   or independently colored content. */
+html[data-accent="sapphire"] {
+  --theme-accent-base-rgb: 96 165 250;
+  --theme-accent-bright-rgb: 147 197 253;
+  --theme-accent-light-rgb: 191 219 254;
+  --theme-accent-dark-rgb: 59 130 246;
+  --theme-accent-deep-rgb: 37 99 235;
+  --theme-accent-soft-rgb: 147 197 253;
+  --theme-accent-warm-rgb: 125 184 252;
+  --theme-accent-classic-rgb: 96 165 250;
+  --theme-accent-highlight-rgb: 219 234 254;
+  --theme-accent-metal-rgb: 96 165 250;
+  --theme-accent-tint-rgb: 35 54 83;
+  --theme-accent-tint-strong-rgb: 45 75 116;
+  --theme-accent-tint-soft-rgb: 26 38 57;
+  --theme-accent-tint-deep-rgb: 19 27 40;
+  --theme-accent-award-rgb: 147 197 253;
+  --theme-accent-award-deep-rgb: 37 99 235;
+  --vanta-gold: #60a5fa;
+  --vanta-gold-bright: #93c5fd;
+  --vanta-gold-deep: #2563eb;
+  --gold: var(--vanta-gold);
+  --gold-bright: var(--vanta-gold-bright);
+  --gold-glow: 0 8px 24px rgba(96, 165, 250, .12);
+  --gold-glow-strong: 0 12px 30px rgba(96, 165, 250, .16);
+  --gold-border: rgba(96, 165, 250, .3);
+  --gold-border-strong: rgba(96, 165, 250, .5);
+  --gold-bg: rgba(96, 165, 250, .08);
+  --gold-bg-strong: rgba(96, 165, 250, .14);
+  --gradient-gold: linear-gradient(135deg, #93c5fd 0%, #60a5fa 58%, #2563eb 100%);
+  --gradient-gold-subtle: linear-gradient(135deg, rgba(147,197,253,.16) 0%, rgba(96,165,250,.06) 50%, transparent 100%);
+  --active: var(--vanta-gold);
+  --active-bright: var(--vanta-gold-bright);
+  --active-soft: rgba(96, 165, 250, .12);
+  --active-softer: rgba(96, 165, 250, .07);
+  --active-border: rgba(96, 165, 250, .45);
+  --active-glow: 0 8px 24px rgba(96, 165, 250, .14);
+  --settings-accent: var(--active);
+  --settings-accent-strong: var(--active-bright);
+  --settings-accent-soft: var(--active-soft);
+  --settings-accent-softer: var(--active-softer);
+  --settings-accent-border: var(--gold-border);
+  --settings-accent-ring: var(--gold-border-strong);
+  --settings-accent-text: #dbeafe;
+  --shadow-gold: 0 8px 28px rgba(96,165,250,.16);
+  --shadow-gold-lg: 0 14px 42px rgba(96,165,250,.2);
+  --vc-gold: var(--active);
+  --vc-gold-hover: var(--active-bright);
+  --vc-gold-deep: var(--vanta-gold-deep);
+  --vc-gold-soft: var(--active-soft);
+  --vc-gold-border: var(--active-border);
+  --vc-focus: var(--active-bright);
+  --vc-chart-line: var(--active);
+  --vc-chart-fill: var(--gold-bg);
+  --live-border-gold: var(--active-border);
+  --live-accent-gold: var(--active-bright);
+  --live-accent-gold-deep: var(--active);
+  --live-glow-gold: 0 0 22px rgba(96,165,250,.2);
 }
 
 /* ── Light theme — sophisticated gray.
@@ -2798,7 +2866,7 @@ html.light ::-webkit-scrollbar-thumb:hover {
   background: rgba(27, 28, 32, 0.32);
 }
 
-/* Accent-driven primary action: dark enough text for both accent choices. */
+/* Accent-driven primary action: dark enough text for all accent choices. */
 html.light .btn-accent {
   color: #ffffff;
 }
@@ -5214,6 +5282,7 @@ body:has(.chat-screen[data-chat-library-open="true"]) nav[aria-label="Mobile nav
 
 /* Light-mode legacy composer ink must also follow the active accent. */
 html.light[data-accent="violet"] .vanta-post-polish { --vanta-composer-accent-ink: #5b21b6; }
+html.light[data-accent="sapphire"] .vanta-post-polish { --vanta-composer-accent-ink: #1d4ed8; }
 
 /* Channel reference layout: compact cards and independent selection gutter. */
 .vanta-channel-screen .vanta-channel-post-item { margin-bottom: 6px; }
