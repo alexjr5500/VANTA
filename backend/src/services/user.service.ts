@@ -800,8 +800,8 @@ export class UserService {
 
     if (data.accent !== undefined) {
       const accent = typeof data.accent === 'string' ? data.accent.trim().toLowerCase() : '';
-      if (!['gold', 'violet', 'monochrome'].includes(accent)) {
-        throw new Error('Accent must be gold or violet');
+      if (!['gold', 'violet', 'sapphire', 'monochrome'].includes(accent)) {
+        throw new Error('Accent must be gold, violet, or sapphire');
       }
       // Older clients may still submit the retired accent identifier.
       settings.accent = accent === 'monochrome' ? 'violet' : accent;
