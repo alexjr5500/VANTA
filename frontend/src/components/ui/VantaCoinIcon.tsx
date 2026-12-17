@@ -9,14 +9,14 @@ interface VantaCoinIconProps {
   decorative?: boolean;
 }
 
-/** Shared currency mark using original VANTA artwork, without recoloring it. */
+/** Shared currency mark using original VANTA artwork with the selected accent on its rim. */
 export default function VantaCoinIcon({ size = 24, className, decorative = false }: VantaCoinIconProps) {
   return createElement('span', {
     role: decorative ? undefined : 'img',
     'aria-label': decorative ? undefined : 'VANTA Coins',
     'aria-hidden': decorative || undefined,
     style: { width: size, height: size, padding: Math.max(1, size * 0.09) },
-    className: cn('inline-flex shrink-0 items-center justify-center rounded-full align-middle bg-gradient-to-br from-[#fff0ae] via-[#d4af37] to-[#94651a]', className),
+    className: cn('inline-flex shrink-0 items-center justify-center rounded-full align-middle bg-gradient-to-br from-theme-accent-highlight via-theme-accent-metal to-theme-accent-deep', className),
   }, createElement('img', {
     src: '/branding/pwa-192.png',
     alt: '',

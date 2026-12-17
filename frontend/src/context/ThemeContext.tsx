@@ -4,7 +4,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { storage } from '@/lib/platformStorage';
 
 type Theme = 'dark';
-import { normalizeAccent, type Accent } from '@/lib/appearanceAccent';
+import { applyAccentToRoot, normalizeAccent, type Accent } from '@/lib/appearanceAccent';
 export type { Accent } from '@/lib/appearanceAccent';
 export type Density = 'comfortable' | 'compact';
 
@@ -30,7 +30,7 @@ function applyThemeAttributes(accent: Accent, density: Density) {
   root.classList.add('dark');
   root.dataset.theme = 'dark';
   delete root.dataset.themeMode;
-  root.dataset.accent = accent;
+  applyAccentToRoot(root, accent);
   root.dataset.density = density;
 }
 
@@ -40,7 +40,6 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
     const hydrate = async () => {
       const [accentValue, densityValue] = await Promise.all([
         storage.getItem(ACCENT_KEY),
@@ -51,6 +50,7 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
       setAccentState(nextAccent);
       setDensityState(nextDensity);
       applyThemeAttributes(nextAccent, nextDensity);
+      setMounted(true);
     };
     void hydrate();
   }, []);
@@ -68,6 +68,7 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
   }, []);
 
   const setAccent = useCallback((nextAccent: Accent) => {
+    if (typeof document !== 'undefined') applyAccentToRoot(document.documentElement, nextAccent);
     setAccentState(nextAccent);
     void storage.setItem(ACCENT_KEY, nextAccent);
   }, []);

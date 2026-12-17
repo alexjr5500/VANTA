@@ -90,16 +90,16 @@ export default function ProfileClipEditor({ file, kind, onCancel, onApply }: {
         <div className="relative h-14 overflow-hidden rounded-lg border border-white/15 bg-black/30" style={strip ? {backgroundImage: `url("${strip}")`, backgroundSize: '100% 100%'} : undefined}>
           <div className="absolute inset-y-0 left-0 bg-black/60" style={{width: `${range.start / duration * 100}%`}}/>
           <div className="absolute inset-y-0 right-0 bg-black/60" style={{width: `${(duration - range.end) / duration * 100}%`}}/>
-          <div className="pointer-events-none absolute inset-y-0 rounded border-2 border-[#d6a83f]" style={{left: `${range.start / duration * 100}%`, width: `${(range.end - range.start) / duration * 100}%`}}/>
+          <div className="pointer-events-none absolute inset-y-0 rounded border-2 border-theme-accent-classic" style={{left: `${range.start / duration * 100}%`, width: `${(range.end - range.start) / duration * 100}%`}}/>
           <input type="range" aria-label="Selected clip start time" min={0} max={maxStart} step="any" value={range.start} disabled={!maxStart} onChange={event => seekStart(Number(event.target.value))} className="absolute inset-0 h-full w-full cursor-ew-resize opacity-0"/>
         </div>
-        <div className="mt-2 flex items-center justify-between gap-2 text-xs tabular-nums"><span>{timestamp(range.start)} – {timestamp(range.end)}</span><strong className="text-[#d6a83f]">{(range.end - range.start).toFixed(2)} s</strong></div>
+        <div className="mt-2 flex items-center justify-between gap-2 text-xs tabular-nums"><span>{timestamp(range.start)} – {timestamp(range.end)}</span><strong className="text-theme-accent-classic">{(range.end - range.start).toFixed(2)} s</strong></div>
         {maxStart > 0 && <label className="mt-3 flex items-center justify-between gap-2 text-xs">Start (seconds)<input type="number" min={0} max={maxStart} step={0.1} value={Number(range.start.toFixed(2))} onChange={event => { const value = Number(event.target.value); if (Number.isFinite(value)) seekStart(value); }} className="w-24 rounded-lg border border-white/15 bg-transparent px-2 py-2 text-right"/></label>}
         <p className="mt-2 text-xs opacity-65">Drag the timeline to choose a different segment. Video plays without sound.</p>
       </div>}
       {!duration && !error && <p role="status" className="mt-4 text-center text-sm">Preparing video…</p>}
       {error && <p role="alert" className="mt-4 text-sm text-red-400">{error}</p>}
-      <div className="mt-5 flex gap-2"><button type="button" onClick={onCancel} className="min-h-11 flex-1 rounded-lg border border-white/15">Cancel</button><button type="button" disabled={!duration || !!error} onClick={() => { videoRef.current?.pause(); onApply(range); }} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#d6a83f] font-semibold text-black disabled:opacity-40"><Check size={17}/>Use clip</button></div>
+      <div className="mt-5 flex gap-2"><button type="button" onClick={onCancel} className="min-h-11 flex-1 rounded-lg border border-white/15">Cancel</button><button type="button" disabled={!duration || !!error} onClick={() => { videoRef.current?.pause(); onApply(range); }} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-theme-accent-classic font-semibold text-black disabled:opacity-40"><Check size={17}/>Use clip</button></div>
     </section>
   </div>;
 }

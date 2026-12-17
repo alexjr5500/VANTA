@@ -689,7 +689,7 @@ useEffect(() => {
                 className={cn(
                   'relative block h-12 w-12 overflow-hidden rounded-lg',
                   item.id === activeId
-                    ? 'border-2 border-theme-accent-bright shadow-[0_0_12px_rgba(201,162,39,0.35)]'
+                    ? 'border-2 border-theme-accent-bright shadow-[0_0_12px_rgb(var(--theme-accent-base-rgb)/0.35)]'
                     : 'border border-white/[0.12] opacity-85 transition hover:border-white/25 hover:opacity-100'
                 )}
               >

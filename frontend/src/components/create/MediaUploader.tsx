@@ -466,7 +466,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
         className={cn(
           'relative cursor-pointer rounded-2xl border-2 border-dashed p-8 text-center transition-all duration-200',
           isDragging
-            ? 'border-[#d6a83f] bg-[#d6a83f]/5 shadow-[0_0_30px_rgba(255,0,127,0.1)]'
+            ? 'border-theme-accent-classic bg-theme-accent-classic/5 shadow-[0_0_30px_rgba(255,0,127,0.1)]'
             : 'border-white/[0.08] hover:border-white/[0.15] hover:bg-white/[0.02]'
         )}
         role="button"
@@ -477,9 +477,9 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
         <div className="flex flex-col items-center gap-2">
           <div className={cn(
             'w-12 h-12 rounded-2xl flex items-center justify-center transition-all',
-            isDragging ? 'bg-[#d6a83f]/20 scale-110' : 'bg-white/[0.05]'
+            isDragging ? 'bg-theme-accent-classic/20 scale-110' : 'bg-white/[0.05]'
           )}>
-            <Upload size={22} className={isDragging ? 'text-[#d6a83f]' : 'text-gray-400'} />
+            <Upload size={22} className={isDragging ? 'text-theme-accent-classic' : 'text-gray-400'} />
           </div>
           <div>
             <p className="text-sm font-medium text-white">
@@ -490,7 +490,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
             </p>
           </div>
           <div className="flex items-center gap-3 mt-1">
-            <button type="button" onClick={openCamera} aria-label="Open camera to capture media" className="flex items-center gap-1.5 text-[10px] text-[#d6a83f] bg-[#d6a83f]/10 px-2.5 py-1 rounded-full transition hover:bg-[#d6a83f]/20">
+            <button type="button" onClick={openCamera} aria-label="Open camera to capture media" className="flex items-center gap-1.5 text-[10px] text-theme-accent-classic bg-theme-accent-classic/10 px-2.5 py-1 rounded-full transition hover:bg-theme-accent-classic/20">
               <Camera size={11} /> Camera
             </button>
             <span className="flex items-center gap-1.5 text-[10px] text-gray-500 bg-white/[0.04] px-2.5 py-1 rounded-full">
@@ -516,7 +516,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
           <button
             type="button"
             onClick={openCamera}
-            className="flex items-center gap-2 rounded-lg border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-4 py-2.5 text-xs font-medium text-theme-accent-light transition hover:bg-[#d6a83f]/20"
+            className="flex items-center gap-2 rounded-lg border border-theme-accent-classic/30 bg-theme-accent-classic/10 px-4 py-2.5 text-xs font-medium text-theme-accent-light transition hover:bg-theme-accent-classic/20"
           >
             <Camera size={15} />
             Camera
@@ -603,7 +603,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                 {media.uploading && (
                   <div role="progressbar" aria-label={`Uploading ${media.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={media.progress} className="absolute bottom-0 left-0 right-0 h-1 bg-white/[0.1]">
                     <motion.div
-                      className="h-full bg-gradient-to-r from-[#d6a83f] to-[#c8c8cc]"
+                      className="h-full bg-gradient-to-r from-theme-accent-classic to-[#c8c8cc]"
                       initial={{ width: 0 }}
                       animate={{ width: `${media.progress}%` }}
                       transition={{ duration: 0.3 }}
@@ -625,7 +625,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                     <button
                       disabled={disabled || Boolean(editingId)}
                       onClick={(e) => { e.stopPropagation(); retryUpload(media.id); }}
-                      className="bg-amber-500/80 backdrop-blur-sm rounded-lg px-2 py-1 text-[10px] font-medium text-white hover:bg-amber-500 transition"
+                      className="bg-theme-accent-classic/80 backdrop-blur-sm rounded-lg px-2 py-1 text-[10px] font-medium text-white hover:bg-theme-accent-bright transition"
                     >
                       Retry
                     </button>

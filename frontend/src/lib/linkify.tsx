@@ -254,12 +254,12 @@ export function ChannelLinkCard({ text, draft = false, mode = 'below-large', onM
   if (!draft && mode === 'off') return null;
   const small = mode.endsWith('small');
   const above = mode.startsWith('above');
-  return <div className={['vanta-channel-link-card min-w-0', small ? 'vanta-channel-link-small' : '', draft ? 'mb-2 rounded-xl border border-[#d6a83f]/25 bg-[var(--surface-secondary)] p-2' : 'w-full px-1 pb-1'].join(' ')}>
+  return <div className={['vanta-channel-link-card min-w-0', small ? 'vanta-channel-link-small' : '', draft ? 'mb-2 rounded-xl border border-theme-accent-classic/25 bg-[var(--surface-secondary)] p-2' : 'w-full px-1 pb-1'].join(' ')}>
     {draft && onMode && <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-primary)]">
       <span className="mr-auto font-medium">Link preview</span>
-      {mode === 'off' ? <button type="button" className="min-h-8 rounded px-2 text-[#d6a83f]" onClick={() => onMode('below-large')}>Restore</button> : <>
-        <button type="button" className="min-h-8 rounded border border-[#d6a83f]/25 px-2" onClick={() => onMode(above ? (small ? 'below-small' : 'below-large') : (small ? 'above-small' : 'above-large'))}>{above ? 'Move below' : 'Move above'}</button>
-        <button type="button" className="min-h-8 rounded border border-[#d6a83f]/25 px-2" onClick={() => onMode(above ? (small ? 'above-large' : 'above-small') : (small ? 'below-large' : 'below-small'))}>{small ? 'Enlarge' : 'Shrink'}</button>
+      {mode === 'off' ? <button type="button" className="min-h-8 rounded px-2 text-theme-accent-classic" onClick={() => onMode('below-large')}>Restore</button> : <>
+        <button type="button" className="min-h-8 rounded border border-theme-accent-classic/25 px-2" onClick={() => onMode(above ? (small ? 'below-small' : 'below-large') : (small ? 'above-small' : 'above-large'))}>{above ? 'Move below' : 'Move above'}</button>
+        <button type="button" className="min-h-8 rounded border border-theme-accent-classic/25 px-2" onClick={() => onMode(above ? (small ? 'above-large' : 'above-small') : (small ? 'below-large' : 'below-small'))}>{small ? 'Enlarge' : 'Shrink'}</button>
         <button type="button" className="min-h-8 rounded px-2 text-[var(--text-secondary)]" onClick={() => onMode('off')}>Remove</button>
       </>}
     </div>}

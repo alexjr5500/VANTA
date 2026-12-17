@@ -126,7 +126,7 @@ export default function ContentPage() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Shield size={14} className="text-[#d9a83f]" />
+            <Shield size={14} className="text-theme-accent-classic" />
             <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Content</span>
           </div>
           <h1 className="text-2xl font-bold text-white">Content Moderation</h1>
@@ -153,16 +153,16 @@ export default function ContentPage() {
       </GlassCard>
       {/* Totals */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <CountCard label="Posts" value={counts?.posts ?? 0} icon={<FileText size={16} />} cls="bg-[#d9a83f]/15 text-[#d9a83f]" />
+        <CountCard label="Posts" value={counts?.posts ?? 0} icon={<FileText size={16} />} cls="bg-theme-accent-classic/15 text-theme-accent-classic" />
         <CountCard label="Videos" value={counts?.videos ?? 0} icon={<Video size={16} />} cls="bg-sky-500/15 text-sky-400" />
-        <CountCard label="Stories" value={counts?.stories ?? 0} icon={<BookOpen size={16} />} cls="bg-violet-500/15 text-violet-400" />
+        <CountCard label="Stories" value={counts?.stories ?? 0} icon={<BookOpen size={16} />} cls="bg-theme-accent-base/15 text-theme-accent-bright" />
         <CountCard label="Comments" value={counts?.comments ?? 0} icon={<MessageSquare size={16} />} cls="bg-emerald-500/15 text-emerald-400" />
       </div>
 {/* Pending moderation queue */}
       <GlassCard>
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
-            <AlertTriangle size={16} className="text-[#d9a83f]" />
+            <AlertTriangle size={16} className="text-theme-accent-classic" />
             <h3 className="text-sm font-bold text-white">Pending Moderation Queue</h3>
           </div>
           <span className="text-[10px] px-2 py-0.5 rounded-full bg-yellow-500/15 text-yellow-400">
@@ -192,7 +192,7 @@ export default function ContentPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5 mb-1">
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-gray-300">{item.targetType}</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#d9a83f]/10 text-[#d9a83f]">AI score {(item.aiScore ?? 0).toFixed(2)}</span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-theme-accent-classic/10 text-theme-accent-classic">AI score {(item.aiScore ?? 0).toFixed(2)}</span>
                     <span className="text-[10px] text-gray-500">priority {item.priority}</span>
                     <span className="text-[10px] text-gray-600">{new Date(item.createdAt).toLocaleString()}</span>
                   </div>

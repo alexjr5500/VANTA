@@ -33,14 +33,14 @@ export default function HistoryPage() {
     <div className="space-y-5 pb-24">
       <PageHeader sticky bleed title="Call history" back="/settings/chat" />
       <p className="text-sm opacity-70">Your 50 most recent recorded incoming and outgoing calls.</p>
-      <div role="group" aria-label="Filter call history" className="flex flex-wrap gap-2">{([["all","All"],["incoming","Incoming"],["outgoing","Outgoing"],["missed","Missed"]] as const).map(([id,label]) => <button key={id} type="button" onClick={() => setFilter(id)} aria-pressed={filter === id} className="min-h-11 rounded-full border border-violet-500/25 px-3 text-sm font-medium aria-pressed:bg-violet-600 aria-pressed:text-white">{label}</button>)}</div>
-      <SettingsGroup right={<button type="button" aria-label="Refresh call history" onClick={() => setRevision(value => value + 1)} disabled={loading} className="grid min-h-11 min-w-11 place-items-center text-violet-500"><RefreshCw size={18} /></button>} title="Recent calls">
+      <div role="group" aria-label="Filter call history" className="flex flex-wrap gap-2">{([["all","All"],["incoming","Incoming"],["outgoing","Outgoing"],["missed","Missed"]] as const).map(([id,label]) => <button key={id} type="button" onClick={() => setFilter(id)} aria-pressed={filter === id} className="min-h-11 rounded-full border border-theme-accent-base/25 px-3 text-sm font-medium aria-pressed:bg-theme-accent-base aria-pressed:text-[var(--active-foreground)]">{label}</button>)}</div>
+      <SettingsGroup right={<button type="button" aria-label="Refresh call history" onClick={() => setRevision(value => value + 1)} disabled={loading} className="grid min-h-11 min-w-11 place-items-center text-theme-accent-base"><RefreshCw size={18} /></button>} title="Recent calls">
         {loading ? <p role="status" className="p-4 text-sm">Loading calls…</p> : error ? <p role="alert" className="p-4 text-sm text-red-400">{error}</p> : visible.length === 0 ? <p className="p-4 text-sm opacity-70">{items.length ? 'No calls match this filter.' : 'No recorded calls yet.'}</p> : visible.map(item => {
           const Icon = item.type === 'VIDEO' ? Video : Phone;
           const missed = item.status === 'EXPIRED' || item.status === 'MISSED';
           const Direction = missed ? PhoneMissed : item.direction === 'incoming' ? ArrowDownLeft : ArrowUpRight;
           return <div key={item.id} className="flex items-center gap-3 px-4 py-3">
-            <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-violet-500/10 text-violet-500"><Icon size={21} aria-hidden="true"/><Direction size={13} className={missed ? "absolute bottom-0.5 right-0.5 text-red-500" : "absolute bottom-0.5 right-0.5"} aria-hidden="true"/></span>
+            <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-theme-accent-base/10 text-theme-accent-base"><Icon size={21} aria-hidden="true"/><Direction size={13} className={missed ? "absolute bottom-0.5 right-0.5 text-red-500" : "absolute bottom-0.5 right-0.5"} aria-hidden="true"/></span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">@{item.username}</p>
               <p className="text-xs opacity-70">{item.direction === 'incoming' ? 'Incoming' : 'Outgoing'} · {item.type === 'VIDEO' ? 'Video' : 'Audio'} · {missed ? 'Missed' : labels[item.status] || item.status}</p>

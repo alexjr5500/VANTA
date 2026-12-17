@@ -53,7 +53,7 @@ export default function DeactivatePage() {
         </select>
       </label>
       <label className="flex items-start gap-3 text-sm leading-5">
-        <input type="checkbox" checked={acknowledged} disabled={busy} onChange={(event) => setAcknowledged(event.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-amber-400" />
+        <input type="checkbox" checked={acknowledged} disabled={busy} onChange={(event) => setAcknowledged(event.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-theme-accent-base" />
         <span>I understand the 30-day recovery deadline and the risk of permanent deletion.</span>
       </label>
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}

@@ -26,7 +26,7 @@ interface MessageFabProps {
 }
 
 const actionBase =
-  'flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d6a83f]/70';
+  'flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-accent-classic/70';
 
 export default function MessageFab({
   open,
@@ -132,7 +132,7 @@ export default function MessageFab({
                 <Search size={17} aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/40" />
                 <input ref={searchRef} id="message-fab-search" type="search" autoComplete="off" enterKeyHint="search" value={search}
                   onChange={(event) => onSearch(event.target.value)} placeholder="Search username"
-                  className="h-12 w-full rounded-2xl border border-transparent bg-[#171f29] pl-11 pr-10 text-sm text-white outline-none placeholder:text-white/65 focus:border-[#d6a83f]/45" />
+                  className="h-12 w-full rounded-2xl border border-transparent bg-[#171f29] pl-11 pr-10 text-sm text-white outline-none placeholder:text-white/65 focus:border-theme-accent-classic/45" />
                 {query.length > 0 && <button type="button" onClick={() => onSearch('')} aria-label="Clear search" className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full text-white/40 hover:bg-white/[0.06] hover:text-white"><X size={15} /></button>}
               </div>
             </div>
@@ -205,7 +205,7 @@ export default function MessageFab({
                   onClick={() => { searchRef.current?.blur(); onNewGroup(); }}
                   className={actionBase + ' hover:bg-white/[0.055]'}
                 >
-                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-[#d6a83f]/20 bg-[#d6a83f]/10 text-[#e6bd58]">
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-theme-accent-classic/20 bg-theme-accent-classic/10 text-theme-accent-light">
                     <Users size={18} />
                   </span>
                   <span className="min-w-0 flex-1">
@@ -219,7 +219,7 @@ export default function MessageFab({
                   onClick={() => { searchRef.current?.blur(); onNewChannel(); }}
                   className={actionBase + ' hover:bg-white/[0.055]'}
                 >
-                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-[#d6a83f]/20 bg-[#d6a83f]/10 text-[#e6bd58]">
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-theme-accent-classic/20 bg-theme-accent-classic/10 text-theme-accent-light">
                     <Megaphone size={18} />
                   </span>
                   <span className="min-w-0 flex-1">
@@ -233,7 +233,7 @@ export default function MessageFab({
                   onClick={() => { setContactMode(true); searchRef.current?.focus(); }}
                   className={actionBase + ' hover:bg-white/[0.055]'}
                 >
-                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-[#d6a83f]/20 bg-[#d6a83f]/10 text-[#e6bd58]">
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-theme-accent-classic/20 bg-theme-accent-classic/10 text-theme-accent-light">
                     <UserPlus size={18} />
                   </span>
                   <span className="min-w-0 flex-1">

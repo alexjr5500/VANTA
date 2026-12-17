@@ -68,7 +68,7 @@ export default function TermsPage() {
             <h2 className="text-base font-semibold leading-snug text-white">9. Contact</h2>
             <p className="text-sm leading-7 text-white/60">
               For questions about these terms, contact{" "}
-              <a href="mailto:vantapp74@gmail.com" className="text-white underline decoration-white/30 underline-offset-4 transition hover:text-[#d6b45a]">
+              <a href="mailto:vantapp74@gmail.com" className="text-white underline decoration-white/30 underline-offset-4 transition hover:text-theme-accent-warm">
                 vantapp74@gmail.com
               </a>.
             </p>

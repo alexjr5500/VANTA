@@ -99,7 +99,7 @@ export default function CoinPaymentsPage() {
       <div className="flex flex-col justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Coins size={14} className="text-[#d6a83f]" />
+            <Coins size={14} className="text-theme-accent-classic" />
             <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Finance</span>
           </div>
           <h1 className="text-2xl font-bold text-white">Coin Payments</h1>
@@ -137,7 +137,7 @@ export default function CoinPaymentsPage() {
 
       {loading && (
         <div className="flex items-center justify-center py-12">
-          <RefreshCcw size={24} className="animate-spin text-[#d6a83f]" />
+          <RefreshCcw size={24} className="animate-spin text-theme-accent-classic" />
         </div>
       )}
 
@@ -150,7 +150,7 @@ export default function CoinPaymentsPage() {
               { label: 'Successful', value: String(stats.successful), color: 'from-green-500 to-emerald-600' },
               { label: 'Pending', value: String(stats.pending), color: 'from-yellow-500 to-amber-600' },
               { label: 'Failed', value: String(stats.failed), color: 'from-red-500 to-rose-600' },
-              { label: 'VANTA Coins Sold', value: stats.totalCoinsSold.toLocaleString(), color: 'from-[#151517]0 to-[#b78929]' },
+              { label: 'VANTA Coins Sold', value: stats.totalCoinsSold.toLocaleString(), color: 'from-[#151517]0 to-theme-accent-dark' },
               { label: 'Revenue (USD)', value: fmt(stats.totalRevenueUSD), color: 'from-emerald-500 to-green-600' },
             ].map((card, i) => (
               <motion.div

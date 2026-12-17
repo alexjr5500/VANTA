@@ -64,7 +64,7 @@ export default function StoryCard({
           </button>
           {uploadProgress !== undefined && <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full rounded-full" role="progressbar" aria-label="Status uploading" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(uploadProgress)}>
             <circle cx="50" cy="50" r="47" fill="none" stroke="rgba(255,255,255,.22)" strokeWidth="4" />
-            <circle cx="50" cy="50" r="47" fill="none" stroke="#dfbd55" strokeWidth="4" strokeLinecap="round" pathLength="100" strokeDasharray="100" strokeDashoffset={100 - uploadProgress} transform="rotate(-90 50 50)" className="motion-safe:transition-[stroke-dashoffset]" />
+            <circle cx="50" cy="50" r="47" fill="none" stroke="rgb(var(--theme-accent-bright-rgb))" strokeWidth="4" strokeLinecap="round" pathLength="100" strokeDasharray="100" strokeDashoffset={100 - uploadProgress} transform="rotate(-90 50 50)" className="motion-safe:transition-[stroke-dashoffset]" />
           </svg>}
           {onCreate && (
             <button

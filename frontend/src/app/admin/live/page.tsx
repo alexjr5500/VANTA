@@ -78,7 +78,7 @@ export default function LivePage() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Radio size={14} className="text-[#d9a83f]" />
+            <Radio size={14} className="text-theme-accent-classic" />
             <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Live</span>
           </div>
           <h1 className="text-2xl font-bold text-white">Live Streams</h1>

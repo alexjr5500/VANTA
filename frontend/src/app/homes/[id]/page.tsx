@@ -420,11 +420,11 @@ export default function HomeDetailPage() {
         <div className="flex h-full w-full items-center justify-between gap-3">
           <a href="/homes" className="flex min-w-0 items-center gap-2.5" aria-label="VANTA Homes">
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-theme-accent-base text-black"><Building2 size={19} /></span>
-            <span className="flex items-baseline gap-2"><span className="text-sm font-black tracking-[.16em] text-[#d7b548]">VANTA</span><span className="text-sm font-medium text-white/80">Homes</span></span>
+            <span className="flex items-baseline gap-2"><span className="text-sm font-black tracking-[.16em] text-theme-accent-warm">VANTA</span><span className="text-sm font-medium text-white/80">Homes</span></span>
           </a>
           <div className="flex shrink-0 items-center gap-2">
             <a href="/homes/manage" className="hidden px-2 py-2 text-sm text-white/55 transition hover:text-white sm:inline-flex">My listings</a>
-            <a href="/homes/create" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-theme-accent-base px-3 text-xs font-bold text-black transition hover:bg-[#e0bd46] sm:px-4 sm:text-sm"><Home size={15} /> List a property</a>
+            <a href="/homes/create" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-theme-accent-base px-3 text-xs font-bold text-black transition hover:bg-theme-accent-soft sm:px-4 sm:text-sm"><Home size={15} /> List a property</a>
           </div>
         </div>
       </header>
@@ -462,7 +462,7 @@ export default function HomeDetailPage() {
           </section>
         )}
 
-        {isOwner && listing.availabilityStatus !== 'PUBLISHED' && <div className="mx-3 mb-3 flex items-start gap-2 border-l-2 border-theme-accent-base bg-theme-accent-base/[.06] px-3 py-3 text-sm text-[#e6c65a] sm:mx-5"><AlertCircle size={16} className="mt-0.5 shrink-0" /><span>This listing is <strong>{(listing.availabilityStatus || 'DRAFT').replace(/_/g, ' ').toLowerCase()}</strong> and is only visible to you until it is published.</span></div>}
+        {isOwner && listing.availabilityStatus !== 'PUBLISHED' && <div className="mx-3 mb-3 flex items-start gap-2 border-l-2 border-theme-accent-base bg-theme-accent-base/[.06] px-3 py-3 text-sm text-theme-accent-light sm:mx-5"><AlertCircle size={16} className="mt-0.5 shrink-0" /><span>This listing is <strong>{(listing.availabilityStatus || 'DRAFT').replace(/_/g, ' ').toLowerCase()}</strong> and is only visible to you until it is published.</span></div>}
 
         <section aria-label="Property photos" className="relative mx-auto w-full overflow-hidden bg-[var(--background)] sm:px-5 lg:px-8">
           <div className="relative h-[56vw] min-h-[230px] max-h-[560px] overflow-hidden bg-[#10151c] sm:rounded-2xl sm:ring-1 sm:ring-white/[.08] lg:h-[min(58vh,560px)]">
@@ -506,7 +506,7 @@ export default function HomeDetailPage() {
                   <h1 className="text-2xl font-semibold leading-tight tracking-tight text-white sm:text-3xl lg:text-4xl">{listing.title}</h1>
                   <p className="mt-2 flex items-start gap-1.5 text-sm leading-5 text-white/55"><MapPin size={15} className="mt-0.5 shrink-0" />{homeLocationLine(listing)}</p>
                 </div>
-                <div className="shrink-0 text-right"><p className="text-xl font-bold tabular-nums text-[#e4c65d] sm:text-2xl">{rent}</p><p className="mt-1 text-xs text-white/45">{periodSuffix}</p></div>
+                <div className="shrink-0 text-right"><p className="text-xl font-bold tabular-nums text-theme-accent-light sm:text-2xl">{rent}</p><p className="mt-1 text-xs text-white/45">{periodSuffix}</p></div>
               </div>
               <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-white/[.06] pt-4 text-sm text-white/65">
                 <span className="inline-flex items-center gap-2"><Bed size={17} className="text-theme-accent-base" /><strong className="font-semibold text-white">{listing.bedrooms ?? '—'}</strong> bedrooms</span>
@@ -551,7 +551,7 @@ export default function HomeDetailPage() {
                   {contactOptions?.whatsappUrl && <a href={contactOptions.whatsappUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-emerald-400/25 px-4 text-sm font-semibold text-emerald-300 transition hover:bg-emerald-500/[.08]"><WhatsAppGlyph size={17} /> Chat on WhatsApp</a>}
                   {contactOptions?.phoneUrl && <a href={contactOptions.phoneUrl} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/[.1] px-4 text-sm font-semibold text-white/75 transition hover:bg-white/[.04]"><Phone size={16} /> {contactOptions.phone || 'Call owner'}</a>}
                   {contactStatus === 'loading' && <p role="status" className="text-sm text-[var(--text-secondary)]">Loading contact options…</p>}
-                  {contactStatus === 'error' && <div role="alert" className="flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]"><span>Could not load contact options.</span><button type="button" className="shrink-0 text-[#e4c65d]" onClick={() => setContactRetry(value => value + 1)}>Retry</button></div>}
+                  {contactStatus === 'error' && <div role="alert" className="flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]"><span>Could not load contact options.</span><button type="button" className="shrink-0 text-theme-accent-light" onClick={() => setContactRetry(value => value + 1)}>Retry</button></div>}
                   {contactStatus === 'ready' && !canContact && !contactOptions?.whatsappUrl && !contactOptions?.phoneUrl && <p className="text-sm text-white/50">This owner is not accepting enquiries right now.</p>}
                   <p className="pt-2 text-xs leading-5 text-white/35">Never send a deposit before viewing the property. VANTA does not process rental payments.</p>
                 </>}
@@ -568,7 +568,7 @@ export default function HomeDetailPage() {
       </div>
       </div>
 
-      {!isOwner && canContact && !showComposer && <footer className="shrink-0 border-t border-[var(--border)] bg-[var(--background)] px-3 pt-2 pb-[max(8px,env(safe-area-inset-bottom))] lg:hidden"><div className="mx-auto flex max-w-3xl items-center gap-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold text-[#e4c65d]">{rent}<span className="ml-1 text-xs font-normal text-[var(--text-secondary)]">{periodSuffix}</span></p></div><Button variant="gold" icon={<MessageCircle size={16} />} loading={contacting} onClick={() => setShowComposer(true)}>Message owner</Button></div></footer>}
+      {!isOwner && canContact && !showComposer && <footer className="shrink-0 border-t border-[var(--border)] bg-[var(--background)] px-3 pt-2 pb-[max(8px,env(safe-area-inset-bottom))] lg:hidden"><div className="mx-auto flex max-w-3xl items-center gap-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold text-theme-accent-light">{rent}<span className="ml-1 text-xs font-normal text-[var(--text-secondary)]">{periodSuffix}</span></p></div><Button variant="gold" icon={<MessageCircle size={16} />} loading={contacting} onClick={() => setShowComposer(true)}>Message owner</Button></div></footer>}
 
     </main>
   );

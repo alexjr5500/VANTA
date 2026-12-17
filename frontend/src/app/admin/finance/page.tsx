@@ -20,8 +20,8 @@ const typeConfig: Record<string, { label: string; color: string }> = {
   DEPOSIT: { label: 'Deposit', color: 'bg-emerald-500/15 text-emerald-300' },
   TRANSFER_SENT: { label: 'Transfer Sent', color: 'bg-yellow-500/15 text-yellow-300' },
   TRANSFER_RECEIVED: { label: 'Transfer Received', color: 'bg-sky-500/15 text-sky-300' },
-  GIFT_SENT: { label: 'Gift Sent', color: 'bg-[#d9a83f]/15 text-[#d9a83f]' },
-  GIFT_RECEIVED: { label: 'Gift Received', color: 'bg-[#d9a83f]/15 text-[#d9a83f]' },
+  GIFT_SENT: { label: 'Gift Sent', color: 'bg-theme-accent-classic/15 text-theme-accent-classic' },
+  GIFT_RECEIVED: { label: 'Gift Received', color: 'bg-theme-accent-classic/15 text-theme-accent-classic' },
   WITHDRAWAL: { label: 'Withdrawal', color: 'bg-red-500/15 text-red-300' },
   REFUND: { label: 'Refund', color: 'bg-orange-500/15 text-orange-300' },
   FEE: { label: 'Fee', color: 'bg-gray-500/15 text-gray-300' },
@@ -99,7 +99,7 @@ return (
     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
       <div>
         <div className="flex items-center gap-2 mb-1">
-          <Wallet size={14} className="text-[#d9a83f]" />
+          <Wallet size={14} className="text-theme-accent-classic" />
           <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Finance</span>
         </div>
         <h1 className="text-2xl font-bold text-white">Finance</h1>

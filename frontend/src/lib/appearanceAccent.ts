@@ -6,3 +6,18 @@ export function normalizeAccent(value: unknown): Accent | undefined {
   if (value === 'violet' || value === 'monochrome') return 'violet';
   return undefined;
 }
+
+
+// Use the same attribute for hydration and a live preference change. The CSS
+// palette is reversible: assigning gold removes the violet override entirely.
+export function applyAccentToRoot(root: Pick<HTMLElement, 'dataset'>, accent: Accent) {
+  root.dataset.accent = accent;
+}
+
+// Static first-paint script: restore the last selected accent before React
+// hydrates. AccountSettingsSync remains authoritative after authentication.
+export const appearanceBootstrapScript = `try {
+  var saved = localStorage.getItem('vanta_accent');
+  document.documentElement.dataset.accent =
+    saved === 'violet' || saved === 'monochrome' ? 'violet' : 'gold';
+} catch (_) {}`;

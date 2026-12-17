@@ -729,7 +729,7 @@ const creator = current.group.user || {};
               <div
                 className={cn(
                   'h-full rounded-full transition-[width] duration-100 ease-linear',
-                  isCurrentSegment ? 'bg-[linear-gradient(90deg,#dfbd55,#c9a227)]' : 'bg-white'
+                  isCurrentSegment ? 'bg-[linear-gradient(90deg,rgb(var(--theme-accent-bright-rgb)),rgb(var(--theme-accent-base-rgb)))]' : 'bg-white'
                 )}
                 style={{ width: `${Math.round((isDone ? 1 : ratio) * 100)}%` }}
               />
@@ -892,13 +892,13 @@ const creator = current.group.user || {};
                 placeholder="Add a caption…"
                 aria-label="Reshare caption"
                 maxLength={500}
-                className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none focus:border-[#d6a83f]/60"
+                className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none focus:border-theme-accent-classic/60"
               />
               <button
                 type="submit"
                 disabled={reshareSending}
                 aria-label="Post reshare"
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#d6a83f] text-black transition hover:bg-theme-accent-light disabled:opacity-40"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-theme-accent-classic text-black transition hover:bg-theme-accent-light disabled:opacity-40"
               >
                 {reshareSending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
               </button>
@@ -957,13 +957,13 @@ const creator = current.group.user || {};
                   placeholder="Add a comment…"
                   aria-label="Add a comment"
                   maxLength={1000}
-                  className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/25 px-4 py-2.5 text-sm text-white outline-none focus:border-[#d6a83f]/60"
+                  className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/25 px-4 py-2.5 text-sm text-white outline-none focus:border-theme-accent-classic/60"
                 />
                 <button
                   type="submit"
                   disabled={!commentText.trim() || commentSending}
                   aria-label="Post comment"
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#d6a83f] text-black transition hover:bg-theme-accent-light disabled:opacity-40"
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-theme-accent-classic text-black transition hover:bg-theme-accent-light disabled:opacity-40"
                 >
                   {commentSending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
                 </button>

@@ -848,7 +848,7 @@ export default function PrivacyCenterPage() {
           <select
             value={deletionReason}
             onChange={(e) => setDeletionReason(e.target.value)}
-            className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-sm text-white outline-none focus:border-amber-400/50 mb-4"
+            className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-sm text-white outline-none focus:border-theme-accent-base/50 mb-4"
           >
             <option value="">Select a reason...</option>
             <option value="privacy_concerns">Privacy concerns</option>

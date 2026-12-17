@@ -81,7 +81,7 @@ export default function AuditPage() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <ScrollText size={14} className="text-[#d9a83f]" />
+            <ScrollText size={14} className="text-theme-accent-classic" />
             <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Audit</span>
           </div>
           <h1 className="text-2xl font-bold text-white">Audit Logs</h1>
@@ -162,13 +162,13 @@ export default function AuditPage() {
                         <td className="py-3 px-2 text-gray-400 text-xs whitespace-nowrap">{new Date(log.timestamp).toLocaleString()}</td>
                         <td className="py-3 px-2 text-white font-medium text-xs">{log.adminName}</td>
                         <td className="py-3 px-2">
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#d9a83f]/15 text-[#d9a83f] font-medium">{log.action.replace(/_/g, ' ')}</span>
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-theme-accent-classic/15 text-theme-accent-classic font-medium">{log.action.replace(/_/g, ' ')}</span>
                         </td>
                         <td className="py-3 px-2 text-gray-300 text-xs capitalize">{log.resource}</td>
                         <td className="py-3 px-2 text-gray-500 text-xs font-mono hidden md:table-cell">{log.resourceId ? (log.resourceId.length > 14 ? log.resourceId.slice(0, 14) + '…' : log.resourceId) : '—'}</td>
                         <td className="py-3 px-2 text-gray-500 text-xs hidden lg:table-cell">{log.ip || '—'}</td>
                         <td className="py-3 px-2 text-center">
-                          {expandedId === log.id ? <ChevronDown size={14} className="text-[#d9a83f] mx-auto" /> : <ChevronRight size={14} className="text-gray-500 mx-auto" />}
+                          {expandedId === log.id ? <ChevronDown size={14} className="text-theme-accent-classic mx-auto" /> : <ChevronRight size={14} className="text-gray-500 mx-auto" />}
                         </td>
                       </tr>
                       {expandedId === log.id && (

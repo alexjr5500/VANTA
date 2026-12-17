@@ -86,7 +86,7 @@ export default function DiscoverHero({ slides = [] }: DiscoverHeroProps) {
                   'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider',
                   slide.type === 'live' && 'bg-red-500/20 text-red-400 border border-red-500/20',
                   slide.type === 'trending' && 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/20',
-                  slide.type === 'exclusive' && 'bg-amber-500/20 text-amber-400 border border-amber-500/20',
+                  slide.type === 'exclusive' && 'bg-theme-accent-award-deep/20 text-theme-accent-award border border-theme-accent-award-deep/20',
                 )}>
                   {slide.type === 'live' && <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />}
                   {slide.type === 'live' ? 'LIVE' : slide.type === 'exclusive' ? 'Exclusive' : 'Featured'}
@@ -123,7 +123,7 @@ export default function DiscoverHero({ slides = [] }: DiscoverHeroProps) {
               </motion.div>
 
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }} className="mt-5">
-                <button className="flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-[#d6a83f] to-[#c8c8cc] text-white text-sm font-bold hover:shadow-xl hover:shadow-[#d6a83f]/25 transition-all">
+                <button className="flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-theme-accent-classic to-[#c8c8cc] text-white text-sm font-bold hover:shadow-xl hover:shadow-theme-accent-classic/25 transition-all">
                   <Play size={16} fill="white" />
                   {slide.type === 'live' ? 'Join Stream' : 'Explore'}
                 </button>
@@ -148,7 +148,7 @@ export default function DiscoverHero({ slides = [] }: DiscoverHeroProps) {
               {slides.map((_, i) => (
                 <button key={i} onClick={() => { setDirection(i > current ? 1 : -1); setCurrent(i); }}
                   className={cn('rounded-full transition-all duration-300',
-                    i === current ? 'w-8 h-2 bg-gradient-to-r from-[#d6a83f] to-[#c8c8cc]' : 'w-2 h-2 bg-white/20 hover:bg-white/40'
+                    i === current ? 'w-8 h-2 bg-gradient-to-r from-theme-accent-classic to-[#c8c8cc]' : 'w-2 h-2 bg-white/20 hover:bg-white/40'
                   )} aria-label={`Go to slide ${i + 1}`} />
               ))}
             </div>

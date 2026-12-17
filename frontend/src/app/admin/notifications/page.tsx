@@ -47,7 +47,7 @@ export default function NotificationsPage() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Bell size={14} className="text-[#d9a83f]" />
+            <Bell size={14} className="text-theme-accent-classic" />
             <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Community</span>
           </div>
           <h1 className="text-2xl font-bold text-white">Notification Center</h1>
@@ -58,10 +58,10 @@ export default function NotificationsPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard label="Total Notifications" value={(stats?.total ?? 0).toLocaleString()} icon={<Bell size={16} />} cls="bg-[#d9a83f]/15 text-[#d9a83f]" />
+        <StatCard label="Total Notifications" value={(stats?.total ?? 0).toLocaleString()} icon={<Bell size={16} />} cls="bg-theme-accent-classic/15 text-theme-accent-classic" />
         <StatCard label="Unread" value={(stats?.unread ?? 0).toLocaleString()} icon={<Mail size={16} />} cls="bg-sky-500/15 text-sky-400" />
         <StatCard label="Sent Today" value={(stats?.sentToday ?? 0).toLocaleString()} icon={<Send size={16} />} cls="bg-emerald-500/15 text-emerald-400" />
-        <StatCard label="Delivered (tracked)" value={(stats?.delivered ?? 0).toLocaleString()} icon={<MailOpen size={16} />} cls="bg-violet-500/15 text-violet-400" />
+        <StatCard label="Delivered (tracked)" value={(stats?.delivered ?? 0).toLocaleString()} icon={<MailOpen size={16} />} cls="bg-theme-accent-base/15 text-theme-accent-bright" />
       </div>
 {/* By type */}
       {byType.length > 0 && (
@@ -98,7 +98,7 @@ export default function NotificationsPage() {
           <div className="space-y-2">
             {notifications.map((n) => (
               <div key={n.id} className="flex items-start gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
-                <div className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-lg', n.read ? 'bg-white/5 text-gray-500' : 'bg-[#d9a83f]/15 text-[#d9a83f]')}>
+                <div className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-lg', n.read ? 'bg-white/5 text-gray-500' : 'bg-theme-accent-classic/15 text-theme-accent-classic')}>
                   <Bell size={14} />
                 </div>
                 <div className="min-w-0 flex-1">

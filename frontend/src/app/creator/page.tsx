@@ -103,7 +103,7 @@ export default function CreatorStudioPage() {
         {chart.length === 0 ? <p className="py-10 text-center text-xs text-console-text-3">Publish a post or reel and its views will chart here.</p> :
           <div className="flex h-44 items-end gap-1" role="img" aria-label="Views per recent content item">{chart.map(item => <div key={item.id} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${item.title}: ${item.views} views`}>
             <span className="max-w-full truncate text-[10px] tabular-nums text-console-text-3">{fmtCompact(item.views)}</span>
-            <div className={`w-full rounded-t-md ${item.type === 'reel' ? 'bg-gradient-to-t from-cyan-500/30 to-cyan-300' : 'bg-gradient-to-t from-[#8a6a1c] to-theme-accent-light'}`} style={{ height: `${chartPercent(item.views, maxViews)}%` }} />
+            <div className={`w-full rounded-t-md ${item.type === 'reel' ? 'bg-gradient-to-t from-cyan-500/30 to-cyan-300' : 'bg-gradient-to-t from-theme-accent-dark to-theme-accent-light'}`} style={{ height: `${chartPercent(item.views, maxViews)}%` }} />
           </div>)}</div>}
         <div className="mt-3 flex gap-4 text-[11px] text-console-text-3"><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-theme-accent-light" />Posts</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-cyan-300" />Reels</span></div>
       </div>

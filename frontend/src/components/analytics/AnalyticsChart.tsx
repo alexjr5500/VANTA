@@ -30,7 +30,7 @@ interface AnalyticsChartProps {
   icon?: React.ReactNode;
 }
 
-const DEFAULT_GRADIENT = 'from-[#d6a83f] to-[#151517]0';
+const DEFAULT_GRADIENT = 'from-theme-accent-classic to-[#151517]0';
 const DEFAULT_COLOR = 'bg-[#151517]0/50';
 
 export function AnalyticsChart({
@@ -44,7 +44,7 @@ export function AnalyticsChart({
     return (
       <GlassCard>
         <div className="flex items-center gap-2 mb-4">
-          {icon && <div className="text-[#d6a83f]">{icon}</div>}
+          {icon && <div className="text-theme-accent-classic">{icon}</div>}
           <h3 className="text-sm font-bold text-white">{title}</h3>
         </div>
         <div className="space-y-2 animate-pulse">
@@ -60,7 +60,7 @@ export function AnalyticsChart({
     return (
       <GlassCard>
         <div className="flex items-center gap-2 mb-4">
-          {icon && <div className="text-[#d6a83f]">{icon}</div>}
+          {icon && <div className="text-theme-accent-classic">{icon}</div>}
           <h3 className="text-sm font-bold text-white">{title}</h3>
         </div>
         <div className="flex items-center justify-center h-24 text-gray-500 text-xs">No data available</div>
@@ -72,7 +72,7 @@ export function AnalyticsChart({
     <GlassCard>
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
-          {icon && <div className="text-[#d6a83f]">{icon}</div>}
+          {icon && <div className="text-theme-accent-classic">{icon}</div>}
           <h3 className="text-sm font-bold text-white">{title}</h3>
         </div>
         {data.length > 0 && (
@@ -235,8 +235,8 @@ export function FunnelChart({ steps, loading }: FunnelChartProps) {
                 className={`h-full rounded-xl bg-gradient-to-r ${
                   i === 0 ? 'from-green-500 to-emerald-600' :
                   i === 1 ? 'from-[#151517]0 to-[#68686c]' :
-                  i === 2 ? 'from-[#151517]0 to-[#b78929]' :
-                  'from-[#d6a83f] to-[#b78929]'
+                  i === 2 ? 'from-[#151517]0 to-theme-accent-dark' :
+                  'from-theme-accent-classic to-theme-accent-dark'
                 }`}
               />
             </div>
@@ -342,7 +342,7 @@ interface ProgressBarProps {
   showValue?: boolean;
 }
 
-export function ProgressBar({ label, value, max = 100, color = 'from-[#d6a83f] to-[#151517]0', showValue = true }: ProgressBarProps) {
+export function ProgressBar({ label, value, max = 100, color = 'from-theme-accent-classic to-[#151517]0', showValue = true }: ProgressBarProps) {
   const pct = Math.min((value / max) * 100, 100);
   return (
     <div className="flex items-center gap-3">

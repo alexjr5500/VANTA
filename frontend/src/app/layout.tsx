@@ -9,6 +9,7 @@ import SuspensionActionDialog from "@/components/SuspensionActionDialog";
 import { AuthProvider } from "@/context/AuthContext";
 import AccountSettingsSync from "@/components/settings/AccountSettingsSync";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { appearanceBootstrapScript } from "@/lib/appearanceAccent";
 import { ToastProvider } from "@/components/ui/Toast";
 import { AccessibilityProvider } from "@/context/AccessibilityContext";
 import { I18nProvider } from "@/lib/i18n/context";
@@ -115,6 +116,8 @@ export default async function RootLayout({
   return (
     <html lang={locale} dir={dir} className="dark" suppressHydrationWarning>
       <head>
+        {/* Restore the local accent before the first paint. */}
+        <script dangerouslySetInnerHTML={{ __html: appearanceBootstrapScript }} />
         {/* DNS prefetch for critical origins */}
         <link rel="dns-prefetch" href="//api.vanta.app" />
         <link rel="dns-prefetch" href="//cdn.vanta.app" />

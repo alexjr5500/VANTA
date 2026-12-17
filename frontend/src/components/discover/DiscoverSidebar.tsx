@@ -52,7 +52,7 @@ export default function DiscoverSidebar({
                     'text-xs font-semibold',
                     topic.trend === 'hot' && 'text-red-400',
                     topic.trend === 'up' && 'text-emerald-400',
-                    topic.trend === 'featured' && 'text-amber-400',
+                    topic.trend === 'featured' && 'text-theme-accent-award',
                   )}>
                     {topic.trend === 'hot' && '<Flame size={16} className="inline-block" />'}
                     {topic.trend === 'up' && '↑'}
@@ -71,7 +71,7 @@ export default function DiscoverSidebar({
       {suggestedCreators && suggestedCreators.length > 0 && (
         <div className="rounded-2xl bg-white/[0.02] border border-white/[0.06] p-4">
           <div className="flex items-center gap-2 mb-3">
-            <Users size={14} className="text-[#d6a83f]" />
+            <Users size={14} className="text-theme-accent-classic" />
             <h3 className="text-xs font-semibold text-white/60 uppercase tracking-wider">Suggested Creators</h3>
           </div>
           <div className="space-y-2">
@@ -84,7 +84,7 @@ export default function DiscoverSidebar({
                 className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-white/[0.03] transition-all cursor-pointer group"
               >
                 <div className="relative">
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#d6a83f]/20 to-[#c8c8cc]/20 flex items-center justify-center text-xs font-bold text-white/60">
+                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-theme-accent-classic/20 to-[#c8c8cc]/20 flex items-center justify-center text-xs font-bold text-white/60">
                     {creator.name.charAt(0)}
                   </div>
                   {creator.isLive && (
@@ -95,7 +95,7 @@ export default function DiscoverSidebar({
                   <p className="text-sm font-medium text-white truncate">{creator.name}</p>
                   <p className="text-[10px] text-gray-500">{creator.followers >= 1000000 ? `${(creator.followers / 1000000).toFixed(1)}M` : `${(creator.followers / 1000).toFixed(1)}K`} followers</p>
                 </div>
-                <button className="shrink-0 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#d6a83f] to-[#c8c8cc] text-[10px] font-bold text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                <button className="shrink-0 px-3 py-1.5 rounded-xl bg-gradient-to-r from-theme-accent-classic to-[#c8c8cc] text-[10px] font-bold text-white opacity-0 group-hover:opacity-100 transition-opacity">
                   Follow
                 </button>
               </motion.div>
