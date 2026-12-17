@@ -3823,7 +3823,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 <div className="min-w-0">
                    <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-[#f5f5f5]"><span className="min-w-0 truncate">{activeConv.name}</span>{activeConv.verified && activeConv.verificationType && <VerificationBadge verified type={activeConv.verificationType} size="sm" className="shrink-0" />}</p>
                   <p className="truncate text-[10px] text-white/40">
-                    {activeConv.type === 'channel' ? (activeConv.memberCount === undefined ? 'Broadcast channel' : `${activeConv.memberCount.toLocaleString()} subscribers · broadcast`) : activeConv.type === 'group' ? (typingUserId ? `${activeConv.participants?.find((p: any) => p.id === typingUserId)?.fullName || 'Someone'} is typing…` : `${activeConv.memberCount || 1} members${activeConv.onlineMemberCount ? ` · ${activeConv.onlineMemberCount} online` : ''}`) : typingUserId ? 'Typing…' : activeConv.online ? 'Online' : activeConv.lastSeen ? `Last seen ${formatRelativePresenceTime(activeConv.lastSeen)}` : 'Offline'}
+                    {activeConv.type === 'channel' ? (activeConv.memberCount === undefined ? 'Broadcast channel' : `${activeConv.memberCount.toLocaleString()} subscribers`) : activeConv.type === 'group' ? (typingUserId ? `${activeConv.participants?.find((p: any) => p.id === typingUserId)?.fullName || 'Someone'} is typing…` : `${activeConv.memberCount || 1} members${activeConv.onlineMemberCount ? ` · ${activeConv.onlineMemberCount} online` : ''}`) : typingUserId ? 'Typing…' : activeConv.online ? 'Online' : activeConv.lastSeen ? `Last seen ${formatRelativePresenceTime(activeConv.lastSeen)}` : 'Offline'}
                   </p>
                 </div></button>
               </div>
@@ -3921,10 +3921,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               </div>
             )}
 
+            {activeConv.type === 'channel' && !messageSearchOpen && !selectedMessageIds.size && (() => {
+              const pinned = messages.filter(message => message.pinnedAt && !message.deletedAt && !message.pending).sort((a,b) => new Date(b.pinnedAt!).getTime() - new Date(a.pinnedAt!).getTime())[0];
+              return pinned ? <button type="button" className="vanta-channel-pinned-banner" onClick={() => jumpToChatMessage(document.getElementById('message-' + pinned.id))} aria-label="Jump to pinned post"><Pin size={17}/><span className="min-w-0 flex-1 text-left"><span className="block text-[11px] font-semibold">Pinned message</span><span className="block truncate text-xs vanta-channel-muted">{visibleMessageText(pinned) || 'Attachment'}</span></span><span aria-hidden="true">›</span></button> : null;
+            })()}
             {activeConv.type === 'channel' && !messageSearchOpen && !selectedMessageIds.size && <div className="vanta-channel-feed-tools shrink-0 border-b px-3">
               <nav className="mx-auto flex max-w-[520px] gap-1" aria-label="Channel content">
-                <span className="vanta-channel-active-tab flex min-h-10 flex-1 items-center justify-center border-b-2 text-xs font-semibold" aria-current="page">Feed</span>
-                {(['media','files','links'] as const).map(tab => <button type="button" key={tab} onClick={() => { void openConversationInfo(); setEntityProfileTab(tab); }} className="vanta-channel-muted min-h-10 flex-1 text-xs font-medium capitalize">{tab}</button>)}
+                <span className="vanta-channel-active-tab flex min-h-9 flex-1 items-center justify-center border-b-2 text-xs font-semibold" aria-current="page">Feed</span>
+                {(['media','files','links'] as const).map(tab => <button type="button" key={tab} onClick={() => { void openConversationInfo(); setEntityProfileTab(tab); }} className="vanta-channel-muted min-h-9 flex-1 text-xs font-medium capitalize">{tab}</button>)}
               </nav>
             </div>}
             {/* Messages: the jump control is outside the scrolling content. */}
@@ -4530,7 +4534,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       }, 1500);
                     }}
                     disabled={recordingState !== 'idle'}
-                    placeholder={activeConv.type === 'channel' ? 'Write a channel post…' : 'Message'}
+                    placeholder={activeConv.type === 'channel' ? 'Broadcast a message…' : 'Message'}
                     aria-label="Message"
                     mirrorTextColor={activeConv.type === 'direct' ? 'var(--chat-ink)' : undefined}
                     className={cn("min-h-10 w-full resize-none overflow-y-auto rounded-2xl border-0 bg-[#27313d] px-3.5 py-2.5 text-[16px] leading-5 text-white outline-none placeholder:text-white/40 focus:bg-[#354252]", activeConv.type === 'channel' ? 'max-h-40 !pr-10' : 'max-h-[100px]')}
