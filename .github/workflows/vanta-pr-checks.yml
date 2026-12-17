@@ -92,6 +92,7 @@ jobs:
           src/__tests__/security.session-manager.test.ts
           src/__tests__/security.encryption.test.ts
           src/__tests__/security.startup-config.test.ts
+          src/__tests__/klipy.test.ts
           src/__tests__/private-media.service.test.ts
           src/__tests__/private-media.controller.test.ts
           src/__tests__/chat.service.test.ts
