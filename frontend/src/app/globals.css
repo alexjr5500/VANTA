@@ -5214,3 +5214,19 @@ body:has(.chat-screen[data-chat-library-open="true"]) nav[aria-label="Mobile nav
 
 /* Light-mode legacy composer ink must also follow the active accent. */
 html.light[data-accent="violet"] .vanta-post-polish { --vanta-composer-accent-ink: #5b21b6; }
+
+/* Channel reference layout: compact cards and independent selection gutter. */
+.vanta-channel-screen .vanta-channel-post-item { margin-bottom: 6px; }
+.vanta-channel-screen .vanta-channel-post-row .vanta-channel-post { border-radius: 12px; box-shadow: none; }
+.vanta-channel-screen .vanta-channel-post-byline { min-height: 24px; margin-bottom: 2px; }
+.vanta-channel-screen .vanta-channel-selection-mode .vanta-channel-selectable { padding: 3px 12px 3px 44px; }
+.vanta-channel-screen .vanta-channel-selection-mode .vanta-channel-selected { background: var(--active-soft); box-shadow: none; }
+.vanta-channel-screen .vanta-channel-selection-mode .vanta-channel-post-byline { min-height: 24px; }
+.vanta-channel-screen .vanta-channel-selectable > span[aria-hidden='true'] { left: 11px; width: 24px; height: 24px; }
+.vanta-channel-screen .vanta-channel-selectable[aria-checked='true'] > span[aria-hidden='true'] { border-color: var(--channel-accent); background: var(--active); color: var(--active-foreground); }
+
+/* Full-screen forwarding stays within the chat viewport and theme. */
+.vanta-sharing-layer .vanta-forward-screen { height: 100%; max-height: none; max-width: none; border: 0; border-radius: 0; box-shadow: none; }
+.vanta-forward-screen > header { padding-top: env(safe-area-inset-top, 0px); }
+.vanta-forward-screen > .vanta-share-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.vanta-forward-screen > .vanta-share-quick > button { flex-direction: row; justify-content: flex-start; min-height: 48px; padding-inline: 12px; }

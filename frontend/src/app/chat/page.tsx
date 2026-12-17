@@ -3,6 +3,7 @@
 
 import { blockSuspendedAction } from '@/lib/suspensionActions';
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
+import { savePostCollection } from '@/lib/messageShare';
 import ChannelPostEngagement from '@/components/messages/ChannelPostEngagement';
 import ChannelSelectionBar from '@/components/messages/ChannelSelectionBar';
 import ChannelSharingPanel from '@/components/messages/ChannelSharingPanel';
@@ -29,7 +30,7 @@ import {
   Loader2, Users, ArrowLeft, ArrowDown, X, UserPlus, Camera, BellOff, AtSign,
   Pin, Image as ImageIcon, FileText, Info, ChevronRight, Flag, Ban, Pencil, RefreshCw,
   Shield, Trash2, Crown, Globe2, Lock, UserMinus, Copy, Forward, Smile, Keyboard, MoreVertical, MapPin, BarChart3, Music2, Wallet as WalletIcon,
-  Mic, Square, Phone, Video, Play, QrCode, ChevronDown, Bookmark,
+  Mic, Square, Phone, Video, Play, QrCode, ChevronDown, Bookmark, Share2,
 } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
 import ImageCropEditor from '@/components/ui/ImageCropEditor';
@@ -783,6 +784,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [conversationCursor, setConversationCursor] = useState<string | null>(null);
   const [selectedMessageIds, setSelectedMessageIds] = useState<Set<string>>(() => new Set());
   const [sharePanelIds, setSharePanelIds] = useState<string[]>([]);
+  const [sharePanelMode, setSharePanelMode] = useState<'share' | 'forward' | 'summary' | 'ask'>('forward');
+  const collectionBusyRef = useRef(false);
   const [sharePanelBusy, setSharePanelBusy] = useState(false);
   const [savedChatOpen, setSavedChatOpen] = useState(false);
   useEffect(() => { setSharePanelIds([]); setSharePanelBusy(false); setSavedChatOpen(false); }, [token, user?.id]);
@@ -1115,6 +1118,18 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   }, [pushChatView]);
 
   const requestedConversationId = searchParams.get('conversation');
+  const requestedPostId = searchParams.get('post');
+  const openedPostRef = useRef('');
+  useEffect(() => {
+    if (!requestedPostId || !requestedConversationId || activeConversation !== requestedConversationId) return;
+    const key = requestedConversationId + ':' + requestedPostId;
+    if (openedPostRef.current === key || !messages.some(message => message.id === requestedPostId && !message.deletedAt)) return;
+    const frame = requestAnimationFrame(() => {
+      const row = document.getElementById('message-' + requestedPostId);
+      if (row) { jumpToChatMessage(row); openedPostRef.current = key; }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [requestedPostId, requestedConversationId, activeConversation, messages]);
   const requestedConversationRef = useRef(requestedConversationId);
   requestedConversationRef.current = requestedConversationId;
   const [deepLinkIssue, setDeepLinkIssue] = useState<string | null>(null);
@@ -1309,6 +1324,19 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       setLoadingOlder(false);
     }
   };
+
+  // Follow only the authenticated history cursor, with a bounded automatic search.
+  const postLinkSearchRef = useRef<{ key: string; cursors: Set<string> }>({ key: '', cursors: new Set() });
+  useEffect(() => {
+    if (!requestedPostId || !requestedConversationId || activeConversation !== requestedConversationId || messageLoad?.id !== activeConversation || messageLoad.state !== 'ready' || loadingOlder) return;
+    const key = requestedConversationId + ':' + requestedPostId;
+    if (postLinkSearchRef.current.key !== key) postLinkSearchRef.current = { key, cursors: new Set() };
+    const visited = postLinkSearchRef.current.cursors;
+    if (messages.some(message => message.id === requestedPostId && !message.deletedAt)) return;
+    if (!messageCursor || visited.has(messageCursor) || visited.size >= 10) return;
+    visited.add(messageCursor);
+    void loadOlderMessages();
+  }, [requestedPostId, requestedConversationId, activeConversation, messageLoad, loadingOlder, messageCursor, messages]);
 
   const clearTypingFor = (conversationId: string) => {
     setTypingByConversation(previous => {
@@ -2857,6 +2885,44 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     }
   };
 
+  const bookmarkChannelPost = async (message: Message) => {
+    if (blockSuspendedAction() || !token || message.pending || message.deletedAt) return;
+    try {
+      await savePostCollection(token, [message.id], 'BOOKMARK');
+      showToast?.({ type: 'success', title: 'Bookmarked' });
+    } catch (error) {
+      showToast?.({ type: 'error', title: 'Bookmark failed', message: error instanceof Error ? error.message : 'Please try again.' });
+    }
+  };
+
+  const saveSelectedChannelPosts = async (kind: 'BOOKMARK' | 'SAVED') => {
+    if (blockSuspendedAction() || !token || collectionBusyRef.current) return;
+    const ids = messages.filter(message => selectedMessageIds.has(message.id) && !message.pending && !message.deletedAt).map(message => message.id);
+    if (!ids.length || ids.length > 10) {
+      showToast?.({ type: 'error', title: 'Select between 1 and 10 posts' });
+      return;
+    }
+    collectionBusyRef.current = true;
+    try {
+      await savePostCollection(token, ids, kind);
+      showToast?.({ type: 'success', title: kind === 'BOOKMARK' ? 'Bookmarked' : 'Added to Saved Messages' });
+      closeMessageSelection();
+    } catch (error) {
+      showToast?.({ type: 'error', title: 'Could not save posts', message: error instanceof Error ? error.message : 'Please try again.' });
+    } finally { collectionBusyRef.current = false; }
+  };
+
+  const openSelectedChannelAI = (mode: 'summary' | 'ask') => {
+    if (blockSuspendedAction() || !token || activeConv?.type !== 'channel' || activeConv.visibility !== 'PUBLIC' || !channelSelectedText) return;
+    const ids = messages.filter(message => selectedMessageIds.has(message.id) && !message.pending && !message.deletedAt).map(message => message.id);
+    if (!ids.length || ids.length > 10) {
+      showToast?.({ type: 'error', title: 'Select between 1 and 10 posts' });
+      return;
+    }
+    setSharePanelMode(mode);
+    setSharePanelIds(ids);
+  };
+
   const forwardSelectedMessages = () => {
     if (blockSuspendedAction() || !token) return;
     const selected = messages.filter(message => selectedMessageIds.has(message.id) && !message.pending && !message.deletedAt);
@@ -2864,6 +2930,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       showToast?.({ type: 'error', title: 'Choose posts to share', message: 'Select between 1 and 10 messages.' });
       return;
     }
+    setSharePanelMode('forward');
     setSharePanelIds(selected.map(message => message.id));
   };
 
@@ -3724,6 +3791,10 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
             ) : activeConv.type === 'channel' ? (
               <ChannelSelectionBar count={selectedMessageIds.size} allSelected={allChannelPostsSelected} canCopy={Boolean(channelSelectedText)}
                 onClose={closeMessageSelection} onCopy={() => void copySelectedChannelText()} onShareText={() => void shareSelectedChannelText()} onShare={forwardSelectedMessages}
+                onSummarize={activeConv.visibility === 'PUBLIC' && channelSelectedText ? () => openSelectedChannelAI('summary') : undefined}
+                onAsk={activeConv.visibility === 'PUBLIC' && channelSelectedText ? () => openSelectedChannelAI('ask') : undefined}
+                onBookmark={() => void saveSelectedChannelPosts('BOOKMARK')}
+                onSave={() => void saveSelectedChannelPosts('SAVED')}
                 onToggleAll={() => { if (allChannelPostsSelected) closeMessageSelection(); else setSelectedMessageIds(new Set(selectableChannelPosts.map(message => message.id))); }}
                 onReply={canPublish && selectedReactionMessage ? () => { setReplyingTo(createReply(activeConversation as string, selectedReactionMessage)); closeMessageSelection(); } : undefined}
                 onEdit={canEditSelection && selectedReactionMessage ? () => { closeMessageSelection(); editExistingMessage(selectedReactionMessage); } : undefined}
@@ -3965,6 +4036,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                             </button>
                             {isGroupLike && !msg.isOwn && ['OWNER', 'ADMIN', 'MODERATOR'].includes(senderRole || '') && <span className="text-[8px] font-bold uppercase text-theme-accent-classic">{senderRole === 'OWNER' ? 'Owner' : senderRole === 'MODERATOR' ? 'Moderator' : 'Admin'}</span>}
                             {activeConv.type === 'channel' && !msg.pending && !msg.deletedAt && selectedMessageIds.size === 0 && <button type="button" aria-label="Select post for actions" className="vanta-channel-post-more ml-auto" onClick={() => toggleMessageSelection(msg.id)}><MoreVertical size={17}/></button>}
+                            {activeConv.type === 'channel' && token && !msg.pending && !msg.deletedAt && selectedMessageIds.size === 0 && <div className="flex shrink-0 items-center gap-1" data-channel-engagement><button type="button" aria-label="Bookmark post" className="vanta-channel-post-more" onClick={() => void bookmarkChannelPost(msg)}><Bookmark size={17}/></button><button type="button" aria-label="Forward post" className="vanta-channel-post-more" onClick={() => { if (!blockSuspendedAction()) { setSharePanelMode('forward'); setSharePanelIds([msg.id]); } }}><Forward size={17}/></button><button type="button" aria-label="Share post" className="vanta-channel-post-more" onClick={() => { if (!blockSuspendedAction()) { setSharePanelMode('share'); setSharePanelIds([msg.id]); } }}><Share2 size={17}/></button></div>}
                           </div>
                         )}
                       <div data-chat-reaction-anchor="" className={cn(
@@ -4168,7 +4240,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               )}
             </div>
             {(activeConv.type === 'direct' || activeConv.type === 'channel') && selectedReactionMessage && visibleReactions.length > 0 && !detailsOpen && (
-              <ChatReactionPicker key={`${activeConversation}:${selectedReactionMessage.id}`} messageId={selectedReactionMessage.id} own={activeConv.type === 'direct' && selectedReactionMessage.isOwn} reactions={visibleReactions} activeReactions={(selectedReactionMessage.reactions ?? []).filter(item => item.userId === user?.id).map(item => item.reaction)} viewportRef={messagesViewportRef} contentRef={messagesContentRef} onReact={reaction => reactToMessage(selectedReactionMessage, reaction)} onSuccess={closeMessageSelection} />
+              <ChatReactionPicker key={`${activeConversation}:${selectedReactionMessage.id}`} messageId={selectedReactionMessage.id} channel={activeConv.type === 'channel'} own={activeConv.type === 'direct' && selectedReactionMessage.isOwn} reactions={visibleReactions} activeReactions={(selectedReactionMessage.reactions ?? []).filter(item => item.userId === user?.id).map(item => item.reaction)} viewportRef={messagesViewportRef} contentRef={messagesContentRef} onReact={reaction => reactToMessage(selectedReactionMessage, reaction)} onSuccess={closeMessageSelection} />
             )}
             </div>
 
@@ -4928,7 +5000,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         />
       )}
 
-      {sharePanelIds.length > 0 && token && activeConv && <ChannelSharingPanel key={token + ':' + sharePanelIds.join(',')} token={token} ids={sharePanelIds} publicChannel={activeConv.type === 'channel' && activeConv.visibility === 'PUBLIC'} textAvailable={Boolean(channelSelectedText)} onBusyChange={setSharePanelBusy} onClose={() => setSharePanelIds([])} onShareText={() => void shareSelectedChannelText()} onComplete={message => { showToast?.({ type: 'success', title: message }); closeMessageSelection(); void fetchConversations(); }}/>}
+      {sharePanelIds.length > 0 && token && activeConv && <ChannelSharingPanel key={token + ':' + sharePanelIds.join(',')} token={token} ids={sharePanelIds} initialMode={sharePanelMode} onCopyLink={activeConv.type === 'channel' && activeConv.visibility === 'PUBLIC' && sharePanelIds.length === 1 && activeConversation ? () => { const url = new URL('/chat', window.location.origin); url.searchParams.set('conversation', activeConversation); url.searchParams.set('post', sharePanelIds[0]); void navigator.clipboard.writeText(url.toString()).then(() => showToast?.({ type: 'success', title: 'Link copied' })).catch(() => showToast?.({ type: 'error', title: 'Could not copy link' })); } : undefined} publicChannel={activeConv.type === 'channel' && activeConv.visibility === 'PUBLIC'} textAvailable={messages.some(message => sharePanelIds.includes(message.id) && Boolean(message.text?.trim()))} onBusyChange={setSharePanelBusy} onClose={() => setSharePanelIds([])} onShareText={() => { const text = messages.filter(message => sharePanelIds.includes(message.id) && !message.deletedAt && !message.pending).map(message => message.text).filter(Boolean).join('\n\n'); if (!text || blockSuspendedAction()) return; void (async () => { try { if (navigator.share) await navigator.share({ title: 'VANTA post text', text }); else { await navigator.clipboard.writeText(text); showToast?.({ type: 'success', title: 'Text copied' }); } } catch (error) { if (!(error instanceof Error && error.name === 'AbortError')) showToast?.({ type: 'error', title: 'Share failed' }); } })(); }} onComplete={message => { showToast?.({ type: 'success', title: message }); closeMessageSelection(); void fetchConversations(); }}/>}
       {savedChatOpen && token && <SavedChatLibrary key={token} token={token} onClose={() => setSavedChatOpen(false)} onOpenChat={id => { setSavedChatOpen(false); router.push('/chat?conversation=' + encodeURIComponent(id), { scroll: false }); }}/>}
 
       {blockConfirmOpen && activeConv && (
