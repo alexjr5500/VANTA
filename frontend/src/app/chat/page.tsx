@@ -3981,7 +3981,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   // show the other person's avatar only at the start of a run.
                   // Group/channel conversations retain sender identity for each run.
                   const isGroupLike = activeConv?.type === 'group' || activeConv?.type === 'channel';
-                  const showSenderIdentity = activeConv.type === 'channel' || (isGroupLike && !inSameRun);
+                  const showSenderIdentity = activeConv.type !== 'channel' && isGroupLike && !inSameRun;
                   const reserveGroupAvatar = activeConv.type === 'group' && !msg.isOwn;
                   const showGroupAvatar = reserveGroupAvatar && endsIncomingGroup;
                   return <div key={msg.id} className={cn(activeConv.type === 'channel' ? 'vanta-channel-post-item mb-2' : activeConv.type === 'direct' ? cn('vanta-direct-message-item', inSameRun && 'vanta-direct-message-run') : inSameRun ? 'mt-[3px]' : 'mt-2')}>{showDate && <div className={cn("my-4 flex justify-center", activeConv.type === 'direct' && 'vanta-direct-date-divider')}><span className="vanta-chat-date rounded-full bg-[#243646]/95 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-sm">{dateLabel}</span></div>}{msg.id === firstUnreadId && <div className="vanta-unread-divider my-4 flex items-center gap-3"><span className="h-px flex-1 bg-theme-accent-classic/25"/><span className="rounded-full border border-theme-accent-classic/30 bg-theme-accent-classic/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.14em] text-theme-accent-light">New messages</span><span className="h-px flex-1 bg-theme-accent-classic/25"/></div>}
@@ -3989,7 +3989,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     id={`message-${msg.id}`}
                     data-chat-message-row=""
                     data-channel-post={activeConv.type === 'channel' && !msg.pending && !msg.deletedAt ? msg.id : undefined}
-                    className={cn('flex relative scroll-mt-24 transition-shadow touch-pan-y select-none', swipeOffset?.id === msg.id && 'will-change-transform', activeConv.type === 'channel' ? 'vanta-channel-post-row justify-center' : msg.isOwn ? 'justify-end' : 'justify-start', selectedMessageIds.size > 0 && 'cursor-pointer transition-colors duration-150 [&_*]:pointer-events-none select-none', selectedMessageIds.size > 0 && (activeConv.type === 'direct' ? 'vanta-direct-selectable' : activeConv.type === 'channel' ? 'vanta-channel-selectable' : '-mx-3 w-[calc(100%+1.5rem)] py-1.5 pl-[3.25rem] pr-3'), selectedMessageIds.has(msg.id) && (activeConv.type === 'direct' ? 'vanta-direct-selected' : activeConv.type === 'channel' ? 'vanta-channel-selected' : 'bg-theme-accent-classic/[0.14] shadow-[inset_3px_0_0_rgb(var(--theme-accent-classic-rgb))]'))}
+                    className={cn('flex relative scroll-mt-24 transition-shadow touch-pan-y select-none', swipeOffset?.id === msg.id && 'will-change-transform', activeConv.type === 'channel' ? 'vanta-channel-post-row justify-start' : msg.isOwn ? 'justify-end' : 'justify-start', selectedMessageIds.size > 0 && 'cursor-pointer transition-colors duration-150 [&_*]:pointer-events-none select-none', selectedMessageIds.size > 0 && (activeConv.type === 'direct' ? 'vanta-direct-selectable' : activeConv.type === 'channel' ? 'vanta-channel-selectable' : '-mx-3 w-[calc(100%+1.5rem)] py-1.5 pl-[3.25rem] pr-3'), selectedMessageIds.has(msg.id) && (activeConv.type === 'direct' ? 'vanta-direct-selected' : activeConv.type === 'channel' ? 'vanta-channel-selected' : 'bg-theme-accent-classic/[0.14] shadow-[inset_3px_0_0_rgb(var(--theme-accent-classic-rgb))]'))}
                     style={swipeOffset?.id === msg.id ? { transform: `translateX(${swipeOffset.offset}px)` } : undefined}
                     role={selectedMessageIds.size > 0 ? "checkbox" : undefined}
                     aria-label={selectedMessageIds.size > 0 ? `Message from ${msg.isOwn ? "you" : senderName}: ${presentation.text.slice(0, 100) || "Attachment"}` : undefined}
@@ -4010,7 +4010,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     onPointerMove={event => { const start = swipeStartRef.current; if (start && start.id === msg.id && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) cancelMessageLongPress(); trackMessageSwipe(event, msg); }}
                   >
                     {selectedMessageIds.size > 0 && !msg.pending && !msg.deletedAt && <span aria-hidden="true" className={cn('absolute top-1/2 z-10 grid h-[22px] w-[22px] -translate-y-1/2 place-items-center rounded-full border-2 transition-colors duration-150', activeConv.type === 'direct' ? 'vanta-direct-selection-indicator' : 'left-2.5', selectedMessageIds.has(msg.id) ? (activeConv.type === 'direct' || activeConv.type === 'channel' ? 'border-[var(--active)] bg-[var(--active)] text-[var(--active-foreground)]' : 'scale-100 border-theme-accent-light bg-gradient-to-b from-theme-accent-light to-theme-accent-dark text-[#17130a]') : activeConv.type === 'direct' || activeConv.type === 'channel' ? 'border-[var(--border-strong)] bg-transparent text-transparent' : 'scale-95 border-white/30 bg-black/30 text-transparent')}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>}
-                    <div className={cn('flex w-full min-w-0 items-start gap-2.5', activeConv.type === 'channel' ? 'justify-center' : msg.isOwn ? 'flex-row-reverse' : 'flex-row')}>
+                    <div className={cn('flex w-full min-w-0 items-start gap-2.5', activeConv.type === 'channel' ? 'vanta-channel-post-content justify-start' : msg.isOwn ? 'flex-row-reverse' : 'flex-row')}>
                       {reserveGroupAvatar && (
                         <div className="flex w-10 shrink-0 self-end items-center justify-center" data-group-sender-avatar-slot="">
                           {showGroupAvatar && <button
@@ -4024,7 +4024,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                           </button>}
                         </div>
                       )}
-                      <div className={cn('min-w-[3.5rem]', activeConv.type === 'channel' ? 'w-full max-w-[520px]' : activeConv.type === 'direct' ? 'vanta-direct-bubble-wrap w-fit max-w-[min(85vw,410px)]' : reserveGroupAvatar ? 'w-fit max-w-[calc(100%-3.125rem)]' : 'w-fit max-w-[calc(100%-2.75rem)]')}>
+                      <div className={cn('min-w-[3.5rem]', activeConv.type === 'channel' ? 'vanta-channel-card-column min-w-0 flex-1 max-w-[520px]' : activeConv.type === 'direct' ? 'vanta-direct-bubble-wrap w-fit max-w-[min(85vw,410px)]' : reserveGroupAvatar ? 'w-fit max-w-[calc(100%-3.125rem)]' : 'w-fit max-w-[calc(100%-2.75rem)]')}>
                         {showSenderIdentity && (
                           <div className={cn('mb-1 flex items-center gap-2', activeConv.type === 'channel' ? 'vanta-channel-post-byline' : 'max-w-[min(100%,420px)]', msg.isOwn && activeConv.type !== 'channel' && 'justify-end')}>
                             <button
@@ -4036,7 +4036,6 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                             </button>
                             {isGroupLike && !msg.isOwn && ['OWNER', 'ADMIN', 'MODERATOR'].includes(senderRole || '') && <span className="text-[8px] font-bold uppercase text-theme-accent-classic">{senderRole === 'OWNER' ? 'Owner' : senderRole === 'MODERATOR' ? 'Moderator' : 'Admin'}</span>}
                             {activeConv.type === 'channel' && !msg.pending && !msg.deletedAt && selectedMessageIds.size === 0 && <button type="button" aria-label="Select post for actions" className="vanta-channel-post-more ml-auto" onClick={() => toggleMessageSelection(msg.id)}><MoreVertical size={17}/></button>}
-                            {activeConv.type === 'channel' && token && !msg.pending && !msg.deletedAt && selectedMessageIds.size === 0 && <div className="flex shrink-0 items-center gap-1" data-channel-engagement><button type="button" aria-label="Bookmark post" className="vanta-channel-post-more" onClick={() => void bookmarkChannelPost(msg)}><Bookmark size={17}/></button><button type="button" aria-label="Forward post" className="vanta-channel-post-more" onClick={() => { if (!blockSuspendedAction()) { setSharePanelMode('forward'); setSharePanelIds([msg.id]); } }}><Forward size={17}/></button><button type="button" aria-label="Share post" className="vanta-channel-post-more" onClick={() => { if (!blockSuspendedAction()) { setSharePanelMode('share'); setSharePanelIds([msg.id]); } }}><Share2 size={17}/></button></div>}
                           </div>
                         )}
                       <div data-chat-reaction-anchor="" className={cn(
@@ -4216,6 +4215,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                       {activeConv.type !== 'channel' && reactionButtons}
 
                     </div>
+                      {activeConv.type === 'channel' && token && !msg.pending && !msg.deletedAt && selectedMessageIds.size === 0 && <div className="vanta-channel-action-rail" data-channel-engagement><button type="button" aria-label="Bookmark post" className="vanta-channel-post-more" onClick={() => void bookmarkChannelPost(msg)}><Bookmark size={17}/></button><button type="button" aria-label="Forward post" className="vanta-channel-post-more" onClick={() => { if (!blockSuspendedAction()) { setSharePanelMode('forward'); setSharePanelIds([msg.id]); } }}><Forward size={17}/></button><button type="button" aria-label="Share post" className="vanta-channel-post-more" onClick={() => { if (!blockSuspendedAction()) { setSharePanelMode('share'); setSharePanelIds([msg.id]); } }}><Share2 size={17}/></button></div>}
                     </div>
                   </div>
                   </div>})
