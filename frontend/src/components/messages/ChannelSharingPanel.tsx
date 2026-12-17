@@ -15,12 +15,13 @@ type Props = {
   onClose: () => void;
   onComplete: (message: string) => void;
   onShareText: () => void;
+  onCopyLink?: () => void;
   onBusyChange?: (busy: boolean) => void;
   initialMode?: Mode;
 };
 const tabs = [['ALL','All'],['DIRECT','Contacts'],['GROUP','Groups'],['CHANNEL','Channels']] as const;
 
-export default function ChannelSharingPanel({ token, ids, publicChannel, textAvailable, onClose, onComplete, onShareText, onBusyChange, initialMode = 'forward' }: Props) {
+export default function ChannelSharingPanel({ token, ids, publicChannel, textAvailable, onClose, onComplete, onShareText, onCopyLink, onBusyChange, initialMode = 'forward' }: Props) {
   const [mode, setMode] = useState<Mode>(initialMode);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('ALL');
@@ -184,12 +185,9 @@ export default function ChannelSharingPanel({ token, ids, publicChannel, textAva
             </button>)}
             {page.nextCursor && <button type="button" disabled={loading || busy} className="vanta-share-accent min-h-11 w-full text-sm" onClick={() => void loadMore()}>Load more</button>}
           </div>
-          <details className="shrink-0 px-3 py-1"><summary className="vanta-share-muted cursor-pointer text-xs">Other sharing actions</summary><div className="vanta-share-quick grid grid-cols-3 gap-2 py-2">            <button type="button" disabled={busy} onClick={() => void save('BOOKMARK')}><Bookmark size={20}/><span>Bookmark</span></button>
-            <button type="button" disabled={busy || !textAvailable} onClick={onShareText}><Share2 size={20}/><span>Share text</span></button>
-            {publicChannel && ids.length === 1 && <button type="button" disabled={busy} onClick={() => void openStory()}><PlusCircle size={20}/><span>Repost to Story</span></button>}
-            {publicChannel && textAvailable && <><button type="button" disabled={busy} onClick={() => switchMode('summary')}><Sparkles size={20}/><span>Summarize</span></button><button type="button" disabled={busy} onClick={() => switchMode('ask')}><MessageCircle size={20}/><span>Ask AI</span></button></>}
-</div></details>
+
           <footer className="vanta-share-footer shrink-0 border-t p-3">
+            {mode === 'share' && onCopyLink && <button type="button" disabled={busy} className="vanta-share-accent mb-2 min-h-11 w-full text-sm font-semibold" onClick={onCopyLink}>Copy Link</button>}
             {target && <p className="vanta-share-muted mb-2 text-xs">The selected posts will be copied into {target.name}. Recipients may retain their copies.</p>}
             <button type="button" disabled={!target || busy || forwardBlocked} className="vanta-share-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold" onClick={() => void forward()}><Forward size={18}/>{target ? 'Forward to '+target.name : 'Choose a destination'}</button>
           </footer>
