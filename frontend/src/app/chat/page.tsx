@@ -1126,7 +1126,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     if (openedPostRef.current === key || !messages.some(message => message.id === requestedPostId && !message.deletedAt)) return;
     const frame = requestAnimationFrame(() => {
       const row = document.getElementById('message-' + requestedPostId);
-      if (row) { row.scrollIntoView({ block: 'center' }); openedPostRef.current = key; }
+      if (row) { jumpToChatMessage(row); openedPostRef.current = key; }
     });
     return () => cancelAnimationFrame(frame);
   }, [requestedPostId, requestedConversationId, activeConversation, messages]);
@@ -1324,6 +1324,19 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
       setLoadingOlder(false);
     }
   };
+
+  // Follow only the authenticated history cursor, with a bounded automatic search.
+  const postLinkSearchRef = useRef<{ key: string; cursors: Set<string> }>({ key: '', cursors: new Set() });
+  useEffect(() => {
+    if (!requestedPostId || !requestedConversationId || activeConversation !== requestedConversationId || messageLoad?.id !== activeConversation || messageLoad.state !== 'ready' || loadingOlder) return;
+    const key = requestedConversationId + ':' + requestedPostId;
+    if (postLinkSearchRef.current.key !== key) postLinkSearchRef.current = { key, cursors: new Set() };
+    const visited = postLinkSearchRef.current.cursors;
+    if (messages.some(message => message.id === requestedPostId && !message.deletedAt)) return;
+    if (!messageCursor || visited.has(messageCursor) || visited.size >= 10) return;
+    visited.add(messageCursor);
+    void loadOlderMessages();
+  }, [requestedPostId, requestedConversationId, activeConversation, messageLoad, loadingOlder, messageCursor, messages]);
 
   const clearTypingFor = (conversationId: string) => {
     setTypingByConversation(previous => {
