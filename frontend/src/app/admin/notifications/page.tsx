@@ -61,7 +61,7 @@ export default function NotificationsPage() {
         <StatCard label="Total Notifications" value={(stats?.total ?? 0).toLocaleString()} icon={<Bell size={16} />} cls="bg-theme-accent-classic/15 text-theme-accent-classic" />
         <StatCard label="Unread" value={(stats?.unread ?? 0).toLocaleString()} icon={<Mail size={16} />} cls="bg-sky-500/15 text-sky-400" />
         <StatCard label="Sent Today" value={(stats?.sentToday ?? 0).toLocaleString()} icon={<Send size={16} />} cls="bg-emerald-500/15 text-emerald-400" />
-        <StatCard label="Delivered (tracked)" value={(stats?.delivered ?? 0).toLocaleString()} icon={<MailOpen size={16} />} cls="bg-violet-500/15 text-violet-400" />
+        <StatCard label="Delivered (tracked)" value={(stats?.delivered ?? 0).toLocaleString()} icon={<MailOpen size={16} />} cls="bg-theme-accent-base/15 text-theme-accent-bright" />
       </div>
 {/* By type */}
       {byType.length > 0 && (

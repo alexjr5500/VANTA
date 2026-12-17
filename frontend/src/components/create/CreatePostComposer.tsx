@@ -13,7 +13,7 @@ const quickActions = [
   { id: 'photo', icon: Image, label: 'Photo', color: 'from-emerald-400 to-green-500' },
   { id: 'live', icon: Video, label: 'Live', color: 'from-theme-accent-light to-theme-accent-classic' },
   { id: 'emoji', icon: Smile, label: 'Emoji', color: 'from-theme-accent-award to-theme-accent-award-deep' },
-  { id: 'post', icon: FileText, label: 'Post', color: 'from-[#c8c8cc] to-[#a855f7]' },
+  { id: 'post', icon: FileText, label: 'Post', color: 'from-[#c8c8cc] to-theme-accent-base' },
 ];
 
 export default function CreatePostComposer() {

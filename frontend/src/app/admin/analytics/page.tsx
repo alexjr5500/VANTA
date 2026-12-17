@@ -136,7 +136,7 @@ export default function AnalyticsPage() {
             { label: 'Gifts Today', value: (realtime.metrics?.giftsToday == null ? '—' : formatNumber(realtime.metrics?.giftsToday)), icon: Gift, color: 'text-[#c8c8cc]' },
             { label: 'Messages/s', value: (realtime.metrics?.messagesPerSecond == null ? '—' : formatNumber(realtime.metrics?.messagesPerSecond)), icon: MessageCircle, color: 'text-[#c8c8cc]' },
             { label: 'Reactions', value: (realtime.metrics?.reactionsToday == null ? '—' : formatNumber(realtime.metrics?.reactionsToday)), icon: TrendingUp, color: 'text-orange-400' },
-            { label: 'Viewers', value: (realtime.metrics?.totalConcurrentViewers == null ? '—' : formatNumber(realtime.metrics?.totalConcurrentViewers)), icon: Users, color: 'text-indigo-400' },
+            { label: 'Viewers', value: (realtime.metrics?.totalConcurrentViewers == null ? '—' : formatNumber(realtime.metrics?.totalConcurrentViewers)), icon: Users, color: 'text-theme-accent-bright' },
           ].map((item, i) => (
             <div key={i} className="text-center">
               <div className={`text-lg font-bold ${item.color}`}>{item.value}</div>

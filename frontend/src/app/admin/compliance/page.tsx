@@ -756,7 +756,7 @@ export default function AdminCompliancePage() {
       MODERATION_ACTION: 'text-red-400',
       ADMIN_ACTION: 'text-[#c8c8cc]',
       POLICY_ACCEPTANCE: 'text-green-400',
-      DATA_EXPORT: 'text-indigo-400',
+      DATA_EXPORT: 'text-theme-accent-bright',
       ACCOUNT_DELETION: 'text-orange-400',
       COPYRIGHT_ACTION: 'text-theme-accent-classic',
     };

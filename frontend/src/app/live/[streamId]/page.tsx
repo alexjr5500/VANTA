@@ -1082,7 +1082,7 @@ const sendComment = useCallback(async () => {
     return (
       <main className="fixed inset-0 z-40 flex flex-col items-center justify-center gap-5 overflow-hidden bg-[#050505] px-6 text-center text-white">
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="live-ambient-orb animate-live-aurora -left-24 top-1/3 h-96 w-96 bg-[#7C5CFF]/[0.09]" />
+          <div className="live-ambient-orb animate-live-aurora -left-24 top-1/3 h-96 w-96 bg-theme-accent-base/[0.09]" />
           <div className="live-ambient-orb animate-live-aurora right-[-6rem] top-1/4 h-80 w-80 bg-[#FF5CA8]/[0.06]" />
           <div className="live-ambient-orb animate-live-aurora left-1/3 -top-20 h-72 w-72 bg-[#3BA9FF]/[0.07]" />
         </div>
@@ -1101,7 +1101,7 @@ const sendComment = useCallback(async () => {
     return (
       <main className="fixed inset-0 z-40 flex flex-col items-center justify-center overflow-hidden bg-[#050505] px-6 text-center text-white">
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="live-ambient-orb -left-24 top-1/3 h-96 w-96 bg-[#7C5CFF]/[0.08]" />
+          <div className="live-ambient-orb -left-24 top-1/3 h-96 w-96 bg-theme-accent-base/[0.08]" />
           <div className="live-ambient-orb right-[-6rem] top-1/4 h-80 w-80 bg-[#FF5CA8]/[0.05]" />
         </div>
         <div className="relative grid h-14 w-14 place-items-center rounded-full bg-rose-500/15">
@@ -1125,7 +1125,7 @@ const sendComment = useCallback(async () => {
     return (
       <main className="fixed inset-0 z-40 flex flex-col items-center justify-center overflow-hidden bg-[#050505] px-6 text-center text-white">
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="live-ambient-orb animate-live-aurora -left-24 top-1/3 h-96 w-96 bg-[#7C5CFF]/[0.08]" />
+          <div className="live-ambient-orb animate-live-aurora -left-24 top-1/3 h-96 w-96 bg-theme-accent-base/[0.08]" />
           <div className="live-ambient-orb animate-live-aurora right-[-6rem] top-1/4 h-80 w-80 bg-[#3BA9FF]/[0.06]" />
           <div className="live-ambient-orb animate-live-aurora left-1/3 -top-20 h-72 w-72 bg-theme-accent-base/[0.05]" />
         </div>

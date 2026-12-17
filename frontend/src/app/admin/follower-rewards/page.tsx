@@ -104,7 +104,7 @@ const statsCards = [
     { label: 'Paused', value: stats ? `${stats.pausedCampaigns}` : '—', icon: PauseCircle, tone: 'text-amber-300' },
     { label: 'Reserved (coins)', value: stats ? coin(stats.coinsReserved) : '—', icon: Wallet, tone: 'text-sky-300' },
     { label: 'Distributed', value: stats ? coin(stats.coinsDistributed) : '—', icon: Coins, tone: 'text-theme-accent-soft' },
-    { label: 'Claims', value: stats ? `${stats.totalClaims}` : '—', icon: Users, tone: 'text-violet-300' },
+    { label: 'Claims', value: stats ? `${stats.totalClaims}` : '—', icon: Users, tone: 'text-theme-accent-light' },
     { label: 'Gifts sent', value: stats ? `${stats.giftsDistributed}` : '—', icon: Gift, tone: 'text-pink-300' },
   ];
 

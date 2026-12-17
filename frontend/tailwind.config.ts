@@ -1,5 +1,15 @@
 import type { Config } from "tailwindcss";
 
+// Compatibility for legacy violet/purple utilities: both use the selected
+// account accent rather than Tailwind's fixed purple pigments.
+const legacyAccentColors = Object.fromEntries(
+  Object.entries({
+    50: "highlight", 100: "highlight", 200: "light", 300: "light",
+    400: "bright", 500: "base", 600: "dark", 700: "deep",
+    800: "tint-strong", 900: "tint", 950: "tint-deep",
+  }).map(([shade, token]) => [shade, `rgb(var(--theme-accent-${token}-rgb) / <alpha-value>)`]),
+);
+
 const config: Config = {
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
@@ -17,6 +27,8 @@ const config: Config = {
     },
     extend: {
       colors: {
+        violet: legacyAccentColors,
+        purple: legacyAccentColors,
         "theme-accent": {
           base: "rgb(var(--theme-accent-base-rgb) / <alpha-value>)",
           bright: "rgb(var(--theme-accent-bright-rgb) / <alpha-value>)",
@@ -270,7 +282,7 @@ const config: Config = {
         "glow-lg": "0 0 40px rgba(255, 0, 127, 0.25)",
         "glow-xl": "0 0 60px rgba(255, 0, 127, 0.35)",
         "glow-cyan": "0 0 20px rgba(0, 216, 255, 0.15)",
-        "glow-purple": "0 0 20px rgba(122, 0, 204, 0.15)",
+        "glow-purple": "0 0 20px rgb(var(--theme-accent-base-rgb) / 0.15)",
         "glow-pink": "var(--shadow-glow-pink)",
         "glow-lg-custom": "var(--shadow-glow-lg)",
         gold: "var(--gold-glow)",

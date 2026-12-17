@@ -14,7 +14,7 @@ const CATEGORIES: Record<string, any> = {
   sports: Trophy, tech: Monitor, lifestyle: Heart, chatting: MessageCircle,
 };
 const COLORS: Record<string, string> = {
-  gaming: 'text-violet-300 bg-violet-500/10', music: 'text-pink-300 bg-pink-500/10',
+  gaming: 'text-theme-accent-light bg-theme-accent-base/10', music: 'text-pink-300 bg-pink-500/10',
   creative: 'text-theme-accent-classic bg-theme-accent-classic/10', education: 'text-emerald-300 bg-emerald-500/10',
   sports: 'text-amber-300 bg-amber-500/10', tech: 'text-blue-300 bg-blue-500/10',
   lifestyle: 'text-theme-accent-classic bg-theme-accent-classic/10', chatting: 'text-white/60 bg-white/5',

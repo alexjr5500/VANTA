@@ -155,7 +155,7 @@ export default function ContentPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <CountCard label="Posts" value={counts?.posts ?? 0} icon={<FileText size={16} />} cls="bg-theme-accent-classic/15 text-theme-accent-classic" />
         <CountCard label="Videos" value={counts?.videos ?? 0} icon={<Video size={16} />} cls="bg-sky-500/15 text-sky-400" />
-        <CountCard label="Stories" value={counts?.stories ?? 0} icon={<BookOpen size={16} />} cls="bg-violet-500/15 text-violet-400" />
+        <CountCard label="Stories" value={counts?.stories ?? 0} icon={<BookOpen size={16} />} cls="bg-theme-accent-base/15 text-theme-accent-bright" />
         <CountCard label="Comments" value={counts?.comments ?? 0} icon={<MessageSquare size={16} />} cls="bg-emerald-500/15 text-emerald-400" />
       </div>
 {/* Pending moderation queue */}

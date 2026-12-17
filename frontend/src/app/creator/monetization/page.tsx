@@ -87,7 +87,7 @@ export default function MonetizationPage() {
       label: 'Gifts',
       desc: 'Followers send gifts that appear on your content and live streams.',
       value: stats ? `${Number(stats.giftsReceived).toLocaleString()} gift units received` : 'Unavailable',
-      tile: 'bg-violet-500/15 text-violet-300',
+      tile: 'bg-theme-accent-base/15 text-theme-accent-light',
       href: '/gift-store',
       cta: 'Browse gift store',
     },

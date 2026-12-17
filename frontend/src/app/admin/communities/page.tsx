@@ -73,7 +73,7 @@ export default function CommunitiesPage() {
         <SummaryCard label="Total Communities" value={String(communities.length)} icon={<Building2 size={16} />} cls="bg-theme-accent-classic/15 text-theme-accent-classic" />
         <SummaryCard label="Total Members" value={totalMembers.toLocaleString()} icon={<Users size={16} />} cls="bg-sky-500/15 text-sky-400" />
         <SummaryCard label="Total Posts" value={totalPosts.toLocaleString()} icon={<MessageSquare size={16} />} cls="bg-emerald-500/15 text-emerald-400" />
-        <SummaryCard label="Private" value={String(privateCount)} icon={<Lock size={16} />} cls="bg-violet-500/15 text-violet-400" />
+        <SummaryCard label="Private" value={String(privateCount)} icon={<Lock size={16} />} cls="bg-theme-accent-base/15 text-theme-accent-bright" />
       </div>
 
       {/* Search */}

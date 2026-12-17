@@ -163,7 +163,7 @@
 
     /* Legacy aliases resolve to restrained VANTA depth. */
     --shadow-glow-pink: 0 8px 28px rgba(0, 0, 0, 0.42);
-    --shadow-glow-purple: 0 8px 28px rgba(0, 0, 0, 0.42);
+    --shadow-glow-purple: 0 8px 28px rgb(var(--theme-accent-base-rgb)/.16);
     --shadow-glow-cyan: 0 8px 28px rgba(0, 0, 0, 0.42);
     --shadow-glow-lg: 0 14px 42px rgba(0, 0, 0, 0.52);
 
@@ -873,7 +873,7 @@
   }
 
   .badge-purple {
-    @apply badge bg-[#c8c8cc]/20 text-[#c8c8cc] border border-[#151517]0/20;
+    @apply badge bg-theme-accent-base/20 text-theme-accent-light border border-theme-accent-base/20;
   }
 
   .badge-cyan {
@@ -1314,15 +1314,15 @@
 }
 
 /* Legacy accent utility bridge: active feature views stay functional while
-   all historical pink, purple, cyan, and fuchsia utilities render as VANTA
-   silver/graphite hierarchy. */
+   historical pink, cyan, and fuchsia utilities render as VANTA
+   silver/graphite hierarchy. Purple and violet follow the account palette. */
 @layer utilities {
-  [class*="text-pink-"], [class*="text-fuchsia-"], [class*="text-violet-"], [class*="text-purple-"], [class*="text-cyan-"] { color: var(--vanta-silver) !important; }
-  [class*="bg-pink-"], [class*="bg-fuchsia-"], [class*="bg-violet-"], [class*="bg-purple-"], [class*="bg-cyan-"] { background-color: rgba(255,255,255,.07) !important; }
-  [class*="border-pink-"], [class*="border-fuchsia-"], [class*="border-violet-"], [class*="border-purple-"], [class*="border-cyan-"] { border-color: rgba(255,255,255,.14) !important; }
-  [class*="from-pink-"], [class*="from-fuchsia-"], [class*="from-violet-"], [class*="from-purple-"], [class*="from-cyan-"] { --tw-gradient-from: #d0d0d0 var(--tw-gradient-from-position) !important; --tw-gradient-to: rgb(208 208 208 / 0) var(--tw-gradient-to-position) !important; }
-  [class*="via-pink-"], [class*="via-fuchsia-"], [class*="via-violet-"], [class*="via-purple-"], [class*="via-cyan-"] { --tw-gradient-stops: var(--tw-gradient-from), #666666 var(--tw-gradient-via-position), var(--tw-gradient-to) !important; }
-  [class*="to-pink-"], [class*="to-fuchsia-"], [class*="to-violet-"], [class*="to-purple-"], [class*="to-cyan-"] { --tw-gradient-to: #444444 var(--tw-gradient-to-position) !important; }
+  [class*="text-pink-"], [class*="text-fuchsia-"], [class*="text-cyan-"] { color: var(--vanta-silver) !important; }
+  [class*="bg-pink-"], [class*="bg-fuchsia-"], [class*="bg-cyan-"] { background-color: rgba(255,255,255,.07) !important; }
+  [class*="border-pink-"], [class*="border-fuchsia-"], [class*="border-cyan-"] { border-color: rgba(255,255,255,.14) !important; }
+  [class*="from-pink-"], [class*="from-fuchsia-"], [class*="from-cyan-"] { --tw-gradient-from: #d0d0d0 var(--tw-gradient-from-position) !important; --tw-gradient-to: rgb(208 208 208 / 0) var(--tw-gradient-to-position) !important; }
+  [class*="via-pink-"], [class*="via-fuchsia-"], [class*="via-cyan-"] { --tw-gradient-stops: var(--tw-gradient-from), #666666 var(--tw-gradient-via-position), var(--tw-gradient-to) !important; }
+  [class*="to-pink-"], [class*="to-fuchsia-"], [class*="to-cyan-"] { --tw-gradient-to: #444444 var(--tw-gradient-to-position) !important; }
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -2627,7 +2627,7 @@ html[data-density="compact"] .space-y-1 > :not([hidden]) ~ :not([hidden]) { marg
   /* Accents (sophisticated, restrained) */
   --live-accent-gold: rgb(var(--theme-accent-light-rgb));
   --live-accent-gold-deep: rgb(var(--theme-accent-base-rgb));
-  --live-accent-purple: #a78bfa;
+  --live-accent-purple: rgb(var(--theme-accent-base-rgb));
   --live-accent-blue: #60a5fa;
   --live-accent-pink: #f472b6;
   --live-danger: #f87171;
@@ -2637,7 +2637,7 @@ html[data-density="compact"] .space-y-1 > :not([hidden]) ~ :not([hidden]) { marg
   --live-shadow-deep: 0 18px 48px rgba(0, 0, 0, 0.6);
   /* Ambient glows */
   --live-glow-gold: 0 0 22px rgb(var(--theme-accent-light-rgb)/0.2);
-  --live-glow-purple: 0 0 30px rgba(168, 130, 250, 0.22);
+  --live-glow-purple: 0 0 30px rgb(var(--theme-accent-base-rgb)/.22);
   --live-glow-blue: 0 0 30px rgba(96, 165, 250, 0.18);
   --live-glow-pink: 0 0 30px rgba(244, 114, 182, 0.18);
 }
@@ -2719,7 +2719,7 @@ html[data-density="compact"] .space-y-1 > :not([hidden]) ~ :not([hidden]) { marg
     z-index: 3;
     border-radius: inherit;
     pointer-events: none;
-    background: radial-gradient(130% 130% at 30% 20%, rgba(167, 139, 250, 0.16), rgba(96, 165, 250, 0.08) 45%, transparent 72%);
+    background: radial-gradient(130% 130% at 30% 20%, rgb(var(--theme-accent-base-rgb)/.16), rgba(96, 165, 250, 0.08) 45%, transparent 72%);
     animation: live-speaking-ring 1.8s ease-in-out infinite;
   }
 
