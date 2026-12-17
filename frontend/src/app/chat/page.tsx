@@ -3,6 +3,7 @@
 
 import { blockSuspendedAction } from '@/lib/suspensionActions';
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
+import { savePostCollection } from '@/lib/messageShare';
 import ChannelPostEngagement from '@/components/messages/ChannelPostEngagement';
 import ChannelSelectionBar from '@/components/messages/ChannelSelectionBar';
 import ChannelSharingPanel from '@/components/messages/ChannelSharingPanel';
@@ -2857,6 +2858,16 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     }
   };
 
+  const bookmarkChannelPost = async (message: Message) => {
+    if (blockSuspendedAction() || !token || message.pending || message.deletedAt) return;
+    try {
+      await savePostCollection(token, [message.id], 'BOOKMARK');
+      showToast?.({ type: 'success', title: 'Bookmarked' });
+    } catch (error) {
+      showToast?.({ type: 'error', title: 'Bookmark failed', message: error instanceof Error ? error.message : 'Please try again.' });
+    }
+  };
+
   const forwardSelectedMessages = () => {
     if (blockSuspendedAction() || !token) return;
     const selected = messages.filter(message => selectedMessageIds.has(message.id) && !message.pending && !message.deletedAt);
@@ -3965,6 +3976,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                             </button>
                             {isGroupLike && !msg.isOwn && ['OWNER', 'ADMIN', 'MODERATOR'].includes(senderRole || '') && <span className="text-[8px] font-bold uppercase text-[#d6a83f]">{senderRole === 'OWNER' ? 'Owner' : senderRole === 'MODERATOR' ? 'Moderator' : 'Admin'}</span>}
                             {activeConv.type === 'channel' && !msg.pending && !msg.deletedAt && selectedMessageIds.size === 0 && <button type="button" aria-label="Select post for actions" className="vanta-channel-post-more ml-auto" onClick={() => toggleMessageSelection(msg.id)}><MoreVertical size={17}/></button>}
+                            {activeConv.type === 'channel' && token && !msg.pending && !msg.deletedAt && selectedMessageIds.size === 0 && <div className="flex shrink-0 items-center gap-1" data-channel-engagement><button type="button" aria-label="Bookmark post" className="vanta-channel-post-more" onClick={() => void bookmarkChannelPost(msg)}><Bookmark size={17}/></button><button type="button" aria-label="Forward post" className="vanta-channel-post-more" onClick={() => { if (!blockSuspendedAction()) setSharePanelIds([msg.id]); }}><Forward size={17}/></button></div>}
                           </div>
                         )}
                       <div data-chat-reaction-anchor="" className={cn(
@@ -4168,7 +4180,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               )}
             </div>
             {(activeConv.type === 'direct' || activeConv.type === 'channel') && selectedReactionMessage && visibleReactions.length > 0 && !detailsOpen && (
-              <ChatReactionPicker key={`${activeConversation}:${selectedReactionMessage.id}`} messageId={selectedReactionMessage.id} own={activeConv.type === 'direct' && selectedReactionMessage.isOwn} reactions={visibleReactions} activeReactions={(selectedReactionMessage.reactions ?? []).filter(item => item.userId === user?.id).map(item => item.reaction)} viewportRef={messagesViewportRef} contentRef={messagesContentRef} onReact={reaction => reactToMessage(selectedReactionMessage, reaction)} onSuccess={closeMessageSelection} />
+              <ChatReactionPicker key={`${activeConversation}:${selectedReactionMessage.id}`} messageId={selectedReactionMessage.id} channel={activeConv.type === 'channel'} own={activeConv.type === 'direct' && selectedReactionMessage.isOwn} reactions={visibleReactions} activeReactions={(selectedReactionMessage.reactions ?? []).filter(item => item.userId === user?.id).map(item => item.reaction)} viewportRef={messagesViewportRef} contentRef={messagesContentRef} onReact={reaction => reactToMessage(selectedReactionMessage, reaction)} onSuccess={closeMessageSelection} />
             )}
             </div>
 
