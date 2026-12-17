@@ -5193,3 +5193,13 @@ html.light .vanta-post-polish {
 body:has(.chat-screen[data-chat-library-open="true"]) nav[aria-label="Mobile navigation"] { display: none !important; }
 @media (min-width: 768px) { .vanta-sharing-panel { height: min(88%, 720px); } }
 @media (max-height: 540px) { .vanta-sharing-panel { height: 100%; } .vanta-share-quick { grid-template-columns: repeat(5,minmax(0,1fr)); } }
+
+/* Channel reference layout: compact cards and independent selection gutter. */
+.vanta-channel-screen .vanta-channel-post-item { margin-bottom: 6px; }
+.vanta-channel-screen .vanta-channel-post-row .vanta-channel-post { border-radius: 12px; box-shadow: none; }
+.vanta-channel-screen .vanta-channel-post-byline { min-height: 24px; margin-bottom: 2px; }
+.vanta-channel-screen .vanta-channel-selection-mode .vanta-channel-selectable { padding: 3px 12px 3px 44px; }
+.vanta-channel-screen .vanta-channel-selection-mode .vanta-channel-selected { background: var(--active-soft); box-shadow: none; }
+.vanta-channel-screen .vanta-channel-selection-mode .vanta-channel-post-byline { min-height: 24px; }
+.vanta-channel-screen .vanta-channel-selectable > span[aria-hidden='true'] { left: 11px; width: 24px; height: 24px; }
+.vanta-channel-screen .vanta-channel-selectable[aria-checked='true'] > span[aria-hidden='true'] { border-color: var(--channel-accent); background: var(--active); color: var(--active-foreground); }
