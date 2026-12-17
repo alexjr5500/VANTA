@@ -7,6 +7,7 @@ import { placeReactionPicker, type ReactionPosition } from '@/lib/chatReactionPl
 type Props = {
   messageId: string;
   own: boolean;
+  channel?: boolean;
   reactions: readonly string[];
   activeReactions: readonly string[];
   viewportRef: RefObject<HTMLDivElement>;
@@ -17,7 +18,7 @@ type Props = {
 
 /** Sibling of the history scroller, not a child of the selected checkbox row.
  * It therefore neither changes history height nor inherits pointer blocking. */
-export default function ChatReactionPicker({ messageId, own, reactions, activeReactions, viewportRef, contentRef, onReact, onSuccess }: Props) {
+export default function ChatReactionPicker({ messageId, own, channel = false, reactions, activeReactions, viewportRef, contentRef, onReact, onSuccess }: Props) {
   const pickerRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(false);
   const busyRef = useRef(false);
@@ -78,22 +79,22 @@ export default function ChatReactionPicker({ messageId, own, reactions, activeRe
   const shown = expanded ? reactions : reactions.slice(0, 6);
   return (
     <div ref={pickerRef} role="group" aria-label="Message reactions" aria-busy={busy}
-      className="vanta-chat-reaction-picker absolute z-30 overflow-y-auto overscroll-contain rounded-3xl border p-1 shadow-xl"
+      className={`vanta-chat-reaction-picker absolute z-30 overflow-y-auto overscroll-contain border p-1 ${channel ? 'rounded-full shadow-none' : 'rounded-3xl shadow-xl'}`}
       style={{ top: position?.top ?? 8, left: position?.left ?? 8, visibility: position ? 'visible' : 'hidden', pointerEvents: position ? 'auto' : 'none' }}
       data-side={position?.side}>
-      <div className="grid grid-cols-7 gap-0.5">
+      <div className={channel && !expanded ? "flex items-center justify-center gap-0.5" : "grid grid-cols-7 gap-0.5"}>
         {shown.map(reaction => (
           <button key={reaction} type="button" disabled={busy} aria-label={`${activeReactions.includes(reaction) ? 'Remove reaction' : 'React with'} ${reaction}`}
             aria-pressed={activeReactions.includes(reaction)}
             onClick={() => void choose(reaction)}
-            className="vanta-chat-reaction-option grid min-h-11 min-w-0 place-items-center rounded-full text-xl disabled:opacity-60">
+            className="vanta-chat-reaction-option grid min-h-11 min-w-0 flex-1 place-items-center rounded-full text-xl disabled:opacity-60">
             {reaction}
           </button>
         ))}
         {reactions.length > 6 && (
           <button type="button" disabled={busy} aria-label={expanded ? 'Show fewer reactions' : 'More reactions'} aria-expanded={expanded}
             onClick={() => setExpanded(value => !value)}
-            className="vanta-chat-reaction-option grid min-h-11 min-w-0 place-items-center rounded-full">
+            className="vanta-chat-reaction-option grid min-h-11 min-w-0 flex-1 place-items-center rounded-full">
             {expanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
           </button>
         )}
