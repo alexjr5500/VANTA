@@ -360,7 +360,7 @@ export default function AdminVerificationPage() {
                         'w-8 h-8 rounded-full flex items-center justify-center',
                         badge.badgeType === 'BLUE'
                           ? 'bg-gradient-to-br from-[#151517]0 to-[#68686c]'
-                          : 'bg-gradient-to-br from-amber-400 to-yellow-600'
+                          : 'bg-gradient-to-br from-theme-accent-bright to-theme-accent-deep'
                       )}>
                         {badge.badgeType === 'BLUE' ? <ShieldCheck size={12} className="text-white" /> : <Crown size={12} className="text-white" />}
                       </div>
@@ -415,7 +415,7 @@ export default function AdminVerificationPage() {
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-amber-400/20 to-yellow-500/20 flex items-center justify-center">
+                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-theme-accent-bright/20 to-theme-accent-base/20 flex items-center justify-center">
                         <Crown size={16} className="text-amber-400" />
                       </div>
                       <div>
@@ -635,7 +635,7 @@ function PlanManager({
             <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400">
               <span>${Number(p.price || 0).toFixed(2)} {p.currency || 'USD'}</span>
               <span>{p.durationMonths} mo</span>
-              <span className={p.badgeType === 'BLUE' ? 'text-blue-400' : p.badgeType === 'GOLD' ? 'text-[#d9a83f]' : 'text-gray-400'}>{p.badgeType === 'BLUE' || p.badgeType === 'GOLD' ? p.badgeType : 'Unspecified'}</span>
+              <span className={p.badgeType === 'BLUE' ? 'text-blue-400' : p.badgeType === 'GOLD' ? 'text-theme-accent-classic' : 'text-gray-400'}>{p.badgeType === 'BLUE' || p.badgeType === 'GOLD' ? p.badgeType : 'Unspecified'}</span>
             </div>
             {p.description && <p className="text-[11px] text-gray-400 mt-2">{p.description}</p>}
             {p.needsReview && <p className="mt-2 text-xs text-amber-300">Not available for purchase. Edit and review the badge details before enabling.</p>}
@@ -664,7 +664,7 @@ function PlanManager({
           </div>
           <div className="sm:col-span-2"><Input label="Description" value={description} onChange={setDescription} placeholder="Benefits, notes..." /></div>
           <label className="flex items-center gap-2 text-sm text-gray-300 sm:col-span-2">
-            <input type="checkbox" checked={active} onChange={e => setActive(e.target.checked)} className="accent-[#d9a83f]" />
+            <input type="checkbox" checked={active} onChange={e => setActive(e.target.checked)} className="accent-theme-accent-classic" />
             Active (available for purchase)
           </label>
           {editingId && <p className="sm:col-span-2 text-xs text-gray-400">Plans with purchase or entitlement history cannot change price, duration or badge type. Disable the old plan and create a replacement instead.</p>}
@@ -689,7 +689,7 @@ function Input({ label, value, onChange, placeholder, type = 'text' }: {
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-white outline-none focus:border-[#d9a83f]/50"
+        className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-white outline-none focus:border-theme-accent-classic/50"
       />
     </div>
   );
@@ -703,7 +703,7 @@ function LabeledInput({ label, type, value, onChange }: { label: string; type: s
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-white outline-none focus:border-[#d9a83f]/50"
+        className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-white outline-none focus:border-theme-accent-classic/50"
       />
     </div>
   );

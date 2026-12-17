@@ -114,7 +114,7 @@ export default function CommunityPage() {
           <StatTile icon={MessageCircle} label="Comments" value={Number(s.totalComments || 0).toLocaleString()} accent="text-sky-300" />
           <StatTile icon={UserCheck} label="Posts" value={Number(s.totalPosts || 0).toLocaleString()} accent="text-white/60" />
           <StatTile icon={Hash} label="Live sessions" value={Number(s.totalLiveSessions || 0).toLocaleString()} accent="text-red-300" />
-          <StatTile icon={ArrowUpRight} label="Gift units received" value={Number(s.giftsReceived || 0).toLocaleString()} accent="text-[#d9a83f]" />
+          <StatTile icon={ArrowUpRight} label="Gift units received" value={Number(s.giftsReceived || 0).toLocaleString()} accent="text-theme-accent-classic" />
         </div>
       </section>
 

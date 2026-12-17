@@ -50,7 +50,7 @@ export default function DiscoverTabs({ activeTab, onTabChange }: DiscoverTabsPro
               {isActive && (
                 <motion.div
                   layoutId="discoverTab"
-                  className="absolute inset-0 rounded-lg bg-[var(--surface-active)] border border-[#d6a83f]/20"
+                  className="absolute inset-0 rounded-lg bg-[var(--surface-active)] border border-theme-accent-classic/20"
                   transition={{ type: 'spring', stiffness: 300, damping: 30 }}
                 />
               )}

@@ -263,7 +263,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
             )}
 
             {Array.isArray(post.hashtags) && post.hashtags.length > 0 && (
-              <p className="px-3.5 pb-2 text-[12px] font-medium leading-5 text-[#d2ad35]">
+              <p className="px-3.5 pb-2 text-[12px] font-medium leading-5 text-theme-accent-warm">
                 {post.hashtags.map(tag => `#${tag}`).join(' ')}
               </p>
             )}
@@ -300,7 +300,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
                   onClick={() => { setLikePulse(value => value + 1); void toggleLike(); }}
                   whileTap={{ scale: 0.9 }}
                   transition={{ type: 'spring', stiffness: 520, damping: 18 }}
-                  className={toolClass(liked ? '!text-[#d2ad35]' : 'text-white/55')}
+                  className={toolClass(liked ? '!text-theme-accent-warm' : 'text-white/55')}
                   aria-label={liked ? 'Unlike post' : 'Like post'}
                   aria-pressed={liked}
                 >

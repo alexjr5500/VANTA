@@ -120,8 +120,8 @@ function activityMessage(notification: VantaNotification, actorName?: string | n
 function activityColor(type: string) {
   if (type === 'like') return 'text-rose-500 fill-current';
   if (type === 'follow') return 'text-sky-400';
-  if (type === 'comment' || type === 'mention') return 'text-[#d6a83f]';
-  if (type === 'gift' || type.startsWith('wallet')) return 'text-[#d6a83f]';
+  if (type === 'comment' || type === 'mention') return 'text-theme-accent-classic';
+  if (type === 'gift' || type.startsWith('wallet')) return 'text-theme-accent-classic';
   return 'text-white/55';
 }
 
@@ -134,7 +134,7 @@ function CelebrationShare({ title }: { title: string }) {
       else { await navigator.clipboard.writeText(text); setFeedback('Celebration message copied.'); }
     } catch (err) { if (!(err instanceof DOMException && err.name === 'AbortError')) setFeedback('Sharing unavailable on this device.'); }
   };
-  return <div className="border-t border-[#d6a83f]/25 px-5 py-3 text-center"><button type="button" className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-[#f6d583] focus-visible:ring-2 focus-visible:ring-[#d6a83f]" onClick={() => void share()}><Share2 size={15} /> Share celebration</button><p role="status" className="text-xs">{feedback}</p></div>;
+  return <div className="border-t border-theme-accent-classic/25 px-5 py-3 text-center"><button type="button" className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-theme-accent-light focus-visible:ring-2 focus-visible:ring-theme-accent-classic" onClick={() => void share()}><Share2 size={15} /> Share celebration</button><p role="status" className="text-xs">{feedback}</p></div>;
 }
 
 function RelatedPreview({ notification, token }: { notification: VantaNotification; token: string | null }) {
@@ -296,14 +296,14 @@ export default function NotificationsPage() {
           <button onClick={() => router.push('/settings/notifications')} className="ml-auto flex h-10 w-10 items-center justify-center rounded-lg text-theme-accent-bright hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-theme-accent-bright" aria-label="Notification settings"><Settings size={23} /></button>
         </div>
         <div className="grid grid-cols-3 border-b border-white/[0.08]" role="tablist" aria-label="Notification activity">
-          {activityTabs.map(tab => <button key={tab.id} role="tab" aria-selected={activityTab === tab.id} onClick={() => { setActivityTab(tab.id); setFilterId('all'); }} className={cn('relative flex min-h-12 items-center justify-center gap-1.5 px-1 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/50', activityTab === tab.id ? 'text-[#d6a83f] after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-full after:bg-[#d6a83f]' : 'text-white/50 hover:text-white')}>
+          {activityTabs.map(tab => <button key={tab.id} role="tab" aria-selected={activityTab === tab.id} onClick={() => { setActivityTab(tab.id); setFilterId('all'); }} className={cn('relative flex min-h-12 items-center justify-center gap-1.5 px-1 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/50', activityTab === tab.id ? 'text-theme-accent-classic after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-full after:bg-theme-accent-classic' : 'text-white/50 hover:text-white')}>
             {tab.id === 'all' && <Bell size={17} className="text-theme-accent-bright" aria-hidden="true" />}{tab.label}
           </button>)}
         </div>
         <div className="flex min-h-11 items-center gap-2 border-b border-white/[0.07] px-4">
-          {activityTab !== 'mentions' && <select aria-label="Notification category" value={filterId} onChange={event => setFilterId(event.target.value)} className="min-w-0 max-w-[42%] rounded-md bg-[var(--surface)] px-2 py-1.5 text-xs text-white/80 focus-visible:ring-2 focus-visible:ring-[#d6a83f]">{filters.map(filter => <option key={filter.id} value={filter.id}>{filter.id === 'all' ? 'All activity' : filter.label}</option>)}</select>}
-          <button type="button" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(value => !value)} className={cn('shrink-0 rounded-md px-2 py-1.5 text-xs focus-visible:ring-2 focus-visible:ring-[#d6a83f]', unreadOnly ? 'bg-[var(--surface)] text-[#d6a83f]' : 'text-white/55')}>Unread only</button>
-          {visibleUnread && <button type="button" onClick={() => void markAllRead()} disabled={markingAll} className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-md px-1 py-2 text-xs text-white/65 focus-visible:ring-2 focus-visible:ring-[#d6a83f] disabled:opacity-50" aria-label="Mark all notifications as read">{markingAll ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}<span>Mark all read</span></button>}
+          {activityTab !== 'mentions' && <select aria-label="Notification category" value={filterId} onChange={event => setFilterId(event.target.value)} className="min-w-0 max-w-[42%] rounded-md bg-[var(--surface)] px-2 py-1.5 text-xs text-white/80 focus-visible:ring-2 focus-visible:ring-theme-accent-classic">{filters.map(filter => <option key={filter.id} value={filter.id}>{filter.id === 'all' ? 'All activity' : filter.label}</option>)}</select>}
+          <button type="button" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(value => !value)} className={cn('shrink-0 rounded-md px-2 py-1.5 text-xs focus-visible:ring-2 focus-visible:ring-theme-accent-classic', unreadOnly ? 'bg-[var(--surface)] text-theme-accent-classic' : 'text-white/55')}>Unread only</button>
+          {visibleUnread && <button type="button" onClick={() => void markAllRead()} disabled={markingAll} className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-md px-1 py-2 text-xs text-white/65 focus-visible:ring-2 focus-visible:ring-theme-accent-classic disabled:opacity-50" aria-label="Mark all notifications as read">{markingAll ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}<span>Mark all read</span></button>}
         </div>
       </header>
 
@@ -323,22 +323,22 @@ export default function NotificationsPage() {
             if (celebration) {
               const reminder = data.phase === 'reminder';
               const displayName = user?.fullName || user?.username;
-              return <article key={notification.id} className="m-3 overflow-hidden rounded-2xl border border-[#d6a83f]/40 bg-[#1a1710] text-[#f6e7c5]">
-                <button type="button" onClick={() => void markRead(notification)} className="w-full px-5 py-6 text-center focus-visible:ring-2 focus-visible:ring-[#d6a83f]">
-                  <span className="text-xs font-bold tracking-[0.35em] text-[#d6a83f]">VANTA</span>
-                  {data.milestone === 'birthday' ? <Cake className="mx-auto my-4 text-[#d6a83f]" size={44} aria-hidden="true" /> : <Sparkles className="mx-auto my-4 text-[#d6a83f]" size={44} aria-hidden="true" />}
-                  <h2 className="text-xl font-bold text-[#f6d583]">{notification.title}</h2>
+              return <article key={notification.id} className="m-3 overflow-hidden rounded-2xl border border-theme-accent-classic/40 bg-theme-accent-tint-deep text-[#f6e7c5]">
+                <button type="button" onClick={() => void markRead(notification)} className="w-full px-5 py-6 text-center focus-visible:ring-2 focus-visible:ring-theme-accent-classic">
+                  <span className="text-xs font-bold tracking-[0.35em] text-theme-accent-classic">VANTA</span>
+                  {data.milestone === 'birthday' ? <Cake className="mx-auto my-4 text-theme-accent-classic" size={44} aria-hidden="true" /> : <Sparkles className="mx-auto my-4 text-theme-accent-classic" size={44} aria-hidden="true" />}
+                  <h2 className="text-xl font-bold text-theme-accent-light">{notification.title}</h2>
                   {!reminder && displayName && <p className="mt-2 font-semibold">{displayName}</p>}
                   <p className="mt-3 text-sm leading-6">{notification.message}</p>
-                  <p className="mt-4 text-xs text-[#d6a83f]">With love, Team VANTA</p>
-                  <time className="mt-2 block text-xs text-[#c2b596]" dateTime={notification.createdAt}>{localTime(notification.createdAt)}</time>
+                  <p className="mt-4 text-xs text-theme-accent-classic">With love, Team VANTA</p>
+                  <time className="mt-2 block text-xs text-[var(--text-secondary)]" dateTime={notification.createdAt}>{localTime(notification.createdAt)}</time>
                   {!notification.read && <span className="mt-2 block text-xs">Unread · Tap to mark read</span>}
                 </button>
                 {!reminder && <CelebrationShare title={notification.title || 'Celebrating with VANTA'} />}
               </article>;
             }
             return <motion.article key={notification.id} initial={index === 0 && latestNotification?.id === notification.id ? { opacity: 0, y: -8 } : false} animate={{ opacity: 1, y: 0 }} className={cn('relative border-b border-white/[0.08] transition-colors hover:bg-[var(--surface)]', !notification.read && 'bg-white/[0.025]')}>
-              <button type="button" onClick={() => void openNotification(notification)} className="flex w-full items-start gap-3 px-4 py-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#d6a83f]" aria-label={`${notification.read ? 'Read' : 'Unread'} notification: ${actorName ? actorName + ' ' : ''}${message}${destination ? '. Open related content' : ''}`}>
+              <button type="button" onClick={() => void openNotification(notification)} className="flex w-full items-start gap-3 px-4 py-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-theme-accent-classic" aria-label={`${notification.read ? 'Read' : 'Unread'} notification: ${actorName ? actorName + ' ' : ''}${message}${destination ? '. Open related content' : ''}`}>
                 <span className={cn('mt-1 flex w-7 shrink-0 justify-center', activityColor(normalizedType))}><Icon size={26} strokeWidth={2.2} aria-hidden="true" /></span>
                 <div className="min-w-0 flex-1">
                   {!moderation && notification.actor && <div className="mb-1.5"><Avatar userId={notification.actor.id} src={notification.actor.avatar} alt={actorName || 'User'} size="md" /></div>}
@@ -349,7 +349,7 @@ export default function NotificationsPage() {
                   <RelatedPreview notification={notification} token={token} />
                   {thumbnail && <img src={resolveMediaUrl(thumbnail)} alt="Related content" className="mt-2 max-h-20 max-w-32 rounded object-cover" /* eslint-disable-line @next/next/no-img-element */ />}
                 </div>
-                {!notification.read && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#d6a83f]" aria-hidden="true" />}
+                {!notification.read && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-theme-accent-classic" aria-hidden="true" />}
               </button>
             </motion.article>;
           })}

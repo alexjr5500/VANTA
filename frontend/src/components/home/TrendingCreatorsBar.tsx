@@ -39,7 +39,7 @@ export default function TrendingCreatorsBar({ creators, loading }: TrendingCreat
     <div>
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <Sparkles size={14} className="text-[#d6a83f]" />
+          <Sparkles size={14} className="text-theme-accent-classic" />
           <h3 className="text-xs font-bold text-white/80">Trending Creators</h3>
         </div>
         <button className="text-[10px] text-white/30 hover:text-white/60 transition flex items-center gap-0.5">
@@ -62,7 +62,7 @@ export default function TrendingCreatorsBar({ creators, loading }: TrendingCreat
                 size="md"
                 status="online"
               />
-              <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-gradient-to-br from-[#d6a83f] to-[#c8c8cc] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-gradient-to-br from-theme-accent-classic to-[#c8c8cc] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                 <Plus size={6} className="text-white" />
               </div>
             </div>

@@ -5,7 +5,7 @@ const config: Config = {
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
-    "./src/lib/liveVideoQuality.ts",
+    "./src/lib/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {
     screens: {
@@ -25,6 +25,15 @@ const config: Config = {
           deep: "rgb(var(--theme-accent-deep-rgb) / <alpha-value>)",
           soft: "rgb(var(--theme-accent-soft-rgb) / <alpha-value>)",
           warm: "rgb(var(--theme-accent-warm-rgb) / <alpha-value>)",
+          classic: "rgb(var(--theme-accent-classic-rgb) / <alpha-value>)",
+          highlight: "rgb(var(--theme-accent-highlight-rgb) / <alpha-value>)",
+          metal: "rgb(var(--theme-accent-metal-rgb) / <alpha-value>)",
+          tint: "rgb(var(--theme-accent-tint-rgb) / <alpha-value>)",
+          "tint-strong": "rgb(var(--theme-accent-tint-strong-rgb) / <alpha-value>)",
+          "tint-soft": "rgb(var(--theme-accent-tint-soft-rgb) / <alpha-value>)",
+          "tint-deep": "rgb(var(--theme-accent-tint-deep-rgb) / <alpha-value>)",
+          award: "rgb(var(--theme-accent-award-rgb) / <alpha-value>)",
+          "award-deep": "rgb(var(--theme-accent-award-deep-rgb) / <alpha-value>)",
         },
         // VANTA Console (Creator Studio + Admin Command Center) semantic tokens.
         // Pure alias layer over the --vc-* CSS variables declared in globals.css.

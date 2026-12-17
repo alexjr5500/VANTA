@@ -40,7 +40,6 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
     const hydrate = async () => {
       const [accentValue, densityValue] = await Promise.all([
         storage.getItem(ACCENT_KEY),
@@ -51,6 +50,7 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
       setAccentState(nextAccent);
       setDensityState(nextDensity);
       applyThemeAttributes(nextAccent, nextDensity);
+      setMounted(true);
     };
     void hydrate();
   }, []);
@@ -68,6 +68,7 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
   }, []);
 
   const setAccent = useCallback((nextAccent: Accent) => {
+    if (typeof document !== 'undefined') document.documentElement.dataset.accent = nextAccent;
     setAccentState(nextAccent);
     void storage.setItem(ACCENT_KEY, nextAccent);
   }, []);

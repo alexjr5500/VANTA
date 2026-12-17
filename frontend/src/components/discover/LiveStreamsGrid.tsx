@@ -73,7 +73,7 @@ export default function LiveStreamsGrid({ streams = defaultStreams, loading }: L
               <img src={resolveMediaUrl(stream.thumbnail)} alt={stream.title} className="w-full h-full object-cover transition-opacity duration-200" />
             ) : (
               <div className="absolute inset-0 flex items-center justify-center">
-                <Radio size={32} className="text-[#d6a83f]/20" />
+                <Radio size={32} className="text-theme-accent-classic/20" />
               </div>
             )}
 

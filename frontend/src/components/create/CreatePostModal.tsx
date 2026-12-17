@@ -439,7 +439,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       onClick={() => { setStoryKind('media'); uploaderRef.current?.openPicker('image'); }}
                       className={cn(
                         'flex min-w-0 flex-1 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition',
-                        storyKind === 'media' ? 'bg-[#d6a83f]/20 text-theme-accent-light' : 'text-white/50 hover:text-white'
+                        storyKind === 'media' ? 'bg-theme-accent-classic/20 text-theme-accent-light' : 'text-white/50 hover:text-white'
                       )}
                     >
                       <ImageIcon size={14} />
@@ -452,7 +452,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       onClick={() => { setStoryKind('media'); uploaderRef.current?.openPicker('video'); }}
                       className={cn(
                         'flex min-w-0 flex-1 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition',
-                        storyKind === 'media' && media[0]?.type === 'video' ? 'bg-[#d6a83f]/20 text-theme-accent-light' : 'text-white/50 hover:text-white'
+                        storyKind === 'media' && media[0]?.type === 'video' ? 'bg-theme-accent-classic/20 text-theme-accent-light' : 'text-white/50 hover:text-white'
                       )}
                     >
                       <Video size={14} />
@@ -465,7 +465,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       onClick={() => { setStoryKind('text'); setMedia([]); }}
                       className={cn(
                         'flex min-w-0 flex-1 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition',
-                        storyKind === 'text' ? 'bg-[#d6a83f]/20 text-theme-accent-light' : 'text-white/50 hover:text-white'
+                        storyKind === 'text' ? 'bg-theme-accent-classic/20 text-theme-accent-light' : 'text-white/50 hover:text-white'
                       )}
                     >
                       <Type size={14} />

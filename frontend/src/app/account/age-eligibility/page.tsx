@@ -103,7 +103,7 @@ export default function AgeEligibilityPage() {
             <input className="mt-2 block w-full rounded-lg border border-white/20 bg-transparent p-3" type="date" required value={dateOfBirth} max={new Date().toISOString().slice(0,10)} onChange={e => setDateOfBirth(e.target.value)} />
           </label>
           {error && <p role="alert" className="text-red-300">{error}</p>}
-          <button disabled={busy || !dateOfBirth} className="w-full rounded-lg bg-[#d6b45a] p-3 font-semibold text-black disabled:opacity-50">{busy ? 'Submitting…' : 'Confirm date of birth'}</button>
+          <button disabled={busy || !dateOfBirth} className="w-full rounded-lg bg-theme-accent-warm p-3 font-semibold text-black disabled:opacity-50">{busy ? 'Submitting…' : 'Confirm date of birth'}</button>
         </form>
       </> : status === 'underage' ? <p className="text-[var(--text-secondary)]">Your recorded date of birth does not meet the minimum age requirement. Access is restricted. Your account has not been deleted.</p> : status === 'adult' && user.status === 'ACTIVE' ? <button type="button" onClick={() => void refreshReview()}>Continue to VANTA</button> : <p>Account eligibility could not be determined. Sign in again or contact support.</p>}
       {status === 'underage' && (

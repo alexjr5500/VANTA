@@ -309,8 +309,8 @@ if (safeDuration <= 0) {
           )}
           style={{ left: `${startPct}%` }}
         >
-          <span className={cn("pointer-events-none h-full w-[5px] rounded-full", statusStyle ? "bg-white" : "bg-theme-accent-bright shadow-[0_0_10px_rgba(214,168,63,0.55)]")} />
-          <span className={cn("pointer-events-none absolute h-3 w-3 rounded-full", statusStyle ? "top-1/2 -translate-y-1/2 bg-white" : "top-[-3px] border-2 border-theme-accent-bright bg-[#0d0d0f] shadow-[0_0_8px_rgba(214,168,63,0.6)]")} />
+          <span className={cn("pointer-events-none h-full w-[5px] rounded-full", statusStyle ? "bg-white" : "bg-theme-accent-bright shadow-[0_0_10px_rgb(var(--theme-accent-classic-rgb)/0.55)]")} />
+          <span className={cn("pointer-events-none absolute h-3 w-3 rounded-full", statusStyle ? "top-1/2 -translate-y-1/2 bg-white" : "top-[-3px] border-2 border-theme-accent-bright bg-[#0d0d0f] shadow-[0_0_8px_rgb(var(--theme-accent-classic-rgb)/0.6)]")} />
         </button>
 
         {/* End handle */}
@@ -334,8 +334,8 @@ if (safeDuration <= 0) {
           )}
           style={{ left: `${endPct}%` }}
         >
-          <span className={cn("pointer-events-none h-full w-[5px] rounded-full", statusStyle ? "bg-white" : "bg-theme-accent-bright shadow-[0_0_10px_rgba(214,168,63,0.55)]")} />
-          <span className={cn("pointer-events-none absolute h-3 w-3 rounded-full", statusStyle ? "top-1/2 -translate-y-1/2 bg-white" : "bottom-[-3px] border-2 border-theme-accent-bright bg-[#0d0d0f] shadow-[0_0_8px_rgba(214,168,63,0.6)]")} />
+          <span className={cn("pointer-events-none h-full w-[5px] rounded-full", statusStyle ? "bg-white" : "bg-theme-accent-bright shadow-[0_0_10px_rgb(var(--theme-accent-classic-rgb)/0.55)]")} />
+          <span className={cn("pointer-events-none absolute h-3 w-3 rounded-full", statusStyle ? "top-1/2 -translate-y-1/2 bg-white" : "bottom-[-3px] border-2 border-theme-accent-bright bg-[#0d0d0f] shadow-[0_0_8px_rgb(var(--theme-accent-classic-rgb)/0.6)]")} />
         </button>
       </div>
 {/* Precision controls */}

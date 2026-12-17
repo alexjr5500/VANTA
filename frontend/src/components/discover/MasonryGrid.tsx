@@ -51,11 +51,11 @@ export default function MasonryGrid({ items, loading, columns = 3 }: MasonryGrid
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: i * 0.03 }}
-          className="relative group cursor-pointer rounded-2xl overflow-hidden bg-white/[0.02] border border-white/[0.06] hover:border-[#d6a83f]/20 transition-all duration-300"
+          className="relative group cursor-pointer rounded-2xl overflow-hidden bg-white/[0.02] border border-white/[0.06] hover:border-theme-accent-classic/20 transition-all duration-300"
           style={{ aspectRatio: item.aspectRatio || (i % 3 === 0 ? 3 / 4 : 1) }}
         >
           {/* Placeholder gradient */}
-          <div className="absolute inset-0 bg-gradient-to-br from-[#d6a83f]/5 via-[#c8c8cc]/5 to-[#f5f5f5]/5" />
+          <div className="absolute inset-0 bg-gradient-to-br from-theme-accent-classic/5 via-[#c8c8cc]/5 to-[#f5f5f5]/5" />
 
           {/* Content */}
           <div className="absolute inset-0 flex items-center justify-center">

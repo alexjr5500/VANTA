@@ -282,7 +282,7 @@ export default function DirectPostReplyPage({ params }: { params: Promise<{ id: 
               ))}
             </div>
           )}
-          <div className="flex items-center justify-between gap-2 text-[#d6b45a]">
+          <div className="flex items-center justify-between gap-2 text-theme-accent-warm">
             <button type="button" aria-label="Add photo or video" title="Photo or video" disabled={submitting} onClick={() => photosRef.current?.click()} className="grid h-11 w-11 place-items-center rounded-xl transition hover:bg-white/[0.06] disabled:opacity-40"><ImageIcon size={22} /></button>
             <button type="button" aria-label="Take photo" title="Camera" disabled={submitting} onClick={() => cameraRef.current?.click()} className="grid h-11 w-11 place-items-center rounded-xl transition hover:bg-white/[0.06] disabled:opacity-40"><Camera size={22} /></button>
             <button type="button" aria-label="Add GIF" title="GIF" disabled={submitting} onClick={() => gifRef.current?.click()} className="flex h-11 w-11 items-center justify-center rounded-xl transition hover:bg-white/[0.06] disabled:opacity-40"><span className="rounded border border-current px-1 py-0.5 text-[10px] font-bold">GIF</span></button>

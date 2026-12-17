@@ -59,7 +59,7 @@ export default function CommunitiesPage() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Building2 size={14} className="text-[#d9a83f]" />
+            <Building2 size={14} className="text-theme-accent-classic" />
             <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Community</span>
           </div>
           <h1 className="text-2xl font-bold text-white">Communities</h1>
@@ -70,7 +70,7 @@ export default function CommunitiesPage() {
 
       {/* Summary */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <SummaryCard label="Total Communities" value={String(communities.length)} icon={<Building2 size={16} />} cls="bg-[#d9a83f]/15 text-[#d9a83f]" />
+        <SummaryCard label="Total Communities" value={String(communities.length)} icon={<Building2 size={16} />} cls="bg-theme-accent-classic/15 text-theme-accent-classic" />
         <SummaryCard label="Total Members" value={totalMembers.toLocaleString()} icon={<Users size={16} />} cls="bg-sky-500/15 text-sky-400" />
         <SummaryCard label="Total Posts" value={totalPosts.toLocaleString()} icon={<MessageSquare size={16} />} cls="bg-emerald-500/15 text-emerald-400" />
         <SummaryCard label="Private" value={String(privateCount)} icon={<Lock size={16} />} cls="bg-violet-500/15 text-violet-400" />

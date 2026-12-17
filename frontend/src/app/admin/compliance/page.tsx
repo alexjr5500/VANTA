@@ -227,7 +227,7 @@ export default function AdminCompliancePage() {
       { label: 'Pending Exports', value: stats.pendingExports || 0, icon: Download, color: 'text-[#c8c8cc]', bg: 'bg-[#c8c8cc]/10' },
       { label: 'Copyright Claims', value: stats.pendingCopyrightClaims || 0, icon: FileText, color: 'text-[#c8c8cc]', bg: 'bg-[#c8c8cc]/10' },
       { label: 'Active Deactivations', value: stats.activeDeactivations || 0, icon: UserX, color: 'text-orange-400', bg: 'bg-orange-500/10' },
-      { label: 'Child Safety Flags', value: stats.pendingChildSafetyFlags || 0, icon: Shield, color: 'text-[#d6a83f]', bg: 'bg-[#151517]0/10' },
+      { label: 'Child Safety Flags', value: stats.pendingChildSafetyFlags || 0, icon: Shield, color: 'text-theme-accent-classic', bg: 'bg-[#151517]0/10' },
       { label: 'Consent Records', value: stats.totalConsentRecords || 0, icon: CheckCircle, color: 'text-emerald-400', bg: 'bg-emerald-500/10' },
       { label: "Today's Reports", value: stats.reportsToday || 0, icon: BarChart3, color: 'text-[#c8c8cc]', bg: 'bg-[#c8c8cc]/10' },
     ];
@@ -758,7 +758,7 @@ export default function AdminCompliancePage() {
       POLICY_ACCEPTANCE: 'text-green-400',
       DATA_EXPORT: 'text-indigo-400',
       ACCOUNT_DELETION: 'text-orange-400',
-      COPYRIGHT_ACTION: 'text-[#d6a83f]',
+      COPYRIGHT_ACTION: 'text-theme-accent-classic',
     };
 
     return (

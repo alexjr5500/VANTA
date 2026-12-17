@@ -103,7 +103,7 @@ export default function CreatorsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Users size={14} className="text-[#d6a83f]" />
+            <Users size={14} className="text-theme-accent-classic" />
             <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Creators</span>
           </div>
           <h1 className="text-2xl font-bold text-white">Creator Management</h1>

@@ -316,7 +316,7 @@ export default function SecuritySettingsPage() {
                 </>
               ) : (
                 <>
-                  <div className="rounded-xl border border-[#d6a83f]/20 bg-[#d6a83f]/[0.06] px-3 py-2.5">
+                  <div className="rounded-xl border border-theme-accent-classic/20 bg-theme-accent-classic/[0.06] px-3 py-2.5">
                     <p className="text-xs text-white/50">Verification sent to</p>
                     <p className="mt-1 break-all text-sm font-medium text-white">{pendingEmail}</p>
                   </div>

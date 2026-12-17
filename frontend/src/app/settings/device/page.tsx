@@ -86,7 +86,7 @@ export default function DeviceSettingsPage(){
   };
   const title=target==='http'?'Android network cache':target==='all'?'Clear all storage':groups.find(g=>g.id===target)?.title??'';
   const usage=estimate?.usage,quota=estimate?.quota;
-  const categoryColors=['var(--settings-accent)','#9b7b44','#777777'];
+  const categoryColors=['var(--settings-accent)','rgb(var(--theme-accent-dark-rgb))','#777777'];
   const sizes=groups.map(g=>entries?.filter(e=>e.category===g.id&&e.bytes!==null).reduce((n,e)=>n+(e.bytes??0),0)??0);
   const percent=typeof usage==='number'&&typeof quota==='number'&&quota>0?Math.max(0,Math.min(100,usage/quota*100)):null;
   return <div className="space-y-5 pb-24">

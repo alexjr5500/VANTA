@@ -88,7 +88,7 @@ export default function DeactivatedAccountPage() {
         type="button"
         onClick={reactivate}
         disabled={busy || status?.status === 'DELETED'}
-        className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-amber-300 px-5 py-3 text-sm font-semibold text-black transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-50"
+        className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-theme-accent-light px-5 py-3 text-sm font-semibold text-black transition hover:bg-theme-accent-highlight disabled:cursor-not-allowed disabled:opacity-50"
       >
         <RefreshCw size={16} className={busy ? 'animate-spin' : ''} />
         {busy ? 'Reactivating…' : isScheduled ? 'Cancel deletion and reactivate' : 'Reactivate account'}

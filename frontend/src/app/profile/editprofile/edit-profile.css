@@ -60,7 +60,7 @@
 .edit-cover.has-photo:after { background: rgba(0,0,0,.08); }
 .edit-cover > button { width: 44px; height: 44px; background: rgba(0,0,0,.54); color: rgb(var(--theme-accent-light-rgb)); }
 .edit-avatar { width: 86px; height: 86px; margin-top: -38px; }
-.edit-avatar button { inset: auto -3px -3px auto; width: 34px; height: 34px; border: 2px solid var(--background); background: #d6a83f; color: #17130a; opacity: 1; }
+.edit-avatar button { inset: auto -3px -3px auto; width: 34px; height: 34px; border: 2px solid var(--background); background: rgb(var(--theme-accent-classic-rgb)); color: #17130a; opacity: 1; }
 .edit-avatar button:hover { background: rgb(var(--theme-accent-light-rgb)); }
 .media-copy { padding-top: 8px; }
 .media-copy b { color: rgb(var(--theme-accent-light-rgb)); }

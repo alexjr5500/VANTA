@@ -147,10 +147,10 @@ const RARITY_STYLES: Record<string, { bg: string; border: string; text: string; 
     gradient: 'from-[#a8a8ac] to-[#151517]0',
   },
   legendary: {
-    bg: 'bg-amber-500/5',
-    border: 'border-amber-500/20',
-    text: 'text-amber-400',
-    gradient: 'from-amber-400 to-orange-500',
+    bg: 'bg-theme-accent-award-deep/5',
+    border: 'border-theme-accent-award-deep/20',
+    text: 'text-theme-accent-award',
+    gradient: 'from-theme-accent-award to-theme-accent-award-deep',
   },
 };
 
@@ -228,7 +228,7 @@ export default function AchievementsPage() {
             className={cn(
               'px-3 py-1.5 rounded-xl text-[10px] font-medium transition-all border',
               filter === f
-                ? 'bg-[#d6a83f]/10 border-[#d6a83f]/20 text-[#d6a83f]'
+                ? 'bg-theme-accent-classic/10 border-theme-accent-classic/20 text-theme-accent-classic'
                 : 'bg-white/[0.03] border-white/[0.06] text-white/40 hover:text-white hover:bg-white/[0.05]'
             )}
           >

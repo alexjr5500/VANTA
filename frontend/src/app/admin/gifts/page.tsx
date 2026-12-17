@@ -22,7 +22,7 @@ import { ConsoleErrorState, ConsoleEmptyState, ConsoleLoading } from '@/componen
 const categoryColors: Record<string, string> = {
   everyday: 'bg-white/10 text-gray-300',
   premium: 'bg-console-gold-soft text-console-gold',
-  legendary: 'bg-yellow-500/20 text-yellow-300',
+  legendary: 'bg-theme-accent-award-deep/20 text-theme-accent-light',
   seasonal: 'bg-[#c8c8cc]/20 text-[#c8c8cc]',
   limited: 'bg-red-500/20 text-red-300',
   featured: 'bg-[#c8c8cc]/20 text-[#c8c8cc]',
@@ -97,7 +97,7 @@ export default function GiftsPage() {
       <div className="flex flex-col   justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Gift size={14} className="text-[#d6a83f]" />
+            <Gift size={14} className="text-theme-accent-classic" />
             <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Gifts</span>
           </div>
           <h1 className="text-2xl font-bold text-white">Gift catalog</h1>
@@ -121,7 +121,7 @@ export default function GiftsPage() {
           <button key={cat} onClick={() => setCategoryFilter(cat)}
             className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium transition-all whitespace-nowrap ${
               categoryFilter === cat
-                ? 'bg-gradient-to-r from-[#d6a83f] to-[#c8c8cc] text-white'
+                ? 'bg-gradient-to-r from-theme-accent-classic to-[#c8c8cc] text-white'
                 : 'glass text-gray-400 hover:text-white border border-white/[0.06]'
             }`}>
             {cat === 'all' ? <Gift size={12} /> : cat === 'premium' ? <Crown size={12} /> : cat === 'legendary' ? <Sparkles size={12} /> : cat === 'seasonal' ? <Snowflake size={12} /> : <Heart size={12} />}
@@ -152,7 +152,7 @@ export default function GiftsPage() {
                     <button onClick={() => setEditingPrice(null)} className="text-[10px] text-red-400">✗</button>
                   </div>
                 ) : (
-                  <p className="text-sm font-bold text-yellow-300">{gift.price} <VantaCoinIcon size={16} className="inline-block" /></p>
+                  <p className="text-sm font-bold text-theme-accent-light">{gift.price} <VantaCoinIcon size={16} className="inline-block" /></p>
                 )}
               </div>
               <div className="flex items-center justify-center gap-2 mt-2">
@@ -210,7 +210,7 @@ export default function GiftsPage() {
                           <button onClick={() => savePrice(gift.id)} className="text-green-400">✓</button>
                         </div>
                       ) : (
-                        <span className="font-bold text-yellow-300">{gift.price.toLocaleString()} <VantaCoinIcon size={16} className="inline-block" /></span>
+                        <span className="font-bold text-theme-accent-light">{gift.price.toLocaleString()} <VantaCoinIcon size={16} className="inline-block" /></span>
                       )}
                     </td>
                     <td className="py-3 px-2 text-center">
@@ -237,7 +237,7 @@ export default function GiftsPage() {
       {/* No-code note */}
       <GlassCard>
         <div className="flex items-center gap-3">
-          <Database size={20} className="text-[#d6a83f]" />
+          <Database size={20} className="text-theme-accent-classic" />
           <div>
             <p className="text-sm font-medium text-white">No Code Changes Required</p>
             <p className="text-xs text-gray-400">New gifts can be added directly via the database or API. The dashboard and rendering engine will automatically support them.</p>

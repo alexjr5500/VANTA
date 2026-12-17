@@ -212,7 +212,7 @@ export default function GiftStorePage() {
           </div>
         </header>
         <div className="mt-3 w-full min-w-0 space-y-4">
-          <div className="flex items-center justify-between gap-3"><div><h2 className="text-lg font-semibold text-[var(--vanta-gold-bright)]">Virtual gifts</h2><p className="mt-1 text-xs text-[var(--text-secondary)]">Support your favorite creators.</p></div><button type="button" onClick={() => { if (!blockSuspendedAction()) setShowPurchase(true); }} className="min-h-11 shrink-0 rounded-lg border border-[#b89446]/35 px-3 text-xs font-medium text-[var(--vanta-gold-bright)]">Buy coins</button></div>
+          <div className="flex items-center justify-between gap-3"><div><h2 className="text-lg font-semibold text-[var(--vanta-gold-bright)]">Virtual gifts</h2><p className="mt-1 text-xs text-[var(--text-secondary)]">Support your favorite creators.</p></div><button type="button" onClick={() => { if (!blockSuspendedAction()) setShowPurchase(true); }} className="min-h-11 shrink-0 rounded-lg border border-theme-accent-dark/35 px-3 text-xs font-medium text-[var(--vanta-gold-bright)]">Buy coins</button></div>
         {/* Search and Categories */}
         <div className="flex flex-col gap-2">
           {/* Search */}

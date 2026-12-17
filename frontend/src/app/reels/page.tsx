@@ -752,9 +752,9 @@ export default function ReelsPage() {
       <header className="vanta-reels-edge-header pointer-events-none fixed left-0 right-0 top-0 z-30 flex h-14 items-center justify-center bg-black/35 px-16 backdrop-blur-sm">
         <div className="pointer-events-auto flex items-center gap-5" role="tablist" aria-label="Reel feeds">
           {(['for-you', 'following', 'trending'] as Feed[]).map(tab => (
-            <button key={tab} type="button" role="tab" aria-selected={feed === tab} onClick={() => setFeed(tab)} className={cn('relative h-10 text-xs font-semibold text-white/55 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-accent-base', feed === tab && 'text-[#e6c35a]')}>
+            <button key={tab} type="button" role="tab" aria-selected={feed === tab} onClick={() => setFeed(tab)} className={cn('relative h-10 text-xs font-semibold text-white/55 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-accent-base', feed === tab && 'text-theme-accent-soft')}>
               {feedLabel(tab)}
-              {feed === tab && <motion.span layoutId="reel-tab" className="absolute inset-x-1 -bottom-px h-0.5 rounded-full bg-theme-accent-base shadow-[0_0_10px_rgba(201,162,39,.45)]" />}
+              {feed === tab && <motion.span layoutId="reel-tab" className="absolute inset-x-1 -bottom-px h-0.5 rounded-full bg-theme-accent-base shadow-[0_0_10px_rgb(var(--theme-accent-base-rgb)/.45)]" />}
             </button>
           ))}
         </div>
@@ -806,7 +806,7 @@ export default function ReelsPage() {
             if (loadingMoreRef.current) return;
             loadingMoreRef.current = true;
             void load(nextStart, true).finally(() => { loadingMoreRef.current = false; });
-          }} className="pointer-events-auto rounded-full border border-white/15 bg-[#1f2630] px-4 py-2 text-xs font-medium text-[#e6c35a] shadow-lg" aria-label="Retry loading more Reels">
+          }} className="pointer-events-auto rounded-full border border-white/15 bg-[#1f2630] px-4 py-2 text-xs font-medium text-theme-accent-soft shadow-lg" aria-label="Retry loading more Reels">
             Couldn&apos;t load more Reels. Retry
           </button>
         </div>
@@ -1041,7 +1041,7 @@ function ReelCard({ reel, isOwn, index, active, preferReduced, preload, muted, s
             <Action icon={<MoreHorizontal />} label="More" ariaLabel="More Reel actions" onClick={onMore} />
           </div>
 
-          <div className="absolute inset-x-0 bottom-[var(--vanta-native-reel-action-offset,calc(4rem_+_env(safe-area-inset-bottom)))] z-20 h-0.5 bg-white/15"><span className="block h-full bg-theme-accent-base shadow-[0_0_8px_rgba(201,162,39,.5)] transition-[width] duration-100" style={{ width: `${progress}%` }} /></div>
+          <div className="absolute inset-x-0 bottom-[var(--vanta-native-reel-action-offset,calc(4rem_+_env(safe-area-inset-bottom)))] z-20 h-0.5 bg-white/15"><span className="block h-full bg-theme-accent-base shadow-[0_0_8px_rgb(var(--theme-accent-base-rgb)/.5)] transition-[width] duration-100" style={{ width: `${progress}%` }} /></div>
         </div>
 
       </div>

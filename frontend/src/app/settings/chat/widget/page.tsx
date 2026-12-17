@@ -12,7 +12,7 @@ export default function ChatWidgetPage(){
   <PageHeader sticky bleed title="Home screen widget" back="/settings/chat"/>
   <SettingsGroup title="VANTA Chats">
     <div className="p-4 space-y-3">
-      <div className="rounded-2xl border border-white/20 bg-[#1f2630] p-4"><p className="font-semibold text-[#e5c46a]">VANTA Chats</p><p className="text-sm text-white/75">Open messages</p></div>
+      <div className="rounded-2xl border border-white/20 bg-[#1f2630] p-4"><p className="font-semibold text-theme-accent-light">VANTA Chats</p><p className="text-sm text-white/75">Open messages</p></div>
       <p className="text-sm opacity-75">Open Chats directly from your Android home screen. The widget does not display message previews or unread counts, and your chat passcode still applies.</p>
       {settings?.pinSupported&&<button type="button" disabled={busy} onClick={()=>void add()} className="btn-accent w-full disabled:opacity-50">{busy?'Requesting…':'Add to home screen'}</button>}
       <p className="text-xs opacity-75">{android?(settings?'You can also long-press your home screen, choose Widgets, and select VANTA Chats.':'Update your Android app to a build that includes the widget.'):'This widget is available in the VANTA Android app, not the web browser.'}</p>

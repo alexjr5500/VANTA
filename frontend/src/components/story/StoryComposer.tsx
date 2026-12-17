@@ -370,7 +370,7 @@ function Menu({
                 className={cn(
                   'group flex min-h-[74px] w-full items-center gap-3 overflow-hidden rounded-2xl p-3 text-left transition active:scale-[0.99]',
                   selected
-                    ? 'border-2 border-theme-accent-bright bg-white/[0.03] shadow-[0_0_22px_rgba(201,162,39,0.28)]'
+                    ? 'border-2 border-theme-accent-bright bg-white/[0.03] shadow-[0_0_22px_rgb(var(--theme-accent-base-rgb)/0.28)]'
                     : 'border border-white/[0.07] bg-white/[0.02] hover:border-white/[0.16] hover:bg-white/[0.05]'
                 )}
               >
@@ -454,14 +454,14 @@ function HeroVisual() {
           <span className="h-2.5 w-2.5 rounded-full bg-theme-accent-bright" />
         </div>
         <span className="grid h-11 w-11 place-items-center rounded-2xl bg-theme-accent-base/18 text-theme-accent-bright">
-          <Sparkles size={22} className="drop-shadow-[0_0_8px_rgba(201,162,39,0.55)]" />
+          <Sparkles size={22} className="drop-shadow-[0_0_8px_rgb(var(--theme-accent-base-rgb)/0.55)]" />
         </span>
         <span className="mt-2 text-[10px] font-bold tracking-[0.08em] text-[#e8e0c8]">YOUR STATUS</span>
         <span className="flex items-center gap-1 text-[8.5px] font-semibold text-white/40">
           <span className="h-1 w-1 rounded-full bg-theme-accent-bright/80" />
           stories · moments
         </span>
-        <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-full border border-theme-accent-base/45 bg-[#201a08]/90 px-1.5 py-0.5 text-[8px] font-bold text-theme-accent-bright">
+        <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-full border border-theme-accent-base/45 bg-theme-accent-tint-deep/90 px-1.5 py-0.5 text-[8px] font-bold text-theme-accent-bright">
           <Clock size={7.5} />
           24h
         </span>

@@ -355,7 +355,7 @@ export default function GlobalSearch() {
         {/* Loading spinner */}
         {loading && (
           <div className="absolute right-3 top-1/2 -translate-y-1/2">
-            <Loader2 size={14} className="text-[#d6a83f] animate-spin" />
+            <Loader2 size={14} className="text-theme-accent-classic animate-spin" />
           </div>
         )}
       </div>
@@ -408,7 +408,7 @@ export default function GlobalSearch() {
             {loading && !hasResults && (
               <div className="flex items-center justify-center py-8">
                 <div className="flex flex-col items-center gap-2">
-                  <Loader2 size={20} className="text-[#d6a83f] animate-spin" />
+                  <Loader2 size={20} className="text-theme-accent-classic animate-spin" />
                   <p className="text-xs text-white/40">Searching...</p>
                 </div>
               </div>
@@ -451,7 +451,7 @@ export default function GlobalSearch() {
                               </span>
                               {user.verified && user.verificationType && <VerificationBadge verified type={user.verificationType} size="sm" />}
                               {user.premium && (
-                                <Crown size={10} className="text-amber-400 shrink-0" />
+                                <Crown size={10} className="text-theme-accent-award shrink-0" />
                               )}
                             </div>
                             <div className="flex items-center gap-2">
@@ -500,7 +500,7 @@ export default function GlobalSearch() {
                           role="option"
                           aria-selected={selectedIndex === globalIndex}
                         >
-                          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-red-500/20 to-[#b78929]/20 border border-red-500/20 flex items-center justify-center shrink-0">
+                          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-red-500/20 to-theme-accent-dark/20 border border-red-500/20 flex items-center justify-center shrink-0">
                             <Radio size={14} className="text-red-400" />
                           </div>
                           <div className="flex-1 min-w-0">

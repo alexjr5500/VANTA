@@ -26,8 +26,8 @@ type Community = {
   _count?: { members: number; posts: number };
 };
 
-const primary = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#d6a83f] px-4 py-3 text-sm font-semibold text-black transition hover:bg-[#e4b94f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d6a83f] disabled:opacity-60';
-const secondary = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-current/20 px-4 py-3 text-sm font-medium text-[var(--text-primary)] transition hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d6a83f]';
+const primary = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-theme-accent-classic px-4 py-3 text-sm font-semibold text-black transition hover:bg-theme-accent-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-accent-classic disabled:opacity-60';
+const secondary = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-current/20 px-4 py-3 text-sm font-medium text-[var(--text-primary)] transition hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-accent-classic';
 
 function conversationHref(id: string) {
   return '/chat?conversation=' + encodeURIComponent(id);
@@ -105,7 +105,7 @@ export default function CommunityPage({ params }: { params: Promise<{ id: string
   return (
     <div className="flex min-h-full w-full flex-col bg-[var(--background)] text-[var(--text-primary)]">
       <header className="mx-auto flex w-full max-w-xl items-center justify-between px-4 pb-3 pt-[max(1rem,var(--vanta-native-safe-top,env(safe-area-inset-top,0px)))]">
-        <Link href={user ? '/discover' : '/'} aria-label="Back" className="grid h-11 w-11 place-items-center rounded-full text-[var(--text-secondary)] hover:bg-black/5 focus-visible:outline focus-visible:outline-[#d6a83f]"><ArrowLeft size={22}/></Link>
+        <Link href={user ? '/discover' : '/'} aria-label="Back" className="grid h-11 w-11 place-items-center rounded-full text-[var(--text-secondary)] hover:bg-black/5 focus-visible:outline focus-visible:outline-theme-accent-classic"><ArrowLeft size={22}/></Link>
         <span className="text-sm font-bold tracking-[.24em] text-theme-accent-base">VANTA</span>
         <span className="w-11" aria-hidden="true"/>
       </header>

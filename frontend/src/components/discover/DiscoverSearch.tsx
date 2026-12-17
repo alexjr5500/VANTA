@@ -107,14 +107,14 @@ export default function DiscoverSearch({ onSearch, className }: DiscoverSearchPr
         <div className={cn(
           'relative flex items-center rounded-xl border transition-colors bg-[var(--surface)]',
           focused
-            ? 'border-[#d6a83f]/35 bg-[var(--surface-active)]'
+            ? 'border-theme-accent-classic/35 bg-[var(--surface-active)]'
             : 'border-white/[0.06] hover:border-white/[0.12] hover:bg-white/[0.05]'
         )}>
           {/* Search Icon */}
           <div className="absolute left-5 top-1/2 -translate-y-1/2">
             <Search size={18} className={cn(
               'transition-colors duration-300',
-              focused ? 'text-[#d6a83f]' : 'text-gray-500 group-hover:text-gray-400'
+              focused ? 'text-theme-accent-classic' : 'text-gray-500 group-hover:text-gray-400'
             )} />
           </div>
 
@@ -219,8 +219,8 @@ export default function DiscoverSearch({ onSearch, className }: DiscoverSearchPr
               {/* AI Suggestions */}
               <div className="p-2">
                 <div className="flex items-center gap-2 mb-2 px-2">
-                  <Sparkles size={12} className="text-[#d6a83f]" />
-                  <span className="text-[10px] uppercase tracking-[0.2em] text-[#d6a83f]/60 font-semibold">AI Suggestions</span>
+                  <Sparkles size={12} className="text-theme-accent-classic" />
+                  <span className="text-[10px] uppercase tracking-[0.2em] text-theme-accent-classic/60 font-semibold">AI Suggestions</span>
                 </div>
                 <div className="space-y-0.5">
                   {aiSuggestions.map((suggestion, i) => (
@@ -229,7 +229,7 @@ export default function DiscoverSearch({ onSearch, className }: DiscoverSearchPr
                       onClick={() => { setQuery(suggestion.label); handleSubmit(suggestion.label); }}
                       className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-gray-300 hover:text-white hover:bg-[var(--surface-active)] transition-colors"
                     >
-                      <Sparkles size={14} className="text-[#d6a83f]/50 shrink-0" />
+                      <Sparkles size={14} className="text-theme-accent-classic/50 shrink-0" />
                       <span className="truncate">{suggestion.label}</span>
                       <ArrowRight size={12} className="text-gray-600 ml-auto shrink-0" />
                     </button>
@@ -256,7 +256,7 @@ export default function DiscoverSearch({ onSearch, className }: DiscoverSearchPr
                           'shrink-0',
                           suggestion.type === 'trending' && 'text-emerald-400',
                           suggestion.type === 'hashtag' && 'text-[#c8c8cc]',
-                          suggestion.type === 'creator' && 'text-[#d6a83f]',
+                          suggestion.type === 'creator' && 'text-theme-accent-classic',
                           suggestion.type === 'community' && 'text-[#c8c8cc]',
                         )} />
                         <span className="truncate">{suggestion.label}</span>

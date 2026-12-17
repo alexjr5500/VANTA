@@ -154,7 +154,7 @@ export default function StoryCircle({
           className={cn(
             'absolute inset-0 h-full w-full rounded-full',
             active
-              ? 'bg-[conic-gradient(from_210deg_at_50%_50%,#dfbd55_0%,#c9a227_38%,#a48220_52%,#dfbd55_76%,#c9a227_100%)]'
+              ? 'bg-[conic-gradient(from_210deg_at_50%_50%,rgb(var(--theme-accent-bright-rgb))_0%,rgb(var(--theme-accent-base-rgb))_38%,rgb(var(--theme-accent-dark-rgb))_52%,rgb(var(--theme-accent-bright-rgb))_76%,rgb(var(--theme-accent-base-rgb))_100%)]'
               : 'border border-white/10 bg-white/[0.05]'
           )}
         />

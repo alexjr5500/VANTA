@@ -77,7 +77,7 @@ export default function UserAvatar({
             'absolute -inset-[2px] rounded-full',
             viewed
               ? 'bg-gradient-to-br from-gray-500/30 to-gray-600/30'
-              : 'bg-gradient-to-br from-[#d6a83f] via-[#c8c8cc] to-[#c8c8cc]'
+              : 'bg-gradient-to-br from-theme-accent-classic via-[#c8c8cc] to-[#c8c8cc]'
           )}
         >
           <div className="absolute inset-[2px] rounded-full bg-[#0a0a0f]" />
@@ -89,7 +89,7 @@ export default function UserAvatar({
           'relative overflow-hidden rounded-full flex items-center justify-center font-bold text-white',
           sizeMap[size],
           story && 'm-[3px]',
-          !resolvedSrc && 'bg-gradient-to-br from-[#d6a83f] to-[#c8c8cc]'
+          !resolvedSrc && 'bg-gradient-to-br from-theme-accent-classic to-[#c8c8cc]'
         )}
       >
         {resolvedSrc ? (
@@ -99,12 +99,12 @@ export default function UserAvatar({
         )}
 
         {premium && (
-          <div className="absolute inset-0 rounded-full bg-gradient-to-t from-yellow-400/10 to-transparent pointer-events-none" />
+          <div className="absolute inset-0 rounded-full bg-gradient-to-t from-theme-accent-award/10 to-transparent pointer-events-none" />
         )}
       </div>
 
       {premium && (
-        <div className="absolute -bottom-0.5 -right-0.5 flex items-center justify-center w-3.5 h-3.5 rounded-full bg-gradient-to-br from-yellow-400 to-yellow-600 shadow-lg shadow-yellow-500/30">
+        <div className="absolute -bottom-0.5 -right-0.5 flex items-center justify-center w-3.5 h-3.5 rounded-full bg-gradient-to-br from-theme-accent-award to-theme-accent-award-deep shadow-lg shadow-theme-accent-award/30">
           <span className="text-[6px]">✦</span>
         </div>
       )}

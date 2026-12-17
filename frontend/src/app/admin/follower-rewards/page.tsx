@@ -103,7 +103,7 @@ const statsCards = [
     { label: 'Active campaigns', value: stats ? `${stats.activeCampaigns}` : '—', icon: TrendingUp, tone: 'text-emerald-300' },
     { label: 'Paused', value: stats ? `${stats.pausedCampaigns}` : '—', icon: PauseCircle, tone: 'text-amber-300' },
     { label: 'Reserved (coins)', value: stats ? coin(stats.coinsReserved) : '—', icon: Wallet, tone: 'text-sky-300' },
-    { label: 'Distributed', value: stats ? coin(stats.coinsDistributed) : '—', icon: Coins, tone: 'text-[#e6c34a]' },
+    { label: 'Distributed', value: stats ? coin(stats.coinsDistributed) : '—', icon: Coins, tone: 'text-theme-accent-soft' },
     { label: 'Claims', value: stats ? `${stats.totalClaims}` : '—', icon: Users, tone: 'text-violet-300' },
     { label: 'Gifts sent', value: stats ? `${stats.giftsDistributed}` : '—', icon: Gift, tone: 'text-pink-300' },
   ];
@@ -262,7 +262,7 @@ const statsCards = [
                   {transactions.map((tx) => (
                     <li key={tx.id} className="flex items-center justify-between gap-3 rounded-lg bg-white/[0.03] px-2.5 py-2">
                       <span className="truncate text-xs text-gray-200">
-                        <span className="mr-1.5 rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-[#e6c34a]">{tx.type.replace(/^FOLLOWER_REWARD_/, '')}</span>
+                        <span className="mr-1.5 rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-theme-accent-soft">{tx.type.replace(/^FOLLOWER_REWARD_/, '')}</span>
                         {tx.description}
                       </span>
                       <span className="shrink-0 font-mono text-[11px] text-gray-400">

@@ -101,7 +101,7 @@ export default function DraftManager({ ownerId, onSelectDraft, onClose, classNam
     >
       <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.06]">
         <div className="flex items-center gap-2">
-          <FileText size={16} className="text-[#d6a83f]" />
+          <FileText size={16} className="text-theme-accent-classic" />
           <h3 className="text-sm font-semibold text-white">Saved Drafts</h3>
           <span className="text-[10px] text-gray-500 bg-white/[0.04] px-2 py-0.5 rounded-full">
             {drafts.length}

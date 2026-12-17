@@ -161,7 +161,7 @@ export default function GoLiveModal({ open, onClose }: GoLiveModalProps) {
               {/* Header */}
               <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.06] shrink-0">
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl border border-[#D6A83F]/40 bg-[#D6A83F]/15 flex items-center justify-center">
+                  <div className="w-9 h-9 rounded-xl border border-theme-accent-classic/40 bg-theme-accent-classic/15 flex items-center justify-center">
                     <Radio size={16} className="text-theme-accent-light" />
                   </div>
                   <div>
@@ -194,7 +194,7 @@ export default function GoLiveModal({ open, onClose }: GoLiveModalProps) {
                     )}
 
                     {/* Stream status badge */}
-                    <div className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-[#D6A83F]/40 bg-black/60 backdrop-blur-md px-3 py-1.5">
+                    <div className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-theme-accent-classic/40 bg-black/60 backdrop-blur-md px-3 py-1.5">
                       <motion.span
                         className="h-2 w-2 rounded-full bg-theme-accent-light"
                         animate={{ opacity: [1, 0.35, 1] }}
@@ -242,7 +242,7 @@ export default function GoLiveModal({ open, onClose }: GoLiveModalProps) {
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
                       placeholder="Give your stream a catchy title..."
-                      className="w-full rounded-2xl border border-white/[0.09] bg-black/30 px-4 py-3 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#D6A83F]/45 focus:bg-white/[0.03] transition-all"
+                      className="w-full rounded-2xl border border-white/[0.09] bg-black/30 px-4 py-3 text-sm text-white placeholder-white/30 focus:outline-none focus:border-theme-accent-classic/45 focus:bg-white/[0.03] transition-all"
                       maxLength={120}
                       aria-label="Stream title"
                     />
@@ -259,7 +259,7 @@ export default function GoLiveModal({ open, onClose }: GoLiveModalProps) {
                       className={cn(
                         'w-full rounded-2xl border px-4 py-3 text-sm text-left transition-all',
                         showCategoryDropdown
-                          ? 'border-[#D6A83F]/45 bg-white/[0.05] text-white'
+                          ? 'border-theme-accent-classic/45 bg-white/[0.05] text-white'
                           : 'border-white/[0.09] bg-black/30 text-white/55 hover:text-white hover:bg-white/[0.04]'
                       )}
                       aria-label="Select stream category"
@@ -287,7 +287,7 @@ export default function GoLiveModal({ open, onClose }: GoLiveModalProps) {
                                 className={cn(
                                   'w-full text-left px-4 py-2.5 text-sm rounded-xl transition',
                                   category === cat
-                                    ? 'bg-[#D6A83F]/15 text-white'
+                                    ? 'bg-theme-accent-classic/15 text-white'
                                     : 'text-white/60 hover:bg-white/[0.05] hover:text-white'
                                 )}
                               >
@@ -314,7 +314,7 @@ export default function GoLiveModal({ open, onClose }: GoLiveModalProps) {
                         'w-full rounded-2xl border-2 border-dashed p-4 text-center transition-all',
                         thumbnail
                           ? 'border-emerald-500/35 bg-emerald-500/10'
-                          : 'border-white/[0.08] hover:border-[#D6A83F]/30 hover:bg-white/[0.02]'
+                          : 'border-white/[0.08] hover:border-theme-accent-classic/30 hover:bg-white/[0.02]'
                       )}
                       aria-label="Upload thumbnail"
                     >
@@ -373,7 +373,7 @@ export default function GoLiveModal({ open, onClose }: GoLiveModalProps) {
                     className={cn(
                       'flex-1 flex items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold transition-all duration-200',
                       isValid && !isStarting
-                        ? 'bg-gradient-to-r from-[#D6A83F] to-theme-accent-light text-black shadow-[0_8px_28px_rgba(214,168,63,0.28)] hover:brightness-105'
+                        ? 'bg-gradient-to-r from-theme-accent-classic to-theme-accent-light text-black shadow-[0_8px_28px_rgb(var(--theme-accent-classic-rgb)/0.28)] hover:brightness-105'
                         : 'bg-white/[0.05] text-white/35 cursor-not-allowed'
                     )}
                     aria-label="Start live stream"

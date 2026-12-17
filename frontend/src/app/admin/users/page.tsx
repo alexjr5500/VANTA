@@ -601,7 +601,7 @@ function VerificationManagerModal({
                         value={plan.key}
                         checked={selectedPlan === plan.key}
                         onChange={() => setSelectedPlan(plan.key)}
-                        className="accent-[#d6a83f]"
+                        className="accent-theme-accent-classic"
                       />
                       <VerificationBadge type={plan.badgeType} size="xs" />
                       <span className="text-xs font-semibold text-console-text">
@@ -876,7 +876,7 @@ function AppealsReviewModal({
                   type="checkbox"
                   checked={restoreAccount}
                   onChange={(e) => setRestoreAccount(e.target.checked)}
-                  className="mt-0.5 h-3.5 w-3.5 accent-[#d6a83f]"
+                  className="mt-0.5 h-3.5 w-3.5 accent-theme-accent-classic"
                 />
                 <span>
                   Restore account to active status

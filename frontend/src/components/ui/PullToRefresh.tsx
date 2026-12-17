@@ -196,7 +196,7 @@ export default function PullToRefresh({
       >
         {failed ? (
           <div
-            className="flex items-center gap-1.5 rounded-full border border-[#d6a83f]/30 bg-[#161616]/95 px-3 py-1.5 text-[11px] font-medium text-[#d6a83f] shadow-lg backdrop-blur"
+            className="flex items-center gap-1.5 rounded-full border border-theme-accent-classic/30 bg-[#161616]/95 px-3 py-1.5 text-[11px] font-medium text-theme-accent-classic shadow-lg backdrop-blur"
             role="status"
             aria-live="polite"
           >
@@ -206,13 +206,13 @@ export default function PullToRefresh({
         ) : (
           <div
             className={cn(
-              'grid h-9 w-9 place-items-center rounded-full border border-[#d6a83f]/30 bg-[#161616]/90 shadow-lg backdrop-blur',
+              'grid h-9 w-9 place-items-center rounded-full border border-theme-accent-classic/30 bg-[#161616]/90 shadow-lg backdrop-blur',
               refreshing && 'animate-none'
             )}
           >
             <Loader2
               size={17}
-              className={cn('text-[#d6a83f]', refreshing ? 'animate-spin' : '')}
+              className={cn('text-theme-accent-classic', refreshing ? 'animate-spin' : '')}
               style={refreshing ? undefined : { transform: `rotate(${progress * 270}deg)` }}
             />
           </div>
