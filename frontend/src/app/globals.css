@@ -5230,3 +5230,43 @@ html.light[data-accent="violet"] .vanta-post-polish { --vanta-composer-accent-in
 .vanta-forward-screen > header { padding-top: env(safe-area-inset-top, 0px); }
 .vanta-forward-screen > .vanta-share-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 .vanta-forward-screen > .vanta-share-quick > button { flex-direction: row; justify-content: flex-start; min-height: 48px; padding-inline: 12px; }
+
+/* Compact channel feed: separate card and bottom-aligned action rail. */
+.vanta-channel-screen .vanta-channel-post-content { gap: 6px; align-items: flex-end; max-width: 570px; }
+.vanta-channel-screen .vanta-channel-card-column { min-width: 0; }
+.vanta-channel-screen .vanta-channel-action-rail { display: flex; flex-direction: column; flex: 0 0 32px; gap: 4px; padding-bottom: 4px; }
+.vanta-channel-screen .vanta-channel-action-rail .vanta-channel-post-more { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; background: var(--channel-card); color: var(--active); box-shadow: none; }
+.vanta-channel-screen .vanta-channel-post-item { margin-bottom: 5px; }
+.vanta-channel-screen .vanta-channel-post-item > .my-4 { margin-block: 6px; }
+.vanta-channel-screen .vanta-channel-post-item .vanta-chat-date { padding: 2px 8px; font-size: 10px; background: var(--channel-card); box-shadow: none; }
+.vanta-channel-screen .vanta-channel-post { font-size: 14px; line-height: 1.35; box-shadow: none; }
+
+/* Compact post interior; retain publisher-selected large/small preview modes. */
+.vanta-channel-screen .vanta-channel-post { overflow-wrap: anywhere; }
+.vanta-channel-screen .vanta-channel-post .vanta-channel-single-media { border-radius: 8px; }
+.vanta-channel-screen .vanta-channel-post .vanta-channel-link-card { margin-block: 3px; }
+.vanta-channel-screen .vanta-channel-post .vanta-channel-link-card .vanta-link-copy { padding: 6px 8px; min-width: 0; }
+.vanta-channel-screen .vanta-channel-post .vanta-channel-link-card .vanta-link-thumbnail { max-height: 160px; }
+.vanta-channel-screen .vanta-channel-engagement-footer { padding: 2px 0 4px; }
+.vanta-channel-screen .vanta-channel-reaction-chip { padding: 2px 6px; font-size: 11px; }
+.vanta-channel-screen .vanta-channel-comments-row { margin-top: 2px; padding: 4px 2px; min-height: 40px; color: var(--active); }
+.vanta-channel-screen .vanta-channel-comment-initial { display: grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; border: 1px solid var(--channel-card); background: var(--active-soft); color: var(--active); font-size: 11px; }
+
+/* Channel chrome follows the selected theme, independently of direct chat. */
+.vanta-channel-screen .vanta-channel-header { height: 52px; min-height: 52px; padding-inline: 8px; backdrop-filter: none; }
+.vanta-channel-screen .vanta-channel-header > div:first-child, .vanta-channel-screen .vanta-channel-header > div:first-child > button { gap: 6px; }
+.vanta-channel-screen .vanta-channel-header .btn-icon { color: var(--active); box-shadow: none; }
+.vanta-channel-screen .vanta-channel-pinned-banner { display: flex; align-items: center; gap: 8px; flex-shrink: 0; min-height: 42px; margin: 3px 8px; padding: 4px 8px; border-inline-start: 2px solid var(--active); background: var(--channel-card); color: var(--active); border-radius: 4px; }
+.vanta-channel-screen .vanta-channel-feed-tools { padding-inline: 8px; }
+.vanta-channel-screen .vanta-channel-viewport { padding: 6px 8px 12px; }
+.vanta-channel-screen .vanta-channel-composer { padding-inline: 6px; padding-top: 4px; background: var(--background); }
+.vanta-channel-screen .vanta-channel-composer .vanta-direct-primary-action, .vanta-channel-screen .vanta-channel-reference-send { width: 42px; height: 42px; background: var(--active); color: var(--active-foreground); border-color: transparent; box-shadow: none; }
+.vanta-channel-screen .vanta-channel-integrated-input textarea { background: var(--channel-card); color: var(--channel-text); padding-block: 8px; }
+
+/* Channel theme audit: semantic accents rather than legacy classic gold utilities. */
+.vanta-channel-screen .vanta-channel-composer .vanta-direct-primary-action { background: var(--active) !important; color: var(--active-foreground) !important; border-color: transparent !important; }
+.vanta-channel-screen .vanta-channel-post [data-channel-engagement] { border-top: 0; margin-top: 2px; padding-top: 2px; }
+.vanta-channel-screen .vanta-channel-action-rail details summary::-webkit-details-marker { display: none; }
+.vanta-channel-screen .vanta-channel-active-tab { color: var(--active); border-color: var(--active); }
+.vanta-channel-screen .vanta-channel-post-item .vanta-chat-date { color: var(--channel-muted); }
+.vanta-channel-screen .vanta-channel-composer :is([class~="text-theme-accent-light"],[class~="text-theme-accent-classic"],[class~="text-theme-accent-bright"]) { color: var(--active); }
