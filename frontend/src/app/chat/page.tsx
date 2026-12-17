@@ -784,7 +784,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [conversationCursor, setConversationCursor] = useState<string | null>(null);
   const [selectedMessageIds, setSelectedMessageIds] = useState<Set<string>>(() => new Set());
   const [sharePanelIds, setSharePanelIds] = useState<string[]>([]);
-  const [sharePanelMode, setSharePanelMode] = useState<'forward' | 'summary' | 'ask'>('forward');
+  const [sharePanelMode, setSharePanelMode] = useState<'share' | 'forward' | 'summary' | 'ask'>('forward');
   const collectionBusyRef = useRef(false);
   const [sharePanelBusy, setSharePanelBusy] = useState(false);
   const [savedChatOpen, setSavedChatOpen] = useState(false);
@@ -4011,7 +4011,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                             </button>
                             {isGroupLike && !msg.isOwn && ['OWNER', 'ADMIN', 'MODERATOR'].includes(senderRole || '') && <span className="text-[8px] font-bold uppercase text-[#d6a83f]">{senderRole === 'OWNER' ? 'Owner' : senderRole === 'MODERATOR' ? 'Moderator' : 'Admin'}</span>}
                             {activeConv.type === 'channel' && !msg.pending && !msg.deletedAt && selectedMessageIds.size === 0 && <button type="button" aria-label="Select post for actions" className="vanta-channel-post-more ml-auto" onClick={() => toggleMessageSelection(msg.id)}><MoreVertical size={17}/></button>}
-                            {activeConv.type === 'channel' && token && !msg.pending && !msg.deletedAt && selectedMessageIds.size === 0 && <div className="flex shrink-0 items-center gap-1" data-channel-engagement><button type="button" aria-label="Bookmark post" className="vanta-channel-post-more" onClick={() => void bookmarkChannelPost(msg)}><Bookmark size={17}/></button><button type="button" aria-label="Forward post" className="vanta-channel-post-more" onClick={() => { if (!blockSuspendedAction()) { setSharePanelMode('forward'); setSharePanelIds([msg.id]); } }}><Forward size={17}/></button></div>}
+                            {activeConv.type === 'channel' && token && !msg.pending && !msg.deletedAt && selectedMessageIds.size === 0 && <div className="flex shrink-0 items-center gap-1" data-channel-engagement><button type="button" aria-label="Bookmark post" className="vanta-channel-post-more" onClick={() => void bookmarkChannelPost(msg)}><Bookmark size={17}/></button><button type="button" aria-label="Forward post" className="vanta-channel-post-more" onClick={() => { if (!blockSuspendedAction()) { setSharePanelMode('forward'); setSharePanelIds([msg.id]); } }}><Forward size={17}/></button><button type="button" aria-label="Share post" className="vanta-channel-post-more" onClick={() => { if (!blockSuspendedAction()) { setSharePanelMode('share'); setSharePanelIds([msg.id]); } }}><Share2 size={17}/></button></div>}
                           </div>
                         )}
                       <div data-chat-reaction-anchor="" className={cn(
@@ -4975,7 +4975,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         />
       )}
 
-      {sharePanelIds.length > 0 && token && activeConv && <ChannelSharingPanel key={token + ':' + sharePanelIds.join(',')} token={token} ids={sharePanelIds} initialMode={sharePanelMode} publicChannel={activeConv.type === 'channel' && activeConv.visibility === 'PUBLIC'} textAvailable={Boolean(channelSelectedText)} onBusyChange={setSharePanelBusy} onClose={() => setSharePanelIds([])} onShareText={() => void shareSelectedChannelText()} onComplete={message => { showToast?.({ type: 'success', title: message }); closeMessageSelection(); void fetchConversations(); }}/>}
+      {sharePanelIds.length > 0 && token && activeConv && <ChannelSharingPanel key={token + ':' + sharePanelIds.join(',')} token={token} ids={sharePanelIds} initialMode={sharePanelMode} publicChannel={activeConv.type === 'channel' && activeConv.visibility === 'PUBLIC'} textAvailable={messages.some(message => sharePanelIds.includes(message.id) && Boolean(message.text?.trim()))} onBusyChange={setSharePanelBusy} onClose={() => setSharePanelIds([])} onShareText={() => { const text = messages.filter(message => sharePanelIds.includes(message.id) && !message.deletedAt && !message.pending).map(message => message.text).filter(Boolean).join('\n\n'); if (!text || blockSuspendedAction()) return; void (async () => { try { if (navigator.share) await navigator.share({ title: 'VANTA post text', text }); else { await navigator.clipboard.writeText(text); showToast?.({ type: 'success', title: 'Text copied' }); } } catch (error) { if (!(error instanceof Error && error.name === 'AbortError')) showToast?.({ type: 'error', title: 'Share failed' }); } })(); }} onComplete={message => { showToast?.({ type: 'success', title: message }); closeMessageSelection(); void fetchConversations(); }}/>}
       {savedChatOpen && token && <SavedChatLibrary key={token} token={token} onClose={() => setSavedChatOpen(false)} onOpenChat={id => { setSavedChatOpen(false); router.push('/chat?conversation=' + encodeURIComponent(id), { scroll: false }); }}/>}
 
       {blockConfirmOpen && activeConv && (
