@@ -3526,6 +3526,8 @@ model SubscriptionPlan {
   isActive              Boolean                @default(true)
   sortOrder             Int                    @default(0)
   badgeType             String                 @default("GOLD")
+  catalogManaged        Boolean                @default(false)
+  archivedAt            DateTime?
   memberships           CreatorMembership[]
   cryptoPayments        CryptoPayment[]
   verificationPurchases VerificationPurchase[]

@@ -8,6 +8,7 @@ import {
   VerificationPaymentWebhookError,
 } from '../services/verification-payment.service';
 import { AuthenticatedRequest } from '../security';
+import { listAdminBadgePlans, saveAdminBadgePlan, setAdminBadgePlanActive, archiveAdminBadgePlan } from '../services/badge-plan-admin.service';
 
 // ============================================================================
 // VERIFICATION STATUS
@@ -508,19 +509,27 @@ export const adminSuspendSubscription = async (req: AuthenticatedRequest, res: R
 // ADMIN: MANAGE PLANS
 // ============================================================================
 
+export const adminGetPlans = async (_req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try { res.status(200).json(await listAdminBadgePlans()); }
+  catch { res.status(500).json({ error: 'Failed to load plans.' }); }
+};
+
 export const adminUpsertPlan = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    const planData = req.body;
-    if (!planData.name || !planData.durationMonths || !planData.price) {
-      res.status(400).json({ error: 'Name, durationMonths, and price are required' });
-      return;
-    }
-    const result = await verificationService.upsertPlan(planData);
-    res.status(200).json(result);
+    res.status(200).json(await saveAdminBadgePlan(req.body, { userId: req.user!.userId, ipAddress: req.ip }));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Internal server error';
-    res.status(400).json({ error: message });
+    res.status(400).json({ error: (error as { code?: string })?.code === 'P2002' ? 'A plan with that name already exists or is archived.' : error instanceof Error ? error.message : 'Failed to save plan.' });
   }
+};
+
+export const adminSetPlanActive = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try { res.status(200).json(await setAdminBadgePlanActive(req.params.id, req.body?.isActive, { userId: req.user!.userId, ipAddress: req.ip })); }
+  catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : 'Failed to update availability.' }); }
+};
+
+export const adminDeletePlan = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try { res.status(200).json(await archiveAdminBadgePlan(req.params.id, { userId: req.user!.userId, ipAddress: req.ip })); }
+  catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : 'Failed to delete plan.' }); }
 };
 
 // ============================================================================

@@ -1,7 +1,7 @@
 import { assertNewMonetizationAllowed } from '../config/monetization-launch.config';
 import { createHash } from 'crypto';
 import { prisma } from '../prisma';
-import { BADGE_PLAN_BY_ID } from '../config/verification-badge.config';
+import { requirePurchasableBadgePlan, toBadgePurchasePlan } from './badge-plan-catalog.service';
 import { badgeCoinCost, shopCoinBadgeEnabled } from '../config/shop-coin-badge.config';
 import { resolveShopGiftRecipient } from './shop-gift.service';
 import { walletService, resolveAvailableCoins, TX_TYPES } from './wallet.service';
@@ -20,33 +20,38 @@ function calendarEnd(start: Date, months: number): Date {
 export async function buyBadgeWithCoins(payerId: string, input: Record<string, unknown>) {
   if (!shopCoinBadgeEnabled()) throw new Error('Coin badge checkout is not enabled');
   if (input.renew === true) throw new Error('Automatic renewal is not enabled');
-  const plan = typeof input.planId === 'string' ? BADGE_PLAN_BY_ID.get(input.planId) : undefined;
-  if (!plan) throw new Error('Invalid verification plan');
+  const planId = input.planId;
+  if (typeof planId !== 'string' || !planId.trim()) throw new Error('Invalid verification plan');
   const requestKey = input.requestKey;
   if (typeof requestKey !== 'string' || !/^[a-zA-Z0-9_-]{16,80}$/.test(requestKey)) throw new Error('Invalid purchase request');
   const recipientUserId = await resolveShopGiftRecipient(payerId, input.recipientId);
   const recipientId = recipientUserId || payerId;
-  const coins = badgeCoinCost(plan.priceUSD);
-  if (input.expectedCoins !== coins) throw new Error('Price changed. Review the current quote before confirming.');
   const orderId = 'coinbadge_' + createHash('sha256').update(payerId + ':' + requestKey).digest('hex');
   const replay = async () => {
     const order = await prisma.verificationPurchase.findUnique({ where: { id: orderId } });
     if (!order) return null;
-    if (order.userId !== payerId || order.planId !== plan.id || (order.recipientUserId || null) !== recipientUserId || order.network !== 'vanta-coins' || order.amount !== plan.priceUSD) throw new Error('Purchase request already used');
+    if (order.userId !== payerId || order.planId !== planId || (order.recipientUserId || null) !== recipientUserId || order.network !== 'vanta-coins') throw new Error('Purchase request already used');
     if (order.status !== 'COMPLETED') throw new Error('Purchase is no longer active');
-    return { success: true, orderId, coinsSpent: coins, alreadyCompleted: true, mode: 'coin-test' };
+    const coinsSpent = badgeCoinCost(order.amount);
+    if (input.expectedCoins !== coinsSpent) throw new Error('Purchase request already used');
+    return { success: true, orderId, coinsSpent, alreadyCompleted: true, mode: 'coin-test' };
   };
   const existing = await replay();
   if (existing) return existing;
   assertNewMonetizationAllowed();
+  const currentRow = await prisma.subscriptionPlan.findUnique({ where: { id: planId } });
+  const quote = currentRow && toBadgePurchasePlan(currentRow);
+  if (!quote) throw new Error('Plan unavailable');
+  const coins = badgeCoinCost(quote.priceUSD);
+  if (input.expectedCoins !== coins) throw new Error('Price changed. Review the current quote before confirming.');
   if (typeof input.pin !== 'string') throw new Error('Wallet PIN required');
   await walletService.verifyPin(payerId, input.pin);
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       return await prisma.$transaction(async tx => {
         const now = new Date();
-        const row = await tx.subscriptionPlan.findUnique({ where: { id: plan.id } });
-        if (!row?.isActive || row.price !== plan.priceUSD || row.durationMonths !== plan.durationMonths || row.badgeType !== plan.badgeType) throw new Error('Plan unavailable');
+        const plan = await requirePurchasableBadgePlan(tx, planId);
+        if (plan.priceUSD !== quote.priceUSD || plan.durationMonths !== quote.durationMonths || plan.badgeType !== quote.badgeType) throw new Error('Plan changed. Review the current quote before confirming.');
         // Serialize entitlement changes for the target. No badge stacking or
         // replacement of suspended/admin-granted badges in this test rail.
         const active = await tx.user.updateMany({ where: { id: recipientId, status: 'ACTIVE' }, data: { status: 'ACTIVE' } });

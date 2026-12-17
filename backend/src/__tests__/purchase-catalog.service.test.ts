@@ -82,6 +82,8 @@ describe('ensureCanonicalPurchaseCatalog', () => {
       expect(call[0].create.badgeType).toBe(plan.badgeType);
       expect(call[0].create.durationMonths).toBe(plan.durationMonths);
       expect(call[0].create.isActive).toBe(true);
+      expect(call[0].create.catalogManaged).toBe(true);
+      expect(call[0].update).toEqual({}); // startup must not undo admin changes
     }
   });
 
