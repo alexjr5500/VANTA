@@ -1960,11 +1960,11 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     stopOutgoingTyping();
     clearTypingFor(activeConversation);
     const pendingId = `pending-${Date.now()}`;
-    const pending = normalizeMessage({ id: pendingId, conversationId: activeConversation, senderId: user.id, sender: user, content, attachments, channelLinkPreview: preview, createdAt: new Date().toISOString(), pending: true, replyTo: activeReply ? { id: activeReply.id, content: activeReply.text, sender: activeReply.sender } : undefined });
+    const pending = normalizeMessage({ id: pendingId, conversationId: activeConversation, senderId: user.id, sender: user, content, attachments, channelLinkPreview: attachments.length ? 'off' : preview, createdAt: new Date().toISOString(), pending: true, replyTo: activeReply ? { id: activeReply.id, content: activeReply.text, sender: activeReply.sender } : undefined });
     setMessages(previous => [...previous, pending]); setMessageInput('');
     if (activeConv?.type === 'channel') setChannelPreview('below-large');
     try {
-      const result = await apiPost<any>('/api/messages/send', { conversationId: activeConversation, content, type: attachments[0]?.fileType || 'TEXT', attachments, replyToId: activeReply?.id, channelLinkPreview: preview }, token);
+      const result = await apiPost<any>('/api/messages/send', { conversationId: activeConversation, content, type: attachments[0]?.fileType || 'TEXT', attachments, replyToId: activeReply?.id, channelLinkPreview: attachments.length ? 'off' : preview }, token);
       const saved = normalizeMessage(result.data ?? result.message ?? result);
       if (activeConversationRef.current === activeConversation) {
         setMessages(previous => [...previous.filter(item => item.id !== pendingId && item.id !== saved.id), saved]);
@@ -2491,7 +2491,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     const previewAttachments = drafts.map(draft => ({ url: draft.previewUrl, fileType: draft.fileType, fileName: draft.file.name, fileSize: draft.file.size }));
     const pending = normalizeMessage({
       id: pendingId, conversationId: sendConv, senderId: user.id, sender: user,
-      content, attachments: previewAttachments, channelLinkPreview: preview, createdAt: new Date().toISOString(),
+      content, attachments: previewAttachments, channelLinkPreview: 'off', createdAt: new Date().toISOString(),
       pending: true, uploading: true, uploadProgress: 0,
       replyTo: !preserveComposer && activeReply ? { id: activeReply.id, content: activeReply.text, sender: activeReply.sender } : undefined,
     });
@@ -2551,7 +2551,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     }
 
     try {
-      const result = await apiPost<any>('/api/messages/send', { conversationId: sendConv, content, type: metas[0]?.fileType || 'TEXT', attachments: metas, replyToId, channelLinkPreview: preview }, token);
+      const result = await apiPost<any>('/api/messages/send', { conversationId: sendConv, content, type: metas[0]?.fileType || 'TEXT', attachments: metas, replyToId, channelLinkPreview: 'off' }, token);
       const saved = normalizeMessage(result.data ?? result.message ?? result);
       if (activeConversationRef.current === sendConv) {
         setMessages(previous => [...previous.filter(item => item.id !== pendingId && item.id !== saved.id), saved]);
@@ -2684,7 +2684,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     const content = messageInput.trim();
     if (!content || (content === editingMessage.text && (activeConv?.type !== 'channel' || channelPreview === channelPreviewMode(editingMessage.channelLinkPreview)))) { setEditingMessage(null); setMessageInput(''); return; }
     try {
-      const result = await apiPut<any>(`/api/messages/message/${editingMessage.id}`, { content, channelLinkPreview: activeConv?.type === 'channel' ? channelPreview : undefined }, token);
+      const result = await apiPut<any>(`/api/messages/message/${editingMessage.id}`, { content, channelLinkPreview: activeConv?.type === 'channel' ? (editingMessage.attachments?.length ? 'off' : channelPreview) : undefined }, token);
       const updated = normalizeMessage(result.data ?? result);
       setMessages(previous => previous.map(item => item.id === updated.id ? { ...updated, _count: updated._count ?? item._count } : item));
     } catch (err: any) { showToast?.({ type: 'error', title: 'Edit failed', message: err?.message || 'Could not edit this message.' }); }
@@ -4191,9 +4191,9 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                               </>
                             );
                           })()}
-                          {activeConv.type === 'channel' && !msg.deletedAt && channelPreviewMode(msg.channelLinkPreview).startsWith('above') && <ChannelLinkCard text={presentation.quote?.rest ?? presentation.text} mode={channelPreviewMode(msg.channelLinkPreview)} />}
+                          {activeConv.type === 'channel' && !msg.deletedAt && !msg.attachments?.length && channelPreviewMode(msg.channelLinkPreview).startsWith('above') && <ChannelLinkCard text={presentation.quote?.rest ?? presentation.text} mode={channelPreviewMode(msg.channelLinkPreview)} />}
                           {(presentation.quote?.rest ?? presentation.text).trim() && <p className={cn('whitespace-pre-wrap break-normal [overflow-wrap:break-word]',activeConv.type === 'channel' ? 'w-full px-1 py-1.5' : 'px-3 py-2 max-w-[min(420px,65vw)]')}>{showMessageTime && !msg.deletedAt && !(activeConv.type !== 'direct' && msg.isOwn && hasAudioAttachment) && <span className={cn('vanta-message-time float-right ml-2 inline-flex translate-y-[3px] items-center gap-1 select-none text-[10px] leading-none tabular-nums', msg.isOwn ? 'text-white/75' : 'text-white/40')}>{currentDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}{msg.isOwn && (msg.failed ? <button onClick={() => retryFailedMessage(msg)} className="text-[9px] text-red-100">Retry</button> : msg.pending ? <Loader2 size={10} className="animate-spin" /> : outgoingReceiptState(msg) === 'read' ? <CheckCheck size={12} aria-label="Read" /> : <Check size={12} aria-label="Sent" />)}</span>}{activeConv.type === 'channel' ? <ChannelCaption text={presentation.quote?.rest ?? presentation.text}/> : renderTextWithLinks(presentation.quote?.rest ?? presentation.text, 'linkify', { mentions: true, hashtags: true })}{msg.editedAt && <span className="ml-1 text-[9px] opacity-60">edited</span>}</p>}
-                          {activeConv.type === 'channel' && !msg.deletedAt && !channelPreviewMode(msg.channelLinkPreview).startsWith('above') && <ChannelLinkCard text={presentation.quote?.rest ?? presentation.text} mode={channelPreviewMode(msg.channelLinkPreview)} />}
+                          {activeConv.type === 'channel' && !msg.deletedAt && !msg.attachments?.length && !channelPreviewMode(msg.channelLinkPreview).startsWith('above') && <ChannelLinkCard text={presentation.quote?.rest ?? presentation.text} mode={channelPreviewMode(msg.channelLinkPreview)} />}
                           {!msg.deletedAt && activeConv.type !== 'channel' && presentation.links.map(link => <div key={link.url} className="w-[min(320px,65vw)] max-w-full px-2 pb-2 pt-1">{activeConv.type === 'direct' ? <a href={link.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2.5 text-xs"><FileText size={16} className="shrink-0"/><span className="min-w-0 flex-1 truncate">{link.name}</span><span className="shrink-0">Open link</span></a> : link.kind === 'video' ? <video src={link.url} controls playsInline preload="metadata" className="max-h-64 w-full rounded-xl bg-black object-cover" /> : link.kind === 'image' ? <a href={link.url} target="_blank" rel="noreferrer"><img src={link.url} alt="" loading="lazy" className="max-h-64 w-full rounded-xl object-cover" /></a> : <a href={link.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-xl border border-white/[.12] bg-white/[.04] px-3 py-2 text-[13px] text-white"><FileText size={16} className="shrink-0 text-theme-accent-light" /><span className="truncate">{link.name}</span></a>}</div>)}
                           {presentation.quote && <div className="w-[min(320px,65vw)] max-w-full px-2 pb-2 pt-1"><QuoteEmbed quote={presentation.quote!.ref} defer={activeConv.type === 'direct'} /></div>}
                           {!(presentation.quote?.rest ?? presentation.text).trim() && showMessageTime && !msg.deletedAt && !(activeConv.type !== 'direct' && msg.isOwn && hasAudioAttachment) && (
@@ -4493,7 +4493,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     className="vanta-composer-emoji grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/65 hover:text-white">{composerEmojiOpen ? <Keyboard size={21}/> : <Smile size={23}/>}</button>
                 )}
                 <div className={cn("min-w-0 flex-1 relative", activeConv.type === 'channel' && 'vanta-channel-integrated-input rounded-2xl bg-[var(--surface-secondary)]')}>
-                  {activeConv.type === 'channel' && recordingState === 'idle' && <ChannelLinkStrip text={messageInput} mode={channelPreview} onOpen={()=>{messageInputRef.current?.blur();setChannelPreviewEditorOpen(true);}} onRemove={()=>setChannelPreview('off')}/>}
+                  {activeConv.type === 'channel' && recordingState === 'idle' && !attachmentDrafts.length && !editingMessage?.attachments?.length && <ChannelLinkStrip text={messageInput} mode={channelPreview} onOpen={()=>{messageInputRef.current?.blur();setChannelPreviewEditorOpen(true);}} onRemove={()=>setChannelPreview('off')}/>}
                   <div className="relative">
                   {activeConv.type === 'channel' && messageInput.trim() && <button type="button" disabled={recordingState !== 'idle'} onClick={()=>{messageInputRef.current?.blur();setChannelEditorOpen(true);}} className="absolute right-1 top-0 z-[2] grid h-9 w-9 place-items-center text-[var(--text-secondary)]" aria-label="Expand post editor"><Maximize2 size={16}/></button>}
                   <div className="absolute bottom-full left-0 right-0 mb-2 z-[95]"><MentionSuggestions mention={mentions} className="rounded-2xl" /></div>
@@ -4551,7 +4551,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                     }}
                   />
                   </div>
-                  {activeConv.type === 'channel' && recordingState === 'idle' && (messageInput.trim() || attachmentDrafts.length>0) && <div className="flex items-center justify-end gap-1 px-1.5 pb-1.5">{channelPreview === 'off' && channelPreviewHref(messageInput) && <button type="button" onClick={()=>setChannelPreviewEditorOpen(true)} className="mr-auto grid h-9 w-9 place-items-center text-[var(--text-secondary)]" aria-label="Restore link preview"><Link2 size={18}/></button>}<button type="button" onClick={sendComposer} disabled={Boolean(chatPickingMediaId)||isUploadingAttachment||hasBusyDraft(attachmentDrafts)} className="vanta-channel-reference-send grid h-10 w-10 shrink-0 place-items-center rounded-full disabled:opacity-40" aria-label="Publish post"><Send size={19}/></button></div>}
+                  {activeConv.type === 'channel' && recordingState === 'idle' && (messageInput.trim() || attachmentDrafts.length>0) && <div className="flex items-center justify-end gap-1 px-1.5 pb-1.5">{!attachmentDrafts.length && !editingMessage?.attachments?.length && channelPreview === 'off' && channelPreviewHref(messageInput) && <button type="button" onClick={()=>setChannelPreviewEditorOpen(true)} className="mr-auto grid h-9 w-9 place-items-center text-[var(--text-secondary)]" aria-label="Restore link preview"><Link2 size={18}/></button>}<button type="button" onClick={sendComposer} disabled={Boolean(chatPickingMediaId)||isUploadingAttachment||hasBusyDraft(attachmentDrafts)} className="vanta-channel-reference-send grid h-10 w-10 shrink-0 place-items-center rounded-full disabled:opacity-40" aria-label="Publish post"><Send size={19}/></button></div>}
                 </div>
                 {activeConv.type === 'direct' && (
                 <button onClick={() => { setComposerEmojiOpen(false); setShowAttachmentSheet(value => !value); }} disabled={isUploadingAttachment || hasBusyDraft(attachmentDrafts)} className="vanta-composer-attachment btn-icon h-10 w-10 shrink-0 rounded-full bg-white/[0.045] disabled:opacity-50" aria-label="Add attachment">{isUploadingAttachment ? <Loader2 size={17} className="animate-spin" /> : <Paperclip size={22} />}</button>
@@ -4599,7 +4599,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                 )}
               </div>
               {activeConv.type === 'channel' && channelEditorOpen && <ChannelPostEditor text={messageInput} onChange={text=>{if(!blockSuspendedAction())setMessageInput(text);}} mode={channelPreview} onRemovePreview={()=>setChannelPreview('off')} onOpenPreview={()=>setChannelPreviewEditorOpen(true)} onAttachment={()=>{setChannelEditorOpen(false);setShowAttachmentSheet(true);}} onClose={()=>{setChannelEditorOpen(false);requestAnimationFrame(()=>{const el=messageInputRef.current;if(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,160)+'px';}});}} onSend={sendComposer} hasAttachments={attachmentDrafts.length>0} busy={isUploadingAttachment||hasBusyDraft(attachmentDrafts)}/>}
-              {activeConv.type === 'channel' && channelPreviewEditorOpen && <ChannelLinkPreviewEditor text={messageInput} mode={channelPreview} media={attachmentDrafts.filter(d=>d.fileType==='IMAGE'||d.fileType==='VIDEO').map(d=>({url:d.previewUrl,type:d.fileType}))} onApply={mode=>{setChannelPreview(mode);setChannelPreviewEditorOpen(false);}} onClose={()=>setChannelPreviewEditorOpen(false)}/>}
+              {activeConv.type === 'channel' && channelPreviewEditorOpen && !attachmentDrafts.length && !editingMessage?.attachments?.length && <ChannelLinkPreviewEditor text={messageInput} mode={channelPreview} media={attachmentDrafts.filter(d=>d.fileType==='IMAGE'||d.fileType==='VIDEO').map(d=>({url:d.previewUrl,type:d.fileType}))} onApply={mode=>{setChannelPreview(mode);setChannelPreviewEditorOpen(false);}} onClose={()=>setChannelPreviewEditorOpen(false)}/>}
 
               {activeConv.type !== 'channel' && composerEmojiOpen && (
                 <ChatEmojiPanel key={activeConversation} onEmoji={insertComposerEmoji} onMedia={sendChatPanelMedia} preferences={expressionPreferences} onPreferencesChange={setExpressionPreferences} onClose={() => setComposerEmojiOpen(false)} onKeyboard={() => { setComposerEmojiOpen(false); messageInputRef.current?.focus({ preventScroll: true }); }} mediaDisabled={expressionSending || Boolean(editingMessage) || recordingState !== 'idle' || isUploadingAttachment || hasBusyDraft(attachmentDrafts)} />
