@@ -5230,3 +5230,13 @@ html.light[data-accent="violet"] .vanta-post-polish { --vanta-composer-accent-in
 .vanta-forward-screen > header { padding-top: env(safe-area-inset-top, 0px); }
 .vanta-forward-screen > .vanta-share-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 .vanta-forward-screen > .vanta-share-quick > button { flex-direction: row; justify-content: flex-start; min-height: 48px; padding-inline: 12px; }
+
+/* Compact channel feed: separate card and bottom-aligned action rail. */
+.vanta-channel-screen .vanta-channel-post-content { gap: 6px; align-items: flex-end; max-width: 570px; }
+.vanta-channel-screen .vanta-channel-card-column { min-width: 0; }
+.vanta-channel-screen .vanta-channel-action-rail { display: flex; flex-direction: column; flex: 0 0 32px; gap: 4px; padding-bottom: 4px; }
+.vanta-channel-screen .vanta-channel-action-rail .vanta-channel-post-more { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; background: var(--channel-card); color: var(--active); box-shadow: none; }
+.vanta-channel-screen .vanta-channel-post-item { margin-bottom: 5px; }
+.vanta-channel-screen .vanta-channel-post-item > .my-4 { margin-block: 6px; }
+.vanta-channel-screen .vanta-channel-post-item .vanta-chat-date { padding: 2px 8px; font-size: 10px; background: var(--channel-card); box-shadow: none; }
+.vanta-channel-screen .vanta-channel-post { font-size: 14px; line-height: 1.35; box-shadow: none; }
