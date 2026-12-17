@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bookmark, Check, Forward, Loader2, MessageCircle, PlusCircle, Search, Share2, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, Bookmark, Check, Forward, Loader2, PlusCircle, Search, Share2, X } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
 import { findShareDestinations, forwardPosts, ForwardError, prepareShare, repostStory, savePostCollection, type DestinationPage, type SavedKind, type ShareDestination, type SharePost } from '@/lib/messageShare';
 import { streamVAi } from '@/lib/vAiStream';
