@@ -52,6 +52,7 @@ import ChatEmojiPanel, { type ExpressionPreferences } from '@/components/message
 import DirectConversationInfo from '@/components/messages/DirectConversationInfo';
 import { buildDirectArchive } from '@/lib/directChatArchive';
 import { insertChatEmoji } from '@/lib/chatEmojiSearch';
+import { remoteExpressionFile, type RemoteExpression } from '@/lib/klipyExpressions';
 import { chatMediaFile, isCompactChatExpression, CHAT_STICKER_PACKS, type ChatPanelMedia } from '@/lib/chatPanelMedia';
 import { activeReplyFor, createReply, type ReplyState } from '@/lib/replyState';
 import { hasVisibleReadReceipt, outgoingReceiptState, shouldRefreshReadReceipts } from '@/lib/messageReceipt';
@@ -2624,7 +2625,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     setMessageInput(result.text);
   };
 
-  const sendChatPanelMedia = async (media: ChatPanelMedia) => {
+  const sendChatPanelMedia = async (media: ChatPanelMedia | RemoteExpression) => {
     if (blockSuspendedAction()) return;
     if (!token || !user || !activeConversation || !activeConv || activeConv.type === 'channel' || editingMessage ||
       recordingState !== 'idle' || isUploadingAttachment || uploadAbortRef.current ||
@@ -2632,11 +2633,14 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     expressionSendingRef.current = true;
     setExpressionSending(true);
     try {
-      const file = chatMediaFile(media);
+      const file = 'grant' in media ? await remoteExpressionFile(token, media) : chatMediaFile(media);
+      if (activeConversationRef.current !== activeConversation) return;
       const drafts = addDrafts([], [{ file, fileType: 'IMAGE' }], selected => URL.createObjectURL(selected));
       // Expressions are standalone messages, never drafts or image-editor inputs.
       // Preserve typed text, pending attachments and the open picker.
       await uploadAndSendMedia(drafts, '', undefined, true);
+    } catch {
+      if (activeConversationRef.current === activeConversation) showToast?.({type:'error', title:'Could not send expression', message:'Please try again.'});
     } finally {
       expressionSendingRef.current = false;
       setExpressionSending(false);
@@ -4602,7 +4606,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               {activeConv.type === 'channel' && channelPreviewEditorOpen && !attachmentDrafts.length && !editingMessage?.attachments?.length && <ChannelLinkPreviewEditor text={messageInput} mode={channelPreview} media={attachmentDrafts.filter(d=>d.fileType==='IMAGE'||d.fileType==='VIDEO').map(d=>({url:d.previewUrl,type:d.fileType}))} onApply={mode=>{setChannelPreview(mode);setChannelPreviewEditorOpen(false);}} onClose={()=>setChannelPreviewEditorOpen(false)}/>}
 
               {activeConv.type !== 'channel' && composerEmojiOpen && (
-                <ChatEmojiPanel key={activeConversation} onEmoji={insertComposerEmoji} onMedia={sendChatPanelMedia} preferences={expressionPreferences} onPreferencesChange={setExpressionPreferences} onClose={() => setComposerEmojiOpen(false)} onKeyboard={() => { setComposerEmojiOpen(false); messageInputRef.current?.focus({ preventScroll: true }); }} mediaDisabled={expressionSending || Boolean(editingMessage) || recordingState !== 'idle' || isUploadingAttachment || hasBusyDraft(attachmentDrafts)} />
+                <ChatEmojiPanel key={activeConversation} token={token} onEmoji={insertComposerEmoji} onMedia={sendChatPanelMedia} preferences={expressionPreferences} onPreferencesChange={setExpressionPreferences} onClose={() => setComposerEmojiOpen(false)} onKeyboard={() => { setComposerEmojiOpen(false); messageInputRef.current?.focus({ preventScroll: true }); }} mediaDisabled={expressionSending || Boolean(editingMessage) || recordingState !== 'idle' || isUploadingAttachment || hasBusyDraft(attachmentDrafts)} />
               )}
             </div> : null}
           </>
