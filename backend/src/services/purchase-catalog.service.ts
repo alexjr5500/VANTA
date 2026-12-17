@@ -14,7 +14,7 @@
 //   * never deletes rows — legacy packages with mismatched ids (e.g.
 //     `pkg_popular_pack` from older seeds) are only deactivated (isActive=false)
 //     so historical PurchaseOrder rows keep their FK reference intact;
-//   * prices/coin amounts always come from the config catalogs, never from the
+//   * coin prices/amounts come from config; badge prices come from managed DB rows, never from the
 //     client.
 // ============================================================================
 
@@ -91,10 +91,12 @@ export async function ensureCanonicalPurchaseCatalog(
         isActive: true,
         sortOrder: plan.sortOrder,
         badgeType: plan.badgeType,
+        catalogManaged: true,
       };
       await client.subscriptionPlan.upsert({
         where: { id: plan.id },
-        update: data,
+        // Bootstrap defaults only: never overwrite administrator edits, disabled or archived plans.
+        update: {},
         create: { id: plan.id, ...data },
       });
       badgePlans += 1;

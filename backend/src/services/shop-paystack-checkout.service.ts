@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto';
 import type { ShopPaystackCheckout } from '@prisma/client';
 import { isShopCustomCoinQuantity } from '../config/shop-custom-quantity.config';
 import { prisma } from '../prisma';
-import { BADGE_PLAN_BY_ID } from '../config/verification-badge.config';
+import { requirePurchasableBadgePlan } from './badge-plan-catalog.service';
 import { VANTA_COIN_PACKAGES,coinsToUsd } from '../config/wallet.config';
 import { createCoinPaymentSimulateToken } from '../config/coin-payments.config';
 import { requireAppOrigin } from '../utils/app-origin';
@@ -47,9 +47,7 @@ export async function createPaystackTestCheckout(payerId:string,input:Record<str
    }
    const order=await tx.purchaseOrder.create({data:{userId:payerId,recipientUserId,packageId,packageName,coins,amount,currency:'USD',provider:'paystack',paymentMethod:'paystack-card',paymentMode:'test',expiresAt,status:'PENDING'}});orderId=order.id;
   }else{
-   const plan=typeof input.planId==='string'?BADGE_PLAN_BY_ID.get(input.planId):undefined;
-   if(!plan)throw new Error('Unknown plan');const row=await tx.subscriptionPlan.findUnique({where:{id:plan.id}});
-   if(!row?.isActive||row.price!==plan.priceUSD||row.durationMonths!==plan.durationMonths||row.badgeType!==plan.badgeType)throw new Error('Plan unavailable');
+   const plan=await requirePurchasableBadgePlan(tx,input.planId);
    if(recipientUserId&&await tx.verificationBadge.findFirst({where:{userId:recipientUserId,status:{in:['ACTIVE','SUSPENDED']}}}))throw new Error('Recipient badge unavailable');
    amount=plan.priceUSD;const order=await tx.verificationPurchase.create({data:{userId:payerId,recipientUserId,planId:plan.id,amount,currency:'USD',network:'paystack-card',paymentMode:'test',expiresAt,status:'PENDING'}});orderId=order.id;
   }
