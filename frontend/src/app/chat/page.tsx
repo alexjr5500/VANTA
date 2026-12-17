@@ -30,7 +30,7 @@ import {
   Loader2, Users, ArrowLeft, ArrowDown, X, UserPlus, Camera, BellOff, AtSign,
   Pin, Image as ImageIcon, FileText, Info, ChevronRight, Flag, Ban, Pencil, RefreshCw,
   Shield, Trash2, Crown, Globe2, Lock, UserMinus, Copy, Forward, Smile, Keyboard, MoreVertical, MapPin, BarChart3, Music2, Wallet as WalletIcon,
-  Mic, Square, Phone, Video, Play, QrCode, ChevronDown, Bookmark,
+  Mic, Square, Phone, Video, Play, QrCode, ChevronDown, Bookmark, Share2,
 } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
 import ImageCropEditor from '@/components/ui/ImageCropEditor';
