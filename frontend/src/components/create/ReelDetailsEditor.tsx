@@ -9,7 +9,7 @@ interface ReelDetailsEditorProps {
   file: File;
   duration: number;
   caption: string;
-  onCaptionChange: (caption: string) => void;
+  onCaptionChange: (_caption: string) => void;
   onChooseAnother: () => void;
   disabled: boolean;
   avatar: string | null;
