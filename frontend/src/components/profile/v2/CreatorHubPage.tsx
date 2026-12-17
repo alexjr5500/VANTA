@@ -21,6 +21,8 @@ import { canDownloadPostVideo, downloadPostVideo } from '@/lib/postVideoDownload
 import PeopleDialog from './PeopleDialog';
 import ProfileContent from './ProfileContent';
 import ProfileHeader from './ProfileHeader';
+import { ProfileSkeleton, ContentSkeleton } from './ProfileSkeleton';
+import { canLoadProfileContent } from './profileContentReady';
 import FollowerRewardGiftBox from '@/components/rewards/FollowerRewardGiftBox';
 import type { ProfileData, ProfileItem, ProfileTab } from './profileTypes';
 import { cleanPostId, finite, formatCount, postOnly, unwrap } from './profileTypes';
@@ -92,7 +94,11 @@ export default function CreatorHubPage({ username }: { username?: string }) {
     const timeout = window.setTimeout(() => controller.abort(), 15000);
     try {
       const nextProfile = await apiGet<ProfileData>(own ? '/api/profiles/me' : `/api/profiles/public/${encodeURIComponent(normalized)}`, token || undefined, { skipCache: true, signal: controller.signal });
-      if (requestId === profileRequest.current) setProfile(nextProfile);
+      if (requestId !== profileRequest.current) return;
+      if (own && user?.id && nextProfile.id !== user.id) {
+        setProfile(null); setError('unauthorized'); return;
+      }
+      setProfile(nextProfile);
     }
     catch (reason: any) {
       if (requestId !== profileRequest.current) return;
@@ -112,7 +118,7 @@ export default function CreatorHubPage({ username }: { username?: string }) {
       setError(kind);
     }
     finally { window.clearTimeout(timeout); if (requestId === profileRequest.current) setLoading(false); }
-  }, [authLoading, normalized, own, refreshToken, router, token]);
+  }, [authLoading, normalized, own, refreshToken, router, token, user?.id]);
 
   useEffect(() => { void loadProfile(); return () => { profileRequest.current += 1; }; }, [loadProfile]);
   useEffect(() => {
@@ -129,10 +135,12 @@ export default function CreatorHubPage({ username }: { username?: string }) {
 
   const profileId = profile?.id;
   const profileUsername = profile?.username;
+  const contentIdentity = own ? user?.id || profileId : profileId;
+  const contentReady = canLoadProfileContent({ own, authLoading, token, viewerId: user?.id, profileId, profileUsername, username: normalized });
   useEffect(() => {
     paginationRequest.current += 1;
     const requestId = ++contentRequest.current;
-    if (!profileId || (own ? profileId !== user?.id && Boolean(user?.id) : profileUsername?.toLowerCase() !== normalized.toLowerCase())) return;
+    if (!contentReady) return;
     if (!endpoint) { setContent(current => ({ ...current, [tab]: [] })); setNextCursor(current => ({ ...current, [tab]: undefined })); setContentLoading(false); setContentError(''); return; }
     let active = true; setContentLoading(true); setContentError(''); setLoadedEndpoint(endpoint);
     const controller = new AbortController();
@@ -157,7 +165,7 @@ export default function CreatorHubPage({ username }: { username?: string }) {
       })
       .finally(() => { window.clearTimeout(timeout); if (active && requestId === contentRequest.current) setContentLoading(false); });
     return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
-  }, [contentRetry, endpoint, normalized, own, profileId, profileUsername, tab, token, user?.id]);
+  }, [contentReady, contentIdentity, contentRetry, endpoint, normalized, own, tab, token, user?.id]);
 
   const refreshProfile = useCallback(async () => {
     await Promise.all([loadProfile(true), new Promise<void>(resolve => {
@@ -426,8 +434,6 @@ export default function CreatorHubPage({ username }: { username?: string }) {
   </PullToRefresh>;
 }
 
-function ProfileSkeleton() { return <main className="profile-page" role="status" aria-busy="true" aria-label="Loading profile"><div className="profile-loading cover" /><div className="profile-loading identity"><i /><span /><span /><b /></div><div className="profile-loading tabs" /><ContentSkeleton /></main>; }
-function ContentSkeleton() { return <div className="content-skeleton" role="status" aria-busy="true" aria-label="Loading profile content">{[1, 2, 3, 4, 5, 6, 7, 8].map(value => <i key={value} />)}</div>; }
 function ContentError({ message, retry }: { message: string; retry: () => void }) { return <div role="alert" className="profile-empty local-error"><span><Info /></span><h2>This content could not be loaded.</h2><p>{message}</p><button type="button" className="profile-button min-h-11" onClick={retry}><RefreshCw size={15} />Try again</button></div>; }
 
 function ProfileFailure({ kind, retry }: { kind: string; retry: () => void }) {

@@ -31,6 +31,7 @@ export default function AccountSwitcher({ open, accounts, activeId, busy, loadin
   const ref = useRef<HTMLDialogElement>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [managing, setManaging] = useState(false);
+  const [switchingId, setSwitchingId] = useState<string | null>(null);
   // Keep the saved order stable when the active account changes.
   const roster = accountRoster(accounts, activeId).sort((a, b) => accounts.findIndex(item => item.id === a.id) - accounts.findIndex(item => item.id === b.id));
   const activeKnown = roster.some(account => account.id === activeId);
@@ -39,8 +40,9 @@ export default function AccountSwitcher({ open, accounts, activeId, busy, loadin
     if (!dialog) return;
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
-    if (!open) { setConfirmId(null); setManaging(false); }
+    if (!open) { setConfirmId(null); setManaging(false); setSwitchingId(null); }
   }, [open]);
+  useEffect(() => { if (!busy) setSwitchingId(null); }, [busy]);
   return (
     <dialog ref={ref} aria-labelledby="account-switch-heading"
       onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}
@@ -54,13 +56,14 @@ export default function AccountSwitcher({ open, accounts, activeId, busy, loadin
           const active = account.id === activeId;
           return (
             <div key={account.id} className="flex min-h-[64px] flex-wrap items-center gap-2 py-1.5">
-              <button type="button" aria-current={active ? "true" : undefined} disabled={busy || loading || Boolean(error) || managing || active || !activeKnown || !switchingEnabled || account.requiresSignIn || (switchableIds !== undefined && !switchableIds.includes(account.id))} onClick={() => onSwitch(account.id)}
+              <button type="button" aria-current={active ? "true" : undefined} disabled={busy || loading || Boolean(error) || managing || active || !activeKnown || !switchingEnabled || account.requiresSignIn || (switchableIds !== undefined && !switchableIds.includes(account.id))} onClick={() => { setSwitchingId(account.id); onSwitch(account.id); }}
                 className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]">
                 <Avatar userId={account.id} src={account.avatarUrl} alt={account.displayName || account.username} size="lg" className="h-12 w-12 border-0 sm:h-14 sm:w-14" wrapperClassName="h-12 w-12 sm:h-14 sm:w-14" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-base font-semibold leading-tight">{account.displayName || account.username}</span>
-                  <span className="mt-1 block truncate text-sm text-[var(--text-secondary)]">@{account.username}{!active && account.requiresSignIn ? ' · Sign in required' : ''}</span>
+                  <span className="mt-1 block truncate text-sm text-[var(--text-secondary)]">@{account.username}{busy && switchingId === account.id ? ' · Switching…' : !active && account.requiresSignIn ? ' · Sign in required' : ''}</span>
                 </span>
+                {busy && switchingId === account.id && <LoaderCircle size={22} className="shrink-0 text-[var(--vanta-gold)] motion-safe:animate-spin" role="status" aria-label="Switching account" />}
                 {active && <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--vanta-gold)] text-[#161616]" aria-label="Active account"><Check size={17} strokeWidth={3} aria-hidden="true" /></span>}
               </button>
               {managing && !active && <button type="button" disabled={busy || loading || Boolean(error) || !activeKnown} onClick={() => setConfirmId(account.id)} aria-label={'Remove @' + account.username + ' from this device'} className="min-h-11 px-2 text-xs text-[var(--text-secondary)]">Remove</button>}
