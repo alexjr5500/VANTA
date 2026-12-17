@@ -1118,6 +1118,18 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   }, [pushChatView]);
 
   const requestedConversationId = searchParams.get('conversation');
+  const requestedPostId = searchParams.get('post');
+  const openedPostRef = useRef('');
+  useEffect(() => {
+    if (!requestedPostId || !requestedConversationId || activeConversation !== requestedConversationId) return;
+    const key = requestedConversationId + ':' + requestedPostId;
+    if (openedPostRef.current === key || !messages.some(message => message.id === requestedPostId && !message.deletedAt)) return;
+    const frame = requestAnimationFrame(() => {
+      const row = document.getElementById('message-' + requestedPostId);
+      if (row) { row.scrollIntoView({ block: 'center' }); openedPostRef.current = key; }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [requestedPostId, requestedConversationId, activeConversation, messages]);
   const requestedConversationRef = useRef(requestedConversationId);
   requestedConversationRef.current = requestedConversationId;
   const [deepLinkIssue, setDeepLinkIssue] = useState<string | null>(null);
@@ -4975,7 +4987,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         />
       )}
 
-      {sharePanelIds.length > 0 && token && activeConv && <ChannelSharingPanel key={token + ':' + sharePanelIds.join(',')} token={token} ids={sharePanelIds} initialMode={sharePanelMode} publicChannel={activeConv.type === 'channel' && activeConv.visibility === 'PUBLIC'} textAvailable={messages.some(message => sharePanelIds.includes(message.id) && Boolean(message.text?.trim()))} onBusyChange={setSharePanelBusy} onClose={() => setSharePanelIds([])} onShareText={() => { const text = messages.filter(message => sharePanelIds.includes(message.id) && !message.deletedAt && !message.pending).map(message => message.text).filter(Boolean).join('\n\n'); if (!text || blockSuspendedAction()) return; void (async () => { try { if (navigator.share) await navigator.share({ title: 'VANTA post text', text }); else { await navigator.clipboard.writeText(text); showToast?.({ type: 'success', title: 'Text copied' }); } } catch (error) { if (!(error instanceof Error && error.name === 'AbortError')) showToast?.({ type: 'error', title: 'Share failed' }); } })(); }} onComplete={message => { showToast?.({ type: 'success', title: message }); closeMessageSelection(); void fetchConversations(); }}/>}
+      {sharePanelIds.length > 0 && token && activeConv && <ChannelSharingPanel key={token + ':' + sharePanelIds.join(',')} token={token} ids={sharePanelIds} initialMode={sharePanelMode} onCopyLink={activeConv.type === 'channel' && activeConv.visibility === 'PUBLIC' && sharePanelIds.length === 1 && activeConversation ? () => { const url = new URL('/chat', window.location.origin); url.searchParams.set('conversation', activeConversation); url.searchParams.set('post', sharePanelIds[0]); void navigator.clipboard.writeText(url.toString()).then(() => showToast?.({ type: 'success', title: 'Link copied' })).catch(() => showToast?.({ type: 'error', title: 'Could not copy link' })); } : undefined} publicChannel={activeConv.type === 'channel' && activeConv.visibility === 'PUBLIC'} textAvailable={messages.some(message => sharePanelIds.includes(message.id) && Boolean(message.text?.trim()))} onBusyChange={setSharePanelBusy} onClose={() => setSharePanelIds([])} onShareText={() => { const text = messages.filter(message => sharePanelIds.includes(message.id) && !message.deletedAt && !message.pending).map(message => message.text).filter(Boolean).join('\n\n'); if (!text || blockSuspendedAction()) return; void (async () => { try { if (navigator.share) await navigator.share({ title: 'VANTA post text', text }); else { await navigator.clipboard.writeText(text); showToast?.({ type: 'success', title: 'Text copied' }); } } catch (error) { if (!(error instanceof Error && error.name === 'AbortError')) showToast?.({ type: 'error', title: 'Share failed' }); } })(); }} onComplete={message => { showToast?.({ type: 'success', title: message }); closeMessageSelection(); void fetchConversations(); }}/>}
       {savedChatOpen && token && <SavedChatLibrary key={token} token={token} onClose={() => setSavedChatOpen(false)} onOpenChat={id => { setSavedChatOpen(false); router.push('/chat?conversation=' + encodeURIComponent(id), { scroll: false }); }}/>}
 
       {blockConfirmOpen && activeConv && (
