@@ -5039,3 +5039,98 @@ html.light .vanta-post-polish {
   .vanta-create-wheel-trigger { width: 65px; height: 65px; right: -6.5px; bottom: -6.5px; }
   .vanta-create-wheel-trigger svg { width: 31.25px; height: 31.25px; }
 }
+
+
+/* Channel post interactions — scoped to VANTA channels and the active theme. */
+.vanta-channel-screen .vanta-channel-selection-header {
+  background: var(--channel-bg);
+  border-color: var(--channel-border);
+  color: var(--channel-text);
+}
+.vanta-channel-selection-control {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--channel-text);
+  cursor: pointer;
+  list-style: none;
+}
+.vanta-channel-selection-control::-webkit-details-marker { display: none; }
+.vanta-channel-selection-control:disabled { opacity: .4; cursor: default; }
+.vanta-channel-selection-control:hover:not(:disabled),
+.vanta-channel-selection-menu > button:hover { background: var(--surface-hover); }
+.vanta-channel-selection-control:focus-visible,
+.vanta-channel-selection-menu > button:focus-visible,
+.vanta-channel-post-more:focus-visible { outline: 2px solid var(--channel-accent); outline-offset: -2px; }
+.vanta-channel-selection-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(208px, calc(100vw - 24px));
+  padding: 4px;
+  border: 1px solid var(--channel-border);
+  border-radius: 14px;
+  background: var(--channel-card);
+  color: var(--channel-text);
+  box-shadow: var(--shadow-md);
+}
+.vanta-channel-selection-menu > button {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  border-radius: 9px;
+  padding: 8px 12px;
+  text-align: start;
+  font-size: 13px;
+}
+.vanta-channel-delete-action { color: #ef646c; }
+.vanta-channel-screen .vanta-channel-viewport { padding: 8px 10px 16px; }
+.vanta-channel-post-row .vanta-channel-post { line-height: 1.42; }
+.vanta-channel-post-byline { min-height: 26px; padding-inline: 6px; color: var(--channel-muted); }
+.vanta-channel-post-byline > button:first-child { text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--channel-muted); }
+.vanta-channel-post-more {
+  display: grid;
+  min-width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--channel-muted);
+}
+.vanta-channel-post-more:hover { background: var(--surface-hover); color: var(--channel-accent); }
+.vanta-channel-single-media img,
+.vanta-channel-single-media video { display: block; width: 100%; height: auto; max-height: min(58vh, 480px); object-fit: contain; }
+.vanta-channel-screen .vanta-channel-selection-mode { padding-inline: 0; }
+.vanta-channel-selection-mode .vanta-channel-post-item { margin-bottom: 3px; }
+.vanta-channel-selection-mode .vanta-channel-selectable { width: 100%; padding: 3px 10px 3px 42px; }
+.vanta-channel-selection-mode .vanta-channel-selected { background: var(--active-soft); box-shadow: inset 3px 0 var(--channel-accent); }
+.vanta-channel-selection-mode .vanta-channel-post-byline { min-height: 44px; }
+.vanta-channel-screen .vanta-chat-reaction-picker {
+  width: min(336px, calc(100% - 16px));
+  max-height: min(224px, calc(100% - 16px));
+  border-color: var(--channel-border);
+  background: var(--channel-card);
+  color: var(--channel-text);
+  border-radius: 18px;
+  scrollbar-width: thin;
+}
+.vanta-channel-screen .vanta-chat-reaction-picker > div { grid-template-columns: repeat(auto-fit, minmax(40px, 1fr)); }
+.vanta-channel-screen .vanta-chat-reaction-option:hover,
+.vanta-channel-screen .vanta-chat-reaction-option[aria-pressed="true"],
+.vanta-channel-reaction-chip[aria-pressed="true"] { background: var(--active-soft); }
+.vanta-channel-reaction-chip { color: var(--channel-text); border-color: var(--channel-border); background: var(--surface-secondary); }
+.vanta-channel-reaction-chip[aria-pressed="true"] { border-color: var(--channel-accent); }
+.vanta-channel-engagement { color: var(--channel-text); }
+.vanta-channel-discussion { color: var(--channel-accent); border-color: var(--channel-border); }
+.vanta-channel-discussion > div { color: var(--channel-text); }
+.vanta-channel-comment, .vanta-channel-comment-input { background: var(--surface-secondary); color: var(--channel-text); }
+.vanta-channel-comment-input:focus-visible { outline: 1px solid var(--channel-accent); }
+.vanta-channel-comment-send { background: var(--active); color: var(--active-foreground); }
+@media (prefers-reduced-motion: reduce) {
+  .vanta-channel-selection-mode .vanta-channel-post-row { transition: none !important; }
+}
