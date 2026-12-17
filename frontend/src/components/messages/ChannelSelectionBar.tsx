@@ -26,7 +26,7 @@ export default function ChannelSelectionBar({ count, allSelected, canCopy, onClo
   return (
     <header className="vanta-channel-selection-header relative z-40 flex min-h-12 shrink-0 items-center gap-0.5 border-b px-2" aria-label="Channel post selection actions">
       <button type="button" onClick={onClose} aria-label="Exit message selection" className="vanta-channel-selection-control"><ArrowLeft size={21}/></button>
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold tabular-nums" aria-live="polite">{count}</span>
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold tabular-nums" aria-live="polite" aria-label={`${count} selected`}>{count}</span>
       <button type="button" onClick={onCopy} disabled={!canCopy} aria-label="Copy selected post text" className="vanta-channel-selection-control"><Copy size={19}/></button>
       {onShare ? <button type="button" onClick={onShare} aria-label="Open sharing panel" className="vanta-channel-selection-control"><Forward size={20}/></button> : <button type="button" onClick={onShareText} disabled={!canCopy} aria-label="Share selected post text" className="vanta-channel-selection-control"><Share2 size={19}/></button>}
       <details className="vanta-channel-selection-overflow relative">
