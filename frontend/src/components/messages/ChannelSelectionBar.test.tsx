@@ -19,6 +19,11 @@ describe('channel selection controls', () => {
     expect(html).not.toContain('>Reply<');
     expect(html).not.toContain('Forward');
   });
+  it('opens the real sharing panel for media-only selections', () => {
+    const html = renderToStaticMarkup(<ChannelSelectionBar {...props} canCopy={false} onShare={noop}/>);
+    expect(html).toContain('aria-label="Open sharing panel"');
+    expect(html).not.toMatch(/<button[^>]*disabled[^>]*aria-label="Open sharing panel"/);
+  });
   it('exposes publisher/moderator actions supplied by the chat permission gates', () => {
     const html = renderToStaticMarkup(<ChannelSelectionBar {...props} count={3} allSelected onReply={noop} onEdit={noop} onDelete={noop}/>);
     expect(html).toContain('3 selected');

@@ -97,6 +97,7 @@ jobs:
           src/__tests__/chat.service.test.ts
           src/__tests__/chat-permissions.test.ts
           src/__tests__/channel-engagement.test.ts
+          src/__tests__/message-share.test.ts
           src/__tests__/security.message-creation.test.ts
           src/__tests__/chat-contact.service.test.ts
           src/__tests__/chat-contact.routes.test.ts
@@ -276,6 +277,10 @@ jobs:
           VAI_CI_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
           VANTA_AGE_REVIEW_CI_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
         run: npm --prefix backend run test -- --runInBand src/__tests__/durable-queue.postgres.integration.test.ts src/__tests__/database-replica.postgres.integration.test.ts src/__tests__/distributed-maintenance.postgres.integration.test.ts src/__tests__/sharding-assessment.postgres.integration.test.ts src/__tests__/chat-media-expiry.postgres.integration.test.ts src/__tests__/v-ai-history.postgres.integration.test.ts src/__tests__/age-review.postgres.integration.test.ts src/__tests__/device-account.postgres.integration.test.ts
+      - name: Verify Phase 2 sharing migration and actual local media forwarding
+        env:
+          VANTA_MESSAGE_SHARE_CI_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
+        run: npm --prefix backend run test -- --runInBand src/__tests__/message-share.postgres.integration.test.ts
       - name: Verify withdrawal replay registry migration
         env:
           DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test

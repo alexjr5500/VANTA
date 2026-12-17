@@ -4,6 +4,7 @@ import { getConversations, getMessages, startConversation, sendMessage, markMess
 import { authenticateJWT } from '../middleware/auth.middleware';
 import { rateLimiter } from '../security/rateLimiter';
 import { chatContactRoutes } from './chat-contact.routes';
+import { messageShareRoutes } from './message-share.routes';
 
 const router = Router();
 
@@ -14,6 +15,7 @@ router.use((req, res, next) => (req.method === 'GET' || req.method === 'HEAD'
   : rateLimiter.messaging(req, res, next)));
 
 router.use(chatContactRoutes);
+router.use(messageShareRoutes);
 router.get('/', getConversations);
 router.get('/unread/count', getUnreadCount);
 router.post('/start', startConversation);

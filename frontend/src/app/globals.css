@@ -5134,3 +5134,62 @@ html.light .vanta-post-polish {
 @media (prefers-reduced-motion: reduce) {
   .vanta-channel-selection-mode .vanta-channel-post-row { transition: none !important; }
 }
+
+
+/* VANTA channel sharing and private saved collections. Theme tokens also cover
+   light mode and the purple palette; no third-party interface colors. */
+.vanta-sharing-layer { background: rgb(0 0 0 / .48); }
+.vanta-sharing-panel {
+  height: min(84%, 720px);
+  max-height: 100%;
+  background: var(--surface);
+  color: var(--text-primary);
+  border-color: var(--border);
+  box-shadow: var(--shadow-md);
+}
+.vanta-sharing-panel :is(header,footer,.vanta-share-search,.vanta-share-input) { border-color: var(--border); }
+.vanta-share-muted { color: var(--text-secondary); }
+.vanta-share-accent,.vanta-forwarded-label { color: var(--active); }
+.vanta-share-icon {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--active);
+}
+.vanta-share-icon:hover,.vanta-share-destination:hover { background: var(--surface-hover); }
+.vanta-share-tab,.vanta-share-search,.vanta-share-input { background: var(--surface-secondary); color: var(--text-primary); }
+.vanta-share-tab[aria-selected="true"],.vanta-share-destination[aria-pressed="true"] {
+  color: var(--active);
+  background: var(--active-soft);
+}
+.vanta-share-quick > button {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 60px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 3px;
+  font-size: 11px;
+  line-height: 1.1;
+  text-align: center;
+  color: var(--text-primary);
+  background: var(--surface-secondary);
+  border-radius: 12px;
+}
+.vanta-share-quick svg { color: var(--active); }
+.vanta-share-quick button:hover { background: var(--active-soft); }
+.vanta-share-primary { color: var(--active-foreground); background: var(--active); overflow-wrap: anywhere; padding-inline: 10px; }
+.vanta-sharing-panel button:disabled { opacity: .45; cursor: not-allowed; }
+.vanta-sharing-panel :is(button,a,input,textarea):focus-visible,.vanta-share-icon:focus-visible { outline: 2px solid var(--active); outline-offset: -2px; }
+.vanta-share-search input::placeholder,.vanta-share-input::placeholder { color: var(--text-muted); }
+.vanta-share-error { background: var(--surface-secondary); color: var(--text-primary); border: 1px solid var(--error-border); }
+.vanta-share-footer { padding-bottom: max(12px, var(--vanta-edge-safe-bottom, env(safe-area-inset-bottom))); }
+.vanta-forwarded-label { opacity: .9; }
+body:has(.chat-screen[data-chat-library-open="true"]) nav[aria-label="Mobile navigation"] { display: none !important; }
+@media (min-width: 768px) { .vanta-sharing-panel { height: min(88%, 720px); } }
+@media (max-height: 540px) { .vanta-sharing-panel { height: 100%; } .vanta-share-quick { grid-template-columns: repeat(5,minmax(0,1fr)); } }
