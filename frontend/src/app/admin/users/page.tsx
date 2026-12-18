@@ -263,7 +263,7 @@ function ActionMenu({ actions, label }: { actions: MenuAction[]; label: string }
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKeyDown}
-          className="absolute right-0 z-30 mt-1 w-56 origin-top-right overflow-hidden rounded-[var(--vc-radius)] border border-console-border bg-console-bg2 py-1 shadow-[0_18px_48px_rgba(0,0,0,0.55)]"
+          className="absolute right-0 z-30 mt-1 w-56 origin-top-right overflow-hidden rounded-[var(--vc-radius)] border border-console-border bg-console-bg2 py-1"
         >
           {actions.map((a) => (
             <button
@@ -1254,7 +1254,7 @@ function UsersContent() {
         ) : (
           <>
             {/* Desktop table */}
-            <div className="hidden overflow-x-auto md:block">
+            <div className="vc-table-scroll hidden md:block" role="region" aria-label="User records" tabIndex={0}>
               <table className="vc-table w-full text-left">
                 <thead>
                   <tr className="border-b border-console-border text-[10px] uppercase tracking-wider text-console-text-3">
