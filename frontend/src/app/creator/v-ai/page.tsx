@@ -13,8 +13,8 @@ import PersistentVAiWorkspace from './persistent-workspace';
 
 function VAiScreenState({children}:{children:React.ReactNode}) {
   return <div className="flex h-full min-h-0 flex-col bg-[var(--background)]" style={{paddingTop:'var(--vanta-edge-safe-top, env(safe-area-inset-top, 0px))',paddingBottom:'var(--vanta-visible-safe-bottom, env(safe-area-inset-bottom, 0px))'}}>
-    <header className="flex min-h-14 shrink-0 items-center gap-2 border-b border-[var(--border)] px-3"><Link href="/discover" aria-label="Back to Discover" className="grid h-11 w-11 place-items-center rounded-full"><ArrowLeft size={22}/></Link><h1 className="font-semibold">V-Ai</h1></header>
-    <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+    <header className="flex min-h-14 shrink-0 items-center gap-2 border-b border-[var(--border)] px-3"><Link href="/discover" aria-label="Back to Discover" className="vc-focus grid h-11 w-11 place-items-center rounded-lg"><ArrowLeft size={22}/></Link><h1 className="font-semibold">V-Ai</h1></header>
+    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">{children}</div>
   </div>;
 }
 export default function VAiPage() {
