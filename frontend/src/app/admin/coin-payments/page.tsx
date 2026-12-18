@@ -258,7 +258,7 @@ export default function CoinPaymentsPage() {
               <motion.div
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
-                className="mt-4 p-4 glass rounded-2xl border border-[#151517]0/20"
+                className="vc-panel mt-4 p-4"
               >
                 <div className="grid grid-cols-2 gap-4">
                   <div>
