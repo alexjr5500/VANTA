@@ -5652,3 +5652,39 @@ html.light[data-accent="platinum"] .vanta-post-polish { --vanta-composer-accent-
   [data-vanta-console-workspace] { --vc-space: 12px; --vc-control-h: 44px; }
   .vc-toolbar > :is(.vc-input, .vc-select) { flex: 1 1 160px; }
 }
+
+/* Opt-in light console palette. Enable per migrated workspace after review;
+   legacy pages remain dark until their hard-coded colors are removed. */
+html.light [data-vanta-console-theme="adaptive"] {
+  --vc-bg: #f6f7f9;
+  --vc-bg-secondary: #ffffff;
+  --vc-surface: #ffffff;
+  --vc-surface-2: #eef1f4;
+  --vc-surface-3: #e4e8ed;
+  --vc-border: #d8dee5;
+  --vc-border-strong: #aab4c0;
+  --vc-text: #202833;
+  --vc-text-2: #465364;
+  --vc-text-3: #566375;
+  --vc-gold: #8a641d;
+  --vc-gold-hover: #765318;
+  --vc-gold-fg: #ffffff;
+  --vc-gold-soft: #f4ebd8;
+  --vc-gold-border: #a77d32;
+  --vc-success: #176b46;
+  --vc-warning: #80550b;
+  --vc-danger: #b42336;
+  --vc-info: #235ba0;
+  --vc-focus: #8a641d;
+  --vc-chart-line: #8a641d;
+  --vc-chart-fill: rgba(138, 100, 29, .12);
+  --vc-chart-grid: #d8dee5;
+  color-scheme: light;
+}
+html.light [data-vanta-console-theme="adaptive"] :is(.vc-input, .vc-select) option {
+  background: var(--vc-surface);
+  color: var(--vc-text);
+}
+html.light [data-vanta-console-theme="adaptive"] .vc-table tbody tr:hover {
+  background: var(--vc-surface-2);
+}
