@@ -64,7 +64,7 @@ export default function TreasuryPage() {
   const net = data?.networks.find(n => n.network === selected?.network);
   return <div className="space-y-5">
     <header className="flex flex-wrap items-start justify-between gap-3">
-      <div><p className="text-xs uppercase tracking-wider text-gray-400">Finance · custody</p><h1 className="mt-1 text-2xl font-bold">Treasury Management</h1><p className="mt-1 text-sm text-gray-400">Verified shop receipts, transfer instructions and settlement records.</p></div>
+      <div><p className="text-xs uppercase tracking-wider text-gray-400">Finance · custody</p><h1 className="vc-page-heading text-console-text">Treasury Management</h1><p className="mt-1 text-sm text-gray-400">Verified shop receipts, transfer instructions and settlement records.</p></div>
       <button className={btn} onClick={() => void load()} disabled={loading}><RefreshCcw size={15} className="mr-2 inline"/>Refresh</button>
     </header>
     <div className={panel}><ShieldCheck size={20} className="mb-2 text-amber-300"/><p className="font-semibold">External custody required</p><p className="mt-1 text-sm text-gray-400">No private keys are stored or requested. Automatic transfers, when configured, are submitted to an external policy-controlled custody signer. Manual instructions must be signed by your approved custody wallet. Destination addresses are managed in protected server configuration.</p><p className="mt-2 text-xs">Automatic settlement: {data?.automaticBroadcast ? 'Enabled for configured networks' : 'Disabled / custody setup required'}</p><p className="mt-2 text-xs">{data?.instructionsEnabled ? 'Manual instruction authorization enabled' : 'Manual instruction authorization disabled'}</p></div>
