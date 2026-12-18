@@ -4,6 +4,7 @@
 import { blockSuspendedAction } from '@/lib/suspensionActions';
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 import ShareLinkPopup from '@/components/ui/ShareLinkPopup';
+import VantaPopup from '@/components/ui/VantaPopup';
 import { savePostCollection } from '@/lib/messageShare';
 import ChannelPostEngagement from '@/components/messages/ChannelPostEngagement';
 import ChannelSelectionBar from '@/components/messages/ChannelSelectionBar';
@@ -734,6 +735,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [managementResults, setManagementResults] = useState<any[]>([]);
   const managementSearchRequestRef = useRef(0);
   const [managementBusy, setManagementBusy] = useState<string | null>(null);
+  const [memberAction, setMemberAction] = useState<{userId: string; username: string; conversationId: string; requestId: number; role: 'REMOVE' | 'MEMBER' | 'ADMIN' | 'MODERATOR'} | null>(null);
   const [ownershipConfirm, setOwnershipConfirm] = useState<any | null>(null);
   const [ownershipAcknowledged, setOwnershipAcknowledged] = useState(false);
   const [isSavingEntity, setIsSavingEntity] = useState(false);
@@ -3474,19 +3476,34 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     void updateManagedMembers([...(managedEntity?.members || []).map((member: any) => member.userId), person.id], `${person.username || 'Member'} added`);
   };
 
-  const removeManagedMember = (member: any) => {
-    if (!canRemoveEntityMembers || managementBusy || !member?.userId || member.userId === user?.id) return;
-    const username = member.user?.username || 'this member';
-    if (!window.confirm(`Remove ${username} from this ${activeConv?.type}?`)) return;
-    void updateManagedMembers((managedEntity?.members || []).filter((item: any) => item.userId !== member.userId).map((item: any) => item.userId), `${username} removed`);
+  const requestMemberAction = (member: any, role: 'REMOVE' | 'MEMBER' | 'ADMIN' | 'MODERATOR') => {
+    if (!activeConv || !editEntityId || managementBusy || !member?.userId || member.userId === user?.id || member.userId === managedEntity?.ownerId) return;
+    setMemberAction({ userId: member.userId, username: member.user?.username || 'member', conversationId: activeConv.id, requestId: entityInfoRequestRef.current, role });
   };
+  const removeManagedMember = (member: any) => {
+    if (canRemoveEntityMembers) requestMemberAction(member, 'REMOVE');
+  };
+  const changeManagedRole = (member: any, role: string) => {
+    if ((activeConv?.type === 'group' && isGroupPrivileged || activeConv?.type === 'channel' && isManagedOwner) && (role === 'MEMBER' || role === 'ADMIN' || role === 'MODERATOR')) requestMemberAction(member, role);
+  };
+  useEffect(() => { setMemberAction(null); }, [editEntityOpen, editEntityId, entitySettingsTab, activeConv?.id]);
 
-  const changeManagedRole = async (member: any, role: string) => {
-    if (!token || !activeConv || !editEntityId || !isGroupPrivileged && activeConv.type === 'group' || activeConv.type === 'channel' && !isManagedOwner || managementBusy || !member?.userId || !['MEMBER', 'ADMIN', 'MODERATOR'].includes(role)) return;
+  const confirmMemberAction = async () => {
+    const action = memberAction;
+    setMemberAction(null);
+    if (!action || !token || !editEntityOpen || !activeConv || !editEntityId || managementBusy || activeConv.id !== action.conversationId || entityInfoRequestRef.current !== action.requestId || action.userId === user?.id || action.userId === managedEntity?.ownerId) return;
+    const member = (managedEntity?.members || []).find((item: any) => item.userId === action.userId);
+    if (!member) return;
+    if (action.role === 'REMOVE') {
+      const elevated = ['OWNER', 'ADMIN', 'MODERATOR'].includes(member.role);
+      if (!canRemoveEntityMembers || elevated && !isManagedOwner) return;
+      await updateManagedMembers((managedEntity?.members || []).filter((item: any) => item.userId !== member.userId).map((item: any) => item.userId), `${action.username} removed`);
+      return;
+    }
+    if (activeConv.type === 'group' ? !isGroupPrivileged : activeConv.type !== 'channel' || !isManagedOwner) return;
+    const role = action.role;
     const conversationId = activeConv.id;
     const requestId = entityInfoRequestRef.current;
-    const action = role === 'MEMBER' ? 'remove administrator rights from' : 'promote';
-    if (!window.confirm(`${action[0].toUpperCase()}${action.slice(1)} @${member.user?.username || 'member'}?`)) return;
     setManagementBusy(member.userId);
     try {
       const updated = await apiPut<any>(`/api/${activeConv.type === 'group' ? 'groups' : 'channels'}/${editEntityId}`, { memberRoles: { [member.userId]: role } }, token);
@@ -4942,6 +4959,11 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
           </>
         )}
       </AnimatePresence>
+
+      {memberAction && editEntityOpen && entitySettingsTab === 'people' && activeConv?.id === memberAction.conversationId && <VantaPopup title={memberAction.role === 'REMOVE' ? 'Remove member?' : memberAction.role === 'MEMBER' ? 'Remove administrator rights?' : 'Promote to administrator?'} onClose={() => setMemberAction(null)}>
+        <p className="text-sm leading-6 text-[var(--text-secondary)]">{memberAction.role === 'REMOVE' ? `Remove @${memberAction.username} from this ${activeConv.type}?` : memberAction.role === 'MEMBER' ? `@${memberAction.username} will lose administrator permissions but remain a member.` : `@${memberAction.username} will receive administrator permissions for this ${activeConv.type}.`}</p>
+        <div className="mt-5 flex gap-3"><button type="button" onClick={() => setMemberAction(null)} className="min-h-11 flex-1 rounded-xl border border-[var(--border-strong)] text-sm font-semibold">Cancel</button><button type="button" disabled={Boolean(managementBusy)} onClick={() => void confirmMemberAction()} className={`min-h-11 flex-1 rounded-xl px-3 text-sm font-semibold disabled:opacity-50 ${memberAction.role === 'REMOVE' ? 'bg-red-600 text-white' : 'bg-[var(--active)] text-[var(--active-foreground)]'}`}>{memberAction.role === 'REMOVE' ? 'Remove' : memberAction.role === 'MEMBER' ? 'Remove rights' : 'Promote'}</button></div>
+      </VantaPopup>}
 
       {photoCrop && <ImageCropEditor file={photoCrop.file} circular onCancel={() => setPhotoCrop(null)} onApply={file => { const target = photoCrop; setPhotoCrop(null); if (target.kind === 'create') void uploadCroppedCreateAvatar(file); else void uploadCroppedEntityAvatar(file, target); }}/>}
 
