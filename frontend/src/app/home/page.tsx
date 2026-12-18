@@ -2,6 +2,7 @@
 
 import { blockSuspendedAction } from '@/lib/suspensionActions';
 
+import { HomeFestiveBrand } from '@/components/celebrations/SeasonalBrand';
 import ScreenFeedback from '@/components/ui/ScreenFeedback';
 
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
@@ -517,6 +518,7 @@ export default function HomePage() {
           if (navigator.userAgent.includes('VANTAAndroid')) openStatusFilePicker(openStoryModal);
           else openStoryModal();
         }} refreshKey={storyRefreshKey} compact className="mb-2" />
+        <HomeFestiveBrand />
         <LiveStrip streams={live} openStream={stream => router.push(`/live/${cleanId(stream)}`)} openAll={() => router.push('/live')}/>
         <HomeFeedNavigation tab={tab} onChange={setTab} onOption={option => {
           if (option === 'latest') setTab('latest');

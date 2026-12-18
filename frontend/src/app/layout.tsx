@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "@/components/celebrations/celebrations.css";
+import { CelebrationProvider } from "@/components/celebrations/CelebrationProvider";
 import "./vanta-page-polish.css";
 import "./auth.css";
 import "@/components/landing/landing.css";
@@ -161,7 +163,7 @@ export default async function RootLayout({
                         <ContentCreationProvider>
                           <div id="main-content" tabIndex={-1}>
                             <ErrorBoundary>
-                              <AppLayout>{children}</AppLayout>
+                              <CelebrationProvider><AppLayout>{children}</AppLayout></CelebrationProvider>
                             </ErrorBoundary>
                           </div>
                         </ContentCreationProvider>

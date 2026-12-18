@@ -1,5 +1,6 @@
 'use client';
 
+import { DiscoverFestiveBrand } from '@/components/celebrations/SeasonalBrand';
 import CelebrationStrip from '@/components/celebrations/CelebrationStrip';
 import ScreenFeedback from '@/components/ui/ScreenFeedback';
 
@@ -330,7 +331,7 @@ export default function DiscoverPage() {
   return <div data-vanta-page="discover" className="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-[var(--background)] text-[var(--text-primary)]">
     <header className="relative z-30 flex h-12 shrink-0 items-center justify-between bg-[var(--header-surface)] px-3">
       <button type="button" onClick={openAppMenu} aria-label="Open menu" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-theme-accent-bright transition hover:bg-theme-accent-base/10 hover:text-theme-accent-light"><Menu size={19}/></button>
-      
+      <DiscoverFestiveBrand />
     </header>
     <PullToRefresh scrollRef={pageScrollRef} onRefresh={refreshDiscover}>
     <div className="w-full min-w-0 max-w-none space-y-4 px-0 pb-28 pt-1">
