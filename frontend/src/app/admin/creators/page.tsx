@@ -114,10 +114,10 @@ export default function CreatorsPage() {
 
       {/* Search */}
       <section className="vc-panel p-4">
-        <div className="flex items-center gap-2 bg-white/5 rounded-2xl px-3 py-1.5 border border-white/[0.06] flex-1 min-w-[200px]">
+        <div className="vc-toolbar">
           <Search size={14} className="text-gray-500" />
           <input type="text" aria-label="Search creators" placeholder="Search creators..." value={search} onChange={e => setSearch(e.target.value)}
-            className="bg-transparent border-none outline-none text-sm text-white placeholder-gray-500 w-full" />
+            className="vc-input flex-1" />
         </div>
       </section>
 
@@ -163,7 +163,7 @@ export default function CreatorsPage() {
                   disabled={busyId === creator.id}
                   className="p-2 rounded-xl hover:bg-white/10 text-gray-400 transition-colors"
                   title="More actions"
-                  aria-label="More actions"
+                  aria-label="More actions" aria-expanded={menuFor === creator.id}
                 ><MoreHorizontal size={14} /></button>
                 {menuFor === creator.id && !busyId && (
                   <div className="absolute right-0 top-full mt-1 z-20 w-56 rounded-[var(--vc-radius)] border border-console-border bg-console-surface p-1.5">
