@@ -80,7 +80,11 @@ export default function AppearanceSettingsPage() {
     { value: 'gold', label: 'Gold', description: 'VANTA gold -- the premium accent.', swatch: 'bg-[#c9a227]' },
     { value: 'violet', label: 'Violet Purple', description: 'VANTA violet purple — the premium accent.', swatch: 'bg-[#a78bfa]' },
     { value: 'sapphire', label: 'Sapphire Blue', description: 'VANTA sapphire blue — a refined cool accent.', swatch: 'bg-[#60a5fa]' },
-  ];
+    { value: 'emerald', label: 'Emerald Green', description: 'A rich, vibrant green.', swatch: 'bg-[#34d399]' },
+    { value: 'ruby', label: 'Ruby Red', description: 'A bold, warm red.', swatch: 'bg-[#f87171]' },
+    { value: 'rose', label: 'Rose Quartz', description: 'A soft, elegant pink.', swatch: 'bg-[#f472b6]' },
+    { value: 'platinum', label: 'Platinum Silver', description: 'A sleek, cool silver.', swatch: 'bg-[#cbd5e1]' },
+  ] satisfies { value: Accent; label: string; description: string; swatch: string }[];
 
   return (
     <div className="space-y-6 pb-24">
@@ -96,7 +100,7 @@ export default function AppearanceSettingsPage() {
               type="button"
               disabled={!ready || saving}
               aria-pressed={active}
-              onClick={() => chooseAccent(option.value as Accent)}
+              onClick={() => chooseAccent(option.value)}
               className={cn('flex w-full min-h-[58px] items-center gap-3 px-2 py-2.5 text-left transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] disabled:opacity-50',active ? 'bg-[var(--active-soft)]' : 'bg-transparent')}
             >
               <span className={cn('grid h-8 w-8 shrink-0 place-items-center transition-colors',

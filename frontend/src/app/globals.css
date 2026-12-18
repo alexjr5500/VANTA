@@ -2052,7 +2052,7 @@
 /* ═══════════════════════════════════════════════════════════════════
    THEME, ACCENT & DENSITY — REAL SETTINGS APPLIED AT THE `<html>` ROOT
    The ThemeContext sets:
-     <html data-theme="dark|light" data-accent="gold|violet|sapphire" data-density="comfortable|compact">
+     <html data-theme="dark|light" data-accent="gold|violet|sapphire|emerald|ruby|rose|platinum" data-density="comfortable|compact">
    These rules translate those attributes into actual UI changes.
    ═══════════════════════════════════════════════════════════════════ */
 
@@ -2204,6 +2204,246 @@ html[data-accent="sapphire"] {
   --live-accent-gold: var(--active-bright);
   --live-accent-gold-deep: var(--active);
   --live-glow-gold: 0 0 22px rgba(96,165,250,.2);
+}
+
+/* Emerald Green — complete account accent palette. */
+html[data-accent="emerald"] {
+  --theme-accent-base-rgb: 52 211 153;
+  --theme-accent-bright-rgb: 110 231 183;
+  --theme-accent-light-rgb: 167 243 208;
+  --theme-accent-dark-rgb: 16 185 129;
+  --theme-accent-deep-rgb: 5 150 105;
+  --theme-accent-soft-rgb: 110 231 183;
+  --theme-accent-warm-rgb: 80 220 176;
+  --theme-accent-classic-rgb: 52 211 153;
+  --theme-accent-highlight-rgb: 209 250 229;
+  --theme-accent-metal-rgb: 52 211 153;
+  --theme-accent-tint-rgb: 26 68 55;
+  --theme-accent-tint-strong-rgb: 36 94 73;
+  --theme-accent-tint-soft-rgb: 21 45 37;
+  --theme-accent-tint-deep-rgb: 17 32 26;
+  --theme-accent-award-rgb: 110 231 183;
+  --theme-accent-award-deep-rgb: 5 150 105;
+  --vanta-gold: #34d399;
+  --vanta-gold-bright: #6ee7b7;
+  --vanta-gold-deep: #059669;
+  --gold: var(--vanta-gold);
+  --gold-bright: var(--vanta-gold-bright);
+  --gold-glow: 0 8px 24px rgba(52, 211, 153, .12);
+  --gold-glow-strong: 0 12px 30px rgba(52, 211, 153, .16);
+  --gold-border: rgba(52, 211, 153, .3);
+  --gold-border-strong: rgba(52, 211, 153, .5);
+  --gold-bg: rgba(52, 211, 153, .08);
+  --gold-bg-strong: rgba(52, 211, 153, .14);
+  --gradient-gold: linear-gradient(135deg, #6ee7b7 0%, #34d399 58%, #059669 100%);
+  --gradient-gold-subtle: linear-gradient(135deg, rgba(110,231,183,.16) 0%, rgba(52,211,153,.06) 50%, transparent 100%);
+  --active: var(--vanta-gold);
+  --active-bright: var(--vanta-gold-bright);
+  --active-soft: rgba(52, 211, 153, .12);
+  --active-softer: rgba(52, 211, 153, .07);
+  --active-border: rgba(52, 211, 153, .45);
+  --active-glow: 0 8px 24px rgba(52, 211, 153, .14);
+  --settings-accent: var(--active);
+  --settings-accent-strong: var(--active-bright);
+  --settings-accent-soft: var(--active-soft);
+  --settings-accent-softer: var(--active-softer);
+  --settings-accent-border: var(--gold-border);
+  --settings-accent-ring: var(--gold-border-strong);
+  --settings-accent-text: #d1fae5;
+  --shadow-gold: 0 8px 28px rgba(52,211,153,.16);
+  --shadow-gold-lg: 0 14px 42px rgba(52,211,153,.2);
+  --vc-gold: var(--active);
+  --vc-gold-hover: var(--active-bright);
+  --vc-gold-deep: var(--vanta-gold-deep);
+  --vc-gold-soft: var(--active-soft);
+  --vc-gold-border: var(--active-border);
+  --vc-focus: var(--active-bright);
+  --vc-chart-line: var(--active);
+  --vc-chart-fill: var(--gold-bg);
+  --live-border-gold: var(--active-border);
+  --live-accent-gold: var(--active-bright);
+  --live-accent-gold-deep: var(--active);
+  --live-glow-gold: 0 0 22px rgba(52,211,153,.2);
+}
+
+/* Ruby Red — complete account accent palette. */
+html[data-accent="ruby"] {
+  --theme-accent-base-rgb: 248 113 113;
+  --theme-accent-bright-rgb: 252 165 165;
+  --theme-accent-light-rgb: 254 202 202;
+  --theme-accent-dark-rgb: 239 68 68;
+  --theme-accent-deep-rgb: 220 38 38;
+  --theme-accent-soft-rgb: 252 165 165;
+  --theme-accent-warm-rgb: 250 141 141;
+  --theme-accent-classic-rgb: 248 113 113;
+  --theme-accent-highlight-rgb: 254 226 226;
+  --theme-accent-metal-rgb: 248 113 113;
+  --theme-accent-tint-rgb: 74 36 38;
+  --theme-accent-tint-strong-rgb: 107 51 54;
+  --theme-accent-tint-soft-rgb: 50 30 33;
+  --theme-accent-tint-deep-rgb: 36 23 26;
+  --theme-accent-award-rgb: 252 165 165;
+  --theme-accent-award-deep-rgb: 220 38 38;
+  --vanta-gold: #f87171;
+  --vanta-gold-bright: #fca5a5;
+  --vanta-gold-deep: #dc2626;
+  --gold: var(--vanta-gold);
+  --gold-bright: var(--vanta-gold-bright);
+  --gold-glow: 0 8px 24px rgba(248, 113, 113, .12);
+  --gold-glow-strong: 0 12px 30px rgba(248, 113, 113, .16);
+  --gold-border: rgba(248, 113, 113, .3);
+  --gold-border-strong: rgba(248, 113, 113, .5);
+  --gold-bg: rgba(248, 113, 113, .08);
+  --gold-bg-strong: rgba(248, 113, 113, .14);
+  --gradient-gold: linear-gradient(135deg, #fca5a5 0%, #f87171 58%, #dc2626 100%);
+  --gradient-gold-subtle: linear-gradient(135deg, rgba(252,165,165,.16) 0%, rgba(248,113,113,.06) 50%, transparent 100%);
+  --active: var(--vanta-gold);
+  --active-bright: var(--vanta-gold-bright);
+  --active-soft: rgba(248, 113, 113, .12);
+  --active-softer: rgba(248, 113, 113, .07);
+  --active-border: rgba(248, 113, 113, .45);
+  --active-glow: 0 8px 24px rgba(248, 113, 113, .14);
+  --settings-accent: var(--active);
+  --settings-accent-strong: var(--active-bright);
+  --settings-accent-soft: var(--active-soft);
+  --settings-accent-softer: var(--active-softer);
+  --settings-accent-border: var(--gold-border);
+  --settings-accent-ring: var(--gold-border-strong);
+  --settings-accent-text: #fee2e2;
+  --shadow-gold: 0 8px 28px rgba(248,113,113,.16);
+  --shadow-gold-lg: 0 14px 42px rgba(248,113,113,.2);
+  --vc-gold: var(--active);
+  --vc-gold-hover: var(--active-bright);
+  --vc-gold-deep: var(--vanta-gold-deep);
+  --vc-gold-soft: var(--active-soft);
+  --vc-gold-border: var(--active-border);
+  --vc-focus: var(--active-bright);
+  --vc-chart-line: var(--active);
+  --vc-chart-fill: var(--gold-bg);
+  --live-border-gold: var(--active-border);
+  --live-accent-gold: var(--active-bright);
+  --live-accent-gold-deep: var(--active);
+  --live-glow-gold: 0 0 22px rgba(248,113,113,.2);
+}
+
+/* Rose Quartz — complete account accent palette. */
+html[data-accent="rose"] {
+  --theme-accent-base-rgb: 244 114 182;
+  --theme-accent-bright-rgb: 249 168 212;
+  --theme-accent-light-rgb: 251 207 232;
+  --theme-accent-dark-rgb: 236 72 153;
+  --theme-accent-deep-rgb: 219 39 119;
+  --theme-accent-soft-rgb: 249 168 212;
+  --theme-accent-warm-rgb: 246 141 198;
+  --theme-accent-classic-rgb: 244 114 182;
+  --theme-accent-highlight-rgb: 252 231 243;
+  --theme-accent-metal-rgb: 244 114 182;
+  --theme-accent-tint-rgb: 73 39 60;
+  --theme-accent-tint-strong-rgb: 102 53 83;
+  --theme-accent-tint-soft-rgb: 49 28 42;
+  --theme-accent-tint-deep-rgb: 33 21 31;
+  --theme-accent-award-rgb: 249 168 212;
+  --theme-accent-award-deep-rgb: 219 39 119;
+  --vanta-gold: #f472b6;
+  --vanta-gold-bright: #f9a8d4;
+  --vanta-gold-deep: #db2777;
+  --gold: var(--vanta-gold);
+  --gold-bright: var(--vanta-gold-bright);
+  --gold-glow: 0 8px 24px rgba(244, 114, 182, .12);
+  --gold-glow-strong: 0 12px 30px rgba(244, 114, 182, .16);
+  --gold-border: rgba(244, 114, 182, .3);
+  --gold-border-strong: rgba(244, 114, 182, .5);
+  --gold-bg: rgba(244, 114, 182, .08);
+  --gold-bg-strong: rgba(244, 114, 182, .14);
+  --gradient-gold: linear-gradient(135deg, #f9a8d4 0%, #f472b6 58%, #db2777 100%);
+  --gradient-gold-subtle: linear-gradient(135deg, rgba(249,168,212,.16) 0%, rgba(244,114,182,.06) 50%, transparent 100%);
+  --active: var(--vanta-gold);
+  --active-bright: var(--vanta-gold-bright);
+  --active-soft: rgba(244, 114, 182, .12);
+  --active-softer: rgba(244, 114, 182, .07);
+  --active-border: rgba(244, 114, 182, .45);
+  --active-glow: 0 8px 24px rgba(244, 114, 182, .14);
+  --settings-accent: var(--active);
+  --settings-accent-strong: var(--active-bright);
+  --settings-accent-soft: var(--active-soft);
+  --settings-accent-softer: var(--active-softer);
+  --settings-accent-border: var(--gold-border);
+  --settings-accent-ring: var(--gold-border-strong);
+  --settings-accent-text: #fce7f3;
+  --shadow-gold: 0 8px 28px rgba(244,114,182,.16);
+  --shadow-gold-lg: 0 14px 42px rgba(244,114,182,.2);
+  --vc-gold: var(--active);
+  --vc-gold-hover: var(--active-bright);
+  --vc-gold-deep: var(--vanta-gold-deep);
+  --vc-gold-soft: var(--active-soft);
+  --vc-gold-border: var(--active-border);
+  --vc-focus: var(--active-bright);
+  --vc-chart-line: var(--active);
+  --vc-chart-fill: var(--gold-bg);
+  --live-border-gold: var(--active-border);
+  --live-accent-gold: var(--active-bright);
+  --live-accent-gold-deep: var(--active);
+  --live-glow-gold: 0 0 22px rgba(244,114,182,.2);
+}
+
+/* Platinum Silver — complete account accent palette. */
+html[data-accent="platinum"] {
+  --theme-accent-base-rgb: 203 213 225;
+  --theme-accent-bright-rgb: 226 232 240;
+  --theme-accent-light-rgb: 241 245 249;
+  --theme-accent-dark-rgb: 148 163 184;
+  --theme-accent-deep-rgb: 100 116 139;
+  --theme-accent-soft-rgb: 226 232 240;
+  --theme-accent-warm-rgb: 213 221 231;
+  --theme-accent-classic-rgb: 203 213 225;
+  --theme-accent-highlight-rgb: 248 250 252;
+  --theme-accent-metal-rgb: 203 213 225;
+  --theme-accent-tint-rgb: 49 57 69;
+  --theme-accent-tint-strong-rgb: 69 79 94;
+  --theme-accent-tint-soft-rgb: 37 43 52;
+  --theme-accent-tint-deep-rgb: 26 31 38;
+  --theme-accent-award-rgb: 226 232 240;
+  --theme-accent-award-deep-rgb: 100 116 139;
+  --vanta-gold: #cbd5e1;
+  --vanta-gold-bright: #e2e8f0;
+  --vanta-gold-deep: #64748b;
+  --gold: var(--vanta-gold);
+  --gold-bright: var(--vanta-gold-bright);
+  --gold-glow: 0 8px 24px rgba(203, 213, 225, .12);
+  --gold-glow-strong: 0 12px 30px rgba(203, 213, 225, .16);
+  --gold-border: rgba(203, 213, 225, .3);
+  --gold-border-strong: rgba(203, 213, 225, .5);
+  --gold-bg: rgba(203, 213, 225, .08);
+  --gold-bg-strong: rgba(203, 213, 225, .14);
+  --gradient-gold: linear-gradient(135deg, #e2e8f0 0%, #cbd5e1 58%, #64748b 100%);
+  --gradient-gold-subtle: linear-gradient(135deg, rgba(226,232,240,.16) 0%, rgba(203,213,225,.06) 50%, transparent 100%);
+  --active: var(--vanta-gold);
+  --active-bright: var(--vanta-gold-bright);
+  --active-soft: rgba(203, 213, 225, .12);
+  --active-softer: rgba(203, 213, 225, .07);
+  --active-border: rgba(203, 213, 225, .45);
+  --active-glow: 0 8px 24px rgba(203, 213, 225, .14);
+  --settings-accent: var(--active);
+  --settings-accent-strong: var(--active-bright);
+  --settings-accent-soft: var(--active-soft);
+  --settings-accent-softer: var(--active-softer);
+  --settings-accent-border: var(--gold-border);
+  --settings-accent-ring: var(--gold-border-strong);
+  --settings-accent-text: #f8fafc;
+  --shadow-gold: 0 8px 28px rgba(203,213,225,.16);
+  --shadow-gold-lg: 0 14px 42px rgba(203,213,225,.2);
+  --vc-gold: var(--active);
+  --vc-gold-hover: var(--active-bright);
+  --vc-gold-deep: var(--vanta-gold-deep);
+  --vc-gold-soft: var(--active-soft);
+  --vc-gold-border: var(--active-border);
+  --vc-focus: var(--active-bright);
+  --vc-chart-line: var(--active);
+  --vc-chart-fill: var(--gold-bg);
+  --live-border-gold: var(--active-border);
+  --live-accent-gold: var(--active-bright);
+  --live-accent-gold-deep: var(--active);
+  --live-glow-gold: 0 0 22px rgba(203,213,225,.2);
 }
 
 /* ── Light theme — sophisticated gray.
@@ -5041,7 +5281,7 @@ html.light .vanta-post-polish {
 .vanta-channel-link-small .vanta-link-copy { flex: 1; min-width: 0; }
 .vanta-channel-composer .vanta-channel-link-card { margin-top: 4px; }
 
-/* Shared accent shades: Gold defaults, overridden together by the Violet palette. */
+/* Shared accent shades: Gold defaults, overridden together by the selected palette. */
 :root {
   --theme-accent-base-rgb: 201 162 39;
   --theme-accent-bright-rgb: 223 189 85;
@@ -5283,6 +5523,10 @@ body:has(.chat-screen[data-chat-library-open="true"]) nav[aria-label="Mobile nav
 /* Light-mode legacy composer ink must also follow the active accent. */
 html.light[data-accent="violet"] .vanta-post-polish { --vanta-composer-accent-ink: #5b21b6; }
 html.light[data-accent="sapphire"] .vanta-post-polish { --vanta-composer-accent-ink: #1d4ed8; }
+html.light[data-accent="emerald"] .vanta-post-polish { --vanta-composer-accent-ink: #047857; }
+html.light[data-accent="ruby"] .vanta-post-polish { --vanta-composer-accent-ink: #b91c1c; }
+html.light[data-accent="rose"] .vanta-post-polish { --vanta-composer-accent-ink: #be185d; }
+html.light[data-accent="platinum"] .vanta-post-polish { --vanta-composer-accent-ink: #475569; }
 
 /* Channel reference layout: compact cards and independent selection gutter. */
 .vanta-channel-screen .vanta-channel-post-item { margin-bottom: 6px; }
