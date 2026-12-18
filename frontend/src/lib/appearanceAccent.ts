@@ -1,11 +1,10 @@
-export type Accent = 'gold' | 'violet' | 'sapphire';
+export const ACCENTS = ['gold', 'violet', 'sapphire', 'emerald', 'ruby', 'rose', 'platinum'] as const;
+export type Accent = (typeof ACCENTS)[number];
 
 /** Normalize old account settings and local preferences during rollout. */
 export function normalizeAccent(value: unknown): Accent | undefined {
-  if (value === 'gold') return 'gold';
-  if (value === 'violet' || value === 'monochrome') return 'violet';
-  if (value === 'sapphire') return 'sapphire';
-  return undefined;
+  if (value === 'monochrome') return 'violet';
+  return ACCENTS.find(accent => accent === value);
 }
 
 
@@ -19,7 +18,8 @@ export function applyAccentToRoot(root: Pick<HTMLElement, 'dataset'>, accent: Ac
 // hydrates. AccountSettingsSync remains authoritative after authentication.
 export const appearanceBootstrapScript = `try {
   var saved = localStorage.getItem('vanta_accent');
+  var accents = ${JSON.stringify(ACCENTS)};
   document.documentElement.dataset.accent =
-    saved === 'violet' || saved === 'monochrome' ? 'violet' :
-    saved === 'sapphire' ? 'sapphire' : 'gold';
+    saved === 'monochrome' ? 'violet' :
+    accents.indexOf(saved) >= 0 ? saved : 'gold';
 } catch (_) {}`;

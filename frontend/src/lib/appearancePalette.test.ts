@@ -7,17 +7,24 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import postcss from 'postcss';
 import tailwindcss from 'tailwindcss';
 import tailwindConfig from '../../tailwind.config';
-import { appearanceBootstrapScript, normalizeAccent } from './appearanceAccent';
+import { ACCENTS, appearanceBootstrapScript, normalizeAccent } from './appearanceAccent';
 import VerificationBadge from '../components/ui/VerificationBadge';
 
 const source = join(__dirname, '..');
 const css = readFileSync(join(source, 'app/globals.css'), 'utf8');
 
 describe('account accent coverage', () => {
-  it('defines every shared RGB utility in all three palettes, including classic and tinted surfaces', () => {
-    const values: Record<string, Map<string, string>> = { ':root': new Map(), 'html[data-accent="violet"]': new Map(), 'html[data-accent="sapphire"]': new Map() };
+  const paletteSelector = (accent: string) => accent === 'gold' ? ':root' : `html[data-accent="${accent}"]`;
+  const expectedBase = {
+    gold: '201 162 39', violet: '167 139 250', sapphire: '96 165 250',
+    emerald: '52 211 153', ruby: '248 113 113', rose: '244 114 182', platinum: '203 213 225',
+  };
+  const rgbToHex = (value: string) => '#' + value.split(' ').map(channel => Number(channel).toString(16).padStart(2, '0')).join('');
+
+  it('defines every shared RGB utility in all seven distinct palettes', () => {
+    const values = new Map(ACCENTS.map(accent => [paletteSelector(accent), new Map<string, string>()]));
     postcss.parse(css).walkRules(rule => {
-      const palette = values[rule.selector];
+      const palette = values.get(rule.selector);
       if (palette) rule.walkDecls(/^--theme-accent-.*-rgb$/, decl => { palette.set(decl.prop, decl.value); });
     });
     const colors = tailwindConfig.theme?.extend?.colors as Record<string, Record<string, string>>;
@@ -26,39 +33,50 @@ describe('account accent coverage', () => {
     for (const [name, definition] of Object.entries(utilities)) {
       const token = `--theme-accent-${name}-rgb`;
       expect(definition).toContain(`var(${token})`);
-      const gold = values[':root'].get(token);
-      const violet = values['html[data-accent="violet"]'].get(token);
-      const sapphire = values['html[data-accent="sapphire"]'].get(token);
-      expect(gold, token).toMatch(/^\d+ \d+ \d+$/);
-      expect(violet, token).toMatch(/^\d+ \d+ \d+$/);
-      expect(sapphire, token).toMatch(/^\d+ \d+ \d+$/);
-      expect(violet, token).not.toBe(gold);
-      expect(sapphire, token).not.toBe(gold);
-      expect(sapphire, token).not.toBe(violet);
-      const [goldRed, goldGreen, goldBlue] = gold!.split(' ').map(Number);
-      expect(goldRed, token).toBeGreaterThan(goldGreen);
-      expect(goldGreen, token).toBeGreaterThan(goldBlue);
-      const [red, green, blue] = violet!.split(' ').map(Number);
-      expect(blue, token).toBeGreaterThan(red);
-      expect(red, token).toBeGreaterThan(green);
-      const [sapphireRed, sapphireGreen, sapphireBlue] = sapphire!.split(' ').map(Number);
-      expect(sapphireBlue, token).toBeGreaterThan(sapphireGreen);
-      expect(sapphireGreen, token).toBeGreaterThan(sapphireRed);
+      const shades = ACCENTS.map(accent => {
+        const value = values.get(paletteSelector(accent))?.get(token);
+        expect(value, `${accent} ${token}`).toMatch(/^\d+ \d+ \d+$/);
+        const [r, g, b] = value!.split(' ').map(Number);
+        expect([r, g, b].every(channel => channel >= 0 && channel <= 255)).toBe(true);
+        const hueMatches = {
+          gold: r > g && g > b,
+          violet: b > r && r > g,
+          sapphire: b > g && g > r,
+          emerald: g > b && b > r,
+          ruby: r > g && r > b,
+          rose: r > b && b > g,
+          platinum: b > g && g > r && b - r <= 40,
+        };
+        expect(hueMatches[accent], `${accent} ${token}: ${value}`).toBe(true);
+        return value;
+      });
+      expect(new Set(shades).size, token).toBe(ACCENTS.length);
     }
-    expect(values['html[data-accent="sapphire"]'].get('--theme-accent-base-rgb')).toBe('96 165 250');
+    const page = readFileSync(join(source, 'app/settings/appearance/page.tsx'), 'utf8');
+    for (const accent of ACCENTS) {
+      expect(values.get(paletteSelector(accent))?.get('--theme-accent-base-rgb')).toBe(expectedBase[accent]);
+      expect(page).toContain(`value: '${accent}',`);
+      expect(page).toContain(`swatch: 'bg-[${rgbToHex(expectedBase[accent])}]'`);
+    }
   });
 
-  it('gives Sapphire every legacy accent alias that Violet overrides', () => {
-    const aliases: Record<string, Set<string>> = { violet: new Set(), sapphire: new Set() };
+  it('gives every non-Gold palette the same complete set of legacy aliases', () => {
+    const values = new Map(ACCENTS.filter(accent => accent !== 'gold').map(accent => [paletteSelector(accent), new Map<string, string>()]));
     postcss.parse(css).walkRules(rule => {
-      for (const accent of Object.keys(aliases)) {
-        if (rule.selector === `html[data-accent="${accent}"]`) {
-          rule.walkDecls(/^--/, declaration => { aliases[accent].add(declaration.prop); });
-        }
-      }
+      const aliases = values.get(rule.selector);
+      if (aliases) rule.walkDecls(/^--/, declaration => { aliases.set(declaration.prop, declaration.value); });
     });
-    expect(aliases.violet.size).toBeGreaterThan(40);
-    expect(aliases.sapphire).toEqual(aliases.violet);
+    const violet = values.get(paletteSelector('violet'))!;
+    expect(violet.size).toBeGreaterThan(40);
+    for (const accent of ACCENTS.filter(accent => accent !== 'gold')) {
+      const aliases = values.get(paletteSelector(accent))!;
+      expect(new Set(aliases.keys()), accent).toEqual(new Set(violet.keys()));
+      expect(aliases.get('--vanta-gold')).toBe(rgbToHex(expectedBase[accent]));
+      expect(aliases.get('--active')).toBe('var(--vanta-gold)');
+      expect(aliases.get('--settings-accent')).toBe('var(--active)');
+      expect(aliases.get('--vc-gold')).toBe('var(--active)');
+      expect(aliases.get('--gradient-gold')).toContain(rgbToHex(expectedBase[accent]));
+    }
   });
 
   it('compiles old violet/purple utilities and current accents to the same reversible tokens', async () => {
@@ -79,7 +97,7 @@ describe('account accent coverage', () => {
     expect(declarations.get('.shadow-glow-purple:--tw-shadow')).toContain('--theme-accent-base-rgb');
   });
 
-  it.each(['gold', 'violet', 'sapphire', 'monochrome', 'unknown', null])('restores %s before hydration', (accent) => {
+  it.each([...ACCENTS, 'monochrome', 'unknown', null])('restores %s before hydration', (accent) => {
     const dataset: Record<string, string> = {};
     runInNewContext(appearanceBootstrapScript, {
       localStorage: { getItem: () => accent },

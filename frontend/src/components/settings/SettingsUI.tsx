@@ -3,8 +3,7 @@
 /* ═══════════════════════════════════════════════════════════════
    VANTA Settings UI kit
    A small, consistent set of surfaces for the Settings experience.
-   Accent tokens are driven by the user's Accent setting (Gold, Violet Purple,
-   or Sapphire Blue) via the --settings-accent* variables. Surfaces, radii,
+   Accent tokens are driven by the user's Accent setting via the --settings-accent* variables. Surfaces, radii,
    spacing and type all inherit the existing VANTA design system.
    ═══════════════════════════════════════════════════════════════ */
 
@@ -23,7 +22,7 @@ import { cn } from '@/lib/utils';
 import { localSettingsValue, settingsScrollKey, isSettingsPage } from '@/lib/settingsPersistence';
 import { useLocalizedUiText } from '@/lib/i18n/useLocalizedUiText';
 
-/* Accent — driven by the user's selected Gold, Violet Purple or Sapphire Blue setting.
+/* Accent — driven by the user's selected accent setting.
    The `--settings-accent*` tokens are re-mapped at the <html> root by the
    data-accent attribute (see globals.css). */
 export const ACCENT = {
