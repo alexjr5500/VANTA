@@ -2,16 +2,14 @@ import { Request, Response } from "express";
 import { AuthRequest } from "../middleware/auth.middleware";
 import { prisma } from "../prisma";
 import { communityService } from "../services";
-import { requireAppOrigin } from "../utils/app-origin";
+import { publicShareLink } from "../utils/public-share-link";
 import { BADGE_USER_SELECT, enrichPublicUser } from "../services/public-verification";
 
 // Generate the QR locally with VANTA's installed QR library. The origin is
 // configured on the server, never taken from the request's Host or URL input.
 async function publicCommunityShare(id: string, requested: boolean) {
   if (!requested) return {};
-  const shareUrl = new URL(`/communities/${encodeURIComponent(id)}`, requireAppOrigin()).href;
-  const qrCode = await require("qrcode").toDataURL(shareUrl, { width: 320, margin: 4, errorCorrectionLevel: "M" });
-  return { shareUrl, qrCode };
+  return publicShareLink("communities", id);
 }
 
 

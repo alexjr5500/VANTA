@@ -598,7 +598,7 @@ describe('existing profile tab regressions', () => {
     (prisma.post.findMany as jest.Mock).mockResolvedValue([]);
     await userService.getUserPosts('user1');
     expect(prisma.post.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      include: expect.objectContaining({ likes: false, saves: false }),
+      include: expect.objectContaining({ likes: false, saves: false, reposts: false }),
     }));
   });
   it('excludes moderated posts from liked content', async () => {
@@ -607,6 +607,13 @@ describe('existing profile tab regressions', () => {
     expect(prisma.postLike.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { userId: 'user1', post: { moderationRemovedAt: null } },
     }));
+  });
+  it('serializes the actual repost count and the viewer’s repost state separately from shares', async () => {
+    (prisma.post.findMany as jest.Mock).mockResolvedValue([{ id: 'p1', authorId: 'user1', content: 'Post', author: { id: 'user1' }, likes: [], saves: [], reposts: [{ id: 'repost1' }], shareCount: 6, _count: { reposts: 2 } }]);
+    (prisma.uploadedFile.findMany as jest.Mock).mockResolvedValue([]);
+    const result = await userService.getUserPosts('user1', 'user1');
+    expect(result.items[0]).toMatchObject({ reposts: 2, isReposted: true, shares: 6 });
+    expect(prisma.post.findMany).toHaveBeenCalledWith(expect.objectContaining({ include: expect.objectContaining({ reposts: { where: { userId: 'user1' }, select: { id: true } } }) }));
   });
   it('preserves existing uploaded files in profile posts', async () => {
     (prisma.post.findMany as jest.Mock).mockResolvedValue([{ id: 'p1', authorId: 'user1', content: 'Photo', author: { id: 'user1' }, likes: [], saves: [] }]);

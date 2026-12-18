@@ -13,6 +13,7 @@ import type { MentionUser } from '@/components/social/MentionSuggestions';
 import MediaUploader, { MediaFile, MediaUploaderHandle } from './MediaUploader';
 import CharacterCounter from './CharacterCounter';
 import DraftManager, { savePostDraft } from './DraftManager';
+import VantaPopup from '@/components/ui/VantaPopup';
 import { apiPost, invalidateCache } from '@/lib/apiClient';
 import { useRouter } from 'next/navigation';
 import { enqueuePost } from '@/lib/uploads/postStore';
@@ -53,6 +54,8 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   const [location, setLocation] = useState('');
   const [editingMedia, setEditingMedia] = useState(false);
   const [showDrafts, setShowDrafts] = useState(false);
+  const [closeDraftOpen, setCloseDraftOpen] = useState(false);
+  const [closeDraftError, setCloseDraftError] = useState('');
   const [draftNotice, setDraftNotice] = useState('');
   const [uploadSession, setUploadSession] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -105,7 +108,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
 
   // Initialize once on open; prefill changes must not restart keyboard focus.
   useEffect(() => {
-    if (!open) { setShowGallery(false); setEditingMedia(false); return; }
+    if (!open) { setShowGallery(false); setEditingMedia(false); setCloseDraftOpen(false); return; }
     setIntent(initialIntent);
     if (initialIntent === 'photo' || initialIntent === 'video') setShowGallery(true);
   }, [open, initialIntent]);
@@ -127,14 +130,9 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     }
   }, [showEmojiPicker]);
 
-  const handleClose = useCallback(() => {
-    if (isSubmitting || editingMedia) return;
-    if (hasContent) {
-      const confirmed = window.confirm('Save this post as a draft before closing?');
-      if (confirmed) {
-        if (user?.id) savePostDraft(user.id, content, media.map((m) => ({ type: m.type, url: m.url, name: m.name })), visibility, replyAudience);
-      }
-    }
+  const finishClose = useCallback(() => {
+    setCloseDraftOpen(false);
+    setCloseDraftError('');
     setContent('');
     setMedia([]);
     setTaggedPeople([]);
@@ -149,14 +147,30 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
     setError(null);
     onClose();
     closeAll();
-  }, [content, media, visibility, replyAudience, hasContent, isSubmitting, editingMedia, onClose, closeAll, user?.id]);
+  }, [onClose, closeAll]);
+
+  const handleClose = useCallback(() => {
+    if (isSubmitting || editingMedia || closeDraftOpen) return;
+    if (hasContent) {
+      textareaRef.current?.blur();
+      setCloseDraftError('');
+      setCloseDraftOpen(true);
+    } else finishClose();
+  }, [hasContent, isSubmitting, editingMedia, closeDraftOpen, finishClose]);
+
+  const saveAndClose = () => {
+    if (!user?.id) { setCloseDraftError('Sign in to save this draft.'); return; }
+    const draft = savePostDraft(user.id, [content, quoteUrl].filter(Boolean).join('\n\n'), media.map(m => ({ type: m.type, url: m.url, name: m.name })), visibility, replyAudience);
+    if (!draft) { setCloseDraftError('Could not save the draft. Your post is still open.'); return; }
+    finishClose();
+  };
 
   // Handle Escape with the latest draft and modal state. While a keyboard
   // still overlaps the viewport, dismiss it before dismissing the editor.
   useEffect(() => {
     if (!open || editingMedia) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (document.querySelector('[data-vanta-popup]') || event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
       if (showReplyAudience) setShowReplyAudience(false);
       else if (showGallery) setShowGallery(false);
       else if (showEmojiPicker) setShowEmojiPicker(false);
@@ -165,7 +179,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
       event.preventDefault();
     };
     const handleNativeBack = (event: Event) => {
-      if (!event.defaultPrevented && !showReplyAudience && !showGallery && !showEmojiPicker && !showDrafts && dismissComposerKeyboard()) event.preventDefault();
+      if (!document.querySelector('[data-vanta-popup]') && !event.defaultPrevented && !showReplyAudience && !showGallery && !showEmojiPicker && !showDrafts && dismissComposerKeyboard()) event.preventDefault();
     };
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('vanta-native-back', handleNativeBack, true);
@@ -649,6 +663,15 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                 {!isStory && <CharacterCounter id={counterId} className="ml-auto shrink-0 whitespace-nowrap" current={content.length} max={MAX_CHARS} />}
               </div>
             </footer>
+            {closeDraftOpen && <VantaPopup title="Save this post as a draft?" onClose={() => setCloseDraftOpen(false)}>
+              <p className="mb-4 text-sm leading-relaxed text-[var(--text-secondary)]">Save your text for later, discard this post, or cancel to keep editing.{media.length > 0 && ' Attachments will need to be selected again when you reopen the draft.'}</p>
+              {closeDraftError && <p role="alert" className="mb-3 text-sm text-red-400">{closeDraftError}</p>}
+              <div className="space-y-2">
+                <button type="button" onClick={saveAndClose} className="min-h-12 w-full rounded-xl bg-[var(--active)] text-sm font-semibold text-[var(--active-foreground)]">Save draft</button>
+                <button type="button" onClick={finishClose} className="min-h-12 w-full rounded-xl border border-red-500/30 text-sm font-semibold text-red-400">Discard</button>
+                <button type="button" onClick={() => setCloseDraftOpen(false)} className="min-h-12 w-full rounded-xl border border-[var(--border)] text-sm font-semibold">Cancel</button>
+              </div>
+            </VantaPopup>}
             {!isStory && showReplyAudience && (
               <ReplyAudienceSheet
                 audience={replyAudience}

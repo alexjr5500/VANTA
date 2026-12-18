@@ -3,6 +3,7 @@
 
 import { blockSuspendedAction } from '@/lib/suspensionActions';
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
+import ShareLinkPopup from '@/components/ui/ShareLinkPopup';
 import { savePostCollection } from '@/lib/messageShare';
 import ChannelPostEngagement from '@/components/messages/ChannelPostEngagement';
 import ChannelSelectionBar from '@/components/messages/ChannelSelectionBar';
@@ -11,6 +12,7 @@ import SavedChatLibrary from '@/components/messages/SavedChatLibrary';
 import ChatReactionPicker from '@/components/messages/ChatReactionPicker';
 import { ChannelIdentity, ChannelAction, ChannelMediaPreview } from '@/components/messages/ChannelPresentation';
 import { ChannelManagementHub, ChannelSubscribers, type ChannelManagementTab } from '@/components/messages/ChannelManagement';
+import SubscriberSearch from '@/components/messages/SubscriberSearch';
 import ChannelMediaGallery, { type ChannelAlbumItem } from '@/components/messages/ChannelMediaGallery';
 import ChatMediaTile from '@/components/messages/ChatMediaTile';
 
@@ -74,51 +76,14 @@ import PrivateCommunityInvites from '@/components/messages/PrivateCommunityInvit
 
 /** Public-only sharing: the API validates current visibility before returning a
  * canonical link and QR. This component never constructs private invite URLs. */
-function PublicCommunityShare({ entityId }: { entityId: string }) {
+function PublicCommunityShare({ entityId, name }: { entityId: string; name: string }) {
   const { token } = useAuth();
-  const toast = useToast();
-  const [expanded, setExpanded] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [share, setShare] = useState<{ shareUrl: string; qrCode: string } | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    if (!expanded || !token) return;
-    let current = true;
-    setLoading(true);
-    setShare(null);
-    setFailed(false);
-    apiGet<{ shareUrl: string; qrCode: string }>(`/api/communities/discover/${encodeURIComponent(entityId)}?includeQr=1`, token, { skipCache: true })
-      .then(result => {
-        if (!current) return;
-        if (!result?.shareUrl || !result?.qrCode?.startsWith('data:image/png;base64,')) throw new Error('Sharing unavailable');
-        setShare(result);
-      })
-      .catch(() => { if (current) setFailed(true); })
-      .finally(() => { if (current) setLoading(false); });
-    return () => { current = false; };
-  }, [expanded, entityId, token, attempt]);
-
-  const copyLink = async () => {
-    if (!share) return;
-    try {
-      await navigator.clipboard.writeText(share.shareUrl);
-      toast.success('Link copied');
-    } catch {
-      toast.error('Could not copy link', 'You can select and copy the link below.');
-    }
-  };
-
+  const [open, setOpen] = useState(false);
   return <div className="border-t border-white/[0.07]">
-    <button type="button" onClick={() => { setExpanded(value => !value); setShare(null); setFailed(false); }} aria-expanded={expanded} className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-sm text-white/85 hover:bg-white/[0.05]">
-      <QrCode size={18} className="shrink-0 text-theme-accent-classic"/><span className="flex-1">Public invite link &amp; QR code</span><ChevronRight size={16} className={cn('text-white/35 transition-transform', expanded && 'rotate-90')}/>
+    <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-sm text-white/85 hover:bg-white/[0.05]">
+      <QrCode size={18} className="shrink-0 text-theme-accent-classic"/><span className="flex-1">Public invite link &amp; QR code</span><ChevronRight size={16} className="text-white/35"/>
     </button>
-    {expanded && <div className="space-y-3 px-4 pb-4 text-center">
-      {loading && <p role="status" className="flex items-center justify-center gap-2 py-4 text-xs text-white/50"><Loader2 size={14} className="animate-spin"/>Generating share link</p>}
-      {failed && <div role="alert" className="py-2 text-xs text-white/55">Sharing is unavailable. The community may no longer be public.<button type="button" onClick={() => setAttempt(value => value + 1)} className="mt-2 block w-full text-theme-accent-light">Try again</button></div>}
-      {!loading && share && <><img src={share.qrCode} alt="Scan to open this public VANTA community" width={192} height={192} className="mx-auto rounded-lg bg-white"/><p className="text-xs text-white/50">People must sign in and choose Join. This link does not bypass membership or privacy settings.</p><p className="select-all break-all text-xs text-theme-accent-light">{share.shareUrl}</p><button type="button" onClick={() => void copyLink()} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-theme-accent-classic text-sm font-semibold text-black"><Copy size={15}/>Copy invite link</button></>}
-    </div>}
+    {open && token && <ShareLinkPopup title="Share public invite" name={name} endpoint={`/api/communities/discover/${encodeURIComponent(entityId)}?includeQr=1`} token={token} description="People must sign in and choose Join. This link does not bypass membership or privacy settings." onClose={() => setOpen(false)}/>}
   </div>;
 }
 
@@ -764,6 +729,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   const [editVisibility, setEditVisibility] = useState<'PUBLIC' | 'PRIVATE'>('PUBLIC');
   const [editHandle, setEditHandle] = useState('');
   const [managedEntity, setManagedEntity] = useState<any>(null);
+  const [channelSubscriberDetailOpen, setChannelSubscriberDetailOpen] = useState(false);
   const [managementSearch, setManagementSearch] = useState('');
   const [managementResults, setManagementResults] = useState<any[]>([]);
   const managementSearchRequestRef = useRef(0);
@@ -1851,7 +1817,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   // navigating the underlying WebView history while it remains on screen.
   useEffect(() => {
     const onNativeBack = (event: Event) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || document.querySelector('[data-vanta-popup]')) return;
       const handled = (close: () => void) => { event.preventDefault(); close(); };
       if (sharePanelIds.length) return handled(() => { if (!sharePanelBusy) setSharePanelIds([]); });
       if (savedChatOpen) return handled(() => setSavedChatOpen(false));
@@ -4674,7 +4640,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
               {managedEntity?.visibility && <p className="mt-2 flex items-center gap-1.5 text-xs text-white/50">{managedEntity.visibility === 'PRIVATE' ? <Lock size={13}/> : <Globe2 size={13}/>} {managedEntity.visibility === 'PRIVATE' ? 'Private' : 'Public'} {activeConv.type}</p>}
           </div>
           <div className="vanta-community-card overflow-hidden">
-            {managedEntity?.visibility === 'PUBLIC' && managedEntity?.id && <PublicCommunityShare key={managedEntity.id} entityId={managedEntity.id}/>}
+            {managedEntity?.visibility === 'PUBLIC' && managedEntity?.id && <PublicCommunityShare key={managedEntity.id} entityId={managedEntity.id} name={managedEntity.name || activeConv.name}/>}
             {managedEntity?.visibility === 'PRIVATE' && managedEntity?.id && isManagedOwner && <PrivateCommunityInvites key={managedEntity.id} kind={activeConv.type === 'channel' ? 'channel' : 'group'} entityId={managedEntity.id}/>}
             {activeConv.type === 'group' && !profilePeople.length && <button type="button" onClick={() => { setMemberBrowserQuery(''); setMemberBrowserLimit(50); setMemberBrowserOpen(true); }} className="flex min-h-12 w-full items-center gap-3 border-t border-white/[0.07] px-4 text-left text-sm text-white/85 hover:bg-white/[0.05]"><Users size={18} className="text-theme-accent-classic"/><span className="flex-1">{activeConv.type === 'group' ? 'Members' : 'Administrators'}</span><span className="text-xs text-white/50">{activeConv.type === 'group' ? profileMemberCount : managedEntity ? profilePeople.length : ''}</span><ChevronRight size={16} className="text-white/35"/></button>}
             {canManageEntityMembers && <button type="button" onClick={() => void openEntityEditor('people')} className="flex min-h-12 w-full items-center gap-3 border-t border-white/[0.07] px-4 text-left text-sm text-white/85 hover:bg-white/[0.05]"><UserPlus size={18} className="text-theme-accent-classic"/><span className="flex-1">{activeConv.type === 'group' ? 'Manage members' : 'Manage subscribers'}</span><ChevronRight size={16} className="text-white/35"/></button>}
@@ -4766,15 +4732,15 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
 
             </div>
             <div hidden={entitySettingsTab !== 'people' || !canManageEntityMembers}>
-            {activeConv.type === 'channel' && entitySettingsTab === 'people' && canManageEntityMembers && <ChannelSubscribers key={editEntityId} members={managedEntity?.members || []} ownerId={managedEntity?.ownerId} currentUserId={user?.id} count={managedEntity?._count?.members ?? activeConv.memberCount} busy={Boolean(managementBusy)} canChangeRole={isManagedOwner} canRemove={canRemoveEntityMembers} onRole={(member,role)=>void changeManagedRole(member,role)} onRemove={removeManagedMember}/>}
-            <section className="vanta-community-card mt-3 p-2"><div className="flex items-center justify-between border-b border-white/[0.06] px-4 pb-3 pt-3"><div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.16em] text-white/30">{activeConv.type === 'channel' ? <Globe2 size={13} className="text-theme-accent-classic"/> : <Users size={13} className="text-theme-accent-classic"/>}{activeConv.type === 'channel' ? 'Add subscribers' : 'Members'}</div><span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white/[0.06] px-1.5 text-[10px] tabular-nums text-white/50">{managedEntity?._count?.members ?? managedEntity?.members?.length ?? 0}</span></div>
+            {activeConv.type === 'channel' && entitySettingsTab === 'people' && canManageEntityMembers && <ChannelSubscribers key={editEntityId} members={managedEntity?.members || []} ownerId={managedEntity?.ownerId} currentUserId={user?.id} count={managedEntity?._count?.members ?? activeConv.memberCount} busy={Boolean(managementBusy)} canChangeRole={isManagedOwner} canRemove={canRemoveEntityMembers} onRole={(member,role)=>void changeManagedRole(member,role)} onRemove={removeManagedMember} onDetailChange={setChannelSubscriberDetailOpen}/>}
+            {(activeConv.type !== 'channel' || !channelSubscriberDetailOpen) && <section className="vanta-community-card mt-3 p-2"><div className="flex items-center justify-between border-b border-white/[0.06] px-4 pb-3 pt-3"><div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.16em] text-white/30">{activeConv.type === 'channel' ? <Globe2 size={13} className="text-theme-accent-classic"/> : <Users size={13} className="text-theme-accent-classic"/>}{activeConv.type === 'channel' ? 'Add subscribers' : 'Members'}</div><span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white/[0.06] px-1.5 text-[10px] tabular-nums text-white/50">{managedEntity?._count?.members ?? managedEntity?.members?.length ?? 0}</span></div>
               {activeConv.type === 'group' && <div className="flex gap-2 px-3 py-3" aria-label="Filter people">
                 {(['all', 'admins'] as const).map(filter => <button key={filter} type="button" aria-pressed={managementMemberFilter === filter} onClick={() => setManagementMemberFilter(filter)} className={cn('min-h-10 rounded-lg px-4 text-xs font-medium', managementMemberFilter === filter ? 'bg-theme-accent-classic/15 text-theme-accent-light' : 'bg-white/[0.04] text-white/60')}>{filter === 'all' ? 'Everyone' : 'Administrators'}</button>)}
               </div>}
-              {canManageEntityMembers && <><div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#101012] px-3 py-2.5"><Search size={14} className="text-white/30"/><input value={managementSearch} onChange={event => void searchManagementUsers(event.target.value)} placeholder="Search people to add" className="min-w-0 flex-1 bg-transparent text-xs text-white outline-none placeholder:text-white/25"/>{managementBusy === 'members' && <Loader2 size={13} className="animate-spin text-theme-accent-classic"/>}</div>
+              {canManageEntityMembers && <><SubscriberSearch label="Search people to add" placeholder="Search people to add" value={managementSearch} onChange={value => void searchManagementUsers(value)} busy={managementBusy === 'members'}/>
               {managementResults.length > 0 && <div className="border-y border-white/[0.06] bg-[#101012]">{managementResults.slice(0, 8).map(person => <button key={person.id} onClick={() => void addManagedMember(person)} className="flex w-full items-center gap-3 border-b border-white/[0.05] px-3 py-2.5 text-left last:border-0"><Avatar src={person.avatar} alt={person.username || person.fullName} size="sm"/><div className="min-w-0 flex-1"><p className="truncate text-xs text-white">{person.fullName || person.username}</p><p className="truncate text-[10px] text-white/35">@{person.username}</p></div><span className="inline-flex items-center gap-1 rounded-full bg-theme-accent-classic/10 px-2 py-0.5 text-[10px] text-theme-accent-light"><UserPlus size={12}/>Add</span></button>)}</div>}
               </>}{activeConv.type === 'group' && <div className="mt-3 divide-y divide-white/[0.06]">{(managedEntity?.members || []).filter((member: any) => managementMemberFilter === 'all' || member.userId === managedEntity?.ownerId || ['OWNER', 'ADMIN', 'MODERATOR'].includes(member.role)).map((member: any) => { const owner = member.userId === managedEntity?.ownerId; const elevated = owner || ['ADMIN', 'MODERATOR'].includes(member.role); return <div key={member.userId} className="flex min-h-12 items-center gap-3 px-3 py-2"><Avatar src={member.user?.avatar} alt={member.user?.username || 'Member'} size="sm"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-[#f5f5f5]">{member.user?.fullName || member.user?.username}</p><div className="mt-0.5 flex items-center gap-1.5"><span className="truncate text-[10px] text-white/35">@{member.user?.username}</span>{elevated && <span className="inline-flex items-center gap-1 rounded-full bg-theme-accent-classic/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-theme-accent-classic">{owner ? <Crown size={9}/> : <Shield size={9}/>} {owner ? 'Owner' : member.role === 'MODERATOR' ? 'Moderator' : 'Admin'}</span>}</div></div>{!owner && member.userId !== user?.id && <div className="flex items-center gap-1.5">{isManagedOwner && <button disabled={managementBusy === member.userId} onClick={() => void changeManagedRole(member, elevated ? 'MEMBER' : 'ADMIN')} className="btn-ghost h-8 px-2.5 text-[11px] text-theme-accent-classic hover:text-theme-accent-light" aria-label={elevated ? 'Remove administrator rights' : 'Promote to administrator'}>{managementBusy === member.userId ? <Loader2 size={13} className="animate-spin"/> : elevated ? 'Demote' : 'Promote'}</button>}{canRemoveEntityMembers && (!elevated || isManagedOwner) && <button onClick={() => removeManagedMember(member)} className="btn-ghost h-8 px-2.5 text-[11px] text-red-300 hover:text-red-200" aria-label="Remove member"><UserMinus size={13}/>Remove</button>}</div>}</div>})}</div>}
-            </section>
+            </section>}
 
             </div>
             <div hidden={entitySettingsTab !== 'ownership' || !isManagedOwner}>

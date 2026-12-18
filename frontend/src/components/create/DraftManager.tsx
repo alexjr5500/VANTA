@@ -34,11 +34,12 @@ function loadDrafts(ownerId: string): Draft[] {
 }
 
 function saveDrafts(ownerId: string, drafts: Draft[]) {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined') return false;
   try {
     localStorage.setItem(DEVICE_ACCOUNT_PREVIEW ? postDraftStorageKey(ownerId) : STORAGE_KEY, JSON.stringify(drafts));
+    return true;
   } catch {
-    // Storage full or unavailable
+    return false;
   }
 }
 
@@ -192,8 +193,7 @@ export function savePostDraft(ownerId: string, content: string, media: { type: '
     replyAudience,
   };
   drafts.unshift(newDraft);
-  saveDrafts(ownerId, drafts);
-  return newDraft;
+  return saveDrafts(ownerId, drafts) ? newDraft : null;
 }
 
 // Helper to delete a draft by id

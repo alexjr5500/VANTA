@@ -5583,3 +5583,28 @@ html.light[data-accent="platinum"] .vanta-post-polish { --vanta-composer-accent-
 .vanta-channel-screen .vanta-channel-active-tab { color: var(--active); border-color: var(--active); }
 .vanta-channel-screen .vanta-channel-post-item .vanta-chat-date { color: var(--channel-muted); }
 .vanta-channel-screen .vanta-channel-composer :is([class~="text-theme-accent-light"],[class~="text-theme-accent-classic"],[class~="text-theme-accent-bright"]) { color: var(--active); }
+
+/* Use one focus treatment around the entire subscriber search control, not
+   the inner input's legacy underline/outline. Keep keyboard focus visible. */
+.vanta-entity-settings .vanta-subscriber-search {
+  background: var(--surface) !important;
+  border-color: var(--border) !important;
+  color: var(--text-secondary);
+}
+.vanta-entity-settings .vanta-subscriber-search:focus-within {
+  border-color: var(--active) !important;
+  box-shadow: 0 0 0 2px var(--active-soft);
+}
+.vanta-entity-settings .vanta-subscriber-search input[type="search"] {
+  min-height: 44px;
+  background: transparent !important;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  padding: 0;
+  color: var(--text-primary);
+  font-size: 16px;
+}
+.vanta-entity-settings .vanta-subscriber-search input[type="search"]::placeholder { color: var(--text-secondary); }
+.vanta-entity-settings .vanta-subscriber-search input::-webkit-search-cancel-button { display: none; }
