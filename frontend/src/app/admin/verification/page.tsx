@@ -250,7 +250,7 @@ export default function AdminVerificationPage() {
         )}
 
         {/* Tabs */}
-        <div className="flex flex-wrap gap-1 mb-6 p-1 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
+        <div className="vc-toolbar mb-6 border-b border-console-border pb-2">
           {tabs.map(tab => (
             <button
               key={tab.id}
@@ -276,7 +276,7 @@ export default function AdminVerificationPage() {
             aria-label="Search by username or email" placeholder="Search by username or email..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-white/5 border border-white/10 rounded-2xl pl-9 pr-4 py-2.5 text-sm text-white outline-none transition-colors"
+            className="vc-input w-full !pl-9"
           />
         </div>}
 
@@ -648,7 +648,7 @@ function PlanManager({
         ))}
         {plans.length === 0 && <div className="col-span-full py-10 text-center text-gray-500 text-sm">No subscription plans configured yet.</div>}
       </div>
-      <div ref={formRef} className="glass scroll-mt-24 rounded-2xl border border-white/[0.06] p-4">
+      <div ref={formRef} className="vc-panel scroll-mt-24 p-4">
         <h3 className="text-sm font-bold text-white mb-3">{editingId ? 'Edit Plan' : 'Create Plan'}</h3>
         <fieldset disabled={busy} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input label="Plan name" value={name} onChange={setName} placeholder="e.g. Blue Verified — 1 Month" />
@@ -657,7 +657,7 @@ function PlanManager({
             <LabeledInput label="Price (USD)" type="number" value={price} onChange={setPrice} />
             <div>
               <label htmlFor="plan-badge" className="text-[10px] uppercase tracking-wider text-gray-500">Badge</label>
-              <select id="plan-badge" value={badgeType} onChange={e => setBadgeType(e.target.value)} className="w-full glass rounded-xl px-2 py-2 text-sm text-white border border-white/[0.06] outline-none focus-visible:ring-2 focus-visible:ring-white/30">
+              <select id="plan-badge" value={badgeType} onChange={e => setBadgeType(e.target.value)} className="vc-select w-full">
                 <option value="">Select badge</option><option value="BLUE">BLUE</option><option value="GOLD">GOLD</option>
               </select>
             </div>
