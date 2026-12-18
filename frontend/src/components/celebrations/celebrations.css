@@ -4,10 +4,10 @@
 [data-celebration-art="ramadan"] { --festive-ink: #fae7b5; --festive-bg: #20354b; --festive-halo: #bfa66a; }
 [data-celebration-art="eid"] { --festive-ink: #efffc9; --festive-bg: #254139; --festive-halo: #96ba79; }
 [data-celebration-art="lunar-new-year"] { --festive-ink: #ffdf9b; --festive-bg: #7b242b; --festive-halo: #df805f; }
-[data-celebration-art="halloween"] { --festive-ink: #ffd6a4; --festive-bg: #42264f; --festive-halo: #de9759; }
+[data-celebration-art="halloween"] { --festive-ink: #ffd6a4; --festive-bg: #492b1c; --festive-halo: #de9759; }
 [data-celebration-art="valentines"] { --festive-ink: #ffd5e4; --festive-bg: #562b47; --festive-halo: #d979a3; }
 [data-celebration-art="diwali"] { --festive-ink: #ffe1a3; --festive-bg: #5c3023; --festive-halo: #e8a751; }
-[data-celebration-art="new-year"] { --festive-ink: #e4dbff; --festive-bg: #342b58; --festive-halo: #aa93e1; }
+[data-celebration-art="new-year"] { --festive-ink: #deefff; --festive-bg: #233b56; --festive-halo: #84a9cf; }
 [data-celebration-art="easter"] { --festive-ink: #e3f6d7; --festive-bg: #314639; --festive-halo: #a2cb94; }
 
 .vanta-celebration-art, .vanta-festive-logo { position: relative; display: inline-grid; place-items: center; flex: none; isolation: isolate; pointer-events: none; }
