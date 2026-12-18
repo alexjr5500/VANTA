@@ -1115,7 +1115,7 @@ function UsersContent() {
           <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-console-gold">
             VANTA / Management
           </p>
-          <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-console-text">Users</h1>
+          <h1 className="vc-page-heading text-console-text mt-1">Users</h1>
           <p className="mt-1 max-w-2xl text-sm text-console-text-2">
             Manage users, verification badges, account restrictions, and appeals.
           </p>
@@ -1255,7 +1255,7 @@ function UsersContent() {
           <>
             {/* Desktop table */}
             <div className="hidden overflow-x-auto md:block">
-              <table className="w-full text-left text-xs">
+              <table className="vc-table w-full text-left">
                 <thead>
                   <tr className="border-b border-console-border text-[10px] uppercase tracking-wider text-console-text-3">
                     <th scope="col" className="px-3 py-2.5 font-semibold">User</th>
