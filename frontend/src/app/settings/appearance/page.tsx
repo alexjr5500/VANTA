@@ -1,6 +1,7 @@
 'use client';
 
 
+import CelebrationPreferences from '@/components/celebrations/CelebrationPreferences';
 import { blockSuspendedAction } from '@/lib/suspensionActions';
 /* Appearance Settings — accent color and display density.
    Each control is applied live to the whole app via ThemeContext and
@@ -149,6 +150,8 @@ export default function AppearanceSettingsPage() {
           onChange={toggleReducedMotion}
         />
       </SettingsGroup>
+
+      <CelebrationPreferences />
 
       <SettingsGroup icon={SlidersHorizontal} title="Localization" description="Language and regional settings">
         <SettingsLink href="/settings/language" icon={SlidersHorizontal} title="Language & Region" description="Display language and regional preferences" />

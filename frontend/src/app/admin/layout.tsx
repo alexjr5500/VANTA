@@ -79,6 +79,7 @@ const navSections: NavSection[] = [
       { href: '/admin/live', label: 'Live Streams', icon: Radio, roles: ADMIN_ROLES },
       { href: '/admin/communities', label: 'Communities', icon: Building2, roles: ADMIN_ROLES },
       { href: '/admin/notifications', label: 'Notifications', icon: Bell, roles: ADMIN_ROLES },
+      { href: '/admin/celebrations', label: 'Seasons & Celebrations', icon: Gift, roles: ADMIN_ROLES },
     ],
   },
   {

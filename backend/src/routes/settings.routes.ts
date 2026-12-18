@@ -1,3 +1,4 @@
+import { getActiveCelebrations } from '../controllers/celebrations.controller';
 import { Router } from 'express';
 import {
   getPrivacySettings,
@@ -29,6 +30,7 @@ router.use(authenticateJWT);
 router.use(accountAccessRoutes);
 router.use(delegationRoutes);
 
+router.get('/celebrations/active', getActiveCelebrations);
 router.get('/privacy', getPrivacySettings);
 router.put('/privacy', updatePrivacySettings);
 

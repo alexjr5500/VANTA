@@ -1,0 +1,195 @@
+// Actual Next.js production UI with a disposable Chromium profile and local
+// synthetic API. Never use production accounts, credentials or external traffic.
+import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
+import { mkdtemp, readFile, rm, mkdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+const origin = 'http://127.0.0.1:3000';
+const user = { id:'celebration-qa-admin', username:'celebration_qa', email:'celebrations@example.invalid', status:'ACTIVE', ageEligibility:'adult', role:'ADMIN' };
+let config = { revision:0, enabled:false, celebrations:[] };
+let writes = 0, activeReads = 0, conflict = false;
+const requests = [];
+const api = createServer(async (req,res) => {
+  res.setHeader('Access-Control-Allow-Origin',origin);
+  res.setHeader('Access-Control-Allow-Methods','GET, PUT, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers',req.headers['access-control-request-headers'] || 'Authorization, Content-Type');
+  res.setHeader('Access-Control-Allow-Credentials','true');
+  res.setHeader('Content-Type','application/json'); res.setHeader('Cache-Control','no-store');
+  if(req.method === 'OPTIONS') { res.writeHead(204);res.end();return; }
+  const path = new URL(req.url,'http://127.0.0.1:5000').pathname;
+  requests.push(req.method+' '+path);
+  const send = (status,data) => { res.writeHead(status);res.end(JSON.stringify(data)); };
+  if(path === '/api/auth/me') return send(200,{user});
+  if(path === '/api/settings/privacy') return send(200,{accent:'gold',density:'comfortable',language:'en'});
+  if(path === '/api/admin/celebrations') {
+    if(req.method === 'GET') return send(200,config);
+    if(req.method === 'PUT') {
+      let raw=''; for await(const chunk of req){raw+=chunk;if(raw.length>100000)return send(413,{error:'Too large'});}
+      const body=JSON.parse(raw);
+      if(conflict || body.revision !== config.revision) { conflict=false; return send(409,{error:'Celebrations changed. Reload the current configuration before editing again.'}); }
+      config={...body,revision:body.revision+1};writes++;
+      return send(200,config);
+    }
+  }
+  if(path === '/api/settings/celebrations/active') {
+    activeReads++;
+    const now = new Date();
+    return send(200,{serverNow:now.toISOString(),celebrations:config.enabled?config.celebrations.filter(e=>e.enabled&&Date.parse(e.startsAt)<=now&&Date.parse(e.endsAt)>now).map(({id,kind,title,greeting,endsAt})=>({id,kind,title,greeting,endsAt})):[]});
+  }
+  if(path.includes('unread'))return send(200,{count:0,unreadCount:0});
+  if(/^\/api\/(feed|profiles|reels|live|communities|stories|notifications)/.test(path))return send(200,{data:[],count:0});
+  return send(404,{error:'Not part of synthetic fixture'});
+});
+const profile = await mkdtemp(join(tmpdir(), 'vanta-celebrations-'));
+let app, browser, ws;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function until(check, label, timeout = 45000) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) { try { const value = await check(); if (value) return value; } catch {} await sleep(250); }
+  throw new Error('Timed out: ' + label);
+}
+try {
+  await new Promise((resolve, reject) => { api.once('error', reject); api.listen(5000, '127.0.0.1', resolve); });
+  app = spawn('npm', ['--prefix', 'frontend', 'run', 'start', '--', '--hostname', '127.0.0.1', '--port', '3000'], { stdio: 'ignore', detached: true });
+  await until(async () => (await fetch(origin + '/admin/celebrations')).ok, 'Next.js startup');
+  browser = spawn(process.env.CHROME_BIN || 'google-chrome', [
+    '--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-networking', '--no-first-run',
+    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1',
+    '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank',
+  ], { stdio: 'ignore' });
+  const port = await until(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0], 'Chrome debugging');
+  const tab = await until(async () => (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(p => p.type === 'page'), 'Chrome page');
+  ws = new WebSocket(tab.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { ws.addEventListener('open', resolve, { once: true }); ws.addEventListener('error', reject, { once: true }); });
+  let id = 0;
+  function cdp(method, params = {}) {
+    const requestId = ++id;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { ws.removeEventListener('message', onMessage); reject(new Error('Browser command timed out: ' + method)); }, 30000);
+      function onMessage(event) {
+        const msg = JSON.parse(event.data);
+        if (msg.id !== requestId) return;
+        clearTimeout(timer); ws.removeEventListener('message', onMessage);
+        if (msg.error) reject(new Error('Browser command failed: ' + method));
+        else resolve(msg.result);
+      }
+      ws.addEventListener('message', onMessage);
+      ws.send(JSON.stringify({ id: requestId, method, params }));
+    });
+  }
+  async function evaluate(expression) {
+    const value = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (value.exceptionDetails) throw new Error('Browser evaluation failed');
+    return value.result.value;
+  }
+
+  await cdp('Page.enable');
+  await cdp('Page.addScriptToEvaluateOnNewDocument',{source:'if(location.origin === '+JSON.stringify(origin)+'){localStorage.setItem("vanta_token","synthetic-celebration-session");localStorage.setItem("vanta_user",'+JSON.stringify(JSON.stringify(user))+');localStorage.setItem("vanta_accent","gold");}'});
+  await cdp('Emulation.setDeviceMetricsOverride',{width:393,height:852,deviceScaleFactor:1,mobile:true});
+  async function navigate(path){await cdp('Page.navigate',{url:origin+path});}
+  async function click(text) {
+    await evaluate(`(() => {const b=Array.from(document.querySelectorAll('[data-vanta-celebration-admin] button')).find(b=>b.textContent.trim()===${JSON.stringify(text)});if(!b||b.disabled)throw Error('button unavailable');b.click();return true;})()`);
+  }
+  const editor = '[data-celebration-editor]';
+  async function input(selector,value) {
+    await evaluate(`(() => {const el=document.querySelector(${JSON.stringify(selector)});if(!el)throw Error('input missing');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
+  }
+  async function screenshot(name){
+    await mkdir('qa-celebrations-screenshots',{recursive:true});
+    const result=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+    await writeFile('qa-celebrations-screenshots/'+name+'.png',Buffer.from(result.data,'base64'));
+  }
+  async function save(expected) {
+    await click('Save celebration configuration');
+    await until(()=>writes===expected,'saved configuration');
+    await until(()=>evaluate('document.body.innerText.includes("Celebration configuration saved.")'),'save confirmation');
+  }
+  await navigate('/admin/celebrations');
+  try {
+    await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-celebration-admin] form"))'),'admin editor, authenticated synthetic user');
+    await click('Add celebration');
+    await until(()=>evaluate('Boolean(document.querySelector("[data-celebration-editor]"))'),'template created');
+    const start=new Date(Date.now()-3600000).toISOString().slice(0,16),end=new Date(Date.now()+3600000).toISOString().slice(0,16);
+    await input(editor+' input[maxlength="80"]','Synthetic Christmas');
+    await input(editor+' input[type="datetime-local"]:nth-of-type(1)',start);
+    // Two date inputs are in separate labels. Address by document order.
+    await evaluate(`(() => {const el=document.querySelectorAll('[data-celebration-editor] input[type=datetime-local]')[1];Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(end)});el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
+    await input(editor+' input[placeholder="NG, United States, China"]','NG');
+    await evaluate('document.querySelector("[data-vanta-celebration-admin] input[type=checkbox]").click();document.querySelector("[data-celebration-editor] input[type=checkbox]").click()');
+    await until(()=>evaluate('Boolean(document.querySelector("[data-celebration-editor] [data-festive-logo=christmas] img"))'),'real decorated brand preview');
+    const layout = await evaluate(`(() => {const root=document.querySelector('[data-vanta-celebration-admin]');const bounds=root.getBoundingClientRect();return {viewport:innerWidth,left:bounds.left,right:bounds.right,width:root.scrollWidth,client:root.clientWidth,form:root.querySelector('form').getBoundingClientRect().right};})()`);
+    assert.ok(layout.right<=layout.viewport+1 && layout.width<=layout.client+2 && layout.form<=layout.viewport+1,'admin mobile layout must not clip');
+    await screenshot('admin-mobile');
+    await save(1);
+    assert.equal(config.celebrations[0].title,'Synthetic Christmas');
+    assert.equal(config.celebrations[0].startsAt,start+':00.000Z');
+    assert.equal(config.celebrations[0].endsAt,end+':00.000Z');
+    assert.deepEqual(config.celebrations[0].countries,['NG']);
+    assert.equal(config.enabled,true);
+    // Default-off means no celebration request or art even when scheduled.
+    await navigate('/discover');
+    await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-page=discover]"))'),'Discover loaded');
+    await sleep(350);
+    assert.equal(activeReads,0);
+    assert.equal(await evaluate('Boolean(document.querySelector("[data-festive-logo]"))'),false);
+    await navigate('/settings/appearance');
+    const toggle='[role=switch][aria-label="Show seasonal celebrations"]';
+    await until(()=>evaluate('Boolean(document.querySelector('+JSON.stringify(toggle)+')&&!document.querySelector('+JSON.stringify(toggle)+').disabled)'),'celebration preference');
+    await evaluate('document.querySelector('+JSON.stringify(toggle)+').click()');
+    await until(()=>evaluate('localStorage.getItem("vanta_celebrations_v1:celebration-qa-admin")==="on"'),'opt-in stored');
+    await navigate('/discover');
+    await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-page=discover] header [data-festive-logo=christmas]")) && document.body.innerText.includes("Synthetic Christmas")'),'opt-in shows decorated logo and greeting');
+    const art = await evaluate(`(() => {const node=document.querySelector('.vanta-celebration-art');const before=getComputedStyle(node).color;const accents=['gold','violet','sapphire','emerald','ruby','rose','platinum'];const values=accents.map(accent=>{document.documentElement.dataset.accent=accent;return {accent:document.documentElement.dataset.accent,color:getComputedStyle(node).color};});document.documentElement.dataset.accent='gold';return {before,values};})()`);
+    assert.ok(art.values.every(row=>row.color===art.before),'art palette must be independent of all accents');
+    await screenshot('discover-christmas');
+    await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    await until(()=>evaluate('getComputedStyle(document.querySelector(".vanta-celebration-art-core")).animationName==="none"'),'system reduced motion');
+    await navigate('/home');
+    await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-seasonal-home] [data-festive-logo=christmas]"))'),'home brand');
+    await screenshot('home-static');
+    await navigate('/settings/appearance');
+    await until(()=>evaluate('document.querySelector('+JSON.stringify(toggle)+')?.getAttribute("aria-checked")==="true"'),'opt-in remains enabled');
+    await evaluate('document.querySelector('+JSON.stringify(toggle)+').click()');
+    await until(()=>evaluate('localStorage.getItem("vanta_celebrations_v1:celebration-qa-admin")===null'),'opt-out stored');
+    const reads=activeReads;
+    await navigate('/discover');
+    await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-page=discover]"))'),'Discover after opt-out');
+    await sleep(350);
+    assert.equal(await evaluate('Boolean(document.querySelector("[data-festive-logo]"))'),false);
+    assert.equal(activeReads,reads,'no polling after opt-out');
+    // Admin edit, explicit conflict handling, emergency disable, and delete.
+    await navigate('/admin/celebrations');
+    await until(()=>evaluate('Boolean(document.querySelector("[data-celebration-editor]"))'),'reload saved admin state');
+    await input(editor+' input[maxlength="80"]','Updated Christmas');
+    conflict=true; await click('Save celebration configuration');
+    await until(()=>evaluate('document.body.innerText.includes("Celebrations changed")'),'stale write error displayed');
+    assert.equal(writes,1);
+    await click('Reload saved');
+    await until(()=>evaluate('document.querySelector("[data-celebration-editor] input[maxlength=\\"80\\"]")?.value==="Synthetic Christmas"'),'reloaded canonical value');
+    await input(editor+' input[maxlength="80"]','Updated Christmas');
+    await save(2);assert.equal(config.celebrations[0].title,'Updated Christmas');
+    await click('Disable all now');
+    await until(()=>writes===3,'emergency disable saved');
+    assert.equal(config.enabled,false);
+    await until(()=>evaluate('document.body.innerText.includes("All celebrations disabled")'),'disable confirmation');
+    await evaluate('document.querySelector("[data-celebration-editor] button[aria-label^=Remove]").click()');
+    await until(()=>evaluate('!document.querySelector("[data-celebration-editor]")'),'event removed from draft');
+    await save(4);assert.deepEqual(config.celebrations,[]);
+    await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await screenshot('admin-desktop');
+    console.log('CELEBRATION_BROWSER_QA '+JSON.stringify({layout,mobile:true,desktop:true,create:true,edit:true,conflict:true,disable:true,delete:true,optIn:true,optOut:true,homeAndDiscover:true,reducedMotion:true,accentIsolation:true}));
+  } catch(error) {
+    await screenshot('failure').catch(()=>{});
+    console.log('CELEBRATION_BROWSER_DIAGNOSTICS '+JSON.stringify({requests:requests.slice(-35),page:await evaluate('({path:location.pathname,text:document.body.innerText.slice(0,1200)})').catch(()=>null)}));
+    throw error;
+  }
+} finally {
+  ws?.close();
+  if (browser && browser.exitCode === null) browser.kill('SIGTERM');
+  if (app && app.exitCode === null) { try { process.kill(-app.pid, 'SIGTERM'); } catch {} }
+  api.closeAllConnections?.();
+  await new Promise(resolve => api.close(resolve));
+  await rm(profile, { recursive: true, force: true }).catch(() => {});
+}

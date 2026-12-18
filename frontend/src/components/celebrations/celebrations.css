@@ -1,0 +1,43 @@
+/* Festive artwork is bounded and independent of all account accent tokens. */
+[data-celebration-art] { --festive-ink: #e4e6ef; --festive-bg: #262c3b; --festive-halo: #7786a9; }
+[data-celebration-art="christmas"] { --festive-ink: #d4f3ec; --festive-bg: #0f3934; --festive-halo: #5cae9b; }
+[data-celebration-art="ramadan"] { --festive-ink: #fae7b5; --festive-bg: #20354b; --festive-halo: #bfa66a; }
+[data-celebration-art="eid"] { --festive-ink: #efffc9; --festive-bg: #254139; --festive-halo: #96ba79; }
+[data-celebration-art="lunar-new-year"] { --festive-ink: #ffdf9b; --festive-bg: #7b242b; --festive-halo: #df805f; }
+[data-celebration-art="halloween"] { --festive-ink: #ffd6a4; --festive-bg: #492b1c; --festive-halo: #de9759; }
+[data-celebration-art="valentines"] { --festive-ink: #ffd5e4; --festive-bg: #562b47; --festive-halo: #d979a3; }
+[data-celebration-art="diwali"] { --festive-ink: #ffe1a3; --festive-bg: #5c3023; --festive-halo: #e8a751; }
+[data-celebration-art="new-year"] { --festive-ink: #deefff; --festive-bg: #233b56; --festive-halo: #84a9cf; }
+[data-celebration-art="easter"] { --festive-ink: #e3f6d7; --festive-bg: #314639; --festive-halo: #a2cb94; }
+
+.vanta-celebration-art, .vanta-festive-logo { position: relative; display: inline-grid; place-items: center; flex: none; isolation: isolate; pointer-events: none; }
+.vanta-celebration-art { border-radius: 13px; color: var(--festive-ink); border: 1px solid var(--festive-halo); background: var(--festive-bg); overflow: hidden; }
+.vanta-celebration-art-core { display: grid; place-items: center; z-index: 1; }
+.vanta-celebration-particle { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: var(--festive-ink); opacity: .65; }
+.vanta-celebration-particle-one { left: 18%; top: 22%; --particle-delay: 0ms; }
+.vanta-celebration-particle-two { right: 16%; bottom: 23%; --particle-delay: 120ms; }
+.vanta-celebration-particle-three { right: 19%; top: 17%; --particle-delay: 240ms; }
+.vanta-festive-logo-motif { position: absolute; right: -6px; top: -6px; color: var(--festive-ink); background: var(--festive-bg); border: 1px solid var(--festive-halo); border-radius: 6px; display: grid; place-items: center; padding: 2px; z-index: 1; box-shadow: 0 2px 6px #0004; transform: rotate(8deg); }
+.vanta-festive-logo[data-festive-logo="christmas"] .vanta-festive-logo-motif { right: -5px; top: -6px; padding: 0; background: transparent; border: 0; box-shadow: none; }
+.vanta-celebration-santa-hat { position: relative; display: block; width: 19px; height: 14px; transform: rotate(19deg); }
+.vanta-celebration-santa-hat:before { content: ''; position: absolute; inset: 1px 3px 3px 2px; border-radius: 75% 65% 18% 15%; background: #c31e35; transform: skewX(-12deg); border-bottom: 1px solid #e85b68; }
+.vanta-celebration-santa-hat:after { content: ''; position: absolute; bottom: 1px; left: 0; width: 16px; height: 5px; border-radius: 6px; background: #fff5ed; box-shadow: 12px -9px 0 -1px #fff5ed; }
+.vanta-celebration-art[data-celebration-contrast="high"] { color: currentColor; border-color: currentColor; background: transparent; }
+[data-celebration-contrast="high"] .vanta-celebration-particle { display: none; }
+@keyframes vanta-festive-enter { 0% { transform: translateY(4px) scale(.94); opacity: .72; } 48% { transform: translateY(-1px) scale(1.04); opacity: 1; } 100% { transform: translateY(0) scale(1); opacity: 1; } }
+@keyframes vanta-festive-drift { 0% { transform: translateY(-6px); opacity: .25; } 50% { opacity: .8; } 100% { transform: translateY(4px); opacity: .65; } }
+@keyframes vanta-festive-rise { 0% { transform: translateY(5px) scale(.7); opacity: .25; } 100% { transform: translateY(-3px) scale(1); opacity: .65; } }
+@keyframes vanta-festive-sway { 0%,100% { transform: rotate(0deg); } 35% { transform: rotate(-9deg); } 70% { transform: rotate(6deg); } }
+@keyframes vanta-festive-glow { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.09); opacity: .85; } }
+@media (prefers-reduced-motion: no-preference) {
+  [data-celebration-motion="on"] .vanta-celebration-art-core { animation: vanta-festive-enter 1.45s ease-out 1 both; }
+  [data-celebration-motion="on"] .vanta-celebration-particle { animation: vanta-festive-rise 1.65s ease-out var(--particle-delay) 1 both; }
+  [data-celebration-art="christmas"][data-celebration-motion="on"] .vanta-celebration-particle { animation-name: vanta-festive-drift; }
+  [data-celebration-art="lunar-new-year"][data-celebration-motion="on"] .vanta-celebration-art-core { animation: vanta-festive-sway 1.8s ease-in-out 1 both; }
+  [data-celebration-art="ramadan"][data-celebration-motion="on"] .vanta-celebration-art-core,
+  [data-celebration-art="eid"][data-celebration-motion="on"] .vanta-celebration-art-core,
+  [data-celebration-art="diwali"][data-celebration-motion="on"] .vanta-celebration-art-core { animation: vanta-festive-glow 1.8s ease-in-out 1 both; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vanta-celebration-art-core, .vanta-celebration-particle, .vanta-festive-logo-motif { animation: none !important; transition: none !important; }
+}

@@ -1,5 +1,7 @@
 'use client';
 
+import { DiscoverFestiveBrand } from '@/components/celebrations/SeasonalBrand';
+import CelebrationStrip from '@/components/celebrations/CelebrationStrip';
 import ScreenFeedback from '@/components/ui/ScreenFeedback';
 
 import BookmarkIcon from '@/components/ui/BookmarkIcon';
@@ -329,7 +331,7 @@ export default function DiscoverPage() {
   return <div data-vanta-page="discover" className="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-[var(--background)] text-[var(--text-primary)]">
     <header className="relative z-30 flex h-12 shrink-0 items-center justify-between bg-[var(--header-surface)] px-3">
       <button type="button" onClick={openAppMenu} aria-label="Open menu" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-theme-accent-bright transition hover:bg-theme-accent-base/10 hover:text-theme-accent-light"><Menu size={19}/></button>
-      
+      <DiscoverFestiveBrand />
     </header>
     <PullToRefresh scrollRef={pageScrollRef} onRefresh={refreshDiscover}>
     <div className="w-full min-w-0 max-w-none space-y-4 px-0 pb-28 pt-1">
@@ -342,6 +344,7 @@ export default function DiscoverPage() {
         </div>
         {!debouncedQuery && <nav className="mb-3 flex gap-1 overflow-x-auto scrollbar-hide" aria-label="Discover categories">{CATEGORIES.map(([id, label]) => <button key={id} type="button" onClick={() => { setCategory(id); scrollPageTop(pageScrollRef.current); }} aria-current={category === id ? 'page' : undefined} className={cn('min-h-9 shrink-0 rounded-full px-3 text-xs font-medium transition', category === id ? 'bg-theme-accent-base text-theme-accent-tint-deep hover:bg-theme-accent-bright' : 'bg-[var(--surface)] text-[var(--text-secondary)] hover:text-theme-accent-bright')}>{label}</button>)}</nav>}
 
+        {!query.trim() && category === 'forYou' && <CelebrationStrip />}
         {loading ? <DiscoverSkeleton/> : error ? <ErrorState retry={() => void loadDiscover()}/> : !debouncedQuery && <div className="space-y-5">
           {category === 'forYou' && <>
             {!hasForYouContent ? <EmptyState icon={Compass} title="Nothing to explore yet." actionLabel="Refresh Discover" onAction={() => void loadDiscover()}/> : <>
