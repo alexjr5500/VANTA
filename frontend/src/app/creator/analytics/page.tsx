@@ -74,7 +74,7 @@ export default function AnalyticsPage() {
         title="Analytics unavailable"
         description="We couldn't retrieve your creator statistics. Try again in a moment."
         action={
-          <button type="button" onClick={() => void fetchData()} className="vc-focus min-h-9 rounded-[var(--vc-radius)] border border-console-border-strong px-4 text-xs font-semibold text-console-text-2 hover:bg-white/[0.04]">
+          <button type="button" onClick={() => void fetchData()} className="vc-focus vc-button">
             Try again
           </button>
         }
@@ -89,7 +89,7 @@ export default function AnalyticsPage() {
   const maxViews = Math.max(1, ...topContent.map((c) => c.views || 0));
 
   return (
-    <div className="space-y-8 pb-10">
+    <div className="vc-page pb-10">
       {/* Primary performance band */}
       <section aria-label="Primary performance">
         <div className="grid grid-cols-2 gap-x-4 gap-y-5 min-[1200px]:grid-cols-4">
