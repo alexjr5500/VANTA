@@ -74,13 +74,13 @@ export default function CreatorAmplifierPage() {
   if (loading) return <div className="w-full space-y-6 pb-10" aria-busy="true"><div className="h-24 animate-pulse bg-white/[0.04]" /><div className="h-16 animate-pulse bg-white/[0.03]" /><div className="h-16 animate-pulse bg-white/[0.03]" /></div>;
   if (error) return <ConsoleErrorState title="Couldn't load Amplifier" message={error} onRetry={() => void load()} />;
 
-  return <div className="w-full min-w-0 space-y-8 pb-10">
+  return <div className="w-full min-w-0 vc-page pb-10">
     <section className="border-b border-console-border pb-6">
       <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-console-gold">Creator growth</p>
       <div className="mt-2 flex items-start gap-3">
         <Megaphone size={24} className="mt-1 shrink-0 text-console-gold" aria-hidden />
         <div className="min-w-0">
-          <h2 className="text-2xl font-semibold tracking-tight text-console-text sm:text-3xl">Amplifier</h2>
+          <h2 className="vc-page-heading text-console-text">Amplifier</h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-console-text-3">Help more people discover your work. Share your published posts and Reels, then use Analytics to understand what resonates.</p>
         </div>
       </div>
