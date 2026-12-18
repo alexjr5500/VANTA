@@ -7,7 +7,7 @@ import {
   FileText, Video, BookOpen, MessageSquare, RefreshCw, Shield,
   AlertTriangle, CheckCircle, XCircle, Loader2,
 } from 'lucide-react';
-import GlassCard from '@/components/ui/GlassCard';
+
 import Button from '@/components/ui/Button';
 import { getContentItems, reviewContentItem, setContentSensitivity } from '@/lib/adminApi';
 
@@ -122,14 +122,14 @@ export default function ContentPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="vc-page">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <Shield size={14} className="text-theme-accent-classic" />
             <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Content</span>
           </div>
-          <h1 className="text-2xl font-bold text-white">Content Moderation</h1>
+          <h1 className="vc-page-heading text-console-text">Content Moderation</h1>
           <p className="text-sm text-gray-400 mt-1">Review flagged content and track platform totals.</p>
         </div>
         <Button variant="ghost" size="sm" icon={<RefreshCw size={14} />} onClick={() => void fetchData()}>Refresh</Button>
@@ -141,16 +141,16 @@ export default function ContentPage() {
         </div>
       )}
 
-      <GlassCard>
+      <section className="vc-panel p-4">
         <h3 className="text-sm font-bold mb-3">Sensitive-content labels</h3>
         <p className="text-xs opacity-75 mb-3">For permitted but sensitive posts and reels. Labels affect feeds; remove prohibited content through moderation instead.</p>
         <div className="grid gap-3">
-          <select aria-label="Content type" value={labelType} onChange={event=>setLabelType(event.target.value as 'post'|'reel')} className="settings-input"><option value="post">Post</option><option value="reel">Reel</option></select>
-          <input aria-label="Content ID" value={labelId} onChange={event=>setLabelId(event.target.value)} placeholder="Content ID from moderation queue" className="settings-input" />
-          <input aria-label="Reason" maxLength={500} value={labelReason} onChange={event=>setLabelReason(event.target.value)} placeholder="Moderation reason" className="settings-input" />
+          <select aria-label="Content type" value={labelType} onChange={event=>setLabelType(event.target.value as 'post'|'reel')} className="vc-input w-full"><option value="post">Post</option><option value="reel">Reel</option></select>
+          <input aria-label="Content ID" value={labelId} onChange={event=>setLabelId(event.target.value)} placeholder="Content ID from moderation queue" className="vc-input w-full" />
+          <input aria-label="Reason" maxLength={500} value={labelReason} onChange={event=>setLabelReason(event.target.value)} placeholder="Moderation reason" className="vc-input w-full" />
           <div className="flex flex-wrap gap-2"><Button size="sm" disabled={labelBusy||!labelId.trim()||!labelReason.trim()} onClick={()=>void changeLabel(true)}>Mark sensitive</Button><Button variant="ghost" size="sm" disabled={labelBusy||!labelId.trim()||!labelReason.trim()} onClick={()=>void changeLabel(false)}>Remove label</Button></div>
         </div>
-      </GlassCard>
+      </section>
       {/* Totals */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <CountCard label="Posts" value={counts?.posts ?? 0} icon={<FileText size={16} />} cls="bg-theme-accent-classic/15 text-theme-accent-classic" />
@@ -159,7 +159,7 @@ export default function ContentPage() {
         <CountCard label="Comments" value={counts?.comments ?? 0} icon={<MessageSquare size={16} />} cls="bg-emerald-500/15 text-emerald-400" />
       </div>
 {/* Pending moderation queue */}
-      <GlassCard>
+      <section className="vc-panel p-4">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <AlertTriangle size={16} className="text-theme-accent-classic" />
@@ -187,7 +187,7 @@ export default function ContentPage() {
         ) : (
           <div className="space-y-2">
             {queue.map((item) => (
-              <div key={item.id} className="flex items-start gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
+              <div key={item.id} className="flex flex-wrap items-start gap-3 border-b border-console-border py-3">
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/10 text-gray-300">{typeIcon(item.targetType)}</span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5 mb-1">
@@ -204,7 +204,7 @@ export default function ContentPage() {
                   {item.evidenceUrls && <EvidenceLinks value={item.evidenceUrls} />}
                   <p className="text-[10px] text-gray-600 font-mono mt-1 truncate">target: {item.targetId}</p>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                   <Button variant="primary" size="sm" className="!px-2.5" icon={<CheckCircle size={13} />} disabled={busyId === item.id} onClick={() => void review(item, 'APPROVED')}>
                     Approve
                   </Button>
@@ -217,7 +217,7 @@ export default function ContentPage() {
             ))}
           </div>
         )}
-      </GlassCard>
+      </section>
     </div>
   );
 }
@@ -248,7 +248,7 @@ function EvidenceLinks({ value }: { value: string }) {
 
 function CountCard({ label, value, icon, cls }: { label: string; value: number; icon: any; cls: string }) {
   return (
-    <div className="glass rounded-2xl border border-white/[0.06] p-4">
+    <div className="vc-panel p-4">
       <div className={cn('w-9 h-9 rounded-xl flex items-center justify-center mb-2', cls)}>{icon}</div>
       <p className="text-xl font-bold text-white tabular-nums">{value.toLocaleString()}</p>
       <p className="text-xs text-gray-400 mt-0.5">{label}</p>
