@@ -136,7 +136,7 @@ export default function ContentPage() {
       </div>
 
       {notice && (
-        <div className={cn('glass rounded-xl px-4 py-2.5 text-sm border', notice.startsWith('Action failed') ? 'border-red-500/20 text-red-300' : 'border-emerald-500/20 text-emerald-300')}>
+        <div className={cn('vc-panel px-4 py-2.5 text-sm border', notice.startsWith('Action failed') ? 'border-red-500/20 text-red-300' : 'border-emerald-500/20 text-emerald-300')}>
           {notice}
         </div>
       )}
@@ -144,7 +144,7 @@ export default function ContentPage() {
       <section className="vc-panel p-4">
         <h3 className="text-sm font-bold mb-3">Sensitive-content labels</h3>
         <p className="text-xs opacity-75 mb-3">For permitted but sensitive posts and reels. Labels affect feeds; remove prohibited content through moderation instead.</p>
-        <div className="grid gap-3">
+        <div className="vc-workspace-grid">
           <select aria-label="Content type" value={labelType} onChange={event=>setLabelType(event.target.value as 'post'|'reel')} className="vc-input w-full"><option value="post">Post</option><option value="reel">Reel</option></select>
           <input aria-label="Content ID" value={labelId} onChange={event=>setLabelId(event.target.value)} placeholder="Content ID from moderation queue" className="vc-input w-full" />
           <input aria-label="Reason" maxLength={500} value={labelReason} onChange={event=>setLabelReason(event.target.value)} placeholder="Moderation reason" className="vc-input w-full" />
@@ -160,7 +160,7 @@ export default function ContentPage() {
       </div>
 {/* Pending moderation queue */}
       <section className="vc-panel p-4">
-        <div className="flex items-center justify-between mb-4">
+        <div className="vc-toolbar justify-between mb-4">
           <div className="flex items-center gap-2">
             <AlertTriangle size={16} className="text-theme-accent-classic" />
             <h3 className="text-sm font-bold text-white">Pending Moderation Queue</h3>
