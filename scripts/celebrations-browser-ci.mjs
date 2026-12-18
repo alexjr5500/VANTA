@@ -167,7 +167,7 @@ try {
     await until(()=>evaluate('document.body.innerText.includes("Celebrations changed")'),'stale write error displayed');
     assert.equal(writes,1);
     await click('Reload saved');
-    await until(()=>evaluate('document.querySelector("[data-celebration-editor] input[maxlength=80]")?.value==="Synthetic Christmas"'),'reloaded canonical value');
+    await until(()=>evaluate('document.querySelector("[data-celebration-editor] input[maxlength=\\"80\\"]")?.value==="Synthetic Christmas"'),'reloaded canonical value');
     await input(editor+' input[maxlength="80"]','Updated Christmas');
     await save(2);assert.equal(config.celebrations[0].title,'Updated Christmas');
     await click('Disable all now');
