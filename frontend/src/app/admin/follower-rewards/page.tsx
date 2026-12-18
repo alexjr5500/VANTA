@@ -167,7 +167,7 @@ const statsCards = [
         <div className="rounded-xl border border-white/[0.08] bg-[#0d0d0f] px-4 py-10 text-center text-sm text-gray-500">No follower reward campaigns found.</div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#0d0d0f]">
-          <div className="overflow-x-auto">
+          <div className="vc-table-scroll" role="region" aria-label="Financial records" tabIndex={0}>
             <table className="vc-table w-full min-w-[720px]">
               <thead className="border-b border-white/[0.08] text-[11px] uppercase tracking-wide text-gray-500">
                 <tr>
