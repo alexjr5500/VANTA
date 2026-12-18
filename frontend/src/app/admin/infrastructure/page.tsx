@@ -45,7 +45,7 @@ export default function InfrastructurePage() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <p className="mb-1 text-[10px] font-semibold uppercase tracking-[.18em] text-console-gold">Operations / System</p>
-          <h2 className="text-xl font-semibold tracking-tight text-console-text sm:text-2xl">System health</h2>
+          <h2 className="vc-page-heading text-console-text">System health</h2>
           <p className="mt-1 text-sm text-console-text-3">Infrastructure diagnostics and service availability.</p>
         </div>
         <div className="flex items-center gap-3">
@@ -69,7 +69,7 @@ export default function InfrastructurePage() {
                 <span className="text-xs text-console-text-3">Uptime {infra.uptime || '—'}</span>
               </div>
             </div>
-            <div className="flex items-center gap-4 text-xs text-console-text-3">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-console-text-3">
               <span>Runtime <strong className="ml-1 text-console-text-2">{infra.nodeVersion || '—'}</strong></span>
               <span>Platform <strong className="ml-1 text-console-text-2">{infra.platform || '—'}</strong></span>
             </div>
