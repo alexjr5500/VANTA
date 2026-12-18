@@ -164,7 +164,7 @@ export default function AdminCompliancePage() {
         {success && <div role="status" className="bg-emerald-500/10 border border-emerald-500/40 text-emerald-300 text-sm p-4 rounded-2xl">{success}</div>}
 
         {/* Tab Navigation */}
-        <div className="vc-toolbar border-b border-console-border pb-2">
+        <div className="vc-toolbar flex flex-wrap gap-2 pb-2 border-b border-console-border">
           {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             return (
