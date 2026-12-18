@@ -14,7 +14,7 @@ type PreviewMessage = { id: number; text: string; attachmentNames: string[]; ima
 type Draft = { id: number; text: string; files: File[]; messages: PreviewMessage[]; editId: number | null };
 const emptyDraft = (id: number): Draft => ({ id, text: '', files: [], messages: [], editId: null });
 const initialDraft = (): Draft => emptyDraft(1);
-const iconButton = 'vc-focus inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-console-text-2 hover:bg-console-bg2 disabled:cursor-not-allowed disabled:opacity-40';
+const iconButton = 'vc-focus inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-console-text-2 hover:bg-console-bg2 disabled:cursor-not-allowed disabled:opacity-40';
 const tools = [
   { name: 'Write content', icon: Pencil, prompt: 'Help me write a caption for ' },
   { name: 'Creator insights', icon: Sparkles, prompt: 'Help me understand my audience growth.' },
