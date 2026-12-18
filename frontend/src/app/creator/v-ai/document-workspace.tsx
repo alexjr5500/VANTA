@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import {FileText,Square,Copy,Trash2} from 'lucide-react';
 import {streamVAiDocument} from '@/lib/vAiStream';
 import {API_BASE_URL,authHeaders} from '@/lib/api';
-const button='vc-focus inline-flex min-h-11 items-center gap-2 rounded-lg border border-console-border px-3 text-sm disabled:opacity-40';
+const button='vc-button vc-focus inline-flex min-h-11 max-w-full flex-wrap items-center gap-2 text-sm disabled:opacity-40';
 type Source={name:string;text:string};
 const MAX=48*1024;
 function readBase64(file:File,signal:AbortSignal):Promise<string>{
@@ -48,14 +48,14 @@ export default function VAiDocumentWorkspace({token,provider='openai',initialOpe
  };
  const clear=()=>{setFiles([]);setOutput('');setNotice('');};
  const locked=busy||reading;
- return <section className="vc-panel space-y-3 p-3">
+ return <section className="vc-panel min-w-0 space-y-3 p-4">
   <button className={button} aria-expanded={open} onClick={()=>setOpen(v=>!v)}><FileText size={18}/> Document analysis</button>
   {open&&<div className="space-y-3">
    <p className="text-xs text-console-text-2">Up to three PDF, DOCX, XLSX or UTF-8 text files. Office/PDF files (2 MiB each) are sent to VANTA for text extraction; only extracted text, names and your question are sent to {provider==='groq'?'Groq':'OpenAI'} for analysis and safety checks. {provider==='groq'?'Free analysis supports small text extracts only; longer documents may be rejected.':''} No saved file or chat history. Scans, embedded images and formulas are not executed or analyzed; cached spreadsheet values may be stale. Verify extracted text and citations.</p>
    <label className={button}>Choose files<input type="file" multiple aria-label="Select documents" accept=".pdf,.docx,.xlsx,.txt,.md,.csv,.json,.log" disabled={locked||files.length>=3} className="max-w-[180px]" onChange={e=>{const selected=Array.from(e.target.files||[]);e.target.value='';void select(selected);}}/></label>
    {reading&&<p role="status">Extracting text…</p>}
    {files.map((file,i)=><div key={i} className="space-y-1 rounded-lg border border-console-border p-2"><div className="flex flex-wrap items-center justify-between gap-2"><span className="break-all text-sm">D{i+1}: {file.name} · {file.text.length.toLocaleString()} characters</span><button className={button} disabled={locked} onClick={()=>{setFiles(old=>old.filter((_,j)=>i!==j));setOutput('');}}>Remove</button></div><details><summary className="cursor-pointer text-xs">View numbered source text</summary><div className="max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs">{file.text.split('\n').map((line,j)=>'D'+(i+1)+':L'+(j+1)+' '+line).join('\n')}</div></details></div>)}
-   <textarea aria-label="Document question" className="w-full rounded-xl border border-console-border bg-console-bg2 p-3 text-sm" rows={3} maxLength={2000} disabled={locked} value={question} onChange={e=>setQuestion(e.target.value)}/>
+   <textarea aria-label="Document question" className="vc-input vc-focus w-full min-w-0 resize-y p-3 text-sm" rows={3} maxLength={2000} disabled={locked} value={question} onChange={e=>setQuestion(e.target.value)}/>
    <div className="flex flex-wrap gap-2"><button className={button+' text-console-gold'} disabled={!files.length||locked||!question.trim()} onClick={()=>void run()}>Analyze documents</button><button className={button} disabled={!locked} onClick={()=>pending.current?.abort()}><Square size={16}/> Stop</button><button className={button} disabled={locked} onClick={clear}><Trash2 size={16}/> Clear all</button></div>
    {busy&&<p role="status">Analyzing documents…</p>}
    {output&&<div className="space-y-2"><div className="whitespace-pre-wrap break-words rounded-xl border border-console-border p-3 text-sm">{output}</div><button className={button} onClick={()=>{void navigator.clipboard.writeText(output).then(()=>setNotice('Copied.')).catch(()=>setNotice('Clipboard unavailable. Select and copy the text.'));}}><Copy size={16}/> Copy answer</button></div>}
