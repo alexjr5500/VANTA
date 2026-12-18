@@ -16,8 +16,8 @@ function formatAtomic(value: string, decimals: number) {
   return padded.slice(0, -decimals) + (padded.slice(-decimals).replace(/0+$/, '') ? '.' + padded.slice(-decimals).replace(/0+$/, '') : '');
 }
 const label = (s: string) => s.toLowerCase().replace(/_/g, ' ');
-const panel = 'rounded-2xl border border-white/10 bg-white/[0.03] p-4';
-const btn = 'rounded-lg border border-white/15 px-3 py-2 text-sm font-medium disabled:opacity-40';
+const panel = 'vc-panel p-4';
+const btn = 'vc-button vc-focus';
 export default function TreasuryPage() {
   const { token, user } = useAuth();
   const allowed = user?.role === 'CEO' || user?.role === 'SUPER_ADMIN';
@@ -81,15 +81,15 @@ export default function TreasuryPage() {
       {data.nextCursor && <button className={btn} onClick={() => void load(data.nextCursor!)} disabled={loading}>Next page</button>}
     </>}
     {selected && <section className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label="Treasury settlement">
-      <div className="max-h-[85dvh] w-full max-w-xl overflow-y-auto rounded-2xl border border-white/15 bg-[#191d21] p-5 space-y-4">
+      <div className="vc-panel max-h-[85dvh] w-full max-w-xl overflow-y-auto p-5 space-y-4">
         <div className="flex justify-between gap-2"><h2 className="font-semibold">Settlement instruction</h2><button onClick={close} disabled={busy} className={btn}>Close</button></div>
         <p className="break-all text-xs text-gray-400">Order {selected.orderId}</p>
         <p className="text-sm">Network: {selected.network}</p><p className="text-sm">Amount: {net ? formatAtomic(selected.amountAtomic,net.decimals) + ' ' + net.asset : selected.amountAtomic}</p>
         <p className="break-all text-sm">Source: {selected.address}</p><p className="break-all text-sm">Destination: {selected.treasuryTransfer?.destination || net?.destination || 'Not configured'}</p>
         <p className="text-xs text-amber-200">Check source, asset, network and destination in your custody wallet. Fees are separate. Do not broadcast twice. An authorization is not a payment.</p>
         {!selected.treasuryTransfer && <>
-          <label className="block text-sm">Confirm exact configured destination<input value={destination} onChange={e => setDestination(e.target.value)} className="mt-1 w-full rounded-lg border border-white/15 bg-black/20 p-2" autoComplete="off"/></label>
-          <label className="block text-sm">Fresh authenticator code<input type="password" inputMode="numeric" maxLength={6} value={code} onChange={e => setCode(e.target.value)} className="mt-1 w-full rounded-lg border border-white/15 bg-black/20 p-2" autoComplete="off"/></label>
+          <label className="block text-sm">Confirm exact configured destination<input value={destination} onChange={e => setDestination(e.target.value)} className="vc-input mt-1 w-full" autoComplete="off"/></label>
+          <label className="block text-sm">Fresh authenticator code<input type="password" inputMode="numeric" maxLength={6} value={code} onChange={e => setCode(e.target.value)} className="vc-input mt-1 w-full" autoComplete="off"/></label>
           <button className={btn} disabled={busy || !data?.instructionsEnabled || !net?.destination || destination !== net.destination || !/^\d{6}$/.test(code)} onClick={() => void submit('authorize')}>Authorize transfer instruction</button>
         </>}
         {selected.treasuryTransfer && <>
@@ -97,8 +97,8 @@ export default function TreasuryPage() {
           <button className={btn} disabled={selected.treasuryTransfer.automation} onClick={() => void copy(JSON.stringify({ network: selected.treasuryTransfer!.network, source: selected.treasuryTransfer!.source, destination: selected.treasuryTransfer!.destination, amountAtomic: selected.treasuryTransfer!.amountAtomic, reference: selected.treasuryTransfer!.id }, null, 2))}>Copy authorized instruction</button>
           {selected.treasuryTransfer.automation && <p className="text-xs text-amber-200">Managed by the automatic settlement worker. Do not manually broadcast this instruction. {selected.treasuryTransfer.lastFailure || ''}</p>}
           {!selected.treasuryTransfer.automation && selected.treasuryTransfer.status === 'AUTHORIZED' && <>
-            <label className="block text-sm">Externally broadcast transaction hash<input value={hash} onChange={e => setHash(e.target.value)} className="mt-1 w-full rounded-lg border border-white/15 bg-black/20 p-2" autoComplete="off"/></label>
-            <label className="block text-sm">Fresh authenticator code<input type="password" inputMode="numeric" maxLength={6} value={code} onChange={e => setCode(e.target.value)} className="mt-1 w-full rounded-lg border border-white/15 bg-black/20 p-2" autoComplete="off"/></label>
+            <label className="block text-sm">Externally broadcast transaction hash<input value={hash} onChange={e => setHash(e.target.value)} className="vc-input mt-1 w-full" autoComplete="off"/></label>
+            <label className="block text-sm">Fresh authenticator code<input type="password" inputMode="numeric" maxLength={6} value={code} onChange={e => setCode(e.target.value)} className="vc-input mt-1 w-full" autoComplete="off"/></label>
             <button className={btn} disabled={busy || !hash.trim() || !/^\d{6}$/.test(code)} onClick={() => void submit('broadcast')}>Record external broadcast</button>
           </>}
           {!selected.treasuryTransfer.automation && selected.treasuryTransfer.status === 'SUBMITTED_UNVERIFIED' && <><p className="break-all text-xs">{selected.treasuryTransfer.transactionHash}</p>{['usdt-bep20','usdc-base','usdt-erc20'].includes(selected.network) ? <button className={btn} disabled={busy} onClick={() => void submit('verify')}>Verify outgoing transaction</button> : <p className="text-sm text-amber-200">Outgoing verification for this network is not implemented. Reconcile with the custody wallet; status remains unverified.</p>}</>}
