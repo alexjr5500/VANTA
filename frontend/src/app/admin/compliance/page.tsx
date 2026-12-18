@@ -147,12 +147,12 @@ export default function AdminCompliancePage() {
     <div className="min-w-0 pb-6">
       <div className="max-w-7xl mx-auto space-y-6">
         {/* Header */}
-        <div className="glass rounded-[32px] p-3 sm:p-6 shadow-card">
+        <div className="border-b border-console-border pb-4">
           <div className="flex items-center gap-3 mb-2">
             <Shield size={22} className="text-[#c8c8cc]" />
             <p className="text-[11px] uppercase tracking-[0.3em] text-gray-400">Admin</p>
           </div>
-          <h1 className="text-3xl  font-bold text-white mb-2">
+          <h1 className="vc-page-heading text-console-text">
             Compliance Dashboard
           </h1>
           <p className="text-sm text-gray-400 max-w-2xl">
@@ -164,7 +164,7 @@ export default function AdminCompliancePage() {
         {success && <div role="status" className="bg-emerald-500/10 border border-emerald-500/40 text-emerald-300 text-sm p-4 rounded-2xl">{success}</div>}
 
         {/* Tab Navigation */}
-        <div className="flex flex-wrap gap-2 pb-2">
+        <div className="vc-toolbar border-b border-console-border pb-2">
           {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             return (
@@ -187,7 +187,7 @@ export default function AdminCompliancePage() {
         </div>
 
         {/* Content */}
-        <div className="glass rounded-[28px] min-w-0 p-3 sm:p-6 shadow-card">
+        <div className="vc-panel min-w-0 p-3 sm:p-5">
           {loading ? (
             <div role="status" aria-label="Loading compliance data" aria-busy="true" className="flex items-center justify-center py-16">
               <div className="animate-spin rounded-full h-8 w-8 border-2 border-[#a8a8ac] border-t-transparent" />
@@ -350,7 +350,7 @@ export default function AdminCompliancePage() {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs text-white outline-none"
+              className="vc-select"
             >
               <option value="all">All Reports</option>
               <option value="PENDING">Pending</option>
@@ -372,8 +372,8 @@ export default function AdminCompliancePage() {
             <p className="text-sm text-gray-500 text-center py-8">No reports found.</p>
           )}
           {filteredReports.map((report: any) => (
-            <div key={report.id} className="p-4 rounded-2xl bg-white/5 border border-white/10">
-              <div className="flex items-start justify-between">
+            <div key={report.id} className="border-b border-console-border py-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex-1">
                   <div className="flex items-center gap-2 mb-1">
                     <span className={`text-xs font-medium ${statusColors[report.status] || 'text-gray-400'}`}>
@@ -394,7 +394,7 @@ export default function AdminCompliancePage() {
                     <p className="text-xs text-gray-400 mt-1">{report.description}</p>
                   )}
                 </div>
-                <div className="flex gap-2 ml-4">
+                <div className="flex flex-wrap gap-2">
                   {report.status === 'PENDING' && (
                     <>
                       <button
@@ -502,8 +502,8 @@ export default function AdminCompliancePage() {
             <p className="text-sm text-gray-500 text-center py-8">No appeals found.</p>
           )}
           {appeals.map((appeal: any) => (
-            <div key={appeal.id} className="p-4 rounded-2xl bg-white/5 border border-white/10">
-              <div className="flex items-start justify-between">
+            <div key={appeal.id} className="border-b border-console-border py-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex-1">
                   <div className="flex items-center gap-2 mb-1">
                     <span className={`text-xs font-medium ${statusColors[appeal.status] || 'text-gray-400'}`}>
@@ -521,7 +521,7 @@ export default function AdminCompliancePage() {
                     User: {appeal.user?.username || 'Unknown'} • {new Date(appeal.createdAt).toLocaleString()}
                   </p>
                 </div>
-                <div className="flex gap-2 ml-4">
+                <div className="flex flex-wrap gap-2">
                   {appeal.status === 'PENDING' && (
                     <>
                       <button
@@ -599,8 +599,8 @@ export default function AdminCompliancePage() {
             <p className="text-sm text-gray-500 text-center py-8">No copyright claims found.</p>
           )}
           {copyrightClaims.map((claim: any) => (
-            <div key={claim.id} className="p-4 rounded-2xl bg-white/5 border border-white/10">
-              <div className="flex items-start justify-between">
+            <div key={claim.id} className="border-b border-console-border py-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex-1">
                   <div className="flex items-center gap-2 mb-1">
                     <span className={`text-xs font-medium ${statusColors[claim.status] || 'text-gray-400'}`}>
@@ -614,7 +614,7 @@ export default function AdminCompliancePage() {
                     Infringing URL: {claim.infringingUrl} • {new Date(claim.createdAt).toLocaleString()}
                   </p>
                 </div>
-                <div className="flex gap-2 ml-4">
+                <div className="flex flex-wrap gap-2">
                   {claim.status === 'PENDING' && (
                     <>
                       <button
@@ -707,7 +707,7 @@ export default function AdminCompliancePage() {
         ) : (
           <div className="space-y-3">
             {childSafetyFlags.map((flag: any) => (
-              <div key={flag.id} className="p-4 rounded-2xl bg-white/5 border border-white/10">
+              <div key={flag.id} className="border-b border-console-border py-4">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 mb-2">
