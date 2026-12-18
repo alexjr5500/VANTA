@@ -71,7 +71,7 @@ export default function SecurityPage() {
   const hasOthers = ordered.some(row => !row.isCurrent);
   const pending = loading || isLoading || isRefreshing;
   return (
-    <div className="w-full min-w-0 space-y-4">
+    <div className="vc-page w-full min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 flex-1 text-sm text-console-text-2">Review your devices and account access.</p>
         <button type="button" onClick={() => void load()} disabled={pending || !!busy} className="vc-focus inline-flex min-h-11 items-center gap-2 rounded-lg border border-console-border px-3 text-xs font-semibold disabled:opacity-50"><RefreshCw size={15} className={pending ? 'animate-spin' : ''} /> Refresh</button>
