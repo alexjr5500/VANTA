@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Globe,Square,Copy,ExternalLink,Trash2} from 'lucide-react';
 import {API_BASE_URL,authHeaders} from '@/lib/api';
-const button='vc-focus inline-flex min-h-11 items-center gap-2 rounded-lg border border-console-border px-3 text-sm disabled:opacity-40';
+const button='vc-button vc-focus inline-flex min-h-11 max-w-full flex-wrap items-center gap-2 text-sm disabled:opacity-40';
 type Source={title:string;url:string};
 type Result={parts:{text:string;citations?:number[]}[];sources:Source[];searchCalls:number};
 function checkedResult(data:unknown):Result{
@@ -28,12 +28,12 @@ export default function VAiResearchWorkspace({token,deep}:{token:string;deep:boo
   finally{pending.current=null;if(alive.current)setBusy(false);}
  };
  const copy=()=>{if(!result)return;const text=result.parts.map(p=>p.text+(p.citations||[]).map(i=>' ['+i+']').join('')).join('')+'\n\nSources:\n'+result.sources.map((s,i)=>'['+(i+1)+'] '+s.title+' — '+s.url).join('\n');void navigator.clipboard.writeText(text).then(()=>setNotice('Copied with sources.')).catch(()=>setNotice('Clipboard unavailable.'));};
- return <section className="vc-panel space-y-3 p-3">
+ return <section className="vc-panel min-w-0 space-y-3 p-4">
   <button className={button} aria-expanded={open} onClick={()=>setOpen(v=>!v)}><Globe size={18}/> Web research</button>
   {open&&<div className="space-y-3">
    <p className="text-xs text-console-text-2">Search public websites through OpenAI. Your question may become a public web search query. Do not include private data, documents or credentials. No saved research history. Verify claims and source dates; cited sites are external and may be inaccurate.</p>
    <div className="flex flex-wrap gap-2"><button className={button} aria-pressed={mode==='search'} disabled={busy} onClick={()=>{setMode('search');setResult(null);}}>Web search</button>{deep&&<button className={button} aria-pressed={mode==='deep'} disabled={busy} onClick={()=>{setMode('deep');setResult(null);}}>Deep research</button>}</div>
-   <textarea aria-label="Research question" className="w-full rounded-xl border border-console-border bg-console-bg2 p-3 text-sm" rows={3} maxLength={2000} disabled={busy} value={query} onChange={e=>{setQuery(e.target.value);setConfirmed(false);}} placeholder="What would you like to research?"/>
+   <textarea aria-label="Research question" className="vc-input vc-focus w-full min-w-0 resize-y p-3 text-sm" rows={3} maxLength={2000} disabled={busy} value={query} onChange={e=>{setQuery(e.target.value);setConfirmed(false);}} placeholder="What would you like to research?"/>
    <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/>I confirm this question is appropriate for public web search.</label>
    <div className="flex flex-wrap gap-2"><button className={button+' text-console-gold'} disabled={busy||!confirmed||!query.trim()} onClick={()=>void run()}>{mode==='deep'?'Research topic':'Search the web'}</button><button className={button} disabled={!busy} onClick={()=>pending.current?.abort()}><Square size={16}/> Stop</button><button className={button} disabled={busy} onClick={()=>{setQuery('');setConfirmed(false);setResult(null);setNotice('');}}><Trash2 size={16}/> Clear</button></div>
    {busy&&<p role="status">Researching public sources…</p>}

@@ -218,14 +218,14 @@ export default function AdminVerificationPage() {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="flex items-center justify-between mb-8"
+          className="flex flex-wrap items-center justify-between gap-2 mb-8"
         >
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#151517]0 to-[#c8c8cc] flex items-center justify-center shadow-lg">
+            <div className="w-10 h-10 rounded-xl bg-console-surface flex items-center justify-center">
               <ShieldCheck size={18} className="text-white" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-white">Verification Management</h1>
+              <h1 className="vc-page-heading text-console-text">Verification Management</h1>
               <p className="text-sm text-gray-400">Administer badges, memberships, and verification requests</p>
             </div>
           </div>
@@ -250,7 +250,7 @@ export default function AdminVerificationPage() {
         )}
 
         {/* Tabs */}
-        <div className="flex flex-wrap gap-1 mb-6 p-1 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
+        <div className="vc-toolbar mb-6 border-b border-console-border pb-2">
           {tabs.map(tab => (
             <button
               key={tab.id}
@@ -258,7 +258,7 @@ export default function AdminVerificationPage() {
               className={cn(
                 'flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all whitespace-nowrap',
                 activeTab === tab.id
-                  ? 'bg-white/10 text-white shadow-sm'
+                  ? 'bg-white/10 text-white'
                   : 'text-gray-400 hover:text-white hover:bg-white/5'
               )}
             >
@@ -273,10 +273,10 @@ export default function AdminVerificationPage() {
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
           <input
             type="text"
-            placeholder="Search by username or email..."
+            aria-label="Search by username or email" placeholder="Search by username or email..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-white/5 border border-white/10 rounded-2xl pl-9 pr-4 py-2.5 text-sm text-white outline-none transition-colors"
+            className="vc-input w-full !pl-9"
           />
         </div>}
 
@@ -298,11 +298,11 @@ export default function AdminVerificationPage() {
                   key={req.id}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="glass rounded-2xl border border-white/[0.06] p-4"
+                  className="vc-panel p-4"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#151517]0/20 to-[#151517]0/20 flex items-center justify-center">
+                      <div className="w-10 h-10 rounded-full bg-console-bg2 flex items-center justify-center">
                         <span className="text-sm font-bold text-white">
                           {req.user.username?.[0]?.toUpperCase() || '?'}
                         </span>
@@ -352,15 +352,15 @@ export default function AdminVerificationPage() {
                   key={badge.id}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="glass rounded-2xl border border-white/[0.06] p-4"
+                  className="vc-panel p-4"
                 >
-                  <div className="flex items-center justify-between mb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div className="flex items-center gap-2">
                       <div className={cn(
                         'w-8 h-8 rounded-full flex items-center justify-center',
                         badge.badgeType === 'BLUE'
-                          ? 'bg-gradient-to-br from-[#151517]0 to-[#68686c]'
-                          : 'bg-gradient-to-br from-theme-accent-bright to-theme-accent-deep'
+                          ? 'bg-console-bg2'
+                          : 'bg-console-gold-soft'
                       )}>
                         {badge.badgeType === 'BLUE' ? <ShieldCheck size={12} className="text-white" /> : <Crown size={12} className="text-white" />}
                       </div>
@@ -411,11 +411,11 @@ export default function AdminVerificationPage() {
                   key={m.id}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="glass rounded-2xl border border-white/[0.06] p-4"
+                  className="vc-panel p-4"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-theme-accent-bright/20 to-theme-accent-base/20 flex items-center justify-center">
+                      <div className="w-10 h-10 rounded-full bg-console-gold-soft flex items-center justify-center">
                         <Crown size={16} className="text-amber-400" />
                       </div>
                       <div>
@@ -466,9 +466,9 @@ export default function AdminVerificationPage() {
                     key={p.id}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="glass rounded-2xl border border-white/[0.06] p-4"
+                    className="vc-panel p-4"
                   >
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 gap-3">
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-white">
                           {p.plan?.name || 'Verified Badge'} — ${p.amount.toFixed(2)} {p.currency}
@@ -625,7 +625,7 @@ function PlanManager({
     <div className="space-y-4">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {plans.map(p => (
-          <div key={p.id} className="glass rounded-2xl border border-white/[0.06] p-4">
+          <div key={p.id} className="vc-panel p-4">
             <div className="flex items-start justify-between gap-3 mb-2">
               <p className="min-w-0 break-words text-sm font-bold text-white">{p.name}</p>
               <span className={`shrink-0 text-[10px] px-2 py-0.5 rounded-full ${p.needsReview ? 'bg-amber-500/15 text-amber-300' : p.isActive ? 'bg-emerald-500/15 text-emerald-400' : 'bg-gray-500/15 text-gray-400'}`}>
@@ -648,7 +648,7 @@ function PlanManager({
         ))}
         {plans.length === 0 && <div className="col-span-full py-10 text-center text-gray-500 text-sm">No subscription plans configured yet.</div>}
       </div>
-      <div ref={formRef} className="glass scroll-mt-24 rounded-2xl border border-white/[0.06] p-4">
+      <div ref={formRef} className="vc-panel scroll-mt-24 p-4">
         <h3 className="text-sm font-bold text-white mb-3">{editingId ? 'Edit Plan' : 'Create Plan'}</h3>
         <fieldset disabled={busy} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input label="Plan name" value={name} onChange={setName} placeholder="e.g. Blue Verified — 1 Month" />
@@ -657,7 +657,7 @@ function PlanManager({
             <LabeledInput label="Price (USD)" type="number" value={price} onChange={setPrice} />
             <div>
               <label htmlFor="plan-badge" className="text-[10px] uppercase tracking-wider text-gray-500">Badge</label>
-              <select id="plan-badge" value={badgeType} onChange={e => setBadgeType(e.target.value)} className="w-full glass rounded-xl px-2 py-2 text-sm text-white border border-white/[0.06] outline-none focus-visible:ring-2 focus-visible:ring-white/30">
+              <select id="plan-badge" value={badgeType} onChange={e => setBadgeType(e.target.value)} className="vc-select w-full">
                 <option value="">Select badge</option><option value="BLUE">BLUE</option><option value="GOLD">GOLD</option>
               </select>
             </div>

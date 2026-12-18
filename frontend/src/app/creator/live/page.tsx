@@ -72,7 +72,7 @@ export default function CreatorLivePage() {
   }
 
   return (
-    <div className="space-y-8 pb-10">
+    <div className="vc-page pb-10">
       {/* Go live CTA */}
       <section className="vc-panel flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center">
         <div className="flex items-center gap-4">
@@ -80,7 +80,7 @@ export default function CreatorLivePage() {
             <Radio size={20} aria-hidden />
           </span>
           <div>
-            <h2 className="text-base font-semibold text-console-text">Live Studio</h2>
+            <h2 className="vc-page-heading text-console-text">Live Studio</h2>
             <p className="mt-0.5 text-sm text-console-text-3">
               Configure your camera and microphone, then stream live to your audience.
             </p>

@@ -60,28 +60,28 @@ export default function SubscriptionsPage() {
           <AlertCircle size={22} className="text-red-400" />
         </div>
         <h2 className="text-base font-semibold text-white/80">Couldn&apos;t load subscriptions</h2>
-        <p className="mt-1 mb-5 max-w-sm text-sm text-white/40">{error || 'Subscription status is unavailable.'}</p>
-        <button onClick={() => void fetchData()} className="btn-primary text-sm"><RefreshCw size={14} className="mr-1.5 inline" /> Try again</button>
+        <p className="mt-1 mb-5 max-w-sm text-sm text-console-text-2">{error || 'Subscription status is unavailable.'}</p>
+        <button onClick={() => void fetchData()} className="vc-button"><RefreshCw size={14} className="mr-1.5 inline" /> Try again</button>
       </div>
     );
   }
 
   const active = status?.membershipStatus === 'ACTIVE';
 return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="w-full space-y-5 pb-8">
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="vc-page w-full pb-8">
       <VerificationSummary status={status}/>
       <Link href="/verification/badge" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/10 px-4 text-sm font-medium text-white">Manage verification <ChevronRight size={15}/></Link>
 
       {/* Available subscription plans */}
       {plans.length > 0 && (
         <section>
-          <h3 className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/30">Available subscription plans</h3>
+          <h3 className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-console-text-3">Available subscription plans</h3>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {plans.map((plan) => (
-              <div key={plan.id} className="flex items-center justify-between gap-3 rounded-md border border-white/[0.08] bg-[#1F2630] p-3.5">
+              <div key={plan.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-console-border py-4">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold text-white">{plan.name}</p>
-                  <p className="mt-0.5 text-[11px] text-white/40">{plan.durationMonths} month{plan.durationMonths === 1 ? '' : 's'} · {plan.badgeType} badge</p>
+                  <p className="mt-0.5 text-[11px] text-console-text-2">{plan.durationMonths} month{plan.durationMonths === 1 ? '' : 's'} · {plan.badgeType} badge</p>
                 </div>
                 <Link href="/verification/badge" className="shrink-0 rounded-md bg-[var(--active)] px-3.5 py-2 text-xs font-semibold text-black hover:opacity-90">
                   View
@@ -93,10 +93,10 @@ return (
       )}
 
       {!active && plans.length === 0 && (
-        <section className="rounded-lg border border-white/[0.08] bg-[#1F2630] p-5 text-center">
+        <section className="vc-panel p-5 text-center">
           <Crown size={26} className="mx-auto mb-3 text-white/15" />
           <p className="text-sm text-white/50">No subscriptions yet</p>
-          <p className="mx-auto mt-1 max-w-xs text-xs text-white/30">Subscriptions, memberships and badge plans you join will be listed here.</p>
+          <p className="mx-auto mt-1 max-w-xs text-xs text-console-text-3">Subscriptions, memberships and badge plans you join will be listed here.</p>
           <Link href="/verification/badge" className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-[var(--active)] px-4 py-2 text-xs font-semibold text-black hover:opacity-90">
             Explore plans <ChevronRight size={13} />
           </Link>

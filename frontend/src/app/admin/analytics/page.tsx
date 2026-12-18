@@ -8,7 +8,7 @@ import {
   ChevronDown, Download, Globe, Monitor, Clock, Zap,
   TrendingDown, UserPlus, Gift, MessageCircle, Eye,
 } from 'lucide-react';
-import GlassCard from '@/components/ui/GlassCard';
+
 import Button from '@/components/ui/Button';
 import {
   AnalyticsChart, MetricCard, FunnelChart, CohortTable, ProgressBar
@@ -87,7 +87,7 @@ export default function AnalyticsPage() {
             <BarChart3 size={14} className="text-theme-accent-classic" />
             <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Analytics</span>
           </div>
-          <h1 className="text-2xl font-bold text-white">Analytics & Business Intelligence</h1>
+          <h1 className="vc-page-heading text-console-text">Analytics & Business Intelligence</h1>
           <p className="text-sm text-gray-400 mt-1">Real-time platform analytics and growth metrics</p>
         </div>
         <div className="flex items-center gap-2">
@@ -122,7 +122,7 @@ export default function AnalyticsPage() {
       )}
 
       {/* Real-time Bar */}
-      <GlassCard>
+      <section className="vc-panel p-4">
         <div className="flex items-center gap-2 mb-3">
           <Zap size={14} className="text-theme-accent-award" />
           <h3 className="text-xs font-bold text-white uppercase tracking-wider">Real-Time Activity</h3>
@@ -144,10 +144,10 @@ export default function AnalyticsPage() {
             </div>
           ))}
         </div>
-      </GlassCard>
+      </section>
 
       {/* Tab Navigation */}
-      <div className="flex flex-wrap gap-2 pb-2">
+      <div className="vc-toolbar border-b border-console-border pb-2">
         {tabs.map(tab => (
           <button key={tab.key} onClick={() => setActiveTab(tab.key)} aria-pressed={activeTab === tab.key}
             className={`flex min-h-11 items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition-all ${
@@ -280,7 +280,7 @@ export default function AnalyticsPage() {
 
           {/* Demographics */}
           {creator.data?.demographics && (
-            <GlassCard>
+            <section className="vc-panel p-4">
               <div className="flex items-center gap-2 mb-4">
                 <Globe size={16} className="text-[#c8c8cc]" />
                 <h3 className="text-sm font-bold text-white">Audience Demographics</h3>
@@ -303,7 +303,7 @@ export default function AnalyticsPage() {
                   </div>
                 </div>
               </div>
-            </GlassCard>
+            </section>
           )}
         </div>
       )}
@@ -319,13 +319,13 @@ export default function AnalyticsPage() {
           </div>
 
           {/* Top Content */}
-          <GlassCard>
+          <section className="vc-panel p-4">
             <div className="flex items-center gap-2 mb-4">
               <Eye size={16} className="text-theme-accent-classic" />
               <h3 className="text-sm font-bold text-white">Top Performing Content</h3>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+            <div className="vc-table-scroll" role="region" aria-label="Analytics records" tabIndex={0}>
+              <table className="vc-table w-full">
                 <thead>
                   <tr className="text-gray-500 text-[11px] uppercase tracking-wider border-b border-white/[0.06]">
                     <th className="text-left py-3 px-2 font-medium">#</th>
@@ -350,14 +350,14 @@ export default function AnalyticsPage() {
                 </tbody>
               </table>
             </div>
-          </GlassCard>
+          </section>
         </div>
       )}
 
       {/* ======================== TRAFFIC DASHBOARD ======================== */}
       {activeTab === 'traffic' && (
         <div className="space-y-6">
-          <GlassCard>
+          <section className="vc-panel p-4">
             <div className="flex items-center gap-2 mb-4">
               <Globe size={16} className="text-[#c8c8cc]" />
               <h3 className="text-sm font-bold text-white">Traffic Sources</h3>
@@ -380,7 +380,7 @@ export default function AnalyticsPage() {
                   );
                 })}
             </div>
-          </GlassCard>
+          </section>
         </div>
       )}
     </div>

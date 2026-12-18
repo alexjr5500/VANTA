@@ -112,7 +112,7 @@ const statsCards = [
     <div className="lg:pl-0">
       <div className="mb-4 flex items-start justify-between gap-3 px-1">
         <div>
-          <h1 className="text-lg font-semibold text-white">Follower Rewards</h1>
+          <h1 className="vc-page-heading text-console-text">Follower Rewards</h1>
           <p className="text-sm text-gray-400">Gold creator reward campaigns · immutable claim ledger · audit transactions.</p>
         </div>
         {stats && (
@@ -167,8 +167,8 @@ const statsCards = [
         <div className="rounded-xl border border-white/[0.08] bg-[#0d0d0f] px-4 py-10 text-center text-sm text-gray-500">No follower reward campaigns found.</div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#0d0d0f]">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
+          <div className="vc-table-scroll" role="region" aria-label="Financial records" tabIndex={0}>
+            <table className="vc-table w-full min-w-[720px]">
               <thead className="border-b border-white/[0.08] text-[11px] uppercase tracking-wide text-gray-500">
                 <tr>
                   <th className="px-3 py-2.5 font-medium">Creator</th>

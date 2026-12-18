@@ -19,7 +19,7 @@ const date = (value?: string | null) => {
   return Number.isFinite(d.getTime()) ? d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : null;
 };
 const label = (type: 'BLUE' | 'GOLD') => type === 'BLUE' ? 'Blue Verified' : 'Gold Verified';
-const panel = 'rounded-xl border border-white/10 bg-[var(--surface)] p-4';
+const panel = 'rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4';
 const action = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-theme-accent-bright';
 
 export function VerificationSummary({ status }: { status: VerificationStatus }) {
@@ -50,7 +50,7 @@ export function VerificationSummary({ status }: { status: VerificationStatus }) 
     {status.purchaseReference && <details className="mt-2 text-xs text-white/60"><summary className="cursor-pointer">Purchase reference</summary><p className="mt-1 break-all">{status.purchaseReference}</p></details>}
     {activeType && !member && <p className="mt-3 text-sm leading-relaxed text-white/70">Your badge is active even though you do not have an active creator subscription.</p>}
     <dl className="mt-4 divide-y divide-white/10 border-t border-white/10 text-sm">
-      {rows.map(([name, value]) => <div key={name} className="flex items-start justify-between gap-3 py-2.5"><dt className="text-white/65">{name}</dt><dd className="max-w-[60%] break-words text-right font-medium text-white">{value}</dd></div>)}
+      {rows.map(([name, value]) => <div key={name} className="flex flex-wrap items-start justify-between gap-2 py-2.5"><dt className="text-white/65">{name}</dt><dd className="min-w-0 max-w-full break-words sm:max-w-[60%] sm:text-right font-medium text-white">{value}</dd></div>)}
     </dl>
   </section>;
 }

@@ -8,7 +8,7 @@ import {
   ToggleRight, Sparkles, Crown, Snowflake, Heart, PanelTop,
   Info, Database, CheckCircle, XCircle, RefreshCw
 } from 'lucide-react';
-import GlassCard from '@/components/ui/GlassCard';
+
 import Button from '@/components/ui/Button';
 import { getGifts, toggleGiftActive, updateGift } from '@/lib/adminApi';
 import type { GiftDefinition } from '@/types/admin';
@@ -100,7 +100,7 @@ export default function GiftsPage() {
             <Gift size={14} className="text-theme-accent-classic" />
             <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Gifts</span>
           </div>
-          <h1 className="text-2xl font-bold text-white">Gift catalog</h1>
+          <h1 className="vc-page-heading text-console-text">Gift catalog</h1>
           <p className="text-sm text-gray-400 mt-1">Manage existing gift artwork, pricing, visibility and catalog order.</p>
         </div>
         <div className="flex items-center gap-2">
@@ -136,7 +136,7 @@ export default function GiftsPage() {
         <div className="grid grid-cols-2     gap-3">
           {filtered.map((gift, i) => (
             <motion.div key={gift.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}
-              className="glass rounded-[20px] p-4 border border-white/[0.06] hover:border-white/[0.12] transition-all text-center group">
+              className="vc-panel p-4 text-center group">
               <GiftArtwork slug={gift.slug} name={gift.name} size={76} className="mx-auto mb-2" quality={giftVisualQuality(gift)} />
               <p className="text-sm font-bold text-white">{gift.name}</p>
               <span className={`text-[10px] px-2 py-0.5 rounded-full mt-1 inline-block ${categoryColors[gift.category] || ''}`}>
@@ -146,7 +146,7 @@ export default function GiftsPage() {
                 {editingPrice === gift.id ? (
                   <div className="flex items-center justify-center gap-1">
                     <input type="number" value={priceValue} onChange={e => setPriceValue(parseInt(e.target.value))}
-                      className="w-16 glass rounded-[8px] px-2 py-0.5 text-white text-sm text-center" autoFocus
+                      className="vc-input w-20 text-center" autoFocus
                       onKeyDown={e => { if (e.key === 'Enter') savePrice(gift.id); }} />
                     <button onClick={() => savePrice(gift.id)} className="text-[10px] text-green-400">✓</button>
                     <button onClick={() => setEditingPrice(null)} className="text-[10px] text-red-400">✗</button>
@@ -172,9 +172,9 @@ export default function GiftsPage() {
 
       {/* Table View */}
       {viewMode === 'table' && (
-        <GlassCard>
+        <section className="vc-panel p-4">
           <div role="region" aria-label="Gift catalog (scroll horizontally for more columns)" tabIndex={0} className="vc-focus max-w-full min-w-0 overflow-x-auto overscroll-x-contain">
-            <table className="w-full text-sm">
+            <table className="vc-table w-full">
               <thead>
                 <tr className="text-gray-500 text-[11px] uppercase tracking-wider border-b border-white/[0.06]">
                   <th className="text-left py-3 px-2 font-medium">Gift</th>
@@ -205,7 +205,7 @@ export default function GiftsPage() {
                       {editingPrice === gift.id ? (
                         <div className="flex items-center justify-end gap-1">
                           <input type="number" value={priceValue} onChange={e => setPriceValue(parseInt(e.target.value))}
-                            className="w-16 glass rounded-[8px] px-2 py-0.5 text-white text-sm text-center" autoFocus
+                            className="vc-input w-20 text-center" autoFocus
                             onKeyDown={e => { if (e.key === 'Enter') savePrice(gift.id); }} />
                           <button onClick={() => savePrice(gift.id)} className="text-green-400">✓</button>
                         </div>
@@ -231,11 +231,11 @@ export default function GiftsPage() {
               </tbody>
             </table>
           </div>
-        </GlassCard>
+        </section>
       )}
 
       {/* No-code note */}
-      <GlassCard>
+      <section className="vc-panel p-4">
         <div className="flex items-center gap-3">
           <Database size={20} className="text-theme-accent-classic" />
           <div>
@@ -243,7 +243,7 @@ export default function GiftsPage() {
             <p className="text-xs text-gray-400">New gifts can be added directly via the database or API. The dashboard and rendering engine will automatically support them.</p>
           </div>
         </div>
-      </GlassCard>
+      </section>
       </>}
     </div>
   );

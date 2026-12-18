@@ -7,8 +7,8 @@ import { celebrationPresets, type Celebration, type CelebrationConfig, type Cele
 import CelebrationCard from '@/components/celebrations/CelebrationCard';
 
 const path = '/api/admin/celebrations';
-const field = 'min-h-11 min-w-0 max-w-full w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]';
-const button = 'min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] disabled:opacity-50';
+const field = 'vc-input block w-full';
+const button = 'vc-button vc-focus';
 type Draft = Omit<Celebration, 'countries'> & { countryText: string };
 type DraftConfig = Omit<CelebrationConfig, 'celebrations'> & { celebrations: Draft[] };
 const toDraft = (config: CelebrationConfig): DraftConfig => ({
@@ -89,7 +89,7 @@ export default function AdminCelebrationsPage() {
   const ready = !!draft && !!saved && loadedToken === token;
   return <div data-vanta-celebration-admin className="mx-auto max-w-5xl min-w-0 space-y-5 pb-16">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><div className="flex items-center gap-2"><Gift size={22} className="text-theme-accent-base" /><h1 className="text-xl font-semibold text-[var(--text-primary)]">Seasons &amp; Celebrations</h1></div>
+      <div><div className="flex items-center gap-2"><Gift size={22} className="text-theme-accent-base" /><h1 className="vc-page-heading text-console-text">Seasons &amp; Celebrations</h1></div>
       <p className="mt-1 max-w-2xl text-sm text-[var(--text-secondary)]">Schedule optional cultural, religious and festive greetings. Dates are UTC; confirm regional and lunar dates before publishing.</p></div>
       <button type="button" disabled={busy} onClick={() => setReload(value => value+1)} className={button + ' inline-flex items-center gap-2'}><RefreshCw size={15}/> Reload saved</button>
     </div>
@@ -97,7 +97,7 @@ export default function AdminCelebrationsPage() {
     {error && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm">{error}</p>}
     {!ready || !draft || !saved ? (!error && <p role="status">Loading celebrations…</p>) : <form onSubmit={event => { event.preventDefault(); submit(); }} className="space-y-5">
       <fieldset disabled={busy} className="min-w-0 space-y-5">
-        <section className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+        <section className="vc-panel space-y-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div><h2 className="font-semibold">Platform celebrations</h2><p className="mt-1 text-xs text-[var(--text-secondary)]">Published: {saved.enabled ? 'Enabled' : 'Disabled'} · {saved.celebrations.length} saved events</p></div>
             {saved.enabled && <button type="button" className={button + ' border-red-500/50 text-red-300'} onClick={() => void write({ ...saved, enabled: false }, 'All celebrations disabled. Unsaved edits were discarded.')}>Disable all now</button>}
@@ -107,7 +107,7 @@ export default function AdminCelebrationsPage() {
           <button type="button" disabled={draft.celebrations.length >= 50} onClick={add} className={button + ' inline-flex items-center gap-2'}><Plus size={16}/> Add celebration</button></div>
         </section>
         {!draft.celebrations.length && <p className="text-sm text-[var(--text-secondary)]">No celebrations configured. Choose a template above to create one.</p>}
-        {draft.celebrations.map(event => <section key={event.id} data-celebration-editor={event.id} className="min-w-0 space-y-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+        {draft.celebrations.map(event => <section key={event.id} data-celebration-editor={event.id} className="vc-panel min-w-0 space-y-4 p-4">
           <div className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="break-words font-semibold">{event.title || 'Untitled celebration'}</h2><p className="text-xs text-[var(--text-secondary)]">Draft status: {status(event, draft.enabled)}</p></div><button type="button" onClick={() => setDraft({ ...draft, celebrations: draft.celebrations.filter(row => row.id !== event.id) })} className={button + ' inline-flex items-center gap-1'} aria-label={'Remove ' + event.title}><Trash2 size={15}/> Remove</button></div>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm">Name<input required maxLength={80} value={event.title} onChange={e => change(event.id, { title: e.target.value })} className={field + ' mt-1'}/></label>

@@ -79,10 +79,10 @@ export default function CreatorStudioPage() {
   };
   const card = 'vc-panel p-4';
 
-  return <div className="w-full min-w-0 space-y-6 pb-10">
+  return <div className="vc-page w-full min-w-0 pb-10">
     <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-cyan-300/80">{greeting()}</p>
-        <h2 className="mt-1 flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight text-console-text sm:text-3xl"><span className="truncate">{displayName}</span>{stats?.verified ? <VerificationBadge /> : null}</h2>
+      <div className="min-w-0"><p className="text-xs font-medium text-console-text-2">{greeting()}</p>
+        <h2 className="mt-1 flex flex-wrap items-center gap-2 vc-page-heading text-console-text"><span className="truncate">{displayName}</span>{stats?.verified ? <VerificationBadge /> : null}</h2>
         <p className="mt-1 text-sm text-console-text-3">Your content, audience and earnings.</p></div>
       <div className="flex w-full shrink-0 gap-2 sm:w-auto">
         <button type="button" onClick={() => openPostModal()} className="vc-focus inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-white/10 px-4 text-sm font-semibold text-console-text-2 hover:bg-white/[0.04] sm:flex-none"><Plus size={16} aria-hidden /> Create</button>
@@ -103,7 +103,7 @@ export default function CreatorStudioPage() {
         {chart.length === 0 ? <p className="py-10 text-center text-xs text-console-text-3">Publish a post or reel and its views will chart here.</p> :
           <div className="flex h-44 items-end gap-1" role="img" aria-label="Views per recent content item">{chart.map(item => <div key={item.id} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${item.title}: ${item.views} views`}>
             <span className="max-w-full truncate text-[10px] tabular-nums text-console-text-3">{fmtCompact(item.views)}</span>
-            <div className={`w-full rounded-t-md ${item.type === 'reel' ? 'bg-gradient-to-t from-cyan-500/30 to-cyan-300' : 'bg-gradient-to-t from-theme-accent-dark to-theme-accent-light'}`} style={{ height: `${chartPercent(item.views, maxViews)}%` }} />
+            <div className={`w-full rounded-t-md ${item.type === 'reel' ? 'bg-cyan-300' : 'bg-theme-accent-light'}`} style={{ height: `${chartPercent(item.views, maxViews)}%` }} />
           </div>)}</div>}
         <div className="mt-3 flex gap-4 text-[11px] text-console-text-3"><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-theme-accent-light" />Posts</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-cyan-300" />Reels</span></div>
       </div>
@@ -123,7 +123,7 @@ export default function CreatorStudioPage() {
     <section aria-label="Content board" className={card}>
       <div className="mb-4 flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-console-text">Content board</h3><p className="mt-0.5 text-xs text-console-text-3">Drag cards to rearrange your view. Ordering is local to this page and doesn't change your content.</p></div><Link href="/creator/content" className="vc-focus inline-flex shrink-0 items-center gap-1 text-xs font-medium text-console-gold hover:text-console-gold-hover">Manage <ChevronRight size={14} aria-hidden /></Link></div>
       {content.length === 0 ? <div className="flex min-h-32 flex-col items-center justify-center text-center"><FileText size={20} className="mb-2 text-console-text-3" aria-hidden /><p className="text-sm font-medium text-console-text">Your content starts here</p><button type="button" onClick={() => openPostModal()} className="vc-focus mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg bg-console-gold px-4 text-xs font-semibold text-console-gold-fg"><Plus size={14} aria-hidden /> Create a post</button></div> :
-      <div className="grid grid-cols-1 gap-3 min-[800px]:grid-cols-2">{columns.map(col => { const Icon = col.icon; return <div key={col.key} className="min-w-0 rounded-xl bg-white/[0.025] p-3" onDragOver={e => e.preventDefault()}>
+      <div className="grid grid-cols-1 gap-3 min-[800px]:grid-cols-2">{columns.map(col => { const Icon = col.icon; return <div key={col.key} className="min-w-0 border border-console-border p-3" onDragOver={e => e.preventDefault()}>
         <div className="mb-2 flex items-center justify-between"><span className={`inline-flex items-center gap-2 text-xs font-semibold ${col.accent}`}><Icon size={14} />{col.label}</span><span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] tabular-nums text-console-text-3">{col.items.length}</span></div>
         <ul className="space-y-2">{col.items.length === 0 ? <li className="rounded-lg border border-dashed border-white/10 px-3 py-4 text-center text-[11px] text-console-text-3">Nothing here yet</li> : col.items.map(item => <li key={item.id} draggable onDragStart={() => setDragId(item.id)} onDragEnd={() => setDragId(null)} onDragOver={e => e.preventDefault()} onDrop={() => dropOn(item.id)} className={`cursor-grab rounded-lg border border-white/[0.08] bg-[#14151a] p-3 active:cursor-grabbing ${dragId === item.id ? 'opacity-40' : ''}`}>
           <Link href={creatorContentPath(item)} draggable={false} className="vc-focus block truncate text-sm font-medium text-console-text hover:text-console-gold">{item.title}</Link>

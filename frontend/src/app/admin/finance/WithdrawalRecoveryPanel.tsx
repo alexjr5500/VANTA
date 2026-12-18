@@ -72,11 +72,11 @@ export default function WithdrawalRecoveryPanel({ row, token, disabled }: { row:
     <h3 className="font-medium text-white">Recovery evidence only</h3>
     <p className="text-xs text-amber-300">No review can initiate a payment, release a reservation or authorize a refund. Failed or missing evidence does not prove no payout occurred. Do not include keys, credentials or personal data in notes.</p>
     {message && <p role="status" className="text-xs text-gray-200">{message}</p>}
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       <Button type="button" size="sm" variant="ghost" disabled={busy || disabled} onClick={() => void load()}>Refresh history</Button>
       <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { setOpen(false); setReady(false); setConfirmed(false); }}>Close</Button>
     </div>
-    {history.map(review => <div key={review.id} className="rounded-lg border border-white/10 p-2 text-xs text-gray-300 space-y-1">
+    {history.map(review => <div key={review.id} className="border-b border-console-border p-3 text-xs text-gray-300 space-y-1">
       <p>{new Date(review.createdAt).toLocaleString()} · {review.outcome}</p>
       <p className="break-all">Case {review.caseReference} · Operator {review.adminId}</p>
       <p>Reported at {review.observedStatus} · Matching pending ledger entries: {review.exactPendingLedgerCount}</p>
