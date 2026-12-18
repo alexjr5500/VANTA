@@ -5608,3 +5608,47 @@ html.light[data-accent="platinum"] .vanta-post-polish { --vanta-composer-accent-
 }
 .vanta-entity-settings .vanta-subscriber-search input[type="search"]::placeholder { color: var(--text-secondary); }
 .vanta-entity-settings .vanta-subscriber-search input::-webkit-search-cancel-button { display: none; }
+
+
+/* Console reconstruction foundation — issue #479. Opt-in page patterns. */
+[data-vanta-console-workspace] {
+  --vc-space: 16px;
+  --vc-control-h: 40px;
+  --vc-text-3: #a1a8b3;
+  --vc-radius: 6px;
+  --vc-radius-lg: 8px;
+  color: var(--vc-text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.vc-page { display: grid; gap: var(--vc-space, 16px); min-width: 0; }
+.vc-page-heading { font-size: clamp(20px, 2vw, 26px); font-weight: 600; line-height: 1.25; letter-spacing: -.025em; }
+.vc-section-heading { font-size: 15px; font-weight: 600; line-height: 1.4; }
+.vc-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.vc-toolbar > * { min-width: 0; max-width: 100%; }
+.vc-field { display: grid; gap: 6px; min-width: 0; }
+.vc-field-label { font-size: 13px; font-weight: 500; color: var(--vc-text); }
+.vc-field-help { font-size: 12px; color: var(--vc-text-3); }
+.vc-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: var(--vc-control-h, 40px); padding: 8px 14px;
+  border: 1px solid var(--vc-border-strong); border-radius: var(--vc-radius);
+  background: var(--vc-surface); color: var(--vc-text);
+  font-size: 13px; font-weight: 600; line-height: 1.4;
+}
+.vc-button:not(:disabled):hover { background: var(--vc-surface-2); }
+.vc-button[data-variant="primary"] { background: var(--vc-gold); color: var(--vc-gold-fg); border-color: transparent; }
+.vc-button[data-variant="primary"]:not(:disabled):hover { background: var(--vc-gold-hover); }
+.vc-button[data-variant="danger"] { color: var(--vc-danger); border-color: var(--vc-danger); }
+.vc-button:disabled { opacity: .55; cursor: not-allowed; }
+.vc-button:focus-visible, .vc-table-scroll:focus-visible { outline: 2px solid var(--vc-focus); outline-offset: 2px; }
+[data-vanta-console-workspace] :is(.vc-input, .vc-select) { min-height: var(--vc-control-h); border-color: var(--vc-border-strong); max-width: 100%; }
+.vc-table-scroll { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+.vc-numeric { font-variant-numeric: tabular-nums; text-align: end; }
+.vc-chart-frame { min-width: 0; width: 100%; color: var(--vc-text-2); }
+.vc-chart-frame svg { display: block; max-width: 100%; }
+.vc-workspace-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--vc-space, 16px); }
+@media (max-width: 640px) {
+  [data-vanta-console-workspace] { --vc-space: 12px; --vc-control-h: 44px; }
+  .vc-toolbar > :is(.vc-input, .vc-select) { flex: 1 1 160px; }
+}
