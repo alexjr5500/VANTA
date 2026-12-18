@@ -104,7 +104,7 @@ export default function AdminHomesPage() {
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-console-gold">VANTA Admin · Marketplace</p>
-            <h1 className="mt-1 text-2xl font-semibold">Homes management</h1>
+            <h1 className="vc-page-heading text-console-text mt-1">Homes management</h1>
             <p className="mt-1 text-sm text-console-text-3">Review property listings, landlord and agent verification, reports, and moderation history.</p>
           </div>
           <button type="button" onClick={() => void load()} disabled={loading} className="vc-focus inline-flex min-h-10 items-center gap-2 rounded-[var(--vc-radius)] border border-console-border-strong px-3 text-sm font-medium hover:bg-white/[0.04] disabled:opacity-50">
@@ -127,9 +127,9 @@ export default function AdminHomesPage() {
             <div className="mb-4 flex flex-col gap-2 sm:flex-row">
               <label className="relative min-w-0 flex-1">
                 <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-console-text-3" />
-                <input aria-label="Search listings" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search title, owner, location or ID" className="vc-focus min-h-10 w-full rounded-[var(--vc-radius)] border border-console-border bg-white/[0.03] pl-9 pr-3 text-sm text-console-text placeholder:text-console-text-3" />
+                <input aria-label="Search listings" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search title, owner, location or ID" className="vc-input vc-focus w-full !pl-9" />
               </label>
-              <select aria-label="Filter listing status" value={status} onChange={(e) => setStatus(e.target.value)} className="vc-focus min-h-10 rounded-[var(--vc-radius)] border border-console-border bg-console-bg px-3 text-sm">
+              <select aria-label="Filter listing status" value={status} onChange={(e) => setStatus(e.target.value)} className="vc-select vc-focus">
                 <option value="PENDING_REVIEW">Pending review</option><option value="PUBLISHED">Published</option><option value="REJECTED">Rejected</option><option value="PAUSED">Paused</option><option value="RENTED">Rented</option><option value="ARCHIVED">Archived</option><option value="ALL">All statuses</option>
               </select>
             </div>
