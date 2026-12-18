@@ -9,6 +9,7 @@ import {
   getProfileReplies,
   getProfileLikes,
   getPublicProfile,
+  getPublicProfileShare,
   getPublicProfilePosts,
   getPublicProfileMedia,
   getProfileFollowersByUsername,
@@ -43,6 +44,7 @@ const router = Router();
 
 // Public routes (no auth required)
 router.get('/public/:username', optionallyAuthenticateJWT, getPublicProfile);
+router.get('/public/:username/share', optionallyAuthenticateJWT, getPublicProfileShare);
 router.get('/public/:username/posts', optionallyAuthenticateJWT, getPublicProfilePosts);
 router.get('/public/:username/media', optionallyAuthenticateJWT, getPublicProfileMedia);
 router.get('/public/:username/reels', optionallyAuthenticateJWT, getPublicProfileReels);

@@ -19,12 +19,12 @@ type Props = {
   onFollow: () => void;
   onMessage: () => void;
   onGift: () => void;
-  onCopy: () => void;
+  onShare: () => void;
   onPeople: (_kind: 'followers' | 'following') => void;
   followPending?: boolean;
 };
 
-export default function ProfileHeader({ profile, own, onFollow, onMessage, onGift, onCopy, onPeople, followPending = false }: Props) {
+export default function ProfileHeader({ profile, own, onFollow, onMessage, onGift, onShare, onPeople, followPending = false }: Props) {
   const { user } = useAuth();
   const avatar = resolveMediaUrl(profile.profile?.avatarUrl || profile.avatarUrl || profile.avatar || '');
   const cover = resolveMediaUrl(profile.bannerUrl || profile.profile?.bannerUrl || '' ) || '';
@@ -105,7 +105,7 @@ export default function ProfileHeader({ profile, own, onFollow, onMessage, onGif
         {own ? (
           <>
             <Link className="profile-pill edit-action" href="/profile/editprofile" aria-label="Edit profile"><Pencil size={14} /><span>Edit Profile</span></Link>
-            <button className="profile-pill share-action" onClick={onCopy} aria-label="Share profile"><Share2 size={16} /><span>Share</span></button>
+            <button className="profile-pill share-action" onClick={onShare} aria-label="Share profile"><Share2 size={16} /><span>Share</span></button>
           </>
         ) : (
           <>
@@ -113,7 +113,7 @@ export default function ProfileHeader({ profile, own, onFollow, onMessage, onGif
               {profile.isFollowing ? <><UserCheck size={14} /><span>{followPending ? 'Updating' : 'Following'}</span></> : <><UserPlus size={14} /><span>{followPending ? 'Updating' : 'Follow'}</span></>}
             </button>
             <button className="profile-icon message" onClick={onMessage} aria-label="Message"><MessageCircle size={16} /></button>
-            <button className="profile-icon share-action" onClick={onCopy} aria-label="Share profile"><Share2 size={16} /></button>
+            <button className="profile-icon share-action" onClick={onShare} aria-label="Share profile"><Share2 size={16} /></button>
             <button className="profile-icon gift-action" onClick={onGift} aria-label="Send gift"><Gift size={16} /></button>
           </>
         )}

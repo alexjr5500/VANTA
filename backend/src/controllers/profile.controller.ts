@@ -4,6 +4,7 @@ import { getParamString } from '../utils/params';
 import { uploadService, userService, matchService } from '../services';
 import { emitSocialEvent } from '../services/social-events.service';
 import { AppError } from '../utils/api-error';
+import { publicShareLink } from '../utils/public-share-link';
 
 /**
  * Shared error mapping for the public-profile endpoints. Typed AppError
@@ -246,6 +247,17 @@ export const getPublicProfile = async (req: Request, res: Response): Promise<voi
     const userId = (req as AuthRequest).user?.userId;
     const profile = await userService.getPublicProfileByUsername(username, userId);
     res.status(200).json(profile);
+  } catch (error) {
+    sendPublicProfileError(res, error);
+  }
+};
+
+/** Reuse profile visibility and account moderation checks before generating a link. */
+export const getPublicProfileShare = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const username = getParamString(req.params.username);
+    const profile = await userService.getPublicProfileByUsername(username, (req as AuthRequest).user?.userId);
+    res.set('Cache-Control', 'private, no-store').status(200).json(await publicShareLink('profile', profile.username));
   } catch (error) {
     sendPublicProfileError(res, error);
   }

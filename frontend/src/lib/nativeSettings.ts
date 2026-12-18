@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 export type NativeSettings={nonce:string;linkMode:'browser'|'custom_tab';pinSupported:boolean;version:string;versionCode:number};
-type NativeBridge={clearHttpCache?:(nonce:string,id:string)=>void;requestDeviceStorage?:(nonce:string,id:string)=>void;setGlobalSystemBars?:(nonce:string,active:boolean,light:boolean)=>void;setReelsSystemBars?:(nonce:string,active:boolean)=>void;setChatSystemBars?:(nonce:string,active:boolean,light:boolean)=>void;setShopSystemBars?:(nonce:string,active:boolean)=>void;setExternalLinkMode:(nonce:string,mode:'browser'|'custom_tab',id:string)=>void;requestChatWidget:(nonce:string,id:string)=>void};
+type NativeBridge={clearHttpCache?:(nonce:string,id:string)=>void;clearHttpCacheWithScope?:(nonce:string,id:string,all:boolean,light:boolean)=>void;requestDeviceStorage?:(nonce:string,id:string)=>void;setGlobalSystemBars?:(nonce:string,active:boolean,light:boolean)=>void;setReelsSystemBars?:(nonce:string,active:boolean)=>void;setChatSystemBars?:(nonce:string,active:boolean,light:boolean)=>void;setShopSystemBars?:(nonce:string,active:boolean)=>void;setExternalLinkMode:(nonce:string,mode:'browser'|'custom_tab',id:string)=>void;requestChatWidget:(nonce:string,id:string)=>void};
 type NativeWindow=Window & {__VANTA_NATIVE_SETTINGS__?:NativeSettings;VantaNativeSettings?:NativeBridge};
 const nativeWindow=()=>window as NativeWindow;
 export function useNativeSettings(){
@@ -138,15 +138,23 @@ export function supportsNativeHttpCache():boolean{
   const w=nativeWindow();
   return Boolean(w.__VANTA_NATIVE_SETTINGS__?.nonce&&w.VantaNativeSettings?.clearHttpCache);
 }
-export function clearNativeHttpCache():Promise<boolean>{
+export function supportsScopedNativeHttpCache():boolean{
+  if(typeof window==='undefined')return false;
+  const w=nativeWindow();
+  return Boolean(w.__VANTA_NATIVE_SETTINGS__?.nonce&&w.VantaNativeSettings?.clearHttpCacheWithScope);
+}
+export function clearNativeHttpCache(all=false):Promise<boolean>{
   return new Promise(resolve=>{
     const w=nativeWindow(),nonce=w.__VANTA_NATIVE_SETTINGS__?.nonce,bridge=w.VantaNativeSettings;
-    if(!nonce||!bridge?.clearHttpCache){resolve(false);return;}
+    if(!nonce||(!bridge?.clearHttpCache&&!bridge?.clearHttpCacheWithScope)){resolve(false);return;}
     const id=crypto.randomUUID();
     const finish=(ok:boolean)=>{window.clearTimeout(timeout);window.removeEventListener('vanta-http-cache-result',listener);resolve(ok);};
     const listener=(event:Event)=>{const d=(event as CustomEvent).detail;if(d?.requestId===id)finish(d.ok===true);};
     const timeout=window.setTimeout(()=>finish(false),120000);
     window.addEventListener('vanta-http-cache-result',listener);
-    try{bridge.clearHttpCache(nonce,id);}catch{finish(false);}
+    try{
+      if(bridge.clearHttpCacheWithScope)bridge.clearHttpCacheWithScope(nonce,id,all,document.documentElement.classList.contains('light'));
+      else bridge.clearHttpCache?.(nonce,id);
+    }catch{finish(false);}
   });
 }

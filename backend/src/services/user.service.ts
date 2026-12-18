@@ -408,7 +408,8 @@ export class UserService {
         },
         likes: viewerId ? { where: { userId: viewerId }, select: { id: true } } : false,
         saves: viewerId ? { where: { userId: viewerId }, select: { id: true } } : false,
-        _count: { select: { likes: true, comments: true } },
+        reposts: viewerId ? { where: { userId: viewerId }, select: { id: true } } : false,
+        _count: { select: { likes: true, comments: true, reposts: true } },
       },
     });
 
@@ -468,6 +469,8 @@ export class UserService {
       likes: post._count?.likes || 0,
       comments: post._count?.comments || 0,
       shares: post.shareCount || 0,
+      reposts: post._count?.reposts ?? 0,
+      isReposted: Boolean(ctx.viewerId && post.reposts?.length),
       views: post.views ?? 0,
       createdAt: post.createdAt,
       liked: Boolean(ctx.liked),
@@ -587,7 +590,8 @@ export class UserService {
             },
             likes: { where: { userId }, select: { id: true } },
             saves: { where: { userId }, select: { id: true } },
-            _count: { select: { likes: true, comments: true } },
+            reposts: { where: { userId }, select: { id: true } },
+            _count: { select: { likes: true, comments: true, reposts: true } },
           },
         },
       },

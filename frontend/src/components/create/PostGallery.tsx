@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, ChevronDown, ChevronUp, Film, Image as ImageIcon, X } from 'lucide-react';
+import { Camera, Check, ChevronDown, ChevronUp, Film, Folder, Image as ImageIcon, X } from 'lucide-react';
 import { nativeGalleryConnection, parseNativeGallery, type NativeRecentMedia, type NativeGalleryStatus } from '@/lib/nativeStatusGallery';
+
+import VantaPopup from '@/components/ui/VantaPopup';
 
 interface Props {
   remaining: number;
@@ -23,6 +25,7 @@ export default function PostGallery({ remaining, onClose, onBrowse, onCamera, on
   const [items, setItems] = useState<NativeRecentMedia[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [album, setAlbum] = useState('');
+  const [albumPickerOpen, setAlbumPickerOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -121,11 +124,19 @@ export default function PostGallery({ remaining, onClose, onBrowse, onCamera, on
         </button>
       </div>
       <div className="flex shrink-0 items-center gap-2 px-3 pb-2">
-        <select aria-label="Media album" value={album} onChange={event => setAlbum(event.target.value)} disabled={busy}
-          className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-sm font-semibold text-[var(--text-primary)]">
-          <option value="">Recents</option>
-          {albums.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-        </select>
+        <button aria-label="Media album" aria-haspopup="dialog" type="button" onClick={() => setAlbumPickerOpen(true)} disabled={busy}
+          className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-semibold text-[var(--text-primary)] disabled:opacity-50">
+          <span className="truncate">{albums.find(([id]) => id === album)?.[1] || 'Recents'}</span><ChevronDown size={17} className="shrink-0 text-[var(--text-secondary)]"/>
+        </button>
+        {albumPickerOpen && <VantaPopup title="Media folders" onClose={() => setAlbumPickerOpen(false)}>
+          <div className="space-y-1">
+            {[['', 'Recents'], ...albums].map(([id, name]) => <button key={id} type="button" aria-pressed={album === id} onClick={() => { setAlbum(id); setAlbumPickerOpen(false); }}
+              className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm ${album === id ? 'bg-[var(--active-soft)] text-[var(--active)]' : 'hover:bg-[var(--surface-hover)]'}`}>
+              {id ? <Folder size={19} className="shrink-0"/> : <ImageIcon size={19} className="shrink-0"/>}
+              <span className="min-w-0 flex-1 break-words">{name}</span>{album === id && <Check size={18} className="shrink-0"/>}
+            </button>)}
+          </div>
+        </VantaPopup>}
         <button type="button" disabled={busy || selected.length > 0} onClick={onBrowse} className="min-h-11 px-2 text-sm font-semibold text-theme-accent-base disabled:opacity-40">Browse</button>
         <button type="button" onClick={onClose} aria-label="Close gallery" className="grid h-11 w-11 shrink-0 place-items-center text-[var(--text-primary)]"><X size={22} /></button>
       </div>

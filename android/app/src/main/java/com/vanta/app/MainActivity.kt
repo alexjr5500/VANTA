@@ -4,7 +4,6 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import androidx.browser.customtabs.CustomTabsIntent
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.usage.StorageStatsManager
 import android.os.storage.StorageManager
 import android.app.Dialog
@@ -43,6 +42,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.net.http.SslError
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -77,6 +77,7 @@ class MainActivity : Activity() {
     private val connectionHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var connectionDeadline: Runnable? = null
     private var pickerInFlight = false
+    private var cacheConfirmation: Dialog? = null
     private var destroying = false
     private var nativeBackInFlight = false
     private var nativeBackRequest = 0L
@@ -445,6 +446,7 @@ class MainActivity : Activity() {
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                     if (destroying || view !== webView) return
                     galleryPageTrusted = false
+                    cacheConfirmation?.cancel()
                     applyChatSystemBars(false, false)
                     applyReelsSystemBars(false)
                     applyGlobalSystemBars(false, false)
@@ -458,6 +460,7 @@ class MainActivity : Activity() {
 
                 override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                     super.doUpdateVisitedHistory(view, url, isReload)
+                    if (view === webView && (!isTrustedPage(url) || Uri.parse(url ?: "").path != "/settings/device")) cacheConfirmation?.cancel()
                     if (view === webView && chatEdgeToEdge && !isChatPage(url)) {
                         applyChatSystemBars(false, false)
                     }
@@ -570,6 +573,7 @@ class MainActivity : Activity() {
                     val childIndex = parent?.indexOfChild(view) ?: -1
                     val layoutParams = view.layoutParams
                     galleryPageTrusted = false
+                    cacheConfirmation?.cancel()
                     applyChatSystemBars(false, false)
                     applyReelsSystemBars(false)
                     applyGlobalSystemBars(false, false)
@@ -1410,29 +1414,34 @@ class MainActivity : Activity() {
         // WebView's documented resource-cache API does not clear cookies,
         // localStorage, IndexedDB, files, accounts, or the native app's data.
         @JavascriptInterface
-        fun clearHttpCache(nonce: String?, requestId: String?) {
+        fun clearHttpCache(nonce: String?, requestId: String?) =
+            clearHttpCacheWithScope(nonce, requestId, false, globalBarsLight)
+
+        @JavascriptInterface
+        fun clearHttpCacheWithScope(nonce: String?, requestId: String?, all: Boolean, light: Boolean) {
             if (nonce != nativeSettingsNonce || !galleryPageTrusted || requestId.isNullOrBlank() ||
                 !requestId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) return
             runOnUiThread {
                 if (destroying || isFinishing || !galleryPageTrusted || !::webView.isInitialized || !isTrustedPage(webView.url)) return@runOnUiThread
                 if (Uri.parse(webView.url).path != "/settings/device") return@runOnUiThread
                 val original = webView
+                fun stillTrusted() = !destroying && !isFinishing && original === webView &&
+                    galleryPageTrusted && isTrustedPage(original.url) && Uri.parse(original.url).path == "/settings/device"
                 fun reply(ok: Boolean) {
-                    if (destroying || isFinishing || original !== webView || !galleryPageTrusted || !isTrustedPage(original.url) ||
-                        Uri.parse(original.url).path != "/settings/device") return
+                    if (!stillTrusted()) return
                     val detail = JSONObject().put("requestId", requestId).put("ok", ok)
                     original.evaluateJavascript("window.dispatchEvent(new CustomEvent('vanta-http-cache-result',{detail:" + detail.toString() + "}));", null)
                 }
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Clear VANTA network cache?")
-                    .setMessage("Cached web resources may be downloaded again. Your account, messages, drafts and downloads are kept.")
-                    .setNegativeButton("Cancel") { _, _ -> reply(false) }
-                    .setOnCancelListener { reply(false) }
-                    .setPositiveButton("Clear") { _, _ ->
-                        if (destroying || isFinishing || original !== webView || !galleryPageTrusted || !isTrustedPage(original.url) ||
-                            Uri.parse(original.url).path != "/settings/device") return@setPositiveButton
-                        reply(runCatching { original.clearCache(true) }.isSuccess)
-                    }.show()
+                // Keep consent in native code; JavaScript can request a prompt, never clear
+                // the native cache itself or supply the title, body or confirmation action.
+                if (cacheConfirmation != null) {
+                    reply(false)
+                    return@runOnUiThread
+                }
+                showCacheConfirmation(all, light) { confirmed ->
+                    if (confirmed && stillTrusted()) reply(runCatching { original.clearCache(true) }.isSuccess)
+                    else reply(false)
+                }
             }
         }
 
@@ -1661,6 +1670,77 @@ class MainActivity : Activity() {
     ).apply {
         marginStart = dp(4)
         marginEnd = dp(4)
+    }
+
+    /** A native, VANTA-styled confirmation using the same semantic surface colors
+     * as the web app. Destructive actions use red in every accent theme. */
+    private fun showCacheConfirmation(all: Boolean, light: Boolean, onResult: (Boolean) -> Unit) {
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        cacheConfirmation = dialog
+        val surface = Color.parseColor(if (light) "#F4F4F6" else "#27303B")
+        val secondary = Color.parseColor(if (light) "#ECECEF" else "#2B3541")
+        val textColor = Color.parseColor(if (light) "#1D1E22" else "#F5F5F7")
+        val muted = Color.parseColor(if (light) "#606167" else "#C1C5CB")
+        val danger = Color.parseColor("#DC2626")
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+            background = roundedBackground(surface, 20).apply {
+                setStroke(dp(1), Color.parseColor(if (light) "#D4D4D9" else "#46505D"))
+            }
+        }
+        panel.addView(TextView(this).apply {
+            text = if (all) "Clear all cached storage?" else "Clear VANTA network cache?"
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(textColor)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isAccessibilityHeading = true
+        })
+        panel.addView(TextView(this).apply {
+            text = if (all) "This clears VANTA’s cached web resources and Android network cache. Resources may be downloaded again. Your account, messages, drafts and downloads are kept."
+                else "Cached web resources may be downloaded again. Your account, messages, drafts and downloads are kept."
+            textSize = 14f
+            setTextColor(muted)
+            setPadding(0, dp(12), 0, dp(20))
+            setLineSpacing(dp(2).toFloat(), 1f)
+        })
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun action(label: String, color: Int, foreground: Int, confirmed: Boolean): Button = Button(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(foreground)
+            minHeight = dp(48)
+            minimumHeight = dp(48)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Color.argb(32, 128, 128, 128)),
+                roundedBackground(color, 14), null
+            )
+            setOnClickListener {
+                dialog.dismiss()
+                onResult(confirmed)
+            }
+        }
+        actions.addView(action("Cancel", secondary, textColor, false), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+        actions.addView(action("Clear cache", danger, Color.WHITE, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        panel.addView(actions)
+        val scroll = android.widget.ScrollView(this).apply { addView(panel); isFillViewport = true }
+        dialog.setContentView(scroll)
+        dialog.setCancelable(true)
+        dialog.setCanceledOnTouchOutside(true)
+        dialog.setOnCancelListener { onResult(false) }
+        dialog.setOnDismissListener { if (cacheConfirmation === dialog) cacheConfirmation = null }
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(0.65f)
+            setGravity(Gravity.CENTER)
+        }
+        dialog.show()
+        dialog.window?.setLayout(minOf(dp(380), resources.displayMetrics.widthPixels - dp(32)), ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     private fun roundedBackground(color: Int, radiusDp: Int) = GradientDrawable().apply {
@@ -1898,6 +1978,8 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         destroying = true
+        cacheConfirmation?.dismiss()
+        cacheConfirmation = null
         cancelConnectionDeadline()
         recoveryPanel?.let { (it.parent as? ViewGroup)?.removeView(it) }
         recoveryPanel = null
