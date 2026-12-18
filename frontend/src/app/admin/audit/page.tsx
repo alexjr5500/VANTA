@@ -6,7 +6,7 @@ import {
   ScrollText, Search, Shield, ChevronDown, ChevronRight,
   Clock, RefreshCw, AlertTriangle, ChevronLeft,
 } from 'lucide-react';
-import GlassCard from '@/components/ui/GlassCard';
+
 import Button from '@/components/ui/Button';
 import { getAuditLogs, type AuditLog } from '@/lib/adminApi';
 
@@ -84,7 +84,7 @@ export default function AuditPage() {
             <ScrollText size={14} className="text-theme-accent-classic" />
             <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Audit</span>
           </div>
-          <h1 className="text-2xl font-bold text-white">Audit Logs</h1>
+          <h1 className="vc-page-heading text-console-text">Audit Logs</h1>
           <p className="text-sm text-gray-400 mt-1">Append-only record of security-sensitive and administrative actions.</p>
         </div>
         <div className="flex items-center gap-2">
@@ -96,7 +96,7 @@ export default function AuditPage() {
       </div>
 
       {/* Notice */}
-      <div className="glass rounded-2xl p-4 border border-yellow-500/20 bg-yellow-500/5">
+      <div className="vc-panel p-4 border-yellow-500/20">
         <div className="flex items-center gap-3">
           <Shield size={18} className="text-yellow-400 shrink-0" />
           <p className="text-xs text-gray-300">Administrative actions are recorded in the security log. Entries are append-only and include the acting admin, action, target, timestamp and metadata.</p>
@@ -104,7 +104,7 @@ export default function AuditPage() {
       </div>
 
       {/* Filters */}
-      <GlassCard>
+      <section className="vc-panel p-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2 bg-white/5 rounded-xl px-3 py-2 border border-white/[0.06] flex-1 min-w-[200px]">
             <Search size={14} className="text-gray-500" />
@@ -115,14 +115,14 @@ export default function AuditPage() {
               className="w-full bg-transparent border-none outline-none text-sm text-white placeholder-gray-500"
             />
           </div>
-          <select value={actionFilter} onChange={(e) => { setActionFilter(e.target.value); setPage(1); }} className="glass rounded-xl px-3 py-2 text-sm text-white border border-white/[0.06] outline-none">
+          <select value={actionFilter} onChange={(e) => { setActionFilter(e.target.value); setPage(1); }} className="vc-select">
             <option value="all">All actions</option>
             {actions.map((a) => <option key={a} value={a}>{a.replace(/_/g, ' ')}</option>)}
           </select>
         </div>
-      </GlassCard>
+      </section>
 {/* Table */}
-      <GlassCard>
+      <section className="vc-panel p-4">
         {loading ? (
           <div className="space-y-2 p-2">
             {Array.from({ length: 8 }).map((_, i) => (
@@ -137,7 +137,7 @@ export default function AuditPage() {
           </div>
         ) : (
           <div role="region" aria-label="Audit log entries (scroll horizontally for more columns)" tabIndex={0} className="vc-focus max-w-full min-w-0 overflow-x-auto overscroll-x-contain">
-            <table className="w-full min-w-[720px] text-sm">
+            <table className="vc-table w-full min-w-[720px]">
               <thead>
                 <tr className="text-gray-500 text-[11px] uppercase tracking-wider border-b border-white/[0.06]">
                   <th className="text-left py-3 px-2 font-medium">Timestamp</th>
@@ -202,7 +202,7 @@ export default function AuditPage() {
             </table>
           </div>
         )}
-      </GlassCard>
+      </section>
 
       {/* Pagination */}
       {pages > 1 && !loading && !error && (
