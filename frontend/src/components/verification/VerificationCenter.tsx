@@ -20,7 +20,7 @@ const date = (value?: string | null) => {
   return Number.isFinite(d.getTime()) ? d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : null;
 };
 const label = (type: 'BLUE' | 'GOLD') => type === 'BLUE' ? 'Blue Verified' : 'Gold Verified';
-const panel = 'border-b border-[var(--border)] py-6 sm:py-8';
+const panel = 'py-2';
 const action = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-theme-accent-bright';
 
 export function VerificationSummary({ status }: { status: VerificationStatus }) {
@@ -38,19 +38,19 @@ export function VerificationSummary({ status }: { status: VerificationStatus }) 
     ...(member ? [['Auto-renewal', status.autoRenew ? 'On' : 'Off']] : []),
     ...(member && status.autoRenew && date(status.renewalDate) ? [['Next renewal', date(status.renewalDate)!]] : []),
   ];
-  return <section className="space-y-5 py-5" aria-label="Current verification">
+  return <section className="space-y-6 py-4" aria-label="Current verification">
     <div className="flex items-center gap-4">
-      <Avatar src={user?.avatarUrl || user?.avatar} userId={user?.id} alt={user?.username || 'Profile'} size="2xl" className={activeType === 'GOLD' ? 'border-2 border-amber-400' : activeType === 'BLUE' ? 'border-2 border-sky-400' : ''}/>
-      <div className="min-w-0"><h2 className="flex items-center gap-2 text-2xl font-bold"><span className="truncate">{user?.username || 'Your account'}</span>{activeType && <VerificationBadge type={activeType} size="lg"/>}</h2>
+      <Avatar src={user?.avatarUrl || user?.avatar} userId={user?.id} alt={user?.username || 'Profile'} size="2xl" />
+      <div className="min-w-0"><h2 className="flex items-center gap-2 text-xl font-semibold"><span className="truncate">{user?.username || 'Your account'}</span>{activeType && <VerificationBadge type={activeType} size="lg"/>}</h2>
       <p className="mt-2 text-sm font-semibold">{activeType ? label(activeType) : 'Not verified'}</p><p className="mt-1 text-sm text-[var(--text-secondary)]">{member ? 'Active creator membership' : membershipLabel(status)}</p></div>
     </div>
-    <div className="flex items-center gap-3 rounded-xl bg-[var(--surface)] p-4 text-sm"><CalendarDays size={20}/>{member && status.autoRenew && date(status.renewalDate) ? 'Renews on ' + date(status.renewalDate) : expiry ? 'Badge valid until ' + expiry : activeType ? 'No scheduled badge expiry' : 'No active badge'}</div>
+    <div className="flex items-center gap-3 text-sm text-[var(--text-secondary)]"><CalendarDays size={20}/>{member && status.autoRenew && date(status.renewalDate) ? 'Renews on ' + date(status.renewalDate) : expiry ? 'Badge valid until ' + expiry : activeType ? 'No scheduled badge expiry' : 'No active badge'}</div>
     <Link href="/verification/badge" className={action + ' w-full bg-theme-accent-bright text-black'}>{activeType ? 'View badge plans' : 'Get verified'}</Link>
-    <div className="space-y-4 border-t border-[var(--border)] pt-5"><h3 className="text-xl font-semibold">Your benefits</h3>
+    <div className="space-y-3 pt-3"><h3 className="text-base font-semibold">Your benefits</h3>
     {activeType && <p className="flex items-center gap-3 text-sm"><ShieldCheck size={21}/> Official {label(activeType)} badge <Check size={18} className="ml-auto text-emerald-500"/></p>}
     {status.canAccessCreatorStudio && <Link href="/creator" className="flex items-center gap-3 text-sm"><ShieldCheck size={21}/> Creator Studio access <ChevronRight size={18} className="ml-auto"/></Link>}
     {!activeType && !status.canAccessCreatorStudio && <p className="text-sm text-[var(--text-secondary)]">Explore available badge plans.</p>}</div>
-    <details className="rounded-xl bg-[var(--surface)] p-4"><summary className="cursor-pointer font-semibold">Membership details</summary><dl className="mt-4 space-y-3 text-sm">{rows.map(([name,value]) => <div key={name} className="flex flex-wrap justify-between gap-2"><dt className="text-[var(--text-secondary)]">{name}</dt><dd>{value}</dd></div>)}</dl>{status.plan && <p className="mt-3 text-sm">Badge plan: {status.plan.name}</p>}{status.purchaseReference && <p className="mt-3 break-all text-xs">Purchase reference: {status.purchaseReference}</p>}</details>
+    <details className="py-2"><summary className="cursor-pointer font-semibold">Membership details</summary><dl className="mt-4 space-y-3 text-sm">{rows.map(([name,value]) => <div key={name} className="flex flex-wrap justify-between gap-2"><dt className="text-[var(--text-secondary)]">{name}</dt><dd>{value}</dd></div>)}</dl>{status.plan && <p className="mt-3 text-sm">Badge plan: {status.plan.name}</p>}{status.purchaseReference && <p className="mt-3 break-all text-xs">Purchase reference: {status.purchaseReference}</p>}</details>
   </section>;
 }
 
@@ -99,19 +99,19 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
   const canChoose = (plan: BadgePurchasePlan) => !loading && !error && canSelectBadgePlan(status, plan.badgeType);
   const tierPlans = plans.filter(p => p.badgeType === badgeType).sort((a,b) => a.sortOrder-b.sortOrder);
   const choice = tierPlans[0];
-  return <div className="space-y-5 pb-8 sm:space-y-6" aria-busy={loading}>
-    <div className="flex items-center justify-between gap-2"><div className="min-w-0"><h1 className="text-[28px] font-bold leading-tight tracking-tight sm:text-4xl">{allowRequest ? "Verification Center" : "Verified Badge"}</h1><p className="mt-3 text-base leading-relaxed text-[var(--text-secondary)]">{allowRequest ? "Manage your verified identity on VANTA." : "Stand out with an official badge and explore creator privileges on VANTA."}</p></div></div>
-    {error && <p role="alert" className="rounded-lg border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-200">{error} Showing the last loaded status; purchases are disabled until refreshed. <button type="button" onClick={() => void load()} disabled={loading} className="ml-1 underline">Retry</button></p>}
+  return <div className="space-y-4 pb-8 sm:space-y-6" aria-busy={loading}>
+    <div className="flex items-center justify-between gap-2"><div className="min-w-0"><h1 className="text-[28px] font-semibold leading-tight tracking-tight sm:text-3xl">{allowRequest ? "Verification Center" : "Verified Badge"}</h1><p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">{allowRequest ? "Manage your verified identity on VANTA." : "Choose a verification badge."}</p></div></div>
+    {error && <p role="alert" className="rounded-lg bg-red-400/10 p-3 text-sm text-red-200">{error} Showing the last loaded status; purchases are disabled until refreshed. <button type="button" onClick={() => void load()} disabled={loading} className="ml-1 underline">Retry</button></p>}
     {allowRequest ? <><VerificationSummary status={status}/></> : null}
     {!allowRequest && (<section className="space-y-5 py-2">
-      <div className="grid grid-cols-2 gap-3" aria-label="Badge type">{(['BLUE','GOLD'] as const).map(type => <button key={type} type="button" aria-pressed={badgeType === type} onClick={() => {setBadgeType(type);}} className={'flex min-h-[76px] min-w-0 items-center gap-2 rounded-xl border p-3 text-left sm:gap-4 sm:p-4 ' + (badgeType === type ? type === 'BLUE' ? 'border-sky-400 bg-sky-500/10' : 'border-amber-400 bg-amber-500/10' : 'border-[var(--border)] bg-[var(--surface)]')}><span className="grid h-9 w-9 shrink-0 place-items-center"><VerificationBadge type={type} size="lg" className="scale-125"/></span><span className="min-w-0"><b className="block">{type === 'BLUE' ? 'Blue' : 'Gold'}</b><small className="text-[var(--text-secondary)]">{type === "BLUE" ? "Official badge" : "Creator privileges"}</small></span></button>)}</div>
-      <article className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-7">
-        <div className="flex items-center gap-4"><span className="grid h-12 w-12 shrink-0 place-items-center"><VerificationBadge type={badgeType} size="lg" className="scale-[1.8]"/></span><div className="min-w-0"><h2 className="text-[23px] font-bold leading-tight">{label(badgeType)}</h2>{choice && <p className="mt-1 text-lg font-semibold tabular-nums">{`${choice.priceUSD.toFixed(2)}`} <span className="text-sm font-normal text-[var(--text-secondary)]">/ {choice.durationLabel}</span></p>}</div></div>
+      <div className="grid grid-cols-2 gap-3" aria-label="Badge type">{(['BLUE','GOLD'] as const).map(type => <button key={type} type="button" aria-pressed={badgeType === type} onClick={() => {setBadgeType(type);}} className={'flex min-h-[64px] min-w-0 items-center gap-2 rounded-lg p-3 text-left sm:gap-4 sm:p-4 focus-visible:outline focus-visible:outline-2 ' + (badgeType === type ? type === 'BLUE' ? 'bg-[var(--surface)] ring-1 ring-sky-400' : 'bg-[var(--surface)] ring-1 ring-amber-400' : 'bg-transparent')}><span className="grid h-9 w-9 shrink-0 place-items-center"><VerificationBadge type={type} size="lg" className="scale-125"/></span><span className="min-w-0"><b className="block">{type === 'BLUE' ? 'Blue' : 'Gold'}</b><small className="text-[var(--text-secondary)]">{type === "BLUE" ? "Official badge" : "Creator privileges"}</small></span></button>)}</div>
+      <article className="py-5 sm:py-7">
+        <div className="flex items-center gap-4"><span className="grid h-12 w-12 shrink-0 place-items-center"><VerificationBadge type={badgeType} size="lg" className="scale-[1.8]"/></span><div className="min-w-0"><h2 className="text-xl font-semibold leading-tight">{label(badgeType)}</h2>{choice && <p className="mt-1 text-2xl font-semibold tabular-nums">{`${choice.priceUSD.toFixed(2)}`} <span className="text-sm font-normal text-[var(--text-secondary)]">/ {choice.durationLabel}</span></p>}</div></div>
         <p className="mt-4 text-sm text-[var(--text-secondary)]">{badgeType === 'BLUE' ? 'Display an official Blue verification badge on your profile.' : 'Display an official Gold badge and access Creator Studio when eligible.'}</p>
-        <div className="my-6 space-y-4 text-[15px]"><p className="flex items-center gap-3"><Check size={19} className={badgeType === "BLUE" ? "text-sky-400" : "text-amber-400"}/> Official VANTA verification badge</p>{badgeType === 'GOLD' && <p className="flex items-center gap-3"><Check size={19} className="text-amber-400"/> Creator Studio access, subject to eligibility</p>}</div>
+        <div className="my-5 space-y-3 text-sm"><p className="flex items-center gap-3"><Check size={19} className={badgeType === "BLUE" ? "text-sky-400" : "text-amber-400"}/> Official VANTA verification badge</p>{badgeType === 'GOLD' && <p className="flex items-center gap-3"><Check size={19} className="text-amber-400"/> Creator Studio access, subject to eligibility</p>}</div>
         {!plans.some(p => p.badgeType === badgeType) && <p className="text-sm text-[var(--text-secondary)]">No plans currently available.</p>}
-        {(suspended || activeType === 'GOLD' || activeType === badgeType) && <p role="status" className="mt-4 rounded-lg border border-[var(--border)] p-3 text-sm">{suspended ? 'Purchases are unavailable while your badge is suspended.' : activeType === badgeType ? 'This badge is currently active on your account.' : 'Your active Gold badge prevents additional self-purchases.'}</p>}
-        {choice && <button type="button" disabled={!canChoose(choice)} onClick={() => setSelected(choice)} className={'mt-5 min-h-12 w-full rounded-full px-4 py-3 text-base font-semibold text-black disabled:opacity-40 ' + (badgeType === 'GOLD' ? 'bg-amber-400' : 'bg-[#f1f1f3]')}>Choose {badgeType === 'GOLD' ? 'Gold' : 'Blue'}</button>}
+        {(suspended || activeType === 'GOLD' || activeType === badgeType) && <p role="status" className="mt-4 text-sm text-[var(--text-secondary)]">{suspended ? 'Purchases are unavailable while your badge is suspended.' : activeType === badgeType ? 'This badge is currently active on your account.' : 'Your active Gold badge prevents additional self-purchases.'}</p>}
+        {choice && <button type="button" disabled={!canChoose(choice)} onClick={() => setSelected(choice)} className={'mt-5 min-h-12 w-full rounded-lg px-4 py-3 text-base font-semibold text-black disabled:opacity-40 ' + (badgeType === 'GOLD' ? 'bg-amber-400' : 'bg-[#f1f1f3]')}>Choose {badgeType === 'GOLD' ? 'Gold' : 'Blue'}</button>}
       </article>
     </section>)}
     {allowRequest && !activeType && <section className={panel}>
@@ -122,10 +122,10 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
     </section>}
     {allowRequest && <>
     <details className={panel}><summary className="min-h-11 cursor-pointer font-semibold text-[var(--text-primary)]"><History size={19} className="mr-2 inline"/> Activity history <span className="ml-1 text-sm font-normal text-[var(--text-secondary)]">({history.length})</span></summary>
-      {history.length ? <ul className="divide-y divide-[var(--border)]">{history.map(item => <li key={item.id} className="flex flex-wrap justify-between gap-3 py-3 text-sm"><span>{historyLabel(item.action)}</span><time className="text-[var(--text-secondary)]">{date(item.createdAt) || 'Date unavailable'}</time></li>)}</ul> : <p className="text-sm text-[var(--text-secondary)]">No verification history yet.</p>}
+      {history.length ? <ul className="space-y-1">{history.map(item => <li key={item.id} className="flex flex-wrap justify-between gap-3 py-3 text-sm"><span>{historyLabel(item.action)}</span><time className="text-[var(--text-secondary)]">{date(item.createdAt) || 'Date unavailable'}</time></li>)}</ul> : <p className="text-sm text-[var(--text-secondary)]">No verification history yet.</p>}
     </details>
     <details className={panel}><summary className="min-h-11 cursor-pointer font-semibold text-[var(--text-primary)]"><Receipt size={19} className="mr-2 inline"/> Purchase history <span className="ml-1 text-sm font-normal text-[var(--text-secondary)]">({purchases.length})</span></summary>
-      {purchases.length ? <ul className="divide-y divide-[var(--border)]">{purchases.map(p => <li key={p.id} className="flex justify-between gap-3 py-3 text-sm"><div className="min-w-0"><p>{p.plan?.name || 'Verified Badge'}</p><p className="text-xs text-[var(--text-secondary)]">{date(p.createdAt) || 'Date unavailable'} · {words(p.status)}</p></div><span className="shrink-0 font-medium">{p.amount.toFixed(2)} {p.currency}</span></li>)}</ul> : <p className="text-sm text-[var(--text-secondary)]">No badge purchases yet.</p>}
+      {purchases.length ? <ul className="space-y-1">{purchases.map(p => <li key={p.id} className="flex justify-between gap-3 py-3 text-sm"><div className="min-w-0"><p>{p.plan?.name || 'Verified Badge'}</p><p className="text-xs text-[var(--text-secondary)]">{date(p.createdAt) || 'Date unavailable'} · {words(p.status)}</p></div><span className="shrink-0 font-medium">{p.amount.toFixed(2)} {p.currency}</span></li>)}</ul> : <p className="text-sm text-[var(--text-secondary)]">No badge purchases yet.</p>}
     </details>
     </>}
     {selected && <PurchaseModal open plan={selected} onClose={() => setSelected(null)} onSuccess={() => { setSelected(null); void load(); }}/>}
