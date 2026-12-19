@@ -19,7 +19,7 @@ const date = (value?: string | null) => {
   return Number.isFinite(d.getTime()) ? d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : null;
 };
 const label = (type: 'BLUE' | 'GOLD') => type === 'BLUE' ? 'Blue Verified' : 'Gold Verified';
-const panel = 'border-b border-[var(--border)] py-5';
+const panel = 'border-b border-[var(--border)] py-6 sm:py-8';
 const action = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-theme-accent-bright';
 
 export function VerificationSummary({ status }: { status: VerificationStatus }) {
@@ -37,12 +37,12 @@ export function VerificationSummary({ status }: { status: VerificationStatus }) 
     ...(member && status.autoRenew && date(status.renewalDate) ? [['Next renewal', date(status.renewalDate)!]] : []),
   ];
   return <section className={panel} aria-label="Current verification">
-    <div className="flex items-center gap-3">
-      <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-[var(--surface)]">
-        {activeType ? <VerificationBadge type={activeType} size="lg" /> : <ShieldCheck size={24} className="text-[var(--text-secondary)]" />}
+    <div className="flex items-center gap-4">
+      <span className="grid h-20 w-20 shrink-0 place-items-center rounded-full bg-[var(--surface)]">
+        {activeType ? <VerificationBadge type={activeType} size="lg" className="scale-150" /> : <ShieldCheck size={24} className="text-[var(--text-secondary)]" />}
       </span>
       <div className="min-w-0">
-        <h2 className="text-xl font-semibold text-[var(--text-primary)]">{activeType ? label(activeType) : status.badgeStatus && status.badgeStatus !== 'ACTIVE' ? 'Badge ' + status.badgeStatus.toLowerCase() : 'Not verified'}</h2>
+        <h2 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">{activeType ? label(activeType) : status.badgeStatus && status.badgeStatus !== 'ACTIVE' ? 'Badge ' + status.badgeStatus.toLowerCase() : 'Not verified'}</h2>
         <p className="mt-0.5 text-sm text-[var(--text-secondary)]">{activeType ? 'Active badge' : 'No active verification badge'}</p>
       </div>
     </div>
@@ -50,7 +50,7 @@ export function VerificationSummary({ status }: { status: VerificationStatus }) 
     {status.purchaseReference && <details className="mt-2 text-xs text-[var(--text-secondary)]"><summary className="cursor-pointer">Purchase reference</summary><p className="mt-1 break-all">{status.purchaseReference}</p></details>}
     {activeType && !member && <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)]">Your badge is active even though you do not have an active creator subscription.</p>}
     <dl className="mt-5 divide-y divide-[var(--border)] border-t border-[var(--border)] text-sm">
-      {rows.map(([name, value]) => <div key={name} className="flex flex-wrap items-start justify-between gap-2 py-2.5"><dt className="text-[var(--text-secondary)]">{name}</dt><dd className="min-w-0 max-w-full break-words sm:max-w-[60%] sm:text-right font-medium text-[var(--text-primary)]">{value}</dd></div>)}
+      {rows.map(([name, value]) => <div key={name} className="flex flex-wrap items-start justify-between gap-3 py-3.5"><dt className="text-[var(--text-secondary)]">{name}</dt><dd className="min-w-0 max-w-full break-words sm:max-w-[60%] sm:text-right font-medium text-[var(--text-primary)]">{value}</dd></div>)}
     </dl>
   </section>;
 }
@@ -99,7 +99,7 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
   const suspended = status.badgeStatus === 'SUSPENDED';
   const canChoose = (plan: BadgePurchasePlan) => !loading && !error && canSelectBadgePlan(status, plan.badgeType);
   const choice = plans.find(p => p.id === choiceId);
-  return <div className="space-y-4 pb-6" aria-busy={loading}>
+  return <div className="space-y-2 pb-8 sm:space-y-4" aria-busy={loading}>
     <div className="flex items-center justify-between gap-2"><p className="text-sm text-[var(--text-secondary)]">{allowRequest ? "Manage your account verification" : "Compare badge benefits and pricing"}</p><button type="button" onClick={() => void load()} disabled={loading} aria-label="Refresh verification" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--text-secondary)] hover:bg-white/10 disabled:opacity-50"><RefreshCw size={18} className={loading ? 'animate-spin' : ''}/></button></div>
     {error && <p role="alert" className="rounded-lg border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-200">{error} Showing the last loaded status; purchases are disabled until refreshed.</p>}
     {allowRequest ? <><VerificationSummary status={status}/><Link href="/verification/badge" className="flex min-h-14 items-center justify-between gap-3 border-b border-[var(--border)] py-4 font-semibold">Explore verified badges <ChevronRight size={20}/></Link></> : <section className="py-5"><h2 className="text-2xl font-semibold tracking-tight">Choose your verified badge</h2><p className="mt-2 text-sm text-[var(--text-secondary)]">{activeType ? `Your current badge is ${label(activeType)}.` : "Compare available badge plans below."}</p></section>}
@@ -114,7 +114,7 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
     {!allowRequest && (<section className={panel}>
       <h2 className="text-xl font-semibold">Available badge plans</h2>
       {activeType && <p className="text-sm text-[var(--text-secondary)]">{activeType === 'GOLD' ? 'Your Gold badge is active. Additional self-purchases are unavailable while it remains active.' : 'Your Blue badge is active. You can explore Gold upgrades.'}</p>}
-      {<div className="mt-5 grid gap-6 sm:grid-cols-2">
+      {<div className="mt-5 grid gap-6 sm:grid-cols-2 [&>*]:min-w-0">
         {(['BLUE', 'GOLD'] as const).map(type => {
           const rows = plans.filter(p => p.badgeType === type).sort((a,b) => a.sortOrder-b.sortOrder);
           if (!rows.length) return null;
@@ -141,7 +141,7 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
     </section>}
     {allowRequest && <>
     <details className={panel}><summary className="min-h-11 cursor-pointer font-semibold text-[var(--text-primary)]">Verification history <span className="ml-1 text-sm font-normal text-[var(--text-secondary)]">({history.length})</span></summary>
-      {history.length ? <ul className="divide-y divide-[var(--border)]">{history.map(item => <li key={item.id} className="flex justify-between gap-3 py-3 text-sm"><span>{historyLabel(item.action)}</span><time className="shrink-0 text-[var(--text-secondary)]">{date(item.createdAt) || 'Date unavailable'}</time></li>)}</ul> : <p className="text-sm text-[var(--text-secondary)]">No verification history yet.</p>}
+      {history.length ? <ul className="divide-y divide-[var(--border)]">{history.map(item => <li key={item.id} className="flex flex-wrap justify-between gap-3 py-3 text-sm"><span>{historyLabel(item.action)}</span><time className="text-[var(--text-secondary)]">{date(item.createdAt) || 'Date unavailable'}</time></li>)}</ul> : <p className="text-sm text-[var(--text-secondary)]">No verification history yet.</p>}
     </details>
     <details className={panel}><summary className="min-h-11 cursor-pointer font-semibold text-[var(--text-primary)]">Purchase history <span className="ml-1 text-sm font-normal text-[var(--text-secondary)]">({purchases.length})</span></summary>
       {purchases.length ? <ul className="divide-y divide-[var(--border)]">{purchases.map(p => <li key={p.id} className="flex justify-between gap-3 py-3 text-sm"><div className="min-w-0"><p>{p.plan?.name || 'Verified Badge'}</p><p className="text-xs text-[var(--text-secondary)]">{date(p.createdAt) || 'Date unavailable'} · {words(p.status)}</p></div><span className="shrink-0 font-medium">{p.amount.toFixed(2)} {p.currency}</span></li>)}</ul> : <p className="text-sm text-[var(--text-secondary)]">No badge purchases yet.</p>}
