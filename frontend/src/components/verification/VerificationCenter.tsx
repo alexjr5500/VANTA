@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { AlertCircle, Check, ChevronRight, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertCircle, ChevronRight, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import VerificationBadge from '@/components/ui/VerificationBadge';
 import { activeBadgeType, membershipLabel, canSelectBadgePlan, verificationWords as words, verificationHistoryLabel as historyLabel } from '@/lib/verificationDisplay';
@@ -42,14 +42,14 @@ export function VerificationSummary({ status }: { status: VerificationStatus }) 
         {activeType ? <VerificationBadge type={activeType} size="lg" /> : <ShieldCheck size={24} className="text-[var(--text-secondary)]" />}
       </span>
       <div className="min-w-0">
-        <h2 className="text-lg font-semibold text-[var(--text-primary)]">{activeType ? label(activeType) : status.badgeStatus && status.badgeStatus !== 'ACTIVE' ? 'Badge ' + status.badgeStatus.toLowerCase() : 'Not verified'}</h2>
+        <h2 className="text-xl font-semibold text-[var(--text-primary)]">{activeType ? label(activeType) : status.badgeStatus && status.badgeStatus !== 'ACTIVE' ? 'Badge ' + status.badgeStatus.toLowerCase() : 'Not verified'}</h2>
         <p className="mt-0.5 text-sm text-[var(--text-secondary)]">{activeType ? 'Active badge' : 'No active verification badge'}</p>
       </div>
     </div>
     {status.plan && <p className="mt-3 text-sm text-[var(--text-secondary)]">Badge plan: {status.plan.name}</p>}
     {status.purchaseReference && <details className="mt-2 text-xs text-[var(--text-secondary)]"><summary className="cursor-pointer">Purchase reference</summary><p className="mt-1 break-all">{status.purchaseReference}</p></details>}
     {activeType && !member && <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)]">Your badge is active even though you do not have an active creator subscription.</p>}
-    <dl className="mt-4 divide-y divide-[var(--border)] border-t border-[var(--border)] text-sm">
+    <dl className="mt-5 divide-y divide-[var(--border)] border-t border-[var(--border)] text-sm">
       {rows.map(([name, value]) => <div key={name} className="flex flex-wrap items-start justify-between gap-2 py-2.5"><dt className="text-[var(--text-secondary)]">{name}</dt><dd className="min-w-0 max-w-full break-words sm:max-w-[60%] sm:text-right font-medium text-[var(--text-primary)]">{value}</dd></div>)}
     </dl>
   </section>;
@@ -101,13 +101,14 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
     <div className="flex items-center justify-between gap-2"><p className="text-sm text-[var(--text-secondary)]">{allowRequest ? "Manage your account verification" : "Compare badge benefits and pricing"}</p><button type="button" onClick={() => void load()} disabled={loading} aria-label="Refresh verification" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--text-secondary)] hover:bg-white/10 disabled:opacity-50"><RefreshCw size={18} className={loading ? 'animate-spin' : ''}/></button></div>
     {error && <p role="alert" className="rounded-lg border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-200">{error} Showing the last loaded status; purchases are disabled until refreshed.</p>}
     {allowRequest ? <><VerificationSummary status={status}/><Link href="/verification/badge" className="flex min-h-14 items-center justify-between gap-3 border-b border-[var(--border)] py-4 font-semibold">Explore verified badges <ChevronRight size={20}/></Link></> : <section className="py-5"><h2 className="text-2xl font-semibold tracking-tight">Choose your verified badge</h2><p className="mt-2 text-sm text-[var(--text-secondary)]">{activeType ? `Your current badge is ${label(activeType)}.` : "Compare available badge plans below."}</p></section>}
-    <section className={panel}>
-      <h2 className="font-semibold text-[var(--text-primary)]">Verification benefits</h2>
-      <div className="mt-3 space-y-2 text-sm text-[var(--text-secondary)]">
-        <p className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0 text-theme-accent-bright"/> Blue and Gold display an official badge across VANTA.</p>
-        <p className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0 text-theme-accent-bright"/> Gold plans include Creator Studio access, subject to account eligibility.</p>
-      </div>
-    </section>
+    {!allowRequest && <section className={panel} aria-label="Badge benefits comparison">
+      <h2 className="text-xl font-semibold tracking-tight">Compare benefits</h2>
+      <table className="mt-4 w-full table-fixed text-sm">
+        <thead><tr className="border-b border-[var(--border)]"><th scope="col" className="w-1/2 py-3 text-left font-medium">Benefit</th>{(['BLUE','GOLD'] as const).map(type => <th key={type} scope="col" className="py-3 text-center font-medium"><span className="flex flex-col items-center gap-2"><VerificationBadge type={type} size="lg"/>{type === 'BLUE' ? 'Blue' : 'Gold'}</span></th>)}</tr></thead>
+        <tbody className="divide-y divide-[var(--border)]"><tr><th scope="row" className="py-4 text-left font-normal">Official VANTA badge</th><td className="text-center">Included</td><td className="text-center">Included</td></tr><tr><th scope="row" className="py-4 text-left font-normal">Creator Studio access through badge plan</th><td className="text-center">—</td><td className="text-center">Eligible*</td></tr></tbody>
+      </table>
+      <p className="mt-3 text-xs text-[var(--text-secondary)]">*Gold access is subject to account eligibility. Creator subscriptions and badge validity are managed separately.</p>
+    </section>}
     {!allowRequest && (<section className={panel}>
       <h2 className="text-xl font-semibold">Available badge plans</h2>
       {activeType && <p className="text-sm text-[var(--text-secondary)]">{activeType === 'GOLD' ? 'Your Gold badge is active. Additional self-purchases are unavailable while it remains active.' : 'Your Blue badge is active. You can explore Gold upgrades.'}</p>}
