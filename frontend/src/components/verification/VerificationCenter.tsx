@@ -61,6 +61,7 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<BadgePurchasePlan | null>(null);
+  const [choiceId, setChoiceId] = useState<string | null>(null);
   const [requestType, setRequestType] = useState('CREATOR');
   const [requestOpen, setRequestOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -97,6 +98,7 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
   const activeType = activeBadgeType(status);
   const suspended = status.badgeStatus === 'SUSPENDED';
   const canChoose = (plan: BadgePurchasePlan) => !loading && !error && canSelectBadgePlan(status, plan.badgeType);
+  const choice = plans.find(p => p.id === choiceId);
   return <div className="space-y-4 pb-6" aria-busy={loading}>
     <div className="flex items-center justify-between gap-2"><p className="text-sm text-[var(--text-secondary)]">{allowRequest ? "Manage your account verification" : "Compare badge benefits and pricing"}</p><button type="button" onClick={() => void load()} disabled={loading} aria-label="Refresh verification" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--text-secondary)] hover:bg-white/10 disabled:opacity-50"><RefreshCw size={18} className={loading ? 'animate-spin' : ''}/></button></div>
     {error && <p role="alert" className="rounded-lg border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-200">{error} Showing the last loaded status; purchases are disabled until refreshed.</p>}
@@ -118,12 +120,18 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
           if (!rows.length) return null;
           const unavailable = suspended || (activeType === 'GOLD' || activeType === type);
           return <div key={type}><h3 className="mb-3 flex items-center gap-3 text-lg font-semibold text-[var(--text-primary)]"><VerificationBadge type={type} size="lg"/>{label(type)}</h3>
-            <div className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">{rows.map(plan => <div key={plan.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div className="min-w-0"><p className="text-sm font-medium text-[var(--text-primary)]">{plan.name}</p><p className="mt-0.5 text-xs text-[var(--text-secondary)]">{plan.durationLabel}{plan.description ? ` · ${plan.description}` : ""}</p>{plan.durationMonths > 1 && <p className="text-xs text-[var(--text-secondary)]">${(plan.priceUSD / plan.durationMonths).toFixed(2)}/month equivalent</p>}</div><div className="shrink-0 text-right"><p className="text-base font-semibold tabular-nums text-[var(--text-primary)]">${plan.priceUSD.toFixed(2)}</p>{!unavailable && <button type="button" disabled={!canChoose(plan)} onClick={() => setSelected(plan)} className={action + ' mt-1 bg-theme-accent-bright text-black disabled:opacity-50'}>{activeType ? 'Upgrade' : 'Select'}</button>}</div></div>)}</div>
+            <div className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">{rows.map(plan => <div key={plan.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div className="min-w-0"><p className="text-sm font-medium text-[var(--text-primary)]">{plan.name}</p><p className="mt-0.5 text-xs text-[var(--text-secondary)]">{plan.durationLabel}{plan.description ? ` · ${plan.description}` : ""}</p>{plan.durationMonths > 1 && <p className="text-xs text-[var(--text-secondary)]">${(plan.priceUSD / plan.durationMonths).toFixed(2)}/month equivalent</p>}</div><div className="shrink-0 text-right"><p className="text-base font-semibold tabular-nums text-[var(--text-primary)]">${plan.priceUSD.toFixed(2)}</p>{!unavailable && <button type="button" disabled={!canChoose(plan)} aria-pressed={choiceId === plan.id} onClick={() => setChoiceId(plan.id)} className={action + (choiceId === plan.id ? ' mt-1 bg-theme-accent-bright text-black' : ' mt-1 border border-[var(--border)]') + ' disabled:opacity-50'}>{choiceId === plan.id ? 'Selected' : activeType ? 'Upgrade' : 'Select'}</button>}</div></div>)}</div>
           </div>;
         })}
         {!plans.length && <p className="text-sm text-[var(--text-secondary)]">No verification plans are currently available.</p>}
         {suspended && <p className="text-sm text-[var(--text-secondary)]">Purchases are unavailable while your badge is suspended.</p>}
       </div>}
+      {choice && canChoose(choice) && <section aria-label="Selected plan summary" className="mt-6 border-t border-[var(--border)] pt-5">
+        <h3 className="text-lg font-semibold">Your selection</h3>
+        <dl className="my-4 space-y-3 text-sm"><div className="flex justify-between gap-3"><dt>Badge</dt><dd>{label(choice.badgeType)}</dd></div><div className="flex justify-between gap-3"><dt>Plan</dt><dd>{choice.name}</dd></div><div className="flex justify-between gap-3"><dt>Validity</dt><dd>{choice.durationLabel}</dd></div><div className="flex justify-between gap-3 border-t border-[var(--border)] pt-3 font-semibold"><dt>Plan price</dt><dd>USD {choice.priceUSD.toFixed(2)}</dd></div></dl>
+        <button type="button" onClick={() => setSelected(choice)} className={action + ' w-full bg-theme-accent-bright text-black'}>Continue to payment</button>
+        <p className="mt-2 text-xs text-[var(--text-secondary)]">Review the current price and available payment methods at checkout.</p>
+      </section>}
     </section>)}
     {allowRequest && !activeType && <section className={panel}>
       <button type="button" onClick={() => setRequestOpen(v => !v)} className="flex min-h-11 w-full items-center justify-between text-left font-semibold" aria-expanded={requestOpen}>Request verification <ChevronRight size={18}/></button>
@@ -139,7 +147,7 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
       {purchases.length ? <ul className="divide-y divide-[var(--border)]">{purchases.map(p => <li key={p.id} className="flex justify-between gap-3 py-3 text-sm"><div className="min-w-0"><p>{p.plan?.name || 'Verified Badge'}</p><p className="text-xs text-[var(--text-secondary)]">{date(p.createdAt) || 'Date unavailable'} · {words(p.status)}</p></div><span className="shrink-0 font-medium">{p.amount.toFixed(2)} {p.currency}</span></li>)}</ul> : <p className="text-sm text-[var(--text-secondary)]">No badge purchases yet.</p>}
     </details>
     </>}
-    {selected && <PurchaseModal open plan={selected} onClose={() => setSelected(null)} onSuccess={() => { setSelected(null); void load(); }}/>}
+    {selected && <PurchaseModal open plan={selected} onClose={() => setSelected(null)} onSuccess={() => { setSelected(null); setChoiceId(null); void load(); }}/>}
   </div>;
 }
 
