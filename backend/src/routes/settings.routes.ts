@@ -1,3 +1,4 @@
+import { getChristmasHub } from '../controllers/christmas-hub.controller';
 import { getActiveCelebrations } from '../controllers/celebrations.controller';
 import { Router } from 'express';
 import {
@@ -31,6 +32,7 @@ router.use(accountAccessRoutes);
 router.use(delegationRoutes);
 
 router.get('/celebrations/active', getActiveCelebrations);
+router.get('/celebrations/:eventId/christmas', getChristmasHub);
 router.get('/privacy', getPrivacySettings);
 router.put('/privacy', updatePrivacySettings);
 

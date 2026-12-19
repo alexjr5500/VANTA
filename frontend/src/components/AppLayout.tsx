@@ -282,7 +282,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { unreadCount: notificationUnread } = useNotifications();
   const { chatUnreadCount: chatUnread } = useChatUnread();
   const { chatCalls } = useCalls();
-  const { activeFlow, reelFile, openReelUploader, createHubOpen, openCreateHub, openStoryModal, closeCreateHub, closeAll } = useContentCreation();
+  const { activeFlow, reelFile, openReelUploader, createHubOpen, openCreateHub, openStoryModal, closeCreateHub, closeAll, christmasOwner } = useContentCreation();
   const { latestNotification: notificationToast, dismissLatestNotification } = useNotifications();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const closeMobileMenu = useCallback(() => setMobileMenuOpen(false), []);
@@ -427,7 +427,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     window.addEventListener('vanta:floating-create-open', handleFloatingCreate);
     return () => window.removeEventListener('vanta:floating-create-open', handleFloatingCreate);
   }, []);
-  const postOpen = activeFlow === 'post';
+  const ownsChristmasDraft = !christmasOwner || christmasOwner === user?.id;
+  const postOpen = activeFlow === 'post' && ownsChristmasDraft;
+  useEffect(() => { if (!ownsChristmasDraft) closeAll(); }, [ownsChristmasDraft, closeAll]);
   const mountHub = useOpened(createHubOpen);
   const mountPost = useOpened(postOpen);
   const mountLive = useOpened(activeFlow === 'live');
@@ -633,7 +635,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </AnimatePresence>
         {!isChatPage && <>
           {mountHub && <CreateHub open={createHubOpen} onClose={closeCreateHub} />}
-          {mountPost && <CreatePostModal open={postOpen} initialIntent="post" onClose={closeAll} />}
+          {mountPost && ownsChristmasDraft && <CreatePostModal open={postOpen} initialIntent="post" onClose={closeAll} />}
           <StoryComposer open={activeFlow === 'story'} onClose={closeAll} onRequestOpen={openStoryModal} />
           {mountLive && <GoLiveModal open={activeFlow === 'live'} onClose={closeAll} />}
           {mountReel && <ReelUploader open={activeFlow === 'reel'} selectedFile={reelFile} onChooseAnother={openReelUploader} onClose={closeAll} />}

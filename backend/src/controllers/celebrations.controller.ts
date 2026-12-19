@@ -5,6 +5,8 @@ import type { AuthenticatedRequest } from '../security';
 import { appendAuditLog } from '../security/auditLog';
 import { activeCelebrations, EMPTY_CELEBRATIONS, parseCelebrationConfig } from '../services/celebrations';
 
+import { christmasGreeting } from '../services/christmas-hub';
+
 const KEY = 'celebrations.v1';
 class RevisionConflict extends Error {}
 const readConfig = (value?: string) => value === undefined ? EMPTY_CELEBRATIONS : parseCelebrationConfig(JSON.parse(value));
@@ -67,6 +69,10 @@ export async function getActiveCelebrations(req: AuthenticatedRequest, res: Resp
       where: { id: userId }, select: { country: true },
     }) : null;
     const now = Date.now();
-    res.json({ serverNow: new Date(now).toISOString(), celebrations: activeCelebrations(config, account?.country, now) });
+    const starts = new Map(config.celebrations.map(event => [event.id, event.startsAt]));
+    const celebrations = activeCelebrations(config, account?.country, now).map(event =>
+      event.kind === 'christmas' ? { ...event, postGreeting: christmasGreeting(userId, event.id, starts.get(event.id) ?? '') } : event,
+    );
+    res.json({ serverNow: new Date(now).toISOString(), celebrations });
   } catch { res.status(503).json({ error: 'Celebrations temporarily unavailable' }); }
 }

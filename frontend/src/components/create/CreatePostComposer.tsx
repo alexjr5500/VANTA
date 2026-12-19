@@ -73,7 +73,7 @@ export default function CreatePostComposer() {
             className="w-full text-left rounded-2xl bg-white/[0.03] px-4 py-3  text-sm text-gray-400 hover:text-gray-300 hover:bg-white/[0.05] transition-all duration-200 cursor-text"
             aria-label="Create a new post"
           >
-            <span>What's happening today?</span>
+            <span>What&apos;s happening today?</span>
           </button>
 
           {/* Quick action buttons */}

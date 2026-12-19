@@ -10,6 +10,7 @@ import EmojiPicker from './EmojiPicker';
 import PostGallery from './PostGallery';
 import PostAttachmentDetails from './PostAttachmentDetails';
 import type { MentionUser } from '@/components/social/MentionSuggestions';
+import { addChristmasFrame, supportsChristmasFrame } from '@/lib/christmasFrame';
 import MediaUploader, { MediaFile, MediaUploaderHandle } from './MediaUploader';
 import CharacterCounter from './CharacterCounter';
 import DraftManager, { savePostDraft } from './DraftManager';
@@ -40,7 +41,9 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   const { user, token } = useAuth();
   const router = useRouter();
   const submitting = useRef(false);
-  const { closeAll, postPrefill, quoteTarget } = useContentCreation();
+  const { closeAll, postPrefill, quoteTarget, christmasOwner } = useContentCreation();
+  const christmas = !!user?.id && christmasOwner === user.id;
+  const [frame, setFrame] = useState(true);
   const [content, setContent] = useState('');
   const [intent, setIntent] = useState(initialIntent);
   const quoteUrl = quoteTarget && intent !== 'story' ? quoteTarget.url : '';
@@ -74,6 +77,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   const hasContent = content.trim().length > 0 || media.length > 0 || Boolean(quoteUrl);
   const isOverLimit = content.length > MAX_CHARS;
   const isUploadingMedia = media.some((item) => item.uploading || (isStory && !item.uploadedUrl && item.progress < 100 && !item.error));
+  const hasFramePhoto = media.some(item => item.type === 'image' && supportsChristmasFrame(item.file));
   const hasPhotos = media.some(item => item.type === 'image');
   const hasFailedMedia = media.some((item) => item.error || (isStory && (!item.uploadedUrl || !item.uploadedId)));
   useEffect(() => { if (!hasPhotos) { setTaggedPeople([]); setLocation(''); } }, [hasPhotos]);
@@ -108,7 +112,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
 
   // Initialize once on open; prefill changes must not restart keyboard focus.
   useEffect(() => {
-    if (!open) { setShowGallery(false); setEditingMedia(false); setCloseDraftOpen(false); return; }
+    if (!open) { setFrame(true); setShowGallery(false); setEditingMedia(false); setCloseDraftOpen(false); return; }
     setIntent(initialIntent);
     if (initialIntent === 'photo' || initialIntent === 'video') setShowGallery(true);
   }, [open, initialIntent]);
@@ -191,6 +195,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
 
   const restoreDraft = useCallback((draft: { content: string; media: { type: 'image' | 'video'; url: string; name: string }[]; replyAudience?: string }) => {
     if (hasContent && !window.confirm('Replace the current post with this saved draft?')) return;
+    setFrame(false);
     setContent(draft.content);
     setMedia([]);
     setTaggedPeople([]);
@@ -251,11 +256,16 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
         }
       } else {
         if (!user?.id || !token) throw new Error('Sign in before posting.');
+        const attachments = [];
+        for (const item of media) {
+          const file = christmas && frame && item.type === 'image' ? await addChristmasFrame(item.file) : item.file;
+          attachments.push({ file, type: item.type, altText: item.altText });
+        }
         enqueuePost({
           ownerId: user.id,
           content: [content.trim(), quoteUrl].filter(Boolean).join('\n\n'),
           replyAudience,
-          media: media.map(item => ({ file: item.file, type: item.type, altText: item.altText })),
+          media: attachments,
           taggedUserIds: taggedPeople.map(person => person.id),
           location: location.trim(),
         }, token);
@@ -283,7 +293,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
       submitting.current = false;
       setIsSubmitting(false);
     }
-  }, [content, media, canSubmit, isSubmitting, onClose, closeAll, token, intent, isTextStory, quoteUrl, replyAudience, showGallery, editingMedia, taggedPeople, location, user?.id, router, isStory]);
+  }, [content, media, canSubmit, isSubmitting, onClose, closeAll, token, intent, isTextStory, quoteUrl, replyAudience, showGallery, editingMedia, taggedPeople, location, user?.id, router, isStory, christmas, frame]);
 
   // Plain posts use the remaining height as a real editable surface.
   // With attachments or suggestions, grow only to the content height and
@@ -530,11 +540,16 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       openPickerOnMount={isStory && storyKind === 'media'}
                       hideDropZone
                       composerPreview={!isStory}
+                      christmasFrame={!isStory && christmas && frame}
                       disabled={isSubmitting || showGallery}
                       onEditingChange={setEditingMedia}
                       className={isStory ? undefined : media.length ? 'w-full shrink-0' : 'contents'}
                     />
 
+                    {!isStory && christmas && hasFramePhoto && <button type="button" disabled={isSubmitting || editingMedia} onClick={() => setFrame(value => !value)}
+                      className="min-h-11 self-start rounded-lg border border-[var(--border)] px-3 text-sm font-medium">
+                      {frame ? 'Remove frame' : 'Add Christmas frame'}
+                    </button>}
                     {!isStory && hasPhotos && <PostAttachmentDetails token={token} people={taggedPeople} location={location} onPeople={setTaggedPeople} onLocation={setLocation} disabled={isSubmitting || showGallery || editingMedia} />}
                     {isStory && media.length > 0 && (
                       <div className="mx-auto w-full max-w-[520px]">

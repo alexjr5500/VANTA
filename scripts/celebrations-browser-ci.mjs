@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 const origin = 'http://127.0.0.1:3000';
 const user = { id:'celebration-qa-admin', username:'celebration_qa', email:'celebrations@example.invalid', status:'ACTIVE', ageEligibility:'adult', role:'ADMIN' };
 let config = { revision:0, enabled:false, celebrations:[] };
-let writes = 0, activeReads = 0, conflict = false;
+let writes = 0, activeReads = 0, christmasReads = 0, conflict = false;
+const christmasGreeting = 'May your Christmas be full of good company.';
 const originalDate = new Date(Date.now() - 44 * 86_400_000).toISOString();
 const previousYear = new Date(new Date().getFullYear() - 1, 11, 18, 12).toISOString();
 const feedAuthor = { id:'seasonal-fixture-author', username:'seasonal_tester', fullName:'Seasonal Tester' };
@@ -50,7 +51,14 @@ const api = createServer(async (req,res) => {
   if(path === '/api/settings/celebrations/active') {
     activeReads++;
     const now = new Date();
-    return send(200,{serverNow:now.toISOString(),celebrations:config.enabled?config.celebrations.filter(e=>e.enabled&&Date.parse(e.startsAt)<=now&&Date.parse(e.endsAt)>now).map(({id,kind,title,greeting,endsAt})=>({id,kind,title,greeting,endsAt})):[]});
+    return send(200,{serverNow:now.toISOString(),celebrations:config.enabled?config.celebrations.filter(e=>e.enabled&&Date.parse(e.startsAt)<=now&&Date.parse(e.endsAt)>now).map(({id,kind,title,greeting,endsAt})=>({id,kind,title,greeting,endsAt,...(kind==='christmas'?{postGreeting:christmasGreeting}:{})})):[]});
+  }
+  if (/^\/api\/settings\/celebrations\/[^/]+\/christmas$/.test(path)) {
+    christmasReads++;
+    return send(200, {
+      posts:[{id:'seasonal-date-post',content:'Christmas with friends #Christmas',author:feedAuthor}],
+      reels:[{id:'holiday-reel',title:'Christmas lights',thumbnailUrl:'/uploads/fixture-poster.webp',creator:feedAuthor}],
+    });
   }
   if(path.includes('unread'))return send(200,{count:0,unreadCount:0});
   if(/^\/api\/(feed|profiles|reels|live|communities|stories|notifications)/.test(path))return send(200,{data:[],count:0});
@@ -108,7 +116,7 @@ try {
   }
   const editor = '[data-celebration-editor]';
   async function input(selector,value) {
-    await evaluate(`(() => {const el=document.querySelector(${JSON.stringify(selector)});if(!el)throw Error('input missing');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
+    await evaluate(`(() => {const el=document.querySelector(${JSON.stringify(selector)});if(!el)throw Error('input missing');Object.getOwnPropertyDescriptor(el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
   }
   async function screenshot(name){
     await mkdir('qa-celebrations-screenshots',{recursive:true});
@@ -129,7 +137,7 @@ try {
     await input(editor+' input[maxlength="80"]','Synthetic Christmas');
     await input(editor+' input[type="datetime-local"]:nth-of-type(1)',start);
     // Two date inputs are in separate labels. Address by document order.
-    await evaluate(`(() => {const el=document.querySelectorAll('[data-celebration-editor] input[type=datetime-local]')[1];Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(end)});el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
+    await evaluate(`(() => {const el=document.querySelectorAll('[data-celebration-editor] input[type=datetime-local]')[1];Object.getOwnPropertyDescriptor(el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(end)});el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
     await input(editor+' input[placeholder="NG, United States, China"]','NG');
     await evaluate('document.querySelector("[data-vanta-celebration-admin] input[type=checkbox]").click();document.querySelector("[data-celebration-editor] input[type=checkbox]").click()');
     await until(()=>evaluate('Boolean(document.querySelector("[data-celebration-editor] [data-festive-logo=christmas] img"))'),'real decorated brand preview');
@@ -174,6 +182,18 @@ try {
     assert.ok(dates.some(t=>t.date===previousYear && t.text.includes(String(new Date(previousYear).getFullYear()))),'previous-year publication shows its year');
     await until(()=>evaluate('Array.from(document.images).some(img=>img.src.includes("fixture-poster.webp")&&img.naturalWidth>0)'),'real poster retained on unavailable video');
     await screenshot('home-static');
+    await evaluate('Array.from(document.querySelectorAll("[data-vanta-seasonal-home] a")).find(a=>a.textContent.trim()==="Explore Christmas").click()');
+    await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-christmas-hub] h1")) && document.body.innerText.includes("Christmas with friends")'),'Home opens Christmas hub with community posts');
+    await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-christmas-hub] a[href=\"/reels/holiday-reel\"] img")?.naturalWidth)'),'holiday Reel poster');
+    assert.ok(christmasReads > 0);
+    const hubPath = await evaluate('location.pathname');
+    await screenshot('christmas-hub-mobile');
+    await evaluate('Array.from(document.querySelectorAll("[data-vanta-christmas-hub] button")).find(b=>b.textContent.trim()==="Share your Christmas").click()');
+    await until(()=>evaluate('document.querySelector("textarea[aria-label=\"Post content\"]")?.value === '+JSON.stringify(christmasGreeting+'\n\n#Christmas')),'assigned greeting prefilled in composer');
+    await input('textarea[aria-label="Post content"]','My own holiday message #Christmas');
+    assert.equal(await evaluate('document.querySelector("textarea[aria-label=\"Post content\"]").value'),'My own holiday message #Christmas');
+    assert.ok(!requests.some(request=>request.startsWith('POST /api/feed')),'opening and editing a greeting never publishes it');
+    await screenshot('christmas-composer-mobile');
     await navigate('/settings/appearance');
     await until(()=>evaluate('document.querySelector('+JSON.stringify(toggle)+')?.getAttribute("aria-checked")==="true"'),'opt-in remains enabled');
     await evaluate('document.querySelector('+JSON.stringify(toggle)+').click()');
@@ -184,6 +204,10 @@ try {
     await sleep(350);
     assert.equal(await evaluate('Boolean(document.querySelector("[data-festive-logo]"))'),false);
     assert.equal(activeReads,reads,'no polling after opt-out');
+    const previousChristmasReads=christmasReads;
+    await navigate(hubPath);
+    await until(()=>evaluate('document.body.innerText.includes("Turn on Seasons & Celebrations")'),'direct hub link respects opt-out');
+    assert.equal(christmasReads,previousChristmasReads,'opt-out never loads holiday posts');
     // Admin edit, explicit conflict handling, emergency disable, and delete.
     await navigate('/admin/celebrations');
     await until(()=>evaluate('Boolean(document.querySelector("[data-celebration-editor]"))'),'reload saved admin state');

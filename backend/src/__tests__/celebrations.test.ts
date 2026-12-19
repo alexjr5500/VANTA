@@ -1,3 +1,4 @@
+import { christmasGreeting, hasChristmasTag } from '../services/christmas-hub';
 import { activeCelebrations, EMPTY_CELEBRATIONS, parseCelebrationConfig } from '../services/celebrations';
 
 const startsAt = '2026-12-20T00:00:00.000Z';
@@ -26,6 +27,24 @@ describe('celebration scheduling', () => {
     for (const rows of [[event, event], [{ ...event, endsAt: startsAt }], [{ ...event, startsAt: '2026-02-30T00:00:00.000Z' }],
       [{ ...event, kind: 'script' }], [{ ...event, greeting: 'a'.repeat(241) }], [{ ...event, countries: [123] }]]) {
       expect(() => config(rows)).toThrow();
+    }
+  });
+});
+
+
+describe('Christmas hub', () => {
+  it('assigns stable greetings that vary across accounts in the same event', () => {
+    const start = '2026-12-20T00:00:00.000Z';
+    const values = Array.from({ length: 40 }, (_, index) => christmasGreeting('account-' + index, 'christmas-26', start));
+    expect(new Set(values).size).toBeGreaterThan(10);
+    expect(christmasGreeting('account-0', 'christmas-26', start)).toBe(values[0]);
+  });
+
+  it('requires the complete event hashtag rather than a partial match', () => {
+    expect(hasChristmasTag('Happy holidays!\n\n#Christmas')).toBe(true);
+    expect(hasChristmasTag('Hello (#CHRISTMAS)!')).toBe(true);
+    for (const text of ['Christmas', '#ChristmasMarket', '#Christmas_2026', 'word#Christmas', '##Christmas']) {
+      expect(hasChristmasTag(text)).toBe(false);
     }
   });
 });

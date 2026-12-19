@@ -347,7 +347,7 @@ export default function DiscoverPage() {
         </div>
         {!debouncedQuery && <nav className="mb-3 flex gap-1 overflow-x-auto scrollbar-hide" aria-label="Discover categories">{CATEGORIES.map(([id, label]) => <button key={id} type="button" onClick={() => { setCategory(id); scrollPageTop(pageScrollRef.current); }} aria-current={category === id ? 'page' : undefined} className={cn('min-h-9 shrink-0 rounded-full px-3 text-xs font-medium transition', category === id ? 'bg-theme-accent-base text-theme-accent-tint-deep hover:bg-theme-accent-bright' : 'bg-[var(--surface)] text-[var(--text-secondary)] hover:text-theme-accent-bright')}>{label}</button>)}</nav>}
 
-        {!query.trim() && category === 'forYou' && <CelebrationStrip onExplore={selectTopic} />}
+        {!query.trim() && category === 'forYou' && <CelebrationStrip />}
         {loading ? <DiscoverSkeleton/> : error ? <ErrorState retry={() => void loadDiscover()}/> : !debouncedQuery && <div className="space-y-5">
           {category === 'forYou' && <>
             {!hasForYouContent ? <EmptyState icon={Compass} title="Nothing to explore yet." actionLabel="Refresh Discover" onAction={() => void loadDiscover()}/> : <>
