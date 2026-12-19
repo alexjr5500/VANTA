@@ -158,6 +158,7 @@ export default function DiscoverPage() {
     const params = new URLSearchParams(window.location.search);
     const initialQuery = params.get('q');
     if (initialQuery) setQuery(initialQuery);
+    else if (params.get('category') === 'communities') setCategory('communities');
     else setCategory(params.get('celebration') === '1' ? 'forYou' : readDefaultSection('explore'));
   }, []);
 
