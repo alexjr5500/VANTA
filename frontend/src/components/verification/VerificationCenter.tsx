@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { AlertCircle, ChevronRight, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertCircle, CalendarDays, Check, ChevronRight, ShieldCheck, History, Receipt } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import Avatar from '@/components/ui/Avatar';
 import VerificationBadge from '@/components/ui/VerificationBadge';
 import { activeBadgeType, membershipLabel, canSelectBadgePlan, verificationWords as words, verificationHistoryLabel as historyLabel } from '@/lib/verificationDisplay';
 import {
@@ -19,10 +20,11 @@ const date = (value?: string | null) => {
   return Number.isFinite(d.getTime()) ? d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : null;
 };
 const label = (type: 'BLUE' | 'GOLD') => type === 'BLUE' ? 'Blue Verified' : 'Gold Verified';
-const panel = 'border-b border-[var(--border)] py-6 sm:py-8';
+const panel = 'py-2';
 const action = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-theme-accent-bright';
 
 export function VerificationSummary({ status }: { status: VerificationStatus }) {
+  const { user } = useAuth();
   const activeType = activeBadgeType(status);
   const member = status.membershipStatus === 'ACTIVE';
   const expiry = date(status.verificationExpiryDate);
@@ -36,22 +38,19 @@ export function VerificationSummary({ status }: { status: VerificationStatus }) 
     ...(member ? [['Auto-renewal', status.autoRenew ? 'On' : 'Off']] : []),
     ...(member && status.autoRenew && date(status.renewalDate) ? [['Next renewal', date(status.renewalDate)!]] : []),
   ];
-  return <section className={panel} aria-label="Current verification">
+  return <section className="space-y-6 py-4" aria-label="Current verification">
     <div className="flex items-center gap-4">
-      <span className="grid h-20 w-20 shrink-0 place-items-center rounded-full bg-[var(--surface)]">
-        {activeType ? <VerificationBadge type={activeType} size="lg" className="scale-150" /> : <ShieldCheck size={24} className="text-[var(--text-secondary)]" />}
-      </span>
-      <div className="min-w-0">
-        <h2 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">{activeType ? label(activeType) : status.badgeStatus && status.badgeStatus !== 'ACTIVE' ? 'Badge ' + status.badgeStatus.toLowerCase() : 'Not verified'}</h2>
-        <p className="mt-0.5 text-sm text-[var(--text-secondary)]">{activeType ? 'Active badge' : 'No active verification badge'}</p>
-      </div>
+      <Avatar src={user?.avatarUrl || user?.avatar} userId={user?.id} alt={user?.username || 'Profile'} size="2xl" />
+      <div className="min-w-0"><h2 className="flex items-center gap-2 text-xl font-semibold"><span className="truncate">{user?.username || 'Your account'}</span>{activeType && <VerificationBadge type={activeType} size="lg"/>}</h2>
+      <p className="mt-2 text-sm font-semibold">{activeType ? label(activeType) : 'Not verified'}</p><p className="mt-1 text-sm text-[var(--text-secondary)]">{member ? 'Active creator membership' : membershipLabel(status)}</p></div>
     </div>
-    {status.plan && <p className="mt-3 text-sm text-[var(--text-secondary)]">Badge plan: {status.plan.name}</p>}
-    {status.purchaseReference && <details className="mt-2 text-xs text-[var(--text-secondary)]"><summary className="cursor-pointer">Purchase reference</summary><p className="mt-1 break-all">{status.purchaseReference}</p></details>}
-    {activeType && !member && <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)]">Your badge is active even though you do not have an active creator subscription.</p>}
-    <dl className="mt-5 divide-y divide-[var(--border)] border-t border-[var(--border)] text-sm">
-      {rows.map(([name, value]) => <div key={name} className="flex flex-wrap items-start justify-between gap-3 py-3.5"><dt className="text-[var(--text-secondary)]">{name}</dt><dd className="min-w-0 max-w-full break-words sm:max-w-[60%] sm:text-right font-medium text-[var(--text-primary)]">{value}</dd></div>)}
-    </dl>
+    <div className="flex items-center gap-3 text-sm text-[var(--text-secondary)]"><CalendarDays size={20}/>{member && status.autoRenew && date(status.renewalDate) ? 'Renews on ' + date(status.renewalDate) : expiry ? 'Badge valid until ' + expiry : activeType ? 'No scheduled badge expiry' : 'No active badge'}</div>
+    <Link href="/verification/badge" className={action + ' w-full bg-theme-accent-bright text-black'}>{activeType ? 'View badge plans' : 'Get verified'}</Link>
+    <div className="space-y-3 pt-3"><h3 className="text-base font-semibold">Your benefits</h3>
+    {activeType && <p className="flex items-center gap-3 text-sm"><ShieldCheck size={21}/> Official {label(activeType)} badge <Check size={18} className="ml-auto text-emerald-500"/></p>}
+    {status.canAccessCreatorStudio && <Link href="/creator" className="flex items-center gap-3 text-sm"><ShieldCheck size={21}/> Creator Studio access <ChevronRight size={18} className="ml-auto"/></Link>}
+    {!activeType && !status.canAccessCreatorStudio && <p className="text-sm text-[var(--text-secondary)]">Explore available badge plans.</p>}</div>
+    <details className="py-2"><summary className="cursor-pointer font-semibold">Membership details</summary><dl className="mt-4 space-y-3 text-sm">{rows.map(([name,value]) => <div key={name} className="flex flex-wrap justify-between gap-2"><dt className="text-[var(--text-secondary)]">{name}</dt><dd>{value}</dd></div>)}</dl>{status.plan && <p className="mt-3 text-sm">Badge plan: {status.plan.name}</p>}{status.purchaseReference && <p className="mt-3 break-all text-xs">Purchase reference: {status.purchaseReference}</p>}</details>
   </section>;
 }
 
@@ -61,7 +60,7 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<BadgePurchasePlan | null>(null);
-  const [choiceId, setChoiceId] = useState<string | null>(null);
+  const [badgeType, setBadgeType] = useState<'BLUE' | 'GOLD'>('BLUE');
   const [requestType, setRequestType] = useState('CREATOR');
   const [requestOpen, setRequestOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -98,40 +97,22 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
   const activeType = activeBadgeType(status);
   const suspended = status.badgeStatus === 'SUSPENDED';
   const canChoose = (plan: BadgePurchasePlan) => !loading && !error && canSelectBadgePlan(status, plan.badgeType);
-  const choice = plans.find(p => p.id === choiceId);
-  return <div className="space-y-2 pb-8 sm:space-y-4" aria-busy={loading}>
-    <div className="flex items-center justify-between gap-2"><p className="text-sm text-[var(--text-secondary)]">{allowRequest ? "Manage your account verification" : "Compare badge benefits and pricing"}</p><button type="button" onClick={() => void load()} disabled={loading} aria-label="Refresh verification" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--text-secondary)] hover:bg-white/10 disabled:opacity-50"><RefreshCw size={18} className={loading ? 'animate-spin' : ''}/></button></div>
-    {error && <p role="alert" className="rounded-lg border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-200">{error} Showing the last loaded status; purchases are disabled until refreshed.</p>}
-    {allowRequest ? <><VerificationSummary status={status}/><Link href="/verification/badge" className="flex min-h-14 items-center justify-between gap-3 border-b border-[var(--border)] py-4 font-semibold">Explore verified badges <ChevronRight size={20}/></Link></> : <section className="py-5"><h2 className="text-2xl font-semibold tracking-tight">Choose your verified badge</h2><p className="mt-2 text-sm text-[var(--text-secondary)]">{activeType ? `Your current badge is ${label(activeType)}.` : "Compare available badge plans below."}</p></section>}
-    {!allowRequest && <section className={panel} aria-label="Badge benefits comparison">
-      <h2 className="text-xl font-semibold tracking-tight">Compare benefits</h2>
-      <table className="mt-4 w-full table-fixed text-sm">
-        <thead><tr className="border-b border-[var(--border)]"><th scope="col" className="w-1/2 py-3 text-left font-medium">Benefit</th>{(['BLUE','GOLD'] as const).map(type => <th key={type} scope="col" className="py-3 text-center font-medium"><span className="flex flex-col items-center gap-2"><VerificationBadge type={type} size="lg"/>{type === 'BLUE' ? 'Blue' : 'Gold'}</span></th>)}</tr></thead>
-        <tbody className="divide-y divide-[var(--border)]"><tr><th scope="row" className="py-4 text-left font-normal">Official VANTA badge</th><td className="text-center">Included</td><td className="text-center">Included</td></tr><tr><th scope="row" className="py-4 text-left font-normal">Creator Studio access through badge plan</th><td className="text-center">—</td><td className="text-center">Eligible*</td></tr></tbody>
-      </table>
-      <p className="mt-3 text-xs text-[var(--text-secondary)]">*Gold access is subject to account eligibility. Creator subscriptions and badge validity are managed separately.</p>
-    </section>}
-    {!allowRequest && (<section className={panel}>
-      <h2 className="text-xl font-semibold">Available badge plans</h2>
-      {activeType && <p className="text-sm text-[var(--text-secondary)]">{activeType === 'GOLD' ? 'Your Gold badge is active. Additional self-purchases are unavailable while it remains active.' : 'Your Blue badge is active. You can explore Gold upgrades.'}</p>}
-      {<div className="mt-5 grid gap-6 sm:grid-cols-2 [&>*]:min-w-0">
-        {(['BLUE', 'GOLD'] as const).map(type => {
-          const rows = plans.filter(p => p.badgeType === type).sort((a,b) => a.sortOrder-b.sortOrder);
-          if (!rows.length) return null;
-          const unavailable = suspended || (activeType === 'GOLD' || activeType === type);
-          return <div key={type}><h3 className="mb-3 flex items-center gap-3 text-lg font-semibold text-[var(--text-primary)]"><VerificationBadge type={type} size="lg"/>{label(type)}</h3>
-            <div className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">{rows.map(plan => <div key={plan.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div className="min-w-0"><p className="text-sm font-medium text-[var(--text-primary)]">{plan.name}</p><p className="mt-0.5 text-xs text-[var(--text-secondary)]">{plan.durationLabel}{plan.description ? ` · ${plan.description}` : ""}</p>{plan.durationMonths > 1 && <p className="text-xs text-[var(--text-secondary)]">${(plan.priceUSD / plan.durationMonths).toFixed(2)}/month equivalent</p>}</div><div className="shrink-0 text-right"><p className="text-base font-semibold tabular-nums text-[var(--text-primary)]">${plan.priceUSD.toFixed(2)}</p>{!unavailable && <button type="button" disabled={!canChoose(plan)} aria-pressed={choiceId === plan.id} onClick={() => setChoiceId(plan.id)} className={action + (choiceId === plan.id ? ' mt-1 bg-theme-accent-bright text-black' : ' mt-1 border border-[var(--border)]') + ' disabled:opacity-50'}>{choiceId === plan.id ? 'Selected' : activeType ? 'Upgrade' : 'Select'}</button>}</div></div>)}</div>
-          </div>;
-        })}
-        {!plans.length && <p className="text-sm text-[var(--text-secondary)]">No verification plans are currently available.</p>}
-        {suspended && <p className="text-sm text-[var(--text-secondary)]">Purchases are unavailable while your badge is suspended.</p>}
-      </div>}
-      {choice && canChoose(choice) && <section aria-label="Selected plan summary" className="mt-6 border-t border-[var(--border)] pt-5">
-        <h3 className="text-lg font-semibold">Your selection</h3>
-        <dl className="my-4 space-y-3 text-sm"><div className="flex justify-between gap-3"><dt>Badge</dt><dd>{label(choice.badgeType)}</dd></div><div className="flex justify-between gap-3"><dt>Plan</dt><dd>{choice.name}</dd></div><div className="flex justify-between gap-3"><dt>Validity</dt><dd>{choice.durationLabel}</dd></div><div className="flex justify-between gap-3 border-t border-[var(--border)] pt-3 font-semibold"><dt>Plan price</dt><dd>USD {choice.priceUSD.toFixed(2)}</dd></div></dl>
-        <button type="button" onClick={() => setSelected(choice)} className={action + ' w-full bg-theme-accent-bright text-black'}>Continue to payment</button>
-        <p className="mt-2 text-xs text-[var(--text-secondary)]">Review the current price and available payment methods at checkout.</p>
-      </section>}
+  const tierPlans = plans.filter(p => p.badgeType === badgeType).sort((a,b) => a.sortOrder-b.sortOrder);
+  const choice = tierPlans[0];
+  return <div className="space-y-4 pb-8 sm:space-y-6" aria-busy={loading}>
+    <div className="flex items-center justify-between gap-2"><div className="min-w-0"><h1 className="text-[28px] font-semibold leading-tight tracking-tight sm:text-3xl">{allowRequest ? "Verification Center" : "Verified Badge"}</h1><p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">{allowRequest ? "Manage your verified identity on VANTA." : "Choose a verification badge."}</p></div></div>
+    {error && <p role="alert" className="rounded-lg bg-red-400/10 p-3 text-sm text-red-200">{error} Showing the last loaded status; purchases are disabled until refreshed. <button type="button" onClick={() => void load()} disabled={loading} className="ml-1 underline">Retry</button></p>}
+    {allowRequest ? <><VerificationSummary status={status}/></> : null}
+    {!allowRequest && (<section className="space-y-5 py-2">
+      <div className="grid grid-cols-2 gap-3" aria-label="Badge type">{(['BLUE','GOLD'] as const).map(type => <button key={type} type="button" aria-pressed={badgeType === type} onClick={() => {setBadgeType(type);}} className={'flex min-h-[64px] min-w-0 items-center gap-2 rounded-lg p-3 text-left sm:gap-4 sm:p-4 focus-visible:outline focus-visible:outline-2 ' + (badgeType === type ? type === 'BLUE' ? 'bg-[var(--surface)] ring-1 ring-sky-400' : 'bg-[var(--surface)] ring-1 ring-amber-400' : 'bg-transparent')}><span className="grid h-9 w-9 shrink-0 place-items-center"><VerificationBadge type={type} size="lg" className="scale-125"/></span><span className="min-w-0"><b className="block">{type === 'BLUE' ? 'Blue' : 'Gold'}</b><small className="text-[var(--text-secondary)]">{type === "BLUE" ? "Official badge" : "Creator privileges"}</small></span></button>)}</div>
+      <article className="py-5 sm:py-7">
+        <div className="flex items-center gap-4"><span className="grid h-12 w-12 shrink-0 place-items-center"><VerificationBadge type={badgeType} size="lg" className="scale-[1.8]"/></span><div className="min-w-0"><h2 className="text-xl font-semibold leading-tight">{label(badgeType)}</h2>{choice && <p className="mt-1 text-2xl font-semibold tabular-nums">{`${choice.priceUSD.toFixed(2)}`} <span className="text-sm font-normal text-[var(--text-secondary)]">/ {choice.durationLabel}</span></p>}</div></div>
+        <p className="mt-4 text-sm text-[var(--text-secondary)]">{badgeType === 'BLUE' ? 'Display an official Blue verification badge on your profile.' : 'Display an official Gold badge and access Creator Studio when eligible.'}</p>
+        <div className="my-5 space-y-3 text-sm"><p className="flex items-center gap-3"><Check size={19} className={badgeType === "BLUE" ? "text-sky-400" : "text-amber-400"}/> Official VANTA verification badge</p>{badgeType === 'GOLD' && <p className="flex items-center gap-3"><Check size={19} className="text-amber-400"/> Creator Studio access, subject to eligibility</p>}</div>
+        {!plans.some(p => p.badgeType === badgeType) && <p className="text-sm text-[var(--text-secondary)]">No plans currently available.</p>}
+        {(suspended || activeType === 'GOLD' || activeType === badgeType) && <p role="status" className="mt-4 text-sm text-[var(--text-secondary)]">{suspended ? 'Purchases are unavailable while your badge is suspended.' : activeType === badgeType ? 'This badge is currently active on your account.' : 'Your active Gold badge prevents additional self-purchases.'}</p>}
+        {choice && <button type="button" disabled={!canChoose(choice)} onClick={() => setSelected(choice)} className={'mt-5 min-h-12 w-full rounded-lg px-4 py-3 text-base font-semibold text-black disabled:opacity-40 ' + (badgeType === 'GOLD' ? 'bg-amber-400' : 'bg-[#f1f1f3]')}>Choose {badgeType === 'GOLD' ? 'Gold' : 'Blue'}</button>}
+      </article>
     </section>)}
     {allowRequest && !activeType && <section className={panel}>
       <button type="button" onClick={() => setRequestOpen(v => !v)} className="flex min-h-11 w-full items-center justify-between text-left font-semibold" aria-expanded={requestOpen}>Request verification <ChevronRight size={18}/></button>
@@ -140,14 +121,14 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
       {requestError && <p role="alert" className="text-sm text-red-300">{requestError}</p>}
     </section>}
     {allowRequest && <>
-    <details className={panel}><summary className="min-h-11 cursor-pointer font-semibold text-[var(--text-primary)]">Verification history <span className="ml-1 text-sm font-normal text-[var(--text-secondary)]">({history.length})</span></summary>
-      {history.length ? <ul className="divide-y divide-[var(--border)]">{history.map(item => <li key={item.id} className="flex flex-wrap justify-between gap-3 py-3 text-sm"><span>{historyLabel(item.action)}</span><time className="text-[var(--text-secondary)]">{date(item.createdAt) || 'Date unavailable'}</time></li>)}</ul> : <p className="text-sm text-[var(--text-secondary)]">No verification history yet.</p>}
+    <details className={panel}><summary className="min-h-11 cursor-pointer font-semibold text-[var(--text-primary)]"><History size={19} className="mr-2 inline"/> Activity history <span className="ml-1 text-sm font-normal text-[var(--text-secondary)]">({history.length})</span></summary>
+      {history.length ? <ul className="space-y-1">{history.map(item => <li key={item.id} className="flex flex-wrap justify-between gap-3 py-3 text-sm"><span>{historyLabel(item.action)}</span><time className="text-[var(--text-secondary)]">{date(item.createdAt) || 'Date unavailable'}</time></li>)}</ul> : <p className="text-sm text-[var(--text-secondary)]">No verification history yet.</p>}
     </details>
-    <details className={panel}><summary className="min-h-11 cursor-pointer font-semibold text-[var(--text-primary)]">Purchase history <span className="ml-1 text-sm font-normal text-[var(--text-secondary)]">({purchases.length})</span></summary>
-      {purchases.length ? <ul className="divide-y divide-[var(--border)]">{purchases.map(p => <li key={p.id} className="flex justify-between gap-3 py-3 text-sm"><div className="min-w-0"><p>{p.plan?.name || 'Verified Badge'}</p><p className="text-xs text-[var(--text-secondary)]">{date(p.createdAt) || 'Date unavailable'} · {words(p.status)}</p></div><span className="shrink-0 font-medium">{p.amount.toFixed(2)} {p.currency}</span></li>)}</ul> : <p className="text-sm text-[var(--text-secondary)]">No badge purchases yet.</p>}
+    <details className={panel}><summary className="min-h-11 cursor-pointer font-semibold text-[var(--text-primary)]"><Receipt size={19} className="mr-2 inline"/> Purchase history <span className="ml-1 text-sm font-normal text-[var(--text-secondary)]">({purchases.length})</span></summary>
+      {purchases.length ? <ul className="space-y-1">{purchases.map(p => <li key={p.id} className="flex justify-between gap-3 py-3 text-sm"><div className="min-w-0"><p>{p.plan?.name || 'Verified Badge'}</p><p className="text-xs text-[var(--text-secondary)]">{date(p.createdAt) || 'Date unavailable'} · {words(p.status)}</p></div><span className="shrink-0 font-medium">{p.amount.toFixed(2)} {p.currency}</span></li>)}</ul> : <p className="text-sm text-[var(--text-secondary)]">No badge purchases yet.</p>}
     </details>
     </>}
-    {selected && <PurchaseModal open plan={selected} onClose={() => setSelected(null)} onSuccess={() => { setSelected(null); setChoiceId(null); void load(); }}/>}
+    {selected && <PurchaseModal open plan={selected} onClose={() => setSelected(null)} onSuccess={() => { setSelected(null); void load(); }}/>}
   </div>;
 }
 
