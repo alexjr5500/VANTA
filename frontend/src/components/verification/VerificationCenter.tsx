@@ -61,7 +61,6 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<BadgePurchasePlan | null>(null);
   const [badgeType, setBadgeType] = useState<'BLUE' | 'GOLD'>('BLUE');
-  const [choiceId, setChoiceId] = useState<string | null>(null);
   const [requestType, setRequestType] = useState('CREATOR');
   const [requestOpen, setRequestOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -98,28 +97,22 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
   const activeType = activeBadgeType(status);
   const suspended = status.badgeStatus === 'SUSPENDED';
   const canChoose = (plan: BadgePurchasePlan) => !loading && !error && canSelectBadgePlan(status, plan.badgeType);
-  const choice = plans.find(p => p.id === choiceId);
-  return <div className="space-y-2 pb-8 sm:space-y-4" aria-busy={loading}>
-    <div className="flex items-center justify-between gap-2"><p className="text-sm text-[var(--text-secondary)]">{allowRequest ? "Manage your account verification" : "Compare badge benefits and pricing"}</p><button type="button" onClick={() => void load()} disabled={loading} aria-label="Refresh verification" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--text-secondary)] hover:bg-white/10 disabled:opacity-50"><RefreshCw size={18} className={loading ? 'animate-spin' : ''}/></button></div>
+  const tierPlans = plans.filter(p => p.badgeType === badgeType).sort((a,b) => a.sortOrder-b.sortOrder);
+  const choice = tierPlans[0];
+  return <div className="space-y-5 pb-8 sm:space-y-6" aria-busy={loading}>
+    <div className="flex items-center justify-between gap-2"><div className="min-w-0"><h2 className="text-[28px] font-bold leading-tight tracking-tight sm:text-4xl">{allowRequest ? "Verification Center" : "Verified Badge"}</h2><p className="mt-3 text-base leading-relaxed text-[var(--text-secondary)]">{allowRequest ? "Manage your verified identity on VANTA." : "Stand out with an official badge and explore creator privileges on VANTA."}</p></div><button type="button" onClick={() => void load()} disabled={loading} aria-label="Refresh verification" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--text-secondary)] hover:bg-white/10 disabled:opacity-50"><RefreshCw size={18} className={loading ? 'animate-spin' : ''}/></button></div>
     {error && <p role="alert" className="rounded-lg border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-200">{error} Showing the last loaded status; purchases are disabled until refreshed.</p>}
-    {allowRequest ? <><VerificationSummary status={status}/></> : <section className="py-5"><h2 className="text-2xl font-semibold tracking-tight">Choose your verified badge</h2><p className="mt-2 text-sm text-[var(--text-secondary)]">{activeType ? `Your current badge is ${label(activeType)}.` : "Compare available badge plans below."}</p></section>}
+    {allowRequest ? <><VerificationSummary status={status}/></> : null}
     {!allowRequest && (<section className="space-y-5 py-2">
-      <div className="grid grid-cols-2 gap-3" aria-label="Badge type">{(['BLUE','GOLD'] as const).map(type => <button key={type} type="button" aria-pressed={badgeType === type} onClick={() => {setBadgeType(type);setChoiceId(null);}} className={'flex min-h-20 items-center gap-3 rounded-xl border p-3 text-left ' + (badgeType === type ? type === 'BLUE' ? 'border-sky-400 bg-sky-500/10' : 'border-amber-400 bg-amber-500/10' : 'border-[var(--border)] bg-[var(--surface)]')}><VerificationBadge type={type} size="lg"/><span><b className="block">{type === 'BLUE' ? 'Blue' : 'Gold'}</b><small className="text-[var(--text-secondary)]">Verification</small></span></button>)}</div>
-      <article className="rounded-2xl bg-[var(--surface)] p-5 sm:p-7">
-        <div className="flex items-center gap-4"><VerificationBadge type={badgeType} size="lg"/><h2 className="text-2xl font-bold">{label(badgeType)}</h2></div>
+      <div className="grid grid-cols-2 gap-3" aria-label="Badge type">{(['BLUE','GOLD'] as const).map(type => <button key={type} type="button" aria-pressed={badgeType === type} onClick={() => {setBadgeType(type);}} className={'flex min-h-[76px] min-w-0 items-center gap-2 rounded-xl border p-3 text-left sm:gap-4 sm:p-4 ' + (badgeType === type ? type === 'BLUE' ? 'border-sky-400 bg-sky-500/10' : 'border-amber-400 bg-amber-500/10' : 'border-[var(--border)] bg-[var(--surface)]')}><span className="grid h-9 w-9 shrink-0 place-items-center"><VerificationBadge type={type} size="lg" className="scale-125"/></span><span className="min-w-0"><b className="block">{type === 'BLUE' ? 'Blue' : 'Gold'}</b><small className="text-[var(--text-secondary)]">{type === "BLUE" ? "Official badge" : "Creator privileges"}</small></span></button>)}</div>
+      <article className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-7">
+        <div className="flex items-center gap-4"><span className="grid h-12 w-12 shrink-0 place-items-center"><VerificationBadge type={badgeType} size="lg" className="scale-[1.8]"/></span><div className="min-w-0"><h2 className="text-[23px] font-bold leading-tight">{label(badgeType)}</h2>{choice && <p className="mt-1 text-lg font-semibold tabular-nums">{`${choice.priceUSD.toFixed(2)}`} <span className="text-sm font-normal text-[var(--text-secondary)]">/ {choice.durationLabel}</span></p>}</div></div>
         <p className="mt-4 text-sm text-[var(--text-secondary)]">{badgeType === 'BLUE' ? 'Display an official Blue verification badge on your profile.' : 'Display an official Gold badge and access Creator Studio when eligible.'}</p>
-        <div className="my-5 space-y-3 text-sm"><p className="flex items-center gap-3"><Check size={19} className="text-theme-accent-bright"/> Official VANTA verification badge</p>{badgeType === 'GOLD' && <p className="flex items-center gap-3"><Check size={19} className="text-amber-400"/> Creator Studio access, subject to eligibility</p>}</div>
-        <h3 className="mb-3 font-semibold">Choose your plan</h3>
-        <div className="space-y-2">{plans.filter(p => p.badgeType === badgeType).sort((a,b) => a.sortOrder-b.sortOrder).map(plan => <button key={plan.id} type="button" disabled={!canChoose(plan)} aria-pressed={choiceId === plan.id} onClick={() => setChoiceId(plan.id)} className={'flex w-full items-center gap-3 rounded-xl border p-4 text-left disabled:opacity-60 ' + (choiceId === plan.id ? 'border-theme-accent-bright' : 'border-[var(--border)]')}><span className={'h-4 w-4 shrink-0 rounded-full border ' + (choiceId === plan.id ? 'bg-theme-accent-bright' : 'border-[var(--text-secondary)]')}/><span className="min-w-0 flex-1"><b className="block text-sm">{plan.name}</b><small className="block text-[var(--text-secondary)]">{plan.durationLabel}</small>{plan.description && <small className="block text-[var(--text-secondary)]">{plan.description}</small>}</span><b className="shrink-0 tabular-nums">{'$' + plan.priceUSD.toFixed(2)}</b></button>)}</div>
+        <div className="my-6 space-y-4 text-[15px]"><p className="flex items-center gap-3"><Check size={19} className={badgeType === "BLUE" ? "text-sky-400" : "text-amber-400"}/> Official VANTA verification badge</p>{badgeType === 'GOLD' && <p className="flex items-center gap-3"><Check size={19} className="text-amber-400"/> Creator Studio access, subject to eligibility</p>}</div>
         {!plans.some(p => p.badgeType === badgeType) && <p className="text-sm text-[var(--text-secondary)]">No plans currently available.</p>}
         {(suspended || activeType === 'GOLD' || activeType === badgeType) && <p role="status" className="mt-4 rounded-lg border border-[var(--border)] p-3 text-sm">{suspended ? 'Purchases are unavailable while your badge is suspended.' : activeType === badgeType ? 'This badge is currently active on your account.' : 'Your active Gold badge prevents additional self-purchases.'}</p>}
+        {choice && <button type="button" disabled={!canChoose(choice)} onClick={() => setSelected(choice)} className={'mt-5 min-h-12 w-full rounded-full px-4 py-3 text-base font-semibold text-black disabled:opacity-40 ' + (badgeType === 'GOLD' ? 'bg-amber-400' : 'bg-[#f1f1f3]')}>Choose {badgeType === 'GOLD' ? 'Gold' : 'Blue'}</button>}
       </article>
-      {choice && canChoose(choice) && <section aria-label="Selected plan summary" className="mt-6 border-t border-[var(--border)] pt-5">
-        <h3 className="text-lg font-semibold">Your selection</h3>
-        <dl className="my-4 space-y-3 text-sm"><div className="flex justify-between gap-3"><dt>Badge</dt><dd>{label(choice.badgeType)}</dd></div><div className="flex justify-between gap-3"><dt>Plan</dt><dd>{choice.name}</dd></div><div className="flex justify-between gap-3"><dt>Validity</dt><dd>{choice.durationLabel}</dd></div><div className="flex justify-between gap-3 border-t border-[var(--border)] pt-3 font-semibold"><dt>Plan price</dt><dd>USD {choice.priceUSD.toFixed(2)}</dd></div></dl>
-        <button type="button" onClick={() => setSelected(choice)} className={action + ' w-full bg-theme-accent-bright text-black'}>Continue to payment</button>
-        <p className="mt-2 text-xs text-[var(--text-secondary)]">Review the current price and available payment methods at checkout.</p>
-      </section>}
     </section>)}
     {allowRequest && !activeType && <section className={panel}>
       <button type="button" onClick={() => setRequestOpen(v => !v)} className="flex min-h-11 w-full items-center justify-between text-left font-semibold" aria-expanded={requestOpen}>Request verification <ChevronRight size={18}/></button>
@@ -135,7 +128,7 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
       {purchases.length ? <ul className="divide-y divide-[var(--border)]">{purchases.map(p => <li key={p.id} className="flex justify-between gap-3 py-3 text-sm"><div className="min-w-0"><p>{p.plan?.name || 'Verified Badge'}</p><p className="text-xs text-[var(--text-secondary)]">{date(p.createdAt) || 'Date unavailable'} · {words(p.status)}</p></div><span className="shrink-0 font-medium">{p.amount.toFixed(2)} {p.currency}</span></li>)}</ul> : <p className="text-sm text-[var(--text-secondary)]">No badge purchases yet.</p>}
     </details>
     </>}
-    {selected && <PurchaseModal open plan={selected} onClose={() => setSelected(null)} onSuccess={() => { setSelected(null); setChoiceId(null); void load(); }}/>}
+    {selected && <PurchaseModal open plan={selected} onClose={() => setSelected(null)} onSuccess={() => { setSelected(null); void load(); }}/>}
   </div>;
 }
 
