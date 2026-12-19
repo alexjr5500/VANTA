@@ -24,7 +24,10 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const { token, user, isLoading } = useAuth();
   const preference = useCelebrationPreference();
   const { enabled, key } = preference;
-  const surface = pathname === '/home' || pathname === '/discover';
+  // Own profile only: the decorative frame is local and never implies that
+  // another account has opted into a cultural or religious celebration.
+  const ownProfile = pathname === '/profile' || Boolean(user?.username && pathname === '/profile/' + encodeURIComponent(user.username));
+  const surface = pathname === '/home' || pathname === '/discover' || ownProfile;
   const eligible = !!(surface && !isLoading && user?.status === 'ACTIVE' && user.ageEligibility !== 'underage' && user.ageEligibility !== 'required');
   const [snapshot, setSnapshot] = useState<{ key: string | null; token: string; events: ActiveCelebration[] } | null>(null);
   useEffect(() => {

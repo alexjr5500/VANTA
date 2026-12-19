@@ -620,5 +620,7 @@ describe('existing profile tab regressions', () => {
     (prisma.uploadedFile.findMany as jest.Mock).mockResolvedValue([{ id: 'file1', recordId: 'p1', url: '/uploads/photo.jpg', fileType: 'IMAGE', mimeType: 'image/jpeg' }]);
     const result = await userService.getUserPosts('user1', 'user1');
     expect(result.items[0].attachments).toEqual([{ id: 'file1', url: '/uploads/photo.jpg', type: 'IMAGE', mimeType: 'image/jpeg' }]);
+    (prisma.uploadedFile.findMany as jest.Mock).mockResolvedValue([{ id: 'file2', recordId: 'p1', url: '/uploads/movie.mp4', fileType: 'VIDEO', mimeType: 'video/mp4', thumbnailUrl: '/uploads/movie.jpg' }]);
+    expect((await userService.getUserPosts('user1', 'user1')).items[0].attachments).toEqual([{ id: 'file2', url: '/uploads/movie.mp4', type: 'VIDEO', mimeType: 'video/mp4', thumbnailUrl: '/uploads/movie.jpg' }]);
   });
 });

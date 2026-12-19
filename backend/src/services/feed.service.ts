@@ -544,6 +544,7 @@ export class FeedService {
           id: true,
           recordId: true,
           url: true,
+          thumbnailUrl: true,
           mimeType: true,
           fileType: true,
           category: true,

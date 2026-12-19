@@ -1,5 +1,7 @@
 'use client';
 
+import PostTimestamp from '@/components/social/PostTimestamp';
+
 
 import { blockSuspendedAction } from '@/lib/suspensionActions';
 import BookmarkIcon from '@/components/ui/BookmarkIcon';
@@ -59,11 +61,6 @@ type Reel = {
 
 const formatCount = (value: number) => value >= 1_000_000 ? `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M` : value >= 1_000 ? `${(value / 1_000).toFixed(1).replace(/\.0$/, '')}K` : String(value);
 
-const timeAgo = (value?: string) => {
-  if (!value) return '';
-  const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
-  return minutes < 1 ? 'now' : minutes < 60 ? `${minutes}m` : minutes < 1440 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`;
-};
 
 /**
  * ReelDetailPage
@@ -476,7 +473,7 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
         )}
         <div className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-white/60">
           {typeof reel.views === 'number' && <span className="inline-flex items-center gap-1"><Eye size={12} /><span className="tabular-nums">{formatCount(reel.views)} views</span></span>}
-          {timeAgo(reel.createdAt) && <span>· {timeAgo(reel.createdAt)}</span>}
+          <PostTimestamp value={reel.createdAt} prefix="· " />
         </div>
       </div>
       {/* Right action rail — lightweight icon actions, gold active states. */}

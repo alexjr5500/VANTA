@@ -1,5 +1,7 @@
 'use client';
 
+import PostTimestamp from '@/components/social/PostTimestamp';
+
 
 import { blockSuspendedAction } from '@/lib/suspensionActions';
 import BookmarkIcon from '@/components/ui/BookmarkIcon';
@@ -15,7 +17,7 @@ import Avatar from '@/components/ui/Avatar';
 import VerificationBadge from '@/components/ui/VerificationBadge';
 import type { VerificationType } from '@/types/verification';
 import PageHeader from '@/components/ui/PageHeader';
-import PostMedia, { PostMediaCarousel, type PostAttachment } from '@/components/social/PostMedia';
+import PostMedia, { PostMediaCarousel, isVideoSource, type PostAttachment } from '@/components/social/PostMedia';
 import CommentPanel from '@/components/social/CommentPanel';
 import FeedPostMoreSheet from '@/components/social/FeedPostMoreSheet';
 import FeedPostShareSheet from '@/components/social/FeedPostShareSheet';
@@ -198,7 +200,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
 
   const quote = post.content && typeof window !== 'undefined' ? extractQuoteRef(post.content, window.location.host) : null;
   const visibleText = quote ? quote.rest : post.content;
-  const attachments = Array.isArray(post.attachments) ? post.attachments.map((attachment: any) => ({ ...attachment, url: mediaSrc(attachment?.url || attachment?.src || '') })).filter((attachment) => Boolean(attachment.url)) : [];
+  const attachments = Array.isArray(post.attachments) ? post.attachments.map((attachment: any) => ({ ...attachment, url: mediaSrc(attachment?.url || attachment?.src || ''), poster: mediaSrc(attachment?.thumbnailUrl || attachment?.poster || attachment?.posterUrl || '') })).filter((attachment) => Boolean(attachment.url)) : [];
   const media = mediaSrc(post.mediaUrl) || attachments[0]?.url;
   const isOwn = post.author.id === user?.id;
   return (
@@ -281,7 +283,8 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
                 ) : (
                   <PostMedia
                     src={media}
-                    isVideo={Boolean((attachments[0] as any)?.type?.toLowerCase?.().includes('video'))}
+                    poster={attachments[0]?.poster}
+                    isVideo={Boolean(/video/i.test(attachments[0]?.type || attachments[0]?.mimeType || '') || isVideoSource(media))}
                     alt={attachments[0]?.altText || (post.author.username ? `Post by ${post.author.username}` : 'Post media')}
                     autoplayOnView={false}
                     preload="metadata"
@@ -292,7 +295,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
 
             <div className="px-3.5 pt-1">
               <div className="flex min-h-8 items-center gap-2 pb-2 text-[10px] text-white/40">
-                <time className="tabular-nums">{new Date(post.createdAt).toLocaleString(undefined, { hour: 'numeric', minute: '2-digit', month: 'short', day: 'numeric', year: 'numeric' })}</time><span>·</span><Eye size={13} /><span className="tabular-nums">{typeof post.views === 'number' ? formatCount(post.views) : '0'} views</span>
+                <PostTimestamp value={post.createdAt} full className="tabular-nums" /><span>·</span><Eye size={13} /><span className="tabular-nums">{typeof post.views === 'number' ? formatCount(post.views) : '0'} views</span>
               </div>
               <footer className="flex min-h-10 w-full min-w-0 items-center gap-1">
                 <motion.button
@@ -405,11 +408,6 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
 
 const formatCount = (value: number) => value >= 1_000_000 ? `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M` : value >= 1_000 ? `${(value / 1_000).toFixed(1).replace(/\.0$/, '')}K` : String(value);
 
-const timeAgo = (value?: string) => {
-  if (!value) return '';
-  const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
-  return minutes < 1 ? 'now' : minutes < 60 ? `${minutes}m` : minutes < 1440 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`;
-};
 
 function PostDetailSkeleton() {
   return (

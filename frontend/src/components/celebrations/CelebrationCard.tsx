@@ -1,31 +1,35 @@
 'use client';
-import { useState } from 'react';
-import { type ActiveCelebration } from '@/lib/celebrations';
-import { SeasonalArt, FestiveLogoMark } from './SeasonalBrand';
 
-// Decoration is scoped to this card; neither accents, theme nor verification
-// badge styles are mutated. No remote URLs, sound or continuous animations.
-export default function CelebrationCard({ event, preview = false }: { event: ActiveCelebration; preview?: boolean }) {
+import { useState } from 'react';
+import { ArrowUpRight, PenLine, Share2 } from 'lucide-react';
+import { type ActiveCelebration } from '@/lib/celebrations';
+import { useContentCreation } from '@/components/create/ContentCreationContext';
+import { openHomeProfilePostShare } from '@/lib/homeProfilePostShare';
+import { SeasonalBanner } from './SeasonalBrand';
+
+// Admin preview uses the same artwork and hierarchy without live actions.
+export default function CelebrationCard({ event, preview = false, onExplore }: {
+  event: ActiveCelebration; preview?: boolean; onExplore?: (_query: string) => void;
+}) {
   const [feedback, setFeedback] = useState('');
+  const { openQuotePost } = useContentCreation();
   const share = async () => {
     setFeedback('');
     try {
-      if (navigator.share) await navigator.share({ title: event.title, text: event.greeting });
+      if (window.VantaNative?.shareText && window.__VANTA_NATIVE_SHARE_NONCE) {
+        await openHomeProfilePostShare(new URL('/discover?celebration=1', window.location.origin).href, event.greeting);
+      } else if (navigator.share) await navigator.share({ title: event.title, text: event.greeting });
       else { await navigator.clipboard.writeText(event.greeting); setFeedback('Greeting copied'); }
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) setFeedback('Sharing unavailable');
     }
   };
-  return <article className="relative overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-    <div className="flex items-start gap-3">
-      <SeasonalArt key={event.id + event.kind} kind={event.kind} size={46} />
-      <div className="min-w-0 flex-1">
-        <h3 className="break-words text-sm font-semibold text-[var(--text-primary)]">{event.title}</h3>
-        <p className="mt-1 break-words text-sm text-[var(--text-secondary)]">{event.greeting}</p>
-        {!preview && <button type="button" onClick={() => void share()} className="mt-2 min-h-11 rounded-lg px-2 text-sm font-medium text-[var(--active-bright)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]">Share greeting</button>}
-        {feedback && <p className="text-xs text-[var(--text-secondary)]" role="status">{feedback}</p>}
-      </div>
-      <FestiveLogoMark key={event.id + event.kind} kind={event.kind} size={32} />
-    </div>
-  </article>;
+  return <SeasonalBanner event={event}>
+    {!preview && <>
+      <button type="button" onClick={() => void share()} className="vanta-celebration-button vanta-celebration-button-primary"><Share2 size={15} aria-hidden="true" /> Share greeting</button>
+      <button type="button" onClick={() => openQuotePost(event.greeting + (event.kind === 'christmas' ? '\n\n#Christmas' : ''))} className="vanta-celebration-button"><PenLine size={15} aria-hidden="true" /> Post greeting</button>
+      {onExplore && event.kind === 'christmas' && <button type="button" onClick={() => onExplore('Christmas')} className="vanta-celebration-button vanta-celebration-explore">Explore Christmas posts <ArrowUpRight size={14} aria-hidden="true" /></button>}
+      {feedback && <p className="vanta-celebration-feedback" role="status">{feedback}</p>}
+    </>}
+  </SeasonalBanner>;
 }

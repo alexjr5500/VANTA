@@ -26,6 +26,12 @@ describe('photo attachment metadata', () => {
     ]);
     expect(orderedPostAttachments([a, b], null).map(x => x.id)).toEqual(['a', 'b']);
   });
+  it('serializes a real video poster without replacing the original or other attachments', () => {
+    const video = { id: 'v', url: '/clip.mp4', fileType: 'VIDEO', thumbnailUrl: '/frame.jpg' };
+    const result = orderedPostAttachments([a, video], null);
+    expect(result[1]).toMatchObject({ id: 'v', url: '/clip.mp4', thumbnailUrl: '/frame.jpg', type: 'VIDEO' });
+    expect(result[0]).not.toHaveProperty('thumbnailUrl');
+  });
   it('rejects foreign files, duplicate descriptions and excessive lengths', () => {
     expect(() => parseAttachmentMetadata({ descriptions: [{ fileId: 'other', altText: 'x' }] }, [a])).toThrow();
     expect(() => parseAttachmentMetadata({ descriptions: [{ fileId: 'a', altText: 'x' }, { fileId: 'a', altText: 'y' }] }, [a])).toThrow();

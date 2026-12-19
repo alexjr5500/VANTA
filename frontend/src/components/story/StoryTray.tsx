@@ -5,6 +5,8 @@ import { getJobs, subscribeUploads, type UploadJob } from '@/lib/uploads/store';
 import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
+import { useCelebrations } from '@/components/celebrations/CelebrationProvider';
+import { useAccessibility } from '@/context/AccessibilityContext';
 import StoryCard from '@/components/story/StoryCard';
 import StoryCircle from '@/components/ui/StoryCircle';
 import { ChevronDown, ChevronUp } from 'lucide-react';
@@ -51,6 +53,9 @@ export default function StoryTray({
 }: StoryTrayProps) {
   const { token, user } = useAuth();
   const router = useRouter();
+  const { events } = useCelebrations();
+  const { highContrast } = useAccessibility();
+  const festiveOwn = !highContrast && events.some(event => event.kind === 'christmas');
   const jobs = useSyncExternalStore(subscribeUploads, getJobs, serverJobs);
   const activeUploads = jobs.filter(job => job.kind === 'story' && ['starting', 'uploading', 'processing'].includes(job.phase));
   const uploadProgress = activeUploads.length ? activeUploads.reduce((total, job) => total + Math.max(0, Math.min(100, Number.isFinite(job.progress) ? job.progress : 0)), 0) / activeUploads.length : undefined;
@@ -170,6 +175,7 @@ export default function StoryTray({
             stories={ownGroup?.stories || []}
             hasUnviewed={Boolean(ownGroup?.hasUnviewed)}
             isOwn
+            festiveFrame={festiveOwn}
             uploadProgress={uploadProgress}
             onCreate={onCreate}
             onOpen={() => {

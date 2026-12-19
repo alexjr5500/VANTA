@@ -61,9 +61,22 @@ export class PostService {
     });
 
     const nextCursor = saves.length > limit ? saves.pop()?.id : undefined;
+    const rows = saves.length ? await prisma.uploadedFile.findMany({
+      where: { recordType: 'Post', recordId: { in: saves.map(save => save.post.id) }, deletedAt: null },
+      select: { id: true, recordId: true, url: true, fileType: true, mimeType: true, thumbnailUrl: true },
+      orderBy: { createdAt: 'asc' },
+    }) : [];
+    const byPost = new Map<string, typeof rows>();
+    for (const row of rows) {
+      if (!row.recordId) continue;
+      const list = byPost.get(row.recordId) ?? [];
+      list.push(row);
+      byPost.set(row.recordId, list);
+    }
     return {
       items: saves.map((s) => enrichItemAuthors({
         ...s.post,
+        attachments: orderedPostAttachments(byPost.get(s.post.id) ?? [], s.post.attachmentMetadata),
         savedAt: s.createdAt,
         likesCount: (s.post as any)._count.likes,
         commentsCount: (s.post as any)._count.comments,
@@ -124,7 +137,7 @@ export class PostService {
     // original selection order, while retaining mediaUrl for legacy clients.
     const files = await prisma.uploadedFile.findMany({
       where: { recordType: "Post", recordId: post.id, deletedAt: null },
-      select: { id: true, url: true, mimeType: true, fileType: true, createdAt: true },
+      select: { id: true, url: true, thumbnailUrl: true, mimeType: true, fileType: true, createdAt: true },
       orderBy: { createdAt: "asc" },
     });
     const attachments = orderedPostAttachments(files, post.attachmentMetadata);

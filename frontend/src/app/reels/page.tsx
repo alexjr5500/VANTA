@@ -1,5 +1,7 @@
 'use client';
 
+import PostTimestamp from '@/components/social/PostTimestamp';
+
 
 import { blockSuspendedAction } from '@/lib/suspensionActions';
 import { useConstrainedNetwork,useConfirmedWifi } from '@/lib/useConstrainedNetwork';
@@ -111,18 +113,6 @@ type ReelComment = {
 const formatCount = (value = 0) => value >= 1_000_000 ? `${(value / 1_000_000).toFixed(1)}M` : value >= 1_000 ? `${(value / 1_000).toFixed(1)}K` : String(value);
 const feedLabel = (feed: Feed) => feed === 'for-you' ? 'For You' : feed[0].toUpperCase() + feed.slice(1);
 
-const timeAgo = (iso?: string) => {
-  if (!iso) return '';
-  const diff = Date.now() - new Date(iso).getTime();
-  if (diff < 60_000) return 'now';
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  const days = Math.floor(hrs / 24);
-  if (days < 7) return `${days}d`;
-  return `${Math.floor(days / 7)}w`;
-};
 
 export default function ReelsPage() {
   const { token, user } = useAuth();
@@ -1114,7 +1104,7 @@ function CommentsPanel({ reel, items, loading, text, sending, currentUserId, set
                   <Link href={item.user?.username ? `/profile/${encodeURIComponent(item.user.username)}` : '/profile'} className="truncate hover:underline">{item.user?.fullName || item.user?.username || 'VANTA user'}</Link>
                   {item.user?.verified && item.user?.verificationType && <VerificationBadge verified type={item.user.verificationType} size="xs" className="shrink-0 align-[-1px]" />}
                 </b>
-                {item.createdAt && <time className="shrink-0 text-[11px] leading-none text-white/35">{timeAgo(item.createdAt)}</time>}
+                <PostTimestamp value={item.createdAt} className="shrink-0 text-[11px] leading-none text-white/50" />
               </div>
               <p className="mt-1 break-words text-sm leading-5 text-white/75">{renderTextWithLinks(item.content, 'linkify', { mentions: true, hashtags: true })}</p>
               <button type="button" onClick={() => toggleLike(item)} aria-label={item.liked ? 'Unlike comment' : 'Like comment'} aria-pressed={Boolean(item.liked)} className={cn('mt-1 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] transition hover:bg-white/[.06]', item.liked ? 'text-theme-accent-base' : 'text-white/45 hover:text-white')}>

@@ -10,6 +10,14 @@ const origin = 'http://127.0.0.1:3000';
 const user = { id:'celebration-qa-admin', username:'celebration_qa', email:'celebrations@example.invalid', status:'ACTIVE', ageEligibility:'adult', role:'ADMIN' };
 let config = { revision:0, enabled:false, celebrations:[] };
 let writes = 0, activeReads = 0, conflict = false;
+const originalDate = new Date(Date.now() - 44 * 86_400_000).toISOString();
+const previousYear = new Date(new Date().getFullYear() - 1, 11, 18, 12).toISOString();
+const feedAuthor = { id:'seasonal-fixture-author', username:'seasonal_tester', fullName:'Seasonal Tester' };
+const samplePosts = [
+  { id:'seasonal-date-post', type:'post', content:'Older publication fixture', createdAt:originalDate, author:feedAuthor },
+  { id:'seasonal-video-post', type:'post', content:'Real video poster fixture', createdAt:previousYear, author:feedAuthor,
+    media:'/uploads/fixture-video.mp4', attachments:[{ id:'fixture-video', url:'/uploads/fixture-video.mp4', type:'VIDEO', thumbnailUrl:'/uploads/fixture-poster.webp' }] },
+];
 const requests = [];
 const api = createServer(async (req,res) => {
   res.setHeader('Access-Control-Allow-Origin',origin);
@@ -21,6 +29,12 @@ const api = createServer(async (req,res) => {
   const path = new URL(req.url,'http://127.0.0.1:5000').pathname;
   requests.push(req.method+' '+path);
   const send = (status,data) => { res.writeHead(status);res.end(JSON.stringify(data)); };
+  if(path === '/uploads/fixture-poster.webp') {
+    res.setHeader('Content-Type','image/webp');
+    res.writeHead(200); res.end(await readFile('frontend/public/celebrations/christmas-banner.webp')); return;
+  }
+  if(path === '/uploads/fixture-video.mp4') return send(404,{error:'Video intentionally unavailable: preserve real poster'});
+  if(path === '/api/feed/home') return send(200,{items:samplePosts,hasMore:false});
   if(path === '/api/auth/me') return send(200,{user});
   if(path === '/api/settings/privacy') return send(200,{accent:'gold',density:'comfortable',language:'en'});
   if(path === '/api/admin/celebrations') {
@@ -143,11 +157,22 @@ try {
     await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-page=discover] header [data-festive-logo=christmas]")) && document.body.innerText.includes("Synthetic Christmas")'),'opt-in shows decorated logo and greeting');
     const art = await evaluate(`(() => {const node=document.querySelector('.vanta-celebration-art');const before=getComputedStyle(node).color;const accents=['gold','violet','sapphire','emerald','ruby','rose','platinum'];const values=accents.map(accent=>{document.documentElement.dataset.accent=accent;return {accent:document.documentElement.dataset.accent,color:getComputedStyle(node).color};});document.documentElement.dataset.accent='gold';return {before,values};})()`);
     assert.ok(art.values.every(row=>row.color===art.before),'art palette must be independent of all accents');
+    const banner = '[data-celebration-banner="christmas"]';
+    await until(()=>evaluate('getComputedStyle(document.querySelector('+JSON.stringify(banner)+')).backgroundImage.includes("christmas-banner.webp")'),'Christmas artwork applied');
+    assert.equal(await evaluate('document.querySelector('+JSON.stringify(banner)+').scrollWidth <= document.querySelector('+JSON.stringify(banner)+').clientWidth'),true,'banner must not horizontally overflow');
+    assert.equal(await evaluate('document.body.innerText.includes("Post greeting") && document.body.innerText.includes("Explore Christmas posts")'),true);
     await screenshot('discover-christmas');
     await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
     await until(()=>evaluate('getComputedStyle(document.querySelector(".vanta-celebration-art-core")).animationName==="none"'),'system reduced motion');
     await navigate('/home');
     await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-seasonal-home] [data-festive-logo=christmas]"))'),'home brand');
+    await until(()=>evaluate('Boolean(document.querySelector("[data-festive-avatar-frame=christmas]"))'),'optional own-story frame');
+    await until(()=>evaluate('Array.from(document.querySelectorAll("time[datetime]")).some(t=>t.dateTime==='+JSON.stringify(originalDate)+')'),'fixed publication date rendered');
+    const dates = await evaluate('Array.from(document.querySelectorAll("time[datetime]")).map(t=>({date:t.dateTime,text:t.textContent,title:t.title}))');
+    const old = dates.find(t=>t.date===originalDate);
+    assert.ok(old && !/\d+d$/.test(old.text) && old.title,'older publication shows a calendar date and accessible full timestamp');
+    assert.ok(dates.some(t=>t.date===previousYear && t.text.includes(String(new Date(previousYear).getFullYear()))),'previous-year publication shows its year');
+    await until(()=>evaluate('Array.from(document.images).some(img=>img.src.includes("fixture-poster.webp")&&img.naturalWidth>0)'),'real poster retained on unavailable video');
     await screenshot('home-static');
     await navigate('/settings/appearance');
     await until(()=>evaluate('document.querySelector('+JSON.stringify(toggle)+')?.getAttribute("aria-checked")==="true"'),'opt-in remains enabled');
