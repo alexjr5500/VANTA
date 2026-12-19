@@ -52,7 +52,7 @@ suite('Celebration admin HTTP lifecycle (disposable PostgreSQL)', () => {
       CREATE TABLE "User"(id text PRIMARY KEY,username text NOT NULL,status text NOT NULL,role text NOT NULL,country text,"dateOfBirth" timestamp,age int,"suspendedAt" timestamp,"suspendedUntil" timestamp,"updatedAt" timestamp NOT NULL DEFAULT now());
       CREATE TABLE "Session"(id text PRIMARY KEY,"userId" text NOT NULL,token text UNIQUE NOT NULL,"refreshToken" text,"deviceFingerprint" text,"isTrusted" boolean DEFAULT false NOT NULL,"expiresAt" timestamp NOT NULL,"refreshExpiresAt" timestamp,"userAgent" text,"ipAddress" text,"lastActiveAt" timestamp,"createdAt" timestamp DEFAULT now() NOT NULL,"oauthExchangeCode" text,"oauthExchangeExpiresAt" timestamp,"adminTwoFactorVerifiedAt" timestamp,"deviceAccountParked" boolean NOT NULL DEFAULT false);
       CREATE TABLE "SecurityLog"(id text PRIMARY KEY,"userId" text,action text NOT NULL,"ipAddress" text,"userAgent" text,metadata text,"previousHash" text,hash text,"createdAt" timestamp NOT NULL DEFAULT now());
-      CREATE TABLE "UserSettings"("userId" text PRIMARY KEY,"accountType" text,"privacyProfile" text,discoverability boolean,"searchVisibility" boolean,"profileSearchVisibility" boolean);
+      CREATE TABLE "UserSettings"(id text PRIMARY KEY,"userId" text UNIQUE NOT NULL,"accountType" text,"privacyProfile" text,discoverability boolean,"searchVisibility" boolean,"profileSearchVisibility" boolean);
       CREATE TABLE "BlockedUser"("userId" text,"targetId" text);
       CREATE TABLE "MutedUser"("userId" text,"targetId" text);
       CREATE TABLE "UploadedFile"(id text PRIMARY KEY,"recordType" text,"recordId" text,category text,"mimeType" text,url text,"createdAt" timestamp NOT NULL DEFAULT now(),"deletedAt" timestamp);
@@ -68,7 +68,7 @@ suite('Celebration admin HTTP lifecycle (disposable PostgreSQL)', () => {
       const token = jwt.sign({ userId: name, sessionId, type: 'access' }, secret, { expiresIn: '1h' });
       tokens[name] = token;
       await pool.query('INSERT INTO "User"(id,username,status,role,country,"dateOfBirth") VALUES ($1,$1,\'ACTIVE\',$2,$3,$4)', [name,role,country,new Date('1990-01-01')]);
-      await pool.query('INSERT INTO "Session"(id,"userId",token,"expiresAt","adminTwoFactorVerifiedAt") VALUES ($1,$2,$3,$4,$5)', [sessionId,name,token,new Date(Date.now()+3600000),mfa?new Date():null]);
+      await pool.query('INSERT INTO "Session"(id,"userId",token,"expiresAt","adminTwoFactorVerifiedAt") VALUES ($1,$2,$3,$4,$5)', [sessionId,name,token,new Date(Date.now()+3600000).toISOString(),mfa?new Date().toISOString():null]);
     }
     const app = express(); app.use(express.json());
     const router = express.Router();
@@ -111,7 +111,7 @@ suite('Celebration admin HTTP lifecycle (disposable PostgreSQL)', () => {
     expect((await call(hubPath)).status).toBe(401);
     expect((await call(hubPath,'outside')).status).toBe(404);
     await pool.query(`
-      INSERT INTO "UserSettings" VALUES ('admin2','PRIVATE','private',true,true,true);
+      INSERT INTO "UserSettings" VALUES ('private-settings','admin2','PRIVATE','private',true,true,true);
       INSERT INTO "BlockedUser" VALUES ('moderator','member');
       INSERT INTO "MutedUser" VALUES ('member','nomfa');
       INSERT INTO "Post"(id,"authorId",content,"sensitiveContent") VALUES
