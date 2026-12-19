@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { AlertCircle, CalendarDays, Check, ChevronRight, RefreshCw, ShieldCheck, History, Receipt } from 'lucide-react';
+import { AlertCircle, CalendarDays, Check, ChevronRight, ShieldCheck, History, Receipt } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import Avatar from '@/components/ui/Avatar';
 import VerificationBadge from '@/components/ui/VerificationBadge';
@@ -100,8 +100,8 @@ function CenterSession({ token, allowRequest }: { token: string; allowRequest: b
   const tierPlans = plans.filter(p => p.badgeType === badgeType).sort((a,b) => a.sortOrder-b.sortOrder);
   const choice = tierPlans[0];
   return <div className="space-y-5 pb-8 sm:space-y-6" aria-busy={loading}>
-    <div className="flex items-center justify-between gap-2"><div className="min-w-0"><h2 className="text-[28px] font-bold leading-tight tracking-tight sm:text-4xl">{allowRequest ? "Verification Center" : "Verified Badge"}</h2><p className="mt-3 text-base leading-relaxed text-[var(--text-secondary)]">{allowRequest ? "Manage your verified identity on VANTA." : "Stand out with an official badge and explore creator privileges on VANTA."}</p></div><button type="button" onClick={() => void load()} disabled={loading} aria-label="Refresh verification" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--text-secondary)] hover:bg-white/10 disabled:opacity-50"><RefreshCw size={18} className={loading ? 'animate-spin' : ''}/></button></div>
-    {error && <p role="alert" className="rounded-lg border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-200">{error} Showing the last loaded status; purchases are disabled until refreshed.</p>}
+    <div className="flex items-center justify-between gap-2"><div className="min-w-0"><h1 className="text-[28px] font-bold leading-tight tracking-tight sm:text-4xl">{allowRequest ? "Verification Center" : "Verified Badge"}</h1><p className="mt-3 text-base leading-relaxed text-[var(--text-secondary)]">{allowRequest ? "Manage your verified identity on VANTA." : "Stand out with an official badge and explore creator privileges on VANTA."}</p></div></div>
+    {error && <p role="alert" className="rounded-lg border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-200">{error} Showing the last loaded status; purchases are disabled until refreshed. <button type="button" onClick={() => void load()} disabled={loading} className="ml-1 underline">Retry</button></p>}
     {allowRequest ? <><VerificationSummary status={status}/></> : null}
     {!allowRequest && (<section className="space-y-5 py-2">
       <div className="grid grid-cols-2 gap-3" aria-label="Badge type">{(['BLUE','GOLD'] as const).map(type => <button key={type} type="button" aria-pressed={badgeType === type} onClick={() => {setBadgeType(type);}} className={'flex min-h-[76px] min-w-0 items-center gap-2 rounded-xl border p-3 text-left sm:gap-4 sm:p-4 ' + (badgeType === type ? type === 'BLUE' ? 'border-sky-400 bg-sky-500/10' : 'border-amber-400 bg-amber-500/10' : 'border-[var(--border)] bg-[var(--surface)]')}><span className="grid h-9 w-9 shrink-0 place-items-center"><VerificationBadge type={type} size="lg" className="scale-125"/></span><span className="min-w-0"><b className="block">{type === 'BLUE' ? 'Blue' : 'Gold'}</b><small className="text-[var(--text-secondary)]">{type === "BLUE" ? "Official badge" : "Creator privileges"}</small></span></button>)}</div>
