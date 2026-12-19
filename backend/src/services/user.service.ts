@@ -449,7 +449,7 @@ export class UserService {
     followsAuthor?: boolean;
     liked?: boolean;
     saved?: boolean;
-    attachments?: Array<{ id: string; url: string; type: string; mimeType: string | null }>;
+    attachments?: Array<{ id: string; url: string; type: string; mimeType: string | null; thumbnailUrl?: string }>;
   } = {}) {
     return {
       id: post.id,
@@ -482,14 +482,14 @@ export class UserService {
   private async profilePostAttachments(ids: string[]) {
     const rows = ids.length ? await prisma.uploadedFile.findMany({
       where: { recordType: 'Post', recordId: { in: ids }, deletedAt: null },
-      select: { id: true, recordId: true, url: true, fileType: true, mimeType: true },
+      select: { id: true, recordId: true, url: true, fileType: true, mimeType: true, thumbnailUrl: true },
       orderBy: { createdAt: 'asc' },
     }) : [];
-    const byPost = new Map<string, Array<{ id: string; url: string; type: string; mimeType: string | null }>>();
+    const byPost = new Map<string, Array<{ id: string; url: string; type: string; mimeType: string | null; thumbnailUrl?: string }>>();
     for (const file of rows) {
       if (!file.recordId || !file.url) continue;
       const list = byPost.get(file.recordId) ?? [];
-      list.push({ id: file.id, url: file.url, type: file.fileType, mimeType: file.mimeType });
+      list.push({ id: file.id, url: file.url, type: file.fileType, mimeType: file.mimeType, ...(file.thumbnailUrl ? { thumbnailUrl: file.thumbnailUrl } : {}) });
       byPost.set(file.recordId, list);
     }
     return byPost;
@@ -1825,14 +1825,14 @@ export class UserService {
     const files = postIds.length
       ? await prisma.uploadedFile.findMany({
           where: { recordType: 'Post', recordId: { in: postIds }, deletedAt: null },
-          select: { id: true, recordId: true, url: true, mimeType: true, fileType: true, createdAt: true },
+          select: { id: true, recordId: true, url: true, mimeType: true, fileType: true, thumbnailUrl: true, createdAt: true },
           orderBy: { createdAt: 'asc' },
         })
       : [];
     const filesByPost = new Map<string, any[]>();
     for (const file of files) {
       const list = filesByPost.get(file.recordId) ?? [];
-      list.push({ id: file.id, url: file.url, type: file.fileType, mimeType: file.mimeType });
+      list.push({ id: file.id, url: file.url, type: file.fileType, mimeType: file.mimeType, ...(file.thumbnailUrl ? { thumbnailUrl: file.thumbnailUrl } : {}) });
       filesByPost.set(file.recordId, list);
     }
     const reposterInfo = reposter ? enrichPublicUser(reposter as any) : null;

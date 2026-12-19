@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { useCelebrations } from '@/components/celebrations/CelebrationProvider';
+import { useAccessibility } from '@/context/AccessibilityContext';
 import { deviceAccountsEligible, openDeviceAccounts } from '@/lib/deviceAccountApi';
 import { ChevronDown } from 'lucide-react';
 import { CalendarDays, Gift, Link2, MapPin, MessageCircle, Pencil, Share2, UserCheck, UserPlus } from 'lucide-react';
@@ -26,6 +28,9 @@ type Props = {
 
 export default function ProfileHeader({ profile, own, onFollow, onMessage, onGift, onShare, onPeople, followPending = false }: Props) {
   const { user } = useAuth();
+  const { events } = useCelebrations();
+  const { highContrast } = useAccessibility();
+  const festiveFrame = own && !highContrast && events.some(event => event.kind === 'christmas');
   const avatar = resolveMediaUrl(profile.profile?.avatarUrl || profile.avatarUrl || profile.avatar || '');
   const cover = resolveMediaUrl(profile.bannerUrl || profile.profile?.bannerUrl || '' ) || '';
   const stats = {
@@ -60,7 +65,7 @@ export default function ProfileHeader({ profile, own, onFollow, onMessage, onGif
 
       <div className="profile-overview">
         {/* The avatar keeps its existing overlap while the artwork fades behind the identity. */}
-        <div className="profile-avatar">
+        <div className="profile-avatar" data-festive-avatar-frame={festiveFrame ? "christmas" : undefined}>
           <button
             type="button"
             onClick={(event) => { event.stopPropagation(); if (avatar) setViewer({ src: avatar, alt: `${displayName}'s profile picture` }); }}

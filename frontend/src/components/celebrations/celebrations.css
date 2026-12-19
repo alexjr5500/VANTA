@@ -41,3 +41,97 @@
 @media (prefers-reduced-motion: reduce) {
   .vanta-celebration-art-core, .vanta-celebration-particle, .vanta-festive-logo-motif { animation: none !important; transition: none !important; }
 }
+
+/* Seasonal surfaces remain self-contained. No global brand/accent changes. */
+.vanta-celebration-banner {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 15px;
+  border: 1px solid var(--festive-halo);
+  background: var(--festive-bg);
+  color: var(--festive-ink);
+  min-width: 0;
+}
+.vanta-celebration-banner-content { position: relative; z-index: 2; padding: 20px; min-width: 0; }
+.vanta-celebration-banner-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.vanta-celebration-banner-heading h3 { font-size: 1.25rem; line-height: 1.25; font-weight: 700; color: inherit; overflow-wrap: anywhere; }
+.vanta-celebration-greeting { margin-top: 10px; font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
+.vanta-celebration-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.vanta-celebration-actions:empty { display: none; }
+.vanta-celebration-button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 8px;
+  border: 1px solid currentColor;
+  padding: 8px 12px;
+  font-size: .78rem;
+  line-height: 1.2;
+  font-weight: 600;
+  color: inherit;
+  background-color: #0002;
+  text-align: center;
+}
+.vanta-celebration-button:hover { background-color: #0005; }
+.vanta-celebration-button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.vanta-celebration-button-primary { background-color: var(--festive-ink); border-color: var(--festive-ink); color: var(--festive-bg); }
+.vanta-celebration-button-primary:hover { opacity: .88; background-color: var(--festive-ink); }
+.vanta-celebration-explore { border-color: transparent; background: transparent; padding-inline: 2px; }
+.vanta-celebration-feedback { flex-basis: 100%; font-size: .8rem; }
+.vanta-celebration-banner[data-celebration-variant="compact"] .vanta-celebration-banner-content { padding: 13px 16px; }
+.vanta-celebration-banner[data-celebration-variant="compact"] .vanta-celebration-banner-heading h3 { font-size: 1rem; }
+.vanta-celebration-banner[data-celebration-variant="compact"] .vanta-celebration-greeting { margin-top: 6px; font-size: .78rem; }
+.vanta-celebration-banner[data-celebration-variant="compact"] .vanta-celebration-actions { margin-top: 7px; }
+.vanta-celebration-banner[data-celebration-banner="christmas"] {
+  --festive-bg: #0b1b14;
+  --festive-ink: #f5e3b4;
+  --festive-halo: #8d7546;
+  background-color: #0b1b14;
+  background-image: linear-gradient(90deg, #07130de6 0%, #07130dce 41%, #07130d30 80%), url('/celebrations/christmas-banner.webp');
+  background-size: cover;
+  background-position: center right;
+}
+.vanta-celebration-banner[data-celebration-banner="christmas"] .vanta-celebration-banner-content { max-width: 90%; }
+.vanta-celebration-banner[data-celebration-banner="christmas"] .vanta-celebration-greeting { color: #fcf7eb; }
+.vanta-celebration-banner[data-celebration-banner="christmas"] .vanta-celebration-button:not(.vanta-celebration-button-primary) { background-color: #07130dd9; }
+.vanta-celebration-banner-motif { position: absolute; right: 11px; top: 11px; z-index: 1; }
+.vanta-celebration-banner-snow { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.vanta-celebration-banner-snow span {
+  position: absolute;
+  width: 3px; height: 3px;
+  left: calc(62% + 6% * var(--snow-index));
+  top: calc(14% + 11% * var(--snow-index));
+  background: #fff6da; border-radius: 50%; opacity: .5;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-celebration-motion="on"] .vanta-celebration-banner-snow span {
+    animation: vanta-festive-drift 2s ease-out calc(100ms * var(--snow-index)) 1 both;
+  }
+}
+@media (min-width: 600px) {
+  .vanta-celebration-banner[data-celebration-banner="christmas"] .vanta-celebration-banner-content { max-width: 72%; padding: 24px; }
+  .vanta-celebration-banner[data-celebration-variant="compact"] .vanta-celebration-banner-content { padding: 16px 20px; }
+}
+.vanta-celebration-banner[data-celebration-contrast="high"] {
+  color: var(--text-primary); border-color: var(--text-primary);
+  background: var(--surface); --festive-bg: var(--surface); --festive-ink: var(--text-primary);
+}
+.vanta-celebration-banner[data-celebration-contrast="high"] .vanta-celebration-greeting { color: var(--text-primary); }
+.vanta-celebration-banner[data-celebration-contrast="high"] .vanta-celebration-button:not(.vanta-celebration-button-primary) { background: var(--surface); color: var(--text-primary); }
+.vanta-celebration-banner[data-celebration-contrast="high"] .vanta-celebration-banner-motif { display: none; }
+[data-festive-avatar-frame="christmas"]::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  pointer-events: none;
+  border: 2px solid #d8b86d;
+  outline: 1px solid #8b403e;
+  outline-offset: 1px;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vanta-celebration-banner-snow { display: none; }
+}

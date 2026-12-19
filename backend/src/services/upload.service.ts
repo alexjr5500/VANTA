@@ -1,3 +1,4 @@
+import { isPublicCloudinaryDerivative } from './cloudinary-media-categories';
 import multer from "multer";
 import path from "path";
 import fs from "fs";
@@ -697,9 +698,9 @@ export class UploadService {
         }
         finalUrl = cloudResult.secure_url;
         storagePath = `cloudinary:${resourceType}:${cloudResult.public_id}`;
-        if (fileType === "VIDEO") {
+        if (fileType === "VIDEO" && isPublicCloudinaryDerivative(fileType, category)) {
           thumbnailUrl = cloudinary.url(cloudResult.public_id, {
-            resource_type: "video", secure: true, format: "jpg", transformation: [{ start_offset: "1" }, { width: 640, crop: "limit" }],
+            resource_type: "video", secure: true, format: "jpg", transformation: [{ start_offset: "0" }, { width: 640, crop: "limit" }],
           });
         }
       } catch (error) {
@@ -716,6 +717,7 @@ export class UploadService {
       filename: file.filename,
       originalName: file.originalname,
       url: finalUrl,
+      thumbnailUrl: thumbnailUrl || null,
       path: storagePath,
       mimeType: normalizeMimeType(file.mimetype),
       fileType,

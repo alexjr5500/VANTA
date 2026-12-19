@@ -1,5 +1,9 @@
 'use client';
 
+import VideoThumbnail from '@/components/social/VideoThumbnail';
+import { isVideoMediaSource } from '@/lib/postVideoPoster';
+import PostTimestamp from '@/components/social/PostTimestamp';
+
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Avatar from '@/components/ui/Avatar';
@@ -65,6 +69,11 @@ export default function QuoteEmbed({ quote, className = '', defer = false }: { q
   const author = authorOf(data);
   const text = String(data.content || data.description || data.caption || data.title || '');
   const media = mediaOf(data);
+  const attachment = data.attachments?.[0];
+  const videoSource = resolveMediaUrl(attachment?.url || data.videoUrl || data.playbackUrl || data.mediaUrl || data.media || '');
+  const video = /video/i.test(attachment?.type || attachment?.mimeType || '') || isVideoMediaSource(videoSource);
+  const poster = attachment?.thumbnailUrl || attachment?.posterUrl || data.thumbnailUrl || data.thumbnail;
+
   const avatar = author.profile?.avatarUrl || author.avatarUrl || author.avatar || author.profilePicture || '';
   return (
     <button type="button" onClick={open} aria-label={`Quoted post by ${author.username || 'creator'}`} className={base}>
@@ -73,10 +82,11 @@ export default function QuoteEmbed({ quote, className = '', defer = false }: { q
         <span className="truncate text-[13px] font-semibold text-[var(--text-primary)]">{author.fullName || author.username || 'VANTA creator'}</span>
         {author.verified && author.verificationType && <VerificationBadge type={author.verificationType} size="sm" />}
         {author.username && <span className="truncate text-[12px] text-[var(--text-secondary)]">@{author.username}</span>}
+        <PostTimestamp value={data.createdAt} prefix="· " className="shrink-0 text-[11px] text-[var(--text-muted)]" />
       </div>
       {text && <p className="line-clamp-4 whitespace-pre-wrap break-words px-3 pt-1 text-[13px] leading-[1.35] text-[var(--text-primary)]">{previewExcerpt(text)}</p>}
-      {media && (isVideoUrl(media)
-        ? <video src={media} muted playsInline preload="metadata" className="mt-2 max-h-64 w-full bg-black object-cover" />
+      {(media || video) && (video || isVideoUrl(media)
+        ? <div className="mt-2 aspect-video max-h-64 overflow-hidden"><VideoThumbnail source={videoSource || media} poster={poster} alt="Quoted video thumbnail" /></div>
         // eslint-disable-next-line @next/next/no-img-element
         : <img src={media} alt="" loading="lazy" decoding="async" className="mt-2 max-h-64 w-full object-cover" />)}
       <div className="h-2.5" />
