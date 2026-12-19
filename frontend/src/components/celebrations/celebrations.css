@@ -135,3 +135,8 @@
 @media (prefers-reduced-motion: reduce) {
   .vanta-celebration-banner-snow { display: none; }
 }
+.vanta-christmas-hub-hero .vanta-celebration-banner { min-height: clamp(190px, 44vw, 260px); display: flex; align-items: end; }
+.vanta-christmas-hub-hero h1 { font-size: clamp(1.4rem, 5.6vw, 2.4rem); line-height: 1.06; font-weight: 750; overflow-wrap: anywhere; }
+.vanta-christmas-hub-hero .vanta-celebration-greeting { font-size: clamp(.95rem, 3.6vw, 1.15rem); }
+.vanta-christmas-primary { background: #d9af54; color: #211808; padding-inline: 12px; }
+.vanta-christmas-primary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }

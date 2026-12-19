@@ -12,6 +12,8 @@ import PostImageEditor from './PostImageEditor';
 import VideoTrimModal from '@/components/video/VideoTrimModal';
 import type { VideoTrimResult } from '@/components/video/VideoTrimEditor';
 
+import { christmasFrameSrc, supportsChristmasFrame } from '@/lib/christmasFrame';
+
 const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'image/bmp', 'image/tiff', 'image/heic', 'image/heif'];
 const ACCEPTED_VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'];
 const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB (matches backend)
@@ -87,11 +89,12 @@ interface MediaUploaderProps {
   hideDropZone?: boolean;
   /** Reference-style post attachments; story and other upload surfaces are unchanged. */
   composerPreview?: boolean;
+  christmasFrame?: boolean;
   onEditingChange?: (editing: boolean) => void;
   disabled?: boolean;
 }
 
-const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(function MediaUploader({ onMediaChange, maxFiles = 10, storyMode = false, openPickerOnMount = false, className, hideDropZone = false, composerPreview = false, onEditingChange, disabled = false }, ref) {
+const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(function MediaUploader({ onMediaChange, maxFiles = 10, storyMode = false, openPickerOnMount = false, className, hideDropZone = false, composerPreview = false, christmasFrame = false, onEditingChange, disabled = false }, ref) {
   const [mediaFiles, setMediaFiles] = useState<MediaFile[]>([]);
   const [altId, setAltId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -546,7 +549,8 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                 )}
               >
                 {media.type === 'image' ? (
-                  <img
+                  <div className={cn("relative grid w-full place-items-center", !featuredPreview && !storyMode && "h-full")}>
+                    <img
                     src={resolveMediaUrl(media.url)}
                     alt={media.name}
                     loading="lazy"
@@ -556,6 +560,8 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                         : 'h-full w-full object-contain'
                     )}
                   />
+                    {christmasFrame && supportsChristmasFrame(media.file) && <img src={christmasFrameSrc} alt="" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />}
+                  </div>
                 ) : (
                   <video
                     src={resolveMediaUrl(media.url)}

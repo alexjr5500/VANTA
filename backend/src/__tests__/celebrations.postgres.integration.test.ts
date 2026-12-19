@@ -11,6 +11,8 @@ jest.mock('../prisma', () => ({ get prisma() { return mockDb; } }));
 import { authenticate, requireAdminTwoFactorVerified, requirePermission, requireRole } from '../security/authMiddleware';
 import { Permission, Role } from '../security/rbac';
 import { getActiveCelebrations, getCelebrationConfig, saveCelebrationConfig } from '../controllers/celebrations.controller';
+import { getChristmasHub } from '../controllers/christmas-hub.controller';
+import { christmasGreeting } from '../services/christmas-hub';
 import { buildAuditHash } from '../security/auditLog';
 
 const url = process.env.VANTA_CELEBRATION_CI_DATABASE_URL;
@@ -22,6 +24,7 @@ suite('Celebration admin HTTP lifecycle (disposable PostgreSQL)', () => {
   const tokens: Record<string, string> = {};
   const path = '/api/admin/celebrations';
   const activePath = '/api/settings/celebrations/active';
+  const hubPath = '/api/settings/celebrations/fixture-christmas/christmas';
   const event = {
     id: 'fixture-christmas', kind: 'christmas', title: 'Fixture Christmas', greeting: 'A synthetic greeting',
     startsAt: new Date(Date.now() - 3600000).toISOString(), endsAt: new Date(Date.now() + 3600000).toISOString(),
@@ -49,6 +52,12 @@ suite('Celebration admin HTTP lifecycle (disposable PostgreSQL)', () => {
       CREATE TABLE "User"(id text PRIMARY KEY,username text NOT NULL,status text NOT NULL,role text NOT NULL,country text,"dateOfBirth" timestamp,age int,"suspendedAt" timestamp,"suspendedUntil" timestamp,"updatedAt" timestamp NOT NULL DEFAULT now());
       CREATE TABLE "Session"(id text PRIMARY KEY,"userId" text NOT NULL,token text UNIQUE NOT NULL,"refreshToken" text,"deviceFingerprint" text,"isTrusted" boolean DEFAULT false NOT NULL,"expiresAt" timestamp NOT NULL,"refreshExpiresAt" timestamp,"userAgent" text,"ipAddress" text,"lastActiveAt" timestamp,"createdAt" timestamp DEFAULT now() NOT NULL,"oauthExchangeCode" text,"oauthExchangeExpiresAt" timestamp,"adminTwoFactorVerifiedAt" timestamp,"deviceAccountParked" boolean NOT NULL DEFAULT false);
       CREATE TABLE "SecurityLog"(id text PRIMARY KEY,"userId" text,action text NOT NULL,"ipAddress" text,"userAgent" text,metadata text,"previousHash" text,hash text,"createdAt" timestamp NOT NULL DEFAULT now());
+      CREATE TABLE "UserSettings"(id text PRIMARY KEY,"userId" text UNIQUE NOT NULL,"accountType" text,"privacyProfile" text,discoverability boolean,"searchVisibility" boolean,"profileSearchVisibility" boolean);
+      CREATE TABLE "BlockedUser"("userId" text,"targetId" text);
+      CREATE TABLE "MutedUser"("userId" text,"targetId" text);
+      CREATE TABLE "UploadedFile"(id text PRIMARY KEY,"recordType" text,"recordId" text,category text,"mimeType" text,url text,"createdAt" timestamp NOT NULL DEFAULT now(),"deletedAt" timestamp);
+      CREATE TABLE "Post"(id text PRIMARY KEY,"authorId" text,content text,"createdAt" timestamp NOT NULL DEFAULT now(),"moderationRemovedAt" timestamp,"sensitiveContent" boolean NOT NULL DEFAULT false);
+      CREATE TABLE "Video"(id text PRIMARY KEY,"creatorId" text,title text,description text,"thumbnailUrl" text,"videoUrl" text,"publishStatus" text,"createdAt" timestamp NOT NULL DEFAULT now(),"moderationRemovedAt" timestamp,"sensitiveContent" boolean NOT NULL DEFAULT false);
       CREATE TABLE "PlatformSetting"(id text PRIMARY KEY,key text UNIQUE NOT NULL,value text NOT NULL,type text NOT NULL DEFAULT 'STRING',description text,"updatedBy" text,"createdAt" timestamp NOT NULL DEFAULT now(),"updatedAt" timestamp NOT NULL DEFAULT now());
     `);
     for (const [name, role, country, mfa] of [
@@ -59,7 +68,7 @@ suite('Celebration admin HTTP lifecycle (disposable PostgreSQL)', () => {
       const token = jwt.sign({ userId: name, sessionId, type: 'access' }, secret, { expiresIn: '1h' });
       tokens[name] = token;
       await pool.query('INSERT INTO "User"(id,username,status,role,country,"dateOfBirth") VALUES ($1,$1,\'ACTIVE\',$2,$3,$4)', [name,role,country,new Date('1990-01-01')]);
-      await pool.query('INSERT INTO "Session"(id,"userId",token,"expiresAt","adminTwoFactorVerifiedAt") VALUES ($1,$2,$3,$4,$5)', [sessionId,name,token,new Date(Date.now()+3600000),mfa?new Date():null]);
+      await pool.query('INSERT INTO "Session"(id,"userId",token,"expiresAt","adminTwoFactorVerifiedAt") VALUES ($1,$2,$3,$4,$5)', [sessionId,name,token,new Date(Date.now()+3600000).toISOString(),mfa?new Date().toISOString():null]);
     }
     const app = express(); app.use(express.json());
     const router = express.Router();
@@ -68,6 +77,7 @@ suite('Celebration admin HTTP lifecycle (disposable PostgreSQL)', () => {
     router.put('/celebrations', requirePermission(Permission.MANAGE_SETTINGS), saveCelebrationConfig);
     app.use('/api/admin', router);
     app.get(activePath, authenticate, getActiveCelebrations);
+    app.get('/api/settings/celebrations/:eventId/christmas', authenticate, getChristmasHub);
     server = await new Promise<Server>(resolve => { const instance = app.listen(0,'127.0.0.1', () => resolve(instance)); });
     base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
   });
@@ -95,9 +105,34 @@ suite('Celebration admin HTTP lifecycle (disposable PostgreSQL)', () => {
     const create = await call(path,'admin',{revision:0,enabled:true,celebrations:[event]});
     expect(create.status).toBe(200);
     expect(create.body.revision).toBe(1);
-    expect((await call(activePath,'member')).body.celebrations).toEqual([{id:event.id,kind:event.kind,title:event.title,greeting:event.greeting,endsAt:event.endsAt}]);
+    expect((await call(activePath,'member')).body.celebrations).toEqual([{id:event.id,kind:event.kind,title:event.title,greeting:event.greeting,endsAt:event.endsAt,postGreeting:christmasGreeting('member',event.id,event.startsAt)}]);
     expect((await call(activePath,'outside')).body.celebrations).toEqual([]);
     expect((await call(activePath,'unknown')).body.celebrations).toEqual([]);
+    expect((await call(hubPath)).status).toBe(401);
+    expect((await call(hubPath,'outside')).status).toBe(404);
+    await pool.query(`
+      INSERT INTO "UserSettings" VALUES ('private-settings','admin2','PRIVATE','private',true,true,true);
+      INSERT INTO "BlockedUser" VALUES ('moderator','member');
+      INSERT INTO "MutedUser" VALUES ('member','nomfa');
+      INSERT INTO "Post"(id,"authorId",content,"sensitiveContent") VALUES
+        ('public','admin','A festive post #Christmas',false),
+        ('private','admin2','A private post #Christmas',false),
+        ('blocked','moderator','A blocked post #Christmas',false),
+        ('muted','nomfa','A muted post #Christmas',false),
+        ('sensitive','admin','A sensitive post #Christmas',true),
+        ('partial','admin','Another hashtag #ChristmasMarket',false);
+      INSERT INTO "UploadedFile"(id,"recordType","recordId",category,"mimeType",url) VALUES
+        ('photo','Post','public','post-image','image/jpeg','/uploads/public.jpg'),
+        ('private-photo','Post','private','post-image','image/jpeg','/uploads/private.jpg');
+      INSERT INTO "Video"(id,"creatorId",title,description,"videoUrl","publishStatus") VALUES
+        ('reel','admin','Festive lights','#Christmas','/uploads/reel.mp4','PUBLISHED'),
+        ('draft','admin','Draft','#Christmas','/uploads/reel.mp4','DRAFT');
+    `);
+    const hub = await call(hubPath,'member');
+    expect(hub).toMatchObject({ status:200, cache:'private, no-store' });
+    expect(hub.body.posts.map((post:{id:string})=>post.id)).toEqual(['public']);
+    expect(hub.body.posts[0].photoUrl).toBe('/uploads/public.jpg');
+    expect(hub.body.reels.map((reel:{id:string})=>reel.id)).toEqual(['reel']);
     const invalid = await call(path,'admin',{...create.body,celebrations:[{...event,endsAt:event.startsAt}]});
     expect(invalid.status).toBe(400);
     const versions = await Promise.all([
@@ -116,6 +151,7 @@ suite('Celebration admin HTTP lifecycle (disposable PostgreSQL)', () => {
     const disabled = await call(path,'admin',{...current,enabled:false});
     expect(disabled.status).toBe(200);
     expect((await call(activePath,'member')).body.celebrations).toEqual([]);
+    expect((await call(hubPath,'member')).status).toBe(404);
     const removed = await call(path,'admin',{...disabled.body,celebrations:[]});
     expect(removed).toMatchObject({status:200,body:{revision:4,enabled:false,celebrations:[]}});
     const audit = await mockDb.securityLog.findMany({where:{action:'CELEBRATIONS_UPDATED'},orderBy:{createdAt:'asc'}});

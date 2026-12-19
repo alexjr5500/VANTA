@@ -9,7 +9,7 @@ import { useCelebrationPreference } from './celebrationPreference';
 type ActiveResponse = { serverNow: string; celebrations: ActiveCelebration[] };
 const refreshMs = 60_000;
 
-type CelebrationContextValue = ReturnType<typeof useCelebrationPreference> & { events: ActiveCelebration[] };
+type CelebrationContextValue = ReturnType<typeof useCelebrationPreference> & { events: ActiveCelebration[]; loading: boolean };
 const CelebrationContext = createContext<CelebrationContextValue | null>(null);
 export function useCelebrations() {
   const context = useContext(CelebrationContext);
@@ -27,11 +27,13 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   // Own profile only: the decorative frame is local and never implies that
   // another account has opted into a cultural or religious celebration.
   const ownProfile = pathname === '/profile' || Boolean(user?.username && pathname === '/profile/' + encodeURIComponent(user.username));
-  const surface = pathname === '/home' || pathname === '/discover' || ownProfile;
+  const surface = pathname === '/home' || pathname === '/discover' || pathname?.startsWith('/discover/celebration/') || ownProfile;
   const eligible = !!(surface && !isLoading && user?.status === 'ACTIVE' && user.ageEligibility !== 'underage' && user.ageEligibility !== 'required');
+  const [settledToken, setSettledToken] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<{ key: string | null; token: string; events: ActiveCelebration[] } | null>(null);
   useEffect(() => {
     setSnapshot(null);
+    setSettledToken(null);
     if (!eligible || !enabled || !token || !key) return;
     let stopped = false;
     let request: AbortController | undefined;
@@ -52,6 +54,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
         const events = data.celebrations.slice(0, 50).filter(item =>
           item && isCelebrationKind(item.kind) && typeof item.id === 'string' &&
           typeof item.title === 'string' && typeof item.greeting === 'string' &&
+          (item.postGreeting === undefined || typeof item.postGreeting === 'string') &&
           Date.parse(item.endsAt) > now);
         const received = performance.now();
         const publish = () => {
@@ -63,7 +66,10 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
         };
         publish();
       } catch { if (!stopped && !controller.signal.aborted) { clear(); setSnapshot(null); } }
-      finally { if (request === controller) request = undefined; }
+      finally {
+        if (request === controller) request = undefined;
+        if (!stopped && !controller.signal.aborted) setSettledToken(token);
+      }
     };
     const visibility = () => {
       if (document.visibilityState === 'visible' && navigator.onLine) void load();
@@ -82,5 +88,6 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     };
   }, [eligible, enabled, key, token]);
   const events = eligible && enabled && token && snapshot && snapshot.key === key && snapshot.token === token ? snapshot.events : [];
-  return <CelebrationContext.Provider value={{ ...preference, events }}>{children}</CelebrationContext.Provider>;
+  const loading = eligible && enabled && !!token && token !== settledToken;
+  return <CelebrationContext.Provider value={{ ...preference, events, loading }}>{children}</CelebrationContext.Provider>;
 }

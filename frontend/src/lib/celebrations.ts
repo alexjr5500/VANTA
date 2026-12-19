@@ -22,7 +22,10 @@ export interface Celebration {
   enabled: boolean;
 }
 export interface CelebrationConfig { revision: number; enabled: boolean; celebrations: Celebration[] }
-export type ActiveCelebration = Pick<Celebration, 'id' | 'kind' | 'title' | 'greeting' | 'endsAt'>;
+export type ActiveCelebration = Pick<Celebration, 'id' | 'kind' | 'title' | 'greeting' | 'endsAt'> & { postGreeting?: string };
 export function isCelebrationKind(value: unknown): value is CelebrationKind {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(celebrationPresets, value);
 }
+
+export const celebrationHubHref = (eventId: string) => '/discover/celebration/' + encodeURIComponent(eventId);
+export const christmasPostText = (greeting: string) => greeting + '\n\n#Christmas';

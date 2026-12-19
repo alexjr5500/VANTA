@@ -27,6 +27,8 @@ interface ContentCreationState {
   postPrefill: string;
   /** Post being quoted in the composer (shown as a card, URL appended on publish). */
   quoteTarget: QuoteRef | null;
+  christmasOwner: string | null;
+  openChristmasPost: (prefill: string, ownerId: string) => void;
   openQuotePost: (prefill: string | QuoteRef) => void;
   openPostModal: () => void;
   openStoryModal: () => void;
@@ -41,6 +43,7 @@ const ContentCreationContext = createContext<ContentCreationState | null>(null);
 export function ContentCreationProvider({ children }: { children: ReactNode }) {
   const [activeFlow, setActiveFlow] = useState<CreationFlow>(null);
   const [createHubOpen, setCreateHubOpen] = useState(false);
+  const [christmasOwner, setChristmasOwner] = useState<string | null>(null);
   const [postPrefill, setPostPrefill] = useState('');
   const [quoteTarget, setQuoteTarget] = useState<QuoteRef | null>(null);
   const [reelFile, setReelFile] = useState<File | null>(null);
@@ -55,13 +58,23 @@ export function ContentCreationProvider({ children }: { children: ReactNode }) {
 
   const openPostModal = useCallback(() => {
     if (blockSuspendedAction()) return;
+    setChristmasOwner(null);
     setPostPrefill('');
+    setQuoteTarget(null);
+    setActiveFlow('post');
+  }, []);
+
+  const openChristmasPost = useCallback((prefill: string, ownerId: string) => {
+    if (blockSuspendedAction()) return;
+    setChristmasOwner(ownerId);
+    setPostPrefill(prefill);
     setQuoteTarget(null);
     setActiveFlow('post');
   }, []);
 
   const openQuotePost = useCallback((prefill: string | QuoteRef) => {
     if (blockSuspendedAction()) return;
+    setChristmasOwner(null);
     if (typeof prefill === 'string') { setPostPrefill(prefill); setQuoteTarget(null); }
     else { setPostPrefill(''); setQuoteTarget(prefill); }
     setActiveFlow('post');
@@ -91,15 +104,17 @@ export function ContentCreationProvider({ children }: { children: ReactNode }) {
     setActiveFlow(null);
     setCreateHubOpen(false);
     setQuoteTarget(null);
+    setPostPrefill('');
+    setChristmasOwner(null);
     setReelFile(null);
   }, []);
 
   const value = useMemo<ContentCreationState>(() => ({
     activeFlow, createHubOpen, liveDraft, setLiveDraft, clearLiveDraft, openCreateHub, closeCreateHub,
-    postPrefill, quoteTarget, openQuotePost, openPostModal, openStoryModal, openGoLiveModal,
+    postPrefill, quoteTarget, christmasOwner, openChristmasPost, openQuotePost, openPostModal, openStoryModal, openGoLiveModal,
     reelFile, openReelUploader, closeAll,
   }), [activeFlow, createHubOpen, liveDraft, setLiveDraft, clearLiveDraft, openCreateHub, closeCreateHub,
-    postPrefill, quoteTarget, openQuotePost, openPostModal, openStoryModal, openGoLiveModal,
+    postPrefill, quoteTarget, christmasOwner, openChristmasPost, openQuotePost, openPostModal, openStoryModal, openGoLiveModal,
     reelFile, openReelUploader, closeAll]);
 
   return (

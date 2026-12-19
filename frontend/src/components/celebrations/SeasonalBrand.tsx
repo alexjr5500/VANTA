@@ -5,7 +5,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { useAccessibility } from '@/context/AccessibilityContext';
 import { Snowflake, ArrowRight, MoonStar, Heart, Flame, Sparkles, Ghost, Egg, PartyPopper, LampCeiling, Star } from 'lucide-react';
 import VantaLogo from '@/components/ui/VantaLogo';
-import { type ActiveCelebration, type CelebrationKind } from '@/lib/celebrations';
+import { celebrationHubHref, type ActiveCelebration, type CelebrationKind } from '@/lib/celebrations';
 import { useCelebrations } from './CelebrationProvider';
 
 // Tiny, locally rendered, purpose-built motifs: never replace the brand mark,
@@ -63,7 +63,7 @@ export function DiscoverFestiveBrand() {
 /** One responsive celebration surface for Home, Discover and the admin preview.
  * Local artwork is requested only when the scheduled event is enabled and visible.
  * The original VANTA brand and account accents remain untouched. */
-export function SeasonalBanner({ event, variant = 'feature', children }: { event: ActiveCelebration; variant?: 'compact' | 'feature'; children?: ReactNode }) {
+export function SeasonalBanner({ event, variant = 'feature', children, heading: Heading = 'h3' }: { event: ActiveCelebration; variant?: 'compact' | 'feature'; children?: ReactNode; heading?: 'h1' | 'h3' }) {
   const { reducedMotion, highContrast } = useAccessibility();
   const christmas = event.kind === 'christmas';
   return <article data-celebration-banner={event.kind} data-celebration-art={event.kind}
@@ -72,7 +72,7 @@ export function SeasonalBanner({ event, variant = 'feature', children }: { event
     <div className="vanta-celebration-banner-content">
       <div className="vanta-celebration-banner-heading">
         <FestiveLogoMark key={event.id + event.kind} kind={event.kind} size={variant === 'compact' ? 28 : 34} />
-        <h3>{event.title}</h3>
+        <Heading>{event.title}</Heading>
         {!christmas && <SeasonalArt key={event.id + event.kind} kind={event.kind} size={variant === 'compact' ? 30 : 36} />}
       </div>
       <p className="vanta-celebration-greeting">{event.greeting}</p>
@@ -87,12 +87,13 @@ export function SeasonalBanner({ event, variant = 'feature', children }: { event
 
 export function HomeFestiveBrand() {
   const { events } = useCelebrations();
-  const event = events[0];
+  const event = events.find(item => item.kind === 'christmas') ?? events[0];
   if (!event) return null;
+  const christmas = event.kind === 'christmas';
   return <div data-vanta-seasonal-home className="mb-3 min-w-0">
-    <SeasonalBanner event={event} variant="compact">
-      <Link href="/discover?celebration=1" className="vanta-celebration-button vanta-celebration-button-primary">
-        Explore celebration <ArrowRight size={14} aria-hidden="true" />
+    <SeasonalBanner event={christmas ? { ...event, title: 'Christmas on VANTA', greeting: 'Celebrate the season with your community.' } : event} variant="compact">
+      <Link href={christmas ? celebrationHubHref(event.id) : "/discover?celebration=1"} className="vanta-celebration-button vanta-celebration-button-primary">
+        {christmas ? 'Explore Christmas' : 'Explore celebration'} <ArrowRight size={14} aria-hidden="true" />
       </Link>
     </SeasonalBanner>
   </div>;
