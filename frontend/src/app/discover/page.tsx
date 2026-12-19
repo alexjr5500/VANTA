@@ -154,8 +154,10 @@ export default function DiscoverPage() {
   );
 
   useEffect(() => {
-    const initialQuery = new URLSearchParams(window.location.search).get('q');
+    const params = new URLSearchParams(window.location.search);
+    const initialQuery = params.get('q');
     if (initialQuery) setQuery(initialQuery);
+    else if (params.get('category') === 'communities') setCategory('communities');
     else setCategory(readDefaultSection('explore'));
   }, []);
 
