@@ -56,7 +56,7 @@ const api = createServer(async (req,res) => {
   if (/^\/api\/settings\/celebrations\/[^/]+\/christmas$/.test(path)) {
     christmasReads++;
     return send(200, {
-      posts:[{id:'seasonal-date-post',content:'Christmas with friends #Christmas',author:feedAuthor}],
+      posts:[{id:'seasonal-date-post',content:'Christmas with friends #Christmas',author:feedAuthor,photoUrl:'/uploads/fixture-poster.webp'}],
       reels:[{id:'holiday-reel',title:'Christmas lights',thumbnailUrl:'/uploads/fixture-poster.webp',creator:feedAuthor}],
     });
   }
@@ -184,16 +184,35 @@ try {
     await screenshot('home-static');
     await evaluate('Array.from(document.querySelectorAll("[data-vanta-seasonal-home] a")).find(a=>a.textContent.trim()==="Explore Christmas").click()');
     await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-christmas-hub] h1")) && document.body.innerText.includes("Christmas with friends")'),'Home opens Christmas hub with community posts');
-    await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-christmas-hub] a[href=\"/reels/holiday-reel\"] img")?.naturalWidth)'),'holiday Reel poster');
+    await until(()=>evaluate(`Boolean(document.querySelector('[data-vanta-christmas-hub] a[href="/reels/holiday-reel"] img')?.naturalWidth)`),'holiday Reel poster');
     assert.ok(christmasReads > 0);
     const hubPath = await evaluate('location.pathname');
     await screenshot('christmas-hub-mobile');
     await evaluate('Array.from(document.querySelectorAll("[data-vanta-christmas-hub] button")).find(b=>b.textContent.trim()==="Share your Christmas").click()');
-    await until(()=>evaluate('document.querySelector("textarea[aria-label=\"Post content\"]")?.value === '+JSON.stringify(christmasGreeting+'\n\n#Christmas')),'assigned greeting prefilled in composer');
+    await until(()=>evaluate(`document.querySelector('textarea[aria-label="Post content"]')?.value === ${JSON.stringify(christmasGreeting+'\n\n#Christmas')}`),'assigned greeting prefilled in composer');
     await input('textarea[aria-label="Post content"]','My own holiday message #Christmas');
-    assert.equal(await evaluate('document.querySelector("textarea[aria-label=\"Post content\"]").value'),'My own holiday message #Christmas');
+    assert.equal(await evaluate(`document.querySelector('textarea[aria-label="Post content"]').value`),'My own holiday message #Christmas');
     assert.ok(!requests.some(request=>request.startsWith('POST /api/feed')),'opening and editing a greeting never publishes it');
+    await evaluate(`(async () => {
+      const response = await fetch('/celebrations/christmas-banner.webp');
+      const image = await createImageBitmap(await response.blob());
+      const canvas = document.createElement('canvas');
+      canvas.width = 480; canvas.height = 240;
+      canvas.getContext('2d').drawImage(image,0,0,480,240);
+      image.close();
+      const png = await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+      const files = new DataTransfer();
+      files.items.add(new File([png],'celebration-fixture.png',{type:'image/png'}));
+      const input = document.querySelector('input[type=file][multiple][aria-hidden=true]');
+      input.files = files.files;
+      input.dispatchEvent(new Event('change',{bubbles:true}));
+    })()`);
+    const frameVisible = `Boolean(document.querySelector('img[src="/celebrations/christmas-frame.svg"]')?.naturalWidth)`;
+    await until(()=>evaluate(frameVisible),'festive frame preview on a photo');
     await screenshot('christmas-composer-mobile');
+    await evaluate('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==="Remove frame").click()');
+    await until(async()=>!(await evaluate(frameVisible)),'remove festive frame');
+    assert.ok(!requests.some(request=>request.startsWith('POST /api/feed')),'editing a photo frame never publishes a post');
     await navigate('/settings/appearance');
     await until(()=>evaluate('document.querySelector('+JSON.stringify(toggle)+')?.getAttribute("aria-checked")==="true"'),'opt-in remains enabled');
     await evaluate('document.querySelector('+JSON.stringify(toggle)+').click()');
