@@ -25,7 +25,7 @@ describe('Settings shared shell layout contract', () => {
   it('keeps Appearance in the settings shell but hides its bottom navigation only', () => {
     expect(isSettingsPage('/settings/appearance')).toBe(true);
     expect(shell).toContain("const isAppearanceSettings = pathname === '/settings/appearance';");
-    expect(shell).toContain('const showBottomNav = !isAppearanceSettings && !isAdminConsole');
+    expect(shell).toContain('const showBottomNav = !isAdminConsole && !isAppearanceSettings');
     expect(shell).toContain("persistentSettingsNav && (showBottomNav ? 'pb-4'");
   });
 
