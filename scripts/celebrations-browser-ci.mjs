@@ -20,6 +20,9 @@ const samplePosts = [
     media:'/uploads/fixture-video.mp4', attachments:[{ id:'fixture-video', url:'/uploads/fixture-video.mp4', type:'VIDEO', thumbnailUrl:'/uploads/fixture-poster.webp' }] },
 ];
 const requests = [];
+// Publishing a post uses POST /api/feed exactly. Feed view tracking uses
+// POST /api/feed/:id/views and may run during the longer snowfall checks.
+const noPostPublished = () => !requests.includes('POST /api/feed');
 const api = createServer(async (req,res) => {
   res.setHeader('Access-Control-Allow-Origin',origin);
   res.setHeader('Access-Control-Allow-Methods','GET, PUT, POST, OPTIONS');
@@ -171,34 +174,58 @@ try {
     await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
     await until(()=>evaluate('getComputedStyle(document.querySelector(".vanta-celebration-art-core")).animationName==="none"'),'system reduced motion');
     await navigate('/home');
-    await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-seasonal-home] [data-festive-logo=christmas]"))'),'home brand');
-    await until(()=>evaluate('Boolean(document.querySelector("[data-festive-avatar-frame=christmas]"))'),'optional own-story frame');
+    const christmasHome = '[data-vanta-page="home"][data-vanta-home-christmas="on"]';
+    const snowLayer = '[data-vanta-home-snow]';
+    await until(()=>evaluate('Boolean(document.querySelector('+JSON.stringify(christmasHome)+'))'),'Christmas Home is eligible');
+    await until(()=>evaluate('Boolean(document.querySelector("[data-festive-avatar-frame=christmas]"))'),'own-story frame remains intact');
     await until(()=>evaluate('Array.from(document.querySelectorAll("time[datetime]")).some(t=>t.dateTime==='+JSON.stringify(originalDate)+')'),'fixed publication date rendered');
     const homePlacement = await evaluate(`(() => {
       const home = document.querySelector('[data-vanta-page="home"]');
       const stories = home.querySelector('[aria-label="Stories and Status"]');
       const filters = home.querySelector('nav[aria-label="Feed filters"]');
-      const banner = home.querySelector('[data-vanta-seasonal-home]');
       const post = Array.from(home.querySelectorAll('time[datetime]')).find(item => item.dateTime === ${JSON.stringify(originalDate)});
+      const storyCircle = stories.querySelector('[data-story-card=own] [data-vanta-story-circle]');
+      const author = home.querySelector('[data-vanta-avatar][aria-label="seasonal_tester"]');
       const before = (a,b) => !!(a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING));
+      const hasHat = el => !!el && getComputedStyle(el,'::before').backgroundImage.includes('data:image/webp') && getComputedStyle(el,'::before').pointerEvents === 'none';
       return {
-        oneBanner: home.querySelectorAll('[data-vanta-seasonal-home]').length === 1,
+        noBanner: !home.querySelector('[data-vanta-seasonal-home], [data-celebration-banner]'),
         storiesBeforeFilters: before(stories, filters),
-        filtersBeforeBanner: before(filters, banner),
-        bannerBeforePost: before(banner, post),
-        bannerBelowFilters: banner?.getBoundingClientRect().top >= filters?.getBoundingClientRect().bottom - 1,
-        noHorizontalOverflow: banner?.scrollWidth <= banner?.clientWidth + 1
+        filtersBeforePost: before(filters, post),
+        storyHat: hasHat(storyCircle),
+        postAuthorHat: hasHat(author),
+        noDuplicateHat: getComputedStyle(storyCircle.querySelector('[data-vanta-avatar]'),'::before').display === 'none',
+        noReducedMotionSnow: !home.querySelector('[data-vanta-home-snow]'),
+        noHorizontalOverflow: home.scrollWidth <= home.clientWidth + 1
       };
     })()`);
-    assert.ok(Object.values(homePlacement).every(Boolean), 'Home celebration belongs below the feed filters and before posts: ' + JSON.stringify(homePlacement));
+    assert.ok(Object.values(homePlacement).every(Boolean), 'Home hats without a banner or displaced feed: ' + JSON.stringify(homePlacement));
     const dates = await evaluate('Array.from(document.querySelectorAll("time[datetime]")).map(t=>({date:t.dateTime,text:t.textContent,title:t.title}))');
     const old = dates.find(t=>t.date===originalDate);
     assert.ok(old && !/\d+d$/.test(old.text) && old.title,'older publication shows a calendar date and accessible full timestamp');
     assert.ok(dates.some(t=>t.date===previousYear && t.text.includes(String(new Date(previousYear).getFullYear()))),'previous-year publication shows its year');
     await until(()=>evaluate('Array.from(document.images).some(img=>img.src.includes("fixture-poster.webp")&&img.naturalWidth>0)'),'real poster retained on unavailable video');
     await screenshot('home-static');
-    await evaluate('Array.from(document.querySelectorAll("[data-vanta-seasonal-home] a")).find(a=>a.textContent.trim()==="Explore Christmas").click()');
-    await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-christmas-hub] h1")) && document.body.innerText.includes("Christmas with friends")'),'Home opens Christmas hub with community posts');
+    // Enable regular motion, verify the short effect, then confirm it ends.
+    // The five-minute interval and interruption/resume timing are covered by
+    // the deterministic fake-timer unit tests without waiting five real minutes.
+    await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+    await until(()=>evaluate('Boolean(document.querySelector('+JSON.stringify(snowLayer)+'))'),'Home snowfall burst starts');
+    assert.equal(await evaluate('getComputedStyle(document.querySelector('+JSON.stringify(snowLayer)+')).pointerEvents'),'none');
+    assert.equal(await evaluate('document.querySelector('+JSON.stringify(snowLayer)+').getAttribute("aria-hidden")'),'true');
+    await sleep(1800);
+    await screenshot('home-snowfall');
+    await until(async()=>!(await evaluate('Boolean(document.querySelector('+JSON.stringify(snowLayer)+'))')),'finite snowfall ends');
+    await navigate('/discover');
+    await until(()=>evaluate('document.body.innerText.includes("Explore Christmas posts")'),'Christmas hub remains available from Discover');
+    await navigate('/home');
+    await until(()=>evaluate('Boolean(document.querySelector('+JSON.stringify(christmasHome)+'))'),'Home after return');
+    await sleep(400);
+    assert.equal(await evaluate('Boolean(document.querySelector('+JSON.stringify(snowLayer)+'))'),false,'returning within five minutes does not replay snowfall');
+    await navigate('/discover');
+    await until(()=>evaluate('Array.from(document.querySelectorAll("a")).some(a=>a.textContent.trim()==="Explore Christmas posts")'),'Discover link to Christmas hub');
+    await evaluate('Array.from(document.querySelectorAll("a")).find(a=>a.textContent.trim()==="Explore Christmas posts").click()');
+    await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-christmas-hub] h1")) && document.body.innerText.includes("Christmas with friends")'),'Discover opens Christmas hub with community posts');
     await until(()=>evaluate(`Boolean(document.querySelector('[data-vanta-christmas-hub] a[href="/reels/holiday-reel"] img')?.naturalWidth)`),'holiday Reel poster');
     assert.ok(christmasReads > 0);
     const hubPath = await evaluate('location.pathname');
@@ -207,7 +234,7 @@ try {
     await until(()=>evaluate(`document.querySelector('textarea[aria-label="Post content"]')?.value === ${JSON.stringify(christmasGreeting+'\n\n#Christmas')}`),'assigned greeting prefilled in composer');
     await input('textarea[aria-label="Post content"]','My own holiday message #Christmas');
     assert.equal(await evaluate(`document.querySelector('textarea[aria-label="Post content"]').value`),'My own holiday message #Christmas');
-    assert.ok(!requests.some(request=>request.startsWith('POST /api/feed')),'opening and editing a greeting never publishes it');
+    assert.ok(noPostPublished(),'opening and editing a greeting never publishes it');
     await evaluate(`(async () => {
       const response = await fetch('/celebrations/christmas-banner.webp');
       const image = await createImageBitmap(await response.blob());
@@ -227,12 +254,18 @@ try {
     await screenshot('christmas-composer-mobile');
     await evaluate('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==="Remove frame").click()');
     await until(async()=>!(await evaluate(frameVisible)),'remove festive frame');
-    assert.ok(!requests.some(request=>request.startsWith('POST /api/feed')),'editing a photo frame never publishes a post');
+    assert.ok(noPostPublished(),'editing a photo frame never publishes a post');
     await navigate('/settings/appearance');
     await until(()=>evaluate('document.querySelector('+JSON.stringify(toggle)+')?.getAttribute("aria-checked")==="true"'),'default-on remains enabled');
     await evaluate('document.querySelector('+JSON.stringify(toggle)+').click()');
     await until(()=>evaluate('localStorage.getItem('+JSON.stringify(preferenceKey)+')==="off"'),'explicit opt-out stored');
     const reads=activeReads;
+    await navigate('/home');
+    await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-page=home] [data-story-card=own]"))'),'Home after opt-out');
+    await sleep(350);
+    assert.equal(await evaluate('Boolean(document.querySelector('+JSON.stringify(christmasHome)+'))'),false,'explicit opt-out removes Christmas hats');
+    assert.equal(await evaluate('Boolean(document.querySelector('+JSON.stringify(snowLayer)+'))'),false,'explicit opt-out prevents snow');
+    assert.equal(activeReads,reads,'no Home celebration reads after opt-out');
     await navigate('/discover');
     await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-page=discover]"))'),'Discover after opt-out');
     await sleep(350);
@@ -268,7 +301,7 @@ try {
     await save(4);assert.deepEqual(config.celebrations,[]);
     await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await screenshot('admin-desktop');
-    console.log('CELEBRATION_BROWSER_QA '+JSON.stringify({layout,mobile:true,desktop:true,create:true,edit:true,conflict:true,disable:true,delete:true,defaultOn:true,optIn:true,optOut:true,homePlacement:true,homeAndDiscover:true,reducedMotion:true,accentIsolation:true}));
+    console.log('CELEBRATION_BROWSER_QA '+JSON.stringify({layout,mobile:true,desktop:true,create:true,edit:true,conflict:true,disable:true,delete:true,defaultOn:true,optIn:true,optOut:true,homePlacement:true,homeHats:true,homeSnowfall:true,homeAndDiscover:true,reducedMotion:true,accentIsolation:true}));
   } catch(error) {
     await screenshot('failure').catch(()=>{});
     console.log('CELEBRATION_BROWSER_DIAGNOSTICS '+JSON.stringify({requests:requests.slice(-35),page:await evaluate('({path:location.pathname,text:document.body.innerText.slice(0,1200)})').catch(()=>null)}));

@@ -140,3 +140,65 @@
 .vanta-christmas-hub-hero .vanta-celebration-greeting { font-size: clamp(.95rem, 3.6vw, 1.15rem); }
 .vanta-christmas-primary { background: #d9af54; color: #211808; padding-inline: 12px; }
 .vanta-christmas-primary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+
+/* Home-only Christmas decoration. Avatars remain unchanged in storage and
+   on other screens; the eligible viewer sees a local adornment, not a badge
+   or declaration of another user's preferences. The small optimized cutout
+   is embedded once so each circle does not request a separate image. */
+[data-vanta-home-christmas="on"] {
+  --vanta-home-santa-hat: url("data:image/webp;base64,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");
+}
+[data-vanta-home-christmas="on"] [data-vanta-avatar]::before,
+[data-vanta-home-christmas="on"] [data-vanta-story-circle]::before {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  top: -8%;
+  left: -4%;
+  width: 65%;
+  height: 43%;
+  pointer-events: none;
+  background: var(--vanta-home-santa-hat) center / contain no-repeat;
+}
+/* The inner avatar is clipped by the story ring. Decorate the outer circle
+   instead, avoiding a duplicate hat and keeping its status controls clear. */
+[data-vanta-home-christmas="on"] [data-vanta-story-circle] [data-vanta-avatar]::before { display: none; }
+[data-vanta-home-christmas="on"] [data-vanta-story-circle]::before {
+  top: 0;
+  left: 0;
+  width: 63%;
+  height: 39%;
+}
+
+/* A brief, non-interactive snowfall layer confined to the Home viewport. */
+.vanta-home-christmas-snow {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  overflow: hidden;
+  pointer-events: none;
+  isolation: isolate;
+}
+.vanta-home-christmas-snowflake {
+  position: absolute;
+  left: var(--snow-left);
+  top: -1.5rem;
+  color: #fff;
+  font-size: var(--snow-size);
+  line-height: 1;
+  font-family: Arial, sans-serif;
+  opacity: 0;
+  animation: vanta-home-snow-fall var(--snow-time) linear var(--snow-delay) 1 both;
+}
+@keyframes vanta-home-snow-fall {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: .62; }
+  78% { opacity: .44; }
+  100% { transform: translate3d(var(--snow-drift), calc(100dvh + 2rem), 0) rotate(90deg); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vanta-home-christmas-snow { display: none !important; }
+}
+html.reduced-motion .vanta-home-christmas-snow,
+html.high-contrast .vanta-home-christmas-snow { display: none !important; }

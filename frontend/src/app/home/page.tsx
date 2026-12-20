@@ -2,7 +2,9 @@
 
 import { blockSuspendedAction } from '@/lib/suspensionActions';
 
-import { HomeFestiveBrand } from '@/components/celebrations/SeasonalBrand';
+import HomeChristmasSnow from '@/components/celebrations/HomeChristmasSnow';
+import { useCelebrations } from '@/components/celebrations/CelebrationProvider';
+import { useAccessibility } from '@/context/AccessibilityContext';
 import ScreenFeedback from '@/components/ui/ScreenFeedback';
 
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
@@ -189,6 +191,13 @@ function FeedSkeleton() {
 
 export default function HomePage() {
   const { token, user } = useAuth();
+  const { events, key: celebrationAccountKey } = useCelebrations();
+  const { reducedMotion, highContrast } = useAccessibility();
+  const christmas = events.find(event => event.kind === 'christmas');
+  const christmasScope = christmas && celebrationAccountKey
+    ? celebrationAccountKey + ':' + christmas.id
+    : null;
+  const showChristmas = !!christmasScope && !highContrast;
   const router = useRouter();
   const toast = useToast();
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -512,7 +521,7 @@ export default function HomePage() {
   const visible = useMemo(() => { const base = items.filter(item => item.type !== 'suggested_creator'); if (tab === 'latest') return [...base].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()); return base; }, [items, tab]);
 
 
-  return <div data-vanta-page="home" className="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-[var(--background)] text-white">
+  return <div data-vanta-page="home" data-vanta-home-christmas={showChristmas ? 'on' : undefined} className="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-[var(--background)] text-white">
     <PullToRefresh scrollRef={pageScrollRef} onRefresh={refreshFeed}>
     <div className="w-full min-w-0 px-0 pb-28 pt-1">
       <main className="mx-auto w-full max-w-[670px] min-w-0 px-3 sm:px-2 lg:px-0">
@@ -532,11 +541,11 @@ export default function HomePage() {
         {user?.status === 'SUSPENDED' && <SuspensionFeedNotice />}
         <button type="button" onClick={openPostModal} className="mb-4 hidden w-full items-center gap-3 rounded-lg border border-white/[.08] bg-[#0d0d0f] px-4 py-3 text-left text-sm text-[#666] transition hover:border-white/[.14] hover:bg-[#151517] hover:text-[#b8b8b8] "><Avatar src={user?.avatar || user?.avatarUrl || (user?.profile as any)?.avatar || (user?.profile as any)?.avatarUrl} alt={user?.username || 'You'} size="md"/><span className="flex-1">Share something with VANTA...</span><span className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[.08] text-[#b8b8b8]"><ImageIcon size={17}/></span></button>
         {!online && <div className="mb-4 flex items-center gap-2 rounded-lg border border-white/[.08] bg-[var(--surface)] px-3 py-2.5 text-xs text-[#b8b8b8]"><WifiOff size={14}/>You are offline. Some actions are unavailable.</div>}
-        <HomeFestiveBrand />
         {loading && !items.length ? <FeedSkeleton/> : error && !items.length ? <ErrorState retry={() => fetchFeed(true)}/> : !visible.length ? <EmptyFeed discover={() => router.push('/discover')}/> : <div className="space-y-2">{visible.map(item => <div key={item.id} className="vanta-content-reveal [content-visibility:auto] [contain-intrinsic-size:auto_400px]"><FeedPostCard item={item} currentUserId={user?.id} onLike={() => optimistic(item, 'like')} onSave={() => optimistic(item, 'save')} onComment={item => { if (isVideoItem(item)) { if (token) setReelCommentsFor(item); else router.push('/login'); } else router.push(`/post/${encodeURIComponent(cleanId(item))}/reply`); }} onShare={target => { if (!blockSuspendedAction()) setRepostFor(target); }} onGift={openGift} onFollow={follow} onMore={target => { shareHandledRef.current = false; setMoreFor(target); }} compactCaption feedCompactMedia hideFollowButton/></div>)}<div ref={sentinel} className="flex justify-center py-6">{loadingMore && <Loader2 className="animate-spin text-[#666]"/>}{loadMoreError && <button type="button" onClick={() => void fetchFeed(false, cursor)} className="rounded-lg px-4 py-2 text-xs text-theme-accent-base hover:bg-white/[.05]">Couldn&apos;t load more posts. Retry</button>}{!hasMore && <span className="text-xs text-[#666]">You&apos;re all caught up.</span>}</div></div>}
       </main>
       </div>
     </PullToRefresh>
+    <HomeChristmasSnow scope={showChristmas && !reducedMotion ? christmasScope : null} />
     {reelCommentsFor && token && typeof document !== 'undefined' && createPortal(<CommentPanel key={cleanId(reelCommentsFor)} kind="reel" postId={cleanId(reelCommentsFor)} postAuthor={getAuthor(reelCommentsFor).id ? { ...getAuthor(reelCommentsFor), id: getAuthor(reelCommentsFor).id, username: getAuthor(reelCommentsFor).username || '' } : undefined} initialCount={Number(reelCommentsFor.comments || 0)} token={token} currentUser={user} onClose={() => setReelCommentsFor(undefined)} onCountChange={count => setItems(previous => previous.map(item => item.id === reelCommentsFor.id ? { ...item, comments: count, commentsCount: count } : item))} />, document.body)}
     <AnimatePresence>{giftFor && token && <GiftPickerBoundary onClose={() => setGiftFor(undefined)}><GiftPicker gifts={gifts} balance={balance} recipient={getAuthor(giftFor)} token={token} videoId={isVideoItem(giftFor) ? cleanId(giftFor) : undefined} streamId={giftFor.type === 'live' ? cleanId(giftFor) : undefined} loading={giftLoading} loadError={giftError} onRetry={() => void loadGiftData()} onClose={() => setGiftFor(undefined)} onSent={(remaining, _amount, gift, quantity = 1) => { setBalance(remaining); const sentTo = giftFor; setItems(previous => previous.map(entry => entry.id === sentTo.id ? { ...entry, isGifted: true, tips: Number(entry.tips ?? entry.tipCount ?? entry.giftsReceived ?? entry.gifts ?? 0) + quantity, gifts: Number(entry.gifts ?? 0) + quantity } : entry)); toast.success('Gift sent', `You sent ${gift.name} to ${getAuthor(giftFor).fullName || getAuthor(giftFor).username}`); }}/></GiftPickerBoundary>} {repostFor && <FeedPostRepostSheet isReposted={Boolean(repostFor.isReposted)} busy={repostBusy} close={() => { if (!repostBusy) setRepostFor(undefined); }} repost={() => void repost(repostFor)} quote={() => quote(repostFor)}/>} {moreFor && <FeedPostMoreSheet item={moreFor} download={canDownloadPostVideo(moreFor) ? () => void downloadPost(moreFor) : undefined} downloading={downloadingId === moreFor.id} share={destination => void share(destination, moreFor)} isOwn={getAuthor(moreFor).id === user?.id} close={() => setMoreFor(undefined)} openProfile={() => { const creator = getAuthor(moreFor); setMoreFor(undefined); router.push(creator.username ? `/profile/${creator.username}` : '/profile'); }} save={() => { void optimistic(moreFor, 'save'); setMoreFor(undefined); }} remove={() => requestDelete(moreFor)} />}{deletePostFor && <DeleteConfirmDialog title={`Delete this ${isVideoItem(deletePostFor) ? 'Reel' : 'Post'}?`} description={`This cannot be undone. The ${isVideoItem(deletePostFor) ? 'Reel' : 'post'} will be removed from VANTA immediately.`} confirmLabel={`Delete ${isVideoItem(deletePostFor) ? 'Reel' : 'post'}`} busy={deletePostSending} onCancel={() => { if (!deletePostSending) setDeletePostFor(undefined); }} onConfirm={() => void confirmDeletePost()} />}</AnimatePresence>
   </div>;
