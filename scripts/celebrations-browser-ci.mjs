@@ -150,19 +150,17 @@ try {
     assert.equal(config.celebrations[0].endsAt,end+':00.000Z');
     assert.deepEqual(config.celebrations[0].countries,['NG']);
     assert.equal(config.enabled,true);
-    // Default-off means no celebration request or art even when scheduled.
-    await navigate('/discover');
-    await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-page=discover]"))'),'Discover loaded');
-    await sleep(350);
-    assert.equal(activeReads,0);
-    assert.equal(await evaluate('Boolean(document.querySelector("[data-festive-logo]"))'),false);
-    await navigate('/settings/appearance');
+    // Fresh, authenticated devices start enabled, without a manual opt-in.
     const toggle='[role=switch][aria-label="Show seasonal celebrations"]';
+    const preferenceKey='vanta_celebrations_v1:celebration-qa-admin';
+    await navigate('/settings/appearance');
     await until(()=>evaluate('Boolean(document.querySelector('+JSON.stringify(toggle)+')&&!document.querySelector('+JSON.stringify(toggle)+').disabled)'),'celebration preference');
-    await evaluate('document.querySelector('+JSON.stringify(toggle)+').click()');
-    await until(()=>evaluate('localStorage.getItem("vanta_celebrations_v1:celebration-qa-admin")==="on"'),'opt-in stored');
+    assert.equal(await evaluate('document.querySelector('+JSON.stringify(toggle)+').getAttribute("aria-checked")'),'true','default switch is enabled');
+    assert.equal(await evaluate('localStorage.getItem('+JSON.stringify(preferenceKey)+')'),null,'no explicit preference on fresh device');
+    assert.equal(activeReads,0,'no active-event polling on the settings or admin screens');
     await navigate('/discover');
-    await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-page=discover] header [data-festive-logo=christmas]")) && document.body.innerText.includes("Synthetic Christmas")'),'opt-in shows decorated logo and greeting');
+    await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-page=discover] header [data-festive-logo=christmas]")) && document.body.innerText.includes("Synthetic Christmas")'),'default-on shows decorated logo and greeting');
+    assert.ok(activeReads>0,'default-on loads eligible events');
     const art = await evaluate(`(() => {const node=document.querySelector('.vanta-celebration-art');const before=getComputedStyle(node).color;const accents=['gold','violet','sapphire','emerald','ruby','rose','platinum'];const values=accents.map(accent=>{document.documentElement.dataset.accent=accent;return {accent:document.documentElement.dataset.accent,color:getComputedStyle(node).color};});document.documentElement.dataset.accent='gold';return {before,values};})()`);
     assert.ok(art.values.every(row=>row.color===art.before),'art palette must be independent of all accents');
     const banner = '[data-celebration-banner="christmas"]';
@@ -176,6 +174,23 @@ try {
     await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-seasonal-home] [data-festive-logo=christmas]"))'),'home brand');
     await until(()=>evaluate('Boolean(document.querySelector("[data-festive-avatar-frame=christmas]"))'),'optional own-story frame');
     await until(()=>evaluate('Array.from(document.querySelectorAll("time[datetime]")).some(t=>t.dateTime==='+JSON.stringify(originalDate)+')'),'fixed publication date rendered');
+    const homePlacement = await evaluate(`(() => {
+      const home = document.querySelector('[data-vanta-page="home"]');
+      const stories = home.querySelector('[aria-label="Stories and Status"]');
+      const filters = home.querySelector('nav[aria-label="Feed filters"]');
+      const banner = home.querySelector('[data-vanta-seasonal-home]');
+      const post = Array.from(home.querySelectorAll('time[datetime]')).find(item => item.dateTime === ${JSON.stringify(originalDate)});
+      const before = (a,b) => !!(a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING));
+      return {
+        oneBanner: home.querySelectorAll('[data-vanta-seasonal-home]').length === 1,
+        storiesBeforeFilters: before(stories, filters),
+        filtersBeforeBanner: before(filters, banner),
+        bannerBeforePost: before(banner, post),
+        bannerBelowFilters: banner?.getBoundingClientRect().top >= filters?.getBoundingClientRect().bottom - 1,
+        noHorizontalOverflow: banner?.scrollWidth <= banner?.clientWidth + 1
+      };
+    })()`);
+    assert.ok(Object.values(homePlacement).every(Boolean), 'Home celebration belongs below the feed filters and before posts: ' + JSON.stringify(homePlacement));
     const dates = await evaluate('Array.from(document.querySelectorAll("time[datetime]")).map(t=>({date:t.dateTime,text:t.textContent,title:t.title}))');
     const old = dates.find(t=>t.date===originalDate);
     assert.ok(old && !/\d+d$/.test(old.text) && old.title,'older publication shows a calendar date and accessible full timestamp');
@@ -214,9 +229,9 @@ try {
     await until(async()=>!(await evaluate(frameVisible)),'remove festive frame');
     assert.ok(!requests.some(request=>request.startsWith('POST /api/feed')),'editing a photo frame never publishes a post');
     await navigate('/settings/appearance');
-    await until(()=>evaluate('document.querySelector('+JSON.stringify(toggle)+')?.getAttribute("aria-checked")==="true"'),'opt-in remains enabled');
+    await until(()=>evaluate('document.querySelector('+JSON.stringify(toggle)+')?.getAttribute("aria-checked")==="true"'),'default-on remains enabled');
     await evaluate('document.querySelector('+JSON.stringify(toggle)+').click()');
-    await until(()=>evaluate('localStorage.getItem("vanta_celebrations_v1:celebration-qa-admin")===null'),'opt-out stored');
+    await until(()=>evaluate('localStorage.getItem('+JSON.stringify(preferenceKey)+')==="off"'),'explicit opt-out stored');
     const reads=activeReads;
     await navigate('/discover');
     await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-page=discover]"))'),'Discover after opt-out');
@@ -227,6 +242,12 @@ try {
     await navigate(hubPath);
     await until(()=>evaluate('document.body.innerText.includes("Turn on Seasons & Celebrations")'),'direct hub link respects opt-out');
     assert.equal(christmasReads,previousChristmasReads,'opt-out never loads holiday posts');
+    await navigate('/settings/appearance');
+    await until(()=>evaluate('document.querySelector('+JSON.stringify(toggle)+')?.getAttribute("aria-checked")==="false" && !document.querySelector('+JSON.stringify(toggle)+').disabled'),'explicit opt-out survives navigation and hydration');
+    await evaluate('document.querySelector('+JSON.stringify(toggle)+').click()');
+    await until(()=>evaluate('localStorage.getItem('+JSON.stringify(preferenceKey)+')==="on"'),'explicit re-enable stored');
+    await navigate('/discover');
+    await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-page=discover] header [data-festive-logo=christmas]"))'),'re-enable restores eligible celebrations');
     // Admin edit, explicit conflict handling, emergency disable, and delete.
     await navigate('/admin/celebrations');
     await until(()=>evaluate('Boolean(document.querySelector("[data-celebration-editor]"))'),'reload saved admin state');
@@ -247,7 +268,7 @@ try {
     await save(4);assert.deepEqual(config.celebrations,[]);
     await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await screenshot('admin-desktop');
-    console.log('CELEBRATION_BROWSER_QA '+JSON.stringify({layout,mobile:true,desktop:true,create:true,edit:true,conflict:true,disable:true,delete:true,optIn:true,optOut:true,homeAndDiscover:true,reducedMotion:true,accentIsolation:true}));
+    console.log('CELEBRATION_BROWSER_QA '+JSON.stringify({layout,mobile:true,desktop:true,create:true,edit:true,conflict:true,disable:true,delete:true,defaultOn:true,optIn:true,optOut:true,homePlacement:true,homeAndDiscover:true,reducedMotion:true,accentIsolation:true}));
   } catch(error) {
     await screenshot('failure').catch(()=>{});
     console.log('CELEBRATION_BROWSER_DIAGNOSTICS '+JSON.stringify({requests:requests.slice(-35),page:await evaluate('({path:location.pathname,text:document.body.innerText.slice(0,1200)})').catch(()=>null)}));

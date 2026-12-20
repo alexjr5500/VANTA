@@ -1,61 +1,83 @@
 'use client';
 
-
-import CelebrationPreferences from '@/components/celebrations/CelebrationPreferences';
-import { blockSuspendedAction } from '@/lib/suspensionActions';
-/* Appearance Settings — accent color and display density.
-   Each control is applied live to the whole app via ThemeContext and
-   persisted to the account through /api/settings/privacy. */
-
 import { useEffect, useRef, useState } from 'react';
-import { Check, Monitor, Palette, SlidersHorizontal } from 'lucide-react';
+import { Check, Globe2, Heart, MessageCircle, Monitor, Repeat2, Share } from 'lucide-react';
+import CelebrationPreferences from '@/components/celebrations/CelebrationPreferences';
 import PageHeader from '@/components/ui/PageHeader';
 import { useAuth } from '@/context/AuthContext';
-import { apiGet, apiPut } from '@/lib/apiClient';
 import { useToast } from '@/components/ui/Toast';
 import { useTheme, type Accent, type Density } from '@/context/ThemeContext';
 import { useAccessibility } from '@/context/AccessibilityContext';
-import { SettingsGroup, SettingsLink, ToggleRow } from '@/components/settings/SettingsUI';
+import { SettingsLink, ToggleRow } from '@/components/settings/SettingsUI';
+import { blockSuspendedAction } from '@/lib/suspensionActions';
+import { apiGet, apiPut } from '@/lib/apiClient';
 import { normalizeAccent } from '@/lib/appearanceAccent';
+import { useLocalizedUiText } from '@/lib/i18n/useLocalizedUiText';
 import { cn } from '@/lib/utils';
+
+const accentOptions = [
+  { value: 'gold', label: 'Gold', swatch: 'bg-[#c9a227]' },
+  { value: 'violet', label: 'Violet Purple', swatch: 'bg-[#a78bfa]' },
+  { value: 'sapphire', label: 'Sapphire Blue', swatch: 'bg-[#60a5fa]' },
+  { value: 'emerald', label: 'Emerald Green', swatch: 'bg-[#34d399]' },
+  { value: 'ruby', label: 'Ruby Red', swatch: 'bg-[#f87171]' },
+  { value: 'rose', label: 'Rose Quartz', swatch: 'bg-[#f472b6]' },
+  { value: 'platinum', label: 'Platinum Silver', swatch: 'bg-[#cbd5e1]' },
+] satisfies { value: Accent; label: string; swatch: string }[];
+
+const densityOptions = [
+  { value: 'comfortable', label: 'Comfortable' },
+  { value: 'compact', label: 'Compact' },
+] satisfies { value: Density; label: string }[];
+
+const focusStyle = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--active-bright)]';
+const headingStyle = 'text-sm font-semibold text-[var(--text-primary)]';
 
 export default function AppearanceSettingsPage() {
   const { token } = useAuth();
   const toast = useToast();
-
+  const tr = useLocalizedUiText();
   const { accent, setAccent, density, setDensity } = useTheme();
   const { reducedMotion, toggleReducedMotion } = useAccessibility();
   const [saving, setSaving] = useState(false);
   const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const busy = useRef(false);
 
+  // Keep account preferences authoritative; the preview reflects confirmed changes.
   useEffect(() => {
     setReady(false);
+    setLoadError(false);
     if (!token) return;
     let cancel = false;
     const controller = new AbortController();
     apiGet<{ accent?: string; density?: string }>('/api/settings/privacy', token, { skipCache: true, signal: controller.signal })
       .then((data) => {
-        if (cancel || !data) return;
+        if (cancel) return;
+        if (!data) {
+          setLoadError(true);
+          return;
+        }
         const savedAccent = normalizeAccent(data.accent);
         if (savedAccent) setAccent(savedAccent);
         if (data.density === 'compact' || data.density === 'comfortable') setDensity(data.density);
         setReady(true);
       })
-      .catch(() => { if (!cancel) toast.error('Could not load saved appearance'); });
+      .catch(() => { if (!cancel) setLoadError(true); });
     return () => { cancel = true; controller.abort(); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate once on open
-  }, [token]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate on account change or retry
+  }, [token, loadAttempt]);
 
-  const persistAppearance = async (patch: Record<string, string>) => {
+  const persistAppearance = async (patch: { accent?: Accent; density?: Density }) => {
+    if (!ready || !token || busy.current) return;
     if (blockSuspendedAction()) return;
-    if (!token || busy.current) return;
     busy.current = true;
     setSaving(true);
     try {
       await apiPut('/api/settings/privacy', patch, token);
-      if (patch.accent) setAccent(patch.accent as Accent);
-      if (patch.density) setDensity(patch.density as Density);
+      if (patch.accent) setAccent(patch.accent);
+      if (patch.density) setDensity(patch.density);
     } catch {
       toast.error('Could not save appearance', 'Please try again.');
     } finally {
@@ -64,99 +86,124 @@ export default function AppearanceSettingsPage() {
     }
   };
 
-  const chooseAccent = (value: Accent) => {
-    void persistAppearance({ accent: value });
-  };
-
-  const chooseDensity = (value: Density) => {
-    void persistAppearance({ density: value });
-  };
-
-  const densityOptions = [
-    { value: 'comfortable', label: 'Comfortable', description: 'More spacing, easier reading.' },
-    { value: 'compact', label: 'Compact', description: 'More content in every screen.' },
-  ];
-
-  const accentOptions = [
-    { value: 'gold', label: 'Gold', description: 'VANTA gold -- the premium accent.', swatch: 'bg-[#c9a227]' },
-    { value: 'violet', label: 'Violet Purple', description: 'VANTA violet purple — the premium accent.', swatch: 'bg-[#a78bfa]' },
-    { value: 'sapphire', label: 'Sapphire Blue', description: 'VANTA sapphire blue — a refined cool accent.', swatch: 'bg-[#60a5fa]' },
-    { value: 'emerald', label: 'Emerald Green', description: 'A rich, vibrant green.', swatch: 'bg-[#34d399]' },
-    { value: 'ruby', label: 'Ruby Red', description: 'A bold, warm red.', swatch: 'bg-[#f87171]' },
-    { value: 'rose', label: 'Rose Quartz', description: 'A soft, elegant pink.', swatch: 'bg-[#f472b6]' },
-    { value: 'platinum', label: 'Platinum Silver', description: 'A sleek, cool silver.', swatch: 'bg-[#cbd5e1]' },
-  ] satisfies { value: Accent; label: string; description: string; swatch: string }[];
+  const currentAccent = accentOptions.find(option => option.value === accent) ?? accentOptions[0];
+  const currentDensity = densityOptions.find(option => option.value === density) ?? densityOptions[0];
+  const compact = density === 'compact';
 
   return (
-    <div className="space-y-6 pb-24">
-      <PageHeader sticky bleed title="Appearance" back="/settings" />
+    <div>
+      <PageHeader sticky bleed title="Appearance" back="/settings" className="backdrop-blur-none" />
 
-      <p className="text-sm opacity-70">VANTA uses its slate dark theme. Accent and density changes are saved to your account before being applied.</p>
-      <SettingsGroup icon={Palette} title="Accent Color" description="Choose your accent color across VANTA">
-        {accentOptions.map((option) => {
-          const active = accent === option.value;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              disabled={!ready || saving}
-              aria-pressed={active}
-              onClick={() => chooseAccent(option.value)}
-              className={cn('flex w-full min-h-[58px] items-center gap-3 px-2 py-2.5 text-left transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] disabled:opacity-50',active ? 'bg-[var(--active-soft)]' : 'bg-transparent')}
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-7 pb-4 pt-5">
+        <div className="flex flex-col gap-6">
+          <section aria-labelledby="appearance-accent" className="space-y-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <h2 id="appearance-accent" className={headingStyle}>{tr('Accent Color')}</h2>
+              <span className="text-sm text-[var(--text-secondary)]" aria-live="polite">
+                {tr(currentAccent.label)}
+              </span>
+            </div>
+            <div className="grid grid-cols-4 items-center justify-items-center gap-y-2 min-[360px]:grid-cols-7" role="group" aria-labelledby="appearance-accent" aria-busy={saving || (!ready && !loadError)}>
+              {accentOptions.map(option => {
+                const active = accent === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-label={tr(option.label)}
+                    title={tr(option.label)}
+                    aria-pressed={active}
+                    disabled={!ready || saving}
+                    onClick={() => { if (!active) void persistAppearance({ accent: option.value }); }}
+                    className={cn('grid h-[46px] w-[44px] place-items-center rounded-full disabled:cursor-not-allowed', focusStyle)}
+                  >
+                    <span className={cn('grid h-8 w-8 place-items-center rounded-full text-[#111820]', option.swatch)}>
+                      {active && <Check size={18} strokeWidth={2.8} aria-hidden="true" />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section aria-labelledby="appearance-density" className="space-y-2">
+            <h2 id="appearance-density" className={headingStyle}>{tr('Display density')}</h2>
+            <div role="group" aria-labelledby="appearance-density" aria-busy={saving || (!ready && !loadError)} className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--surface)] p-1">
+              {densityOptions.map(option => {
+                const active = density === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={active}
+                    disabled={!ready || saving}
+                    onClick={() => { if (!active) void persistAppearance({ density: option.value }); }}
+                    className={cn('min-h-[44px] rounded-lg px-2 py-2 text-sm font-medium leading-tight disabled:cursor-not-allowed', focusStyle, active
+                      ? 'bg-[var(--surface-active)] text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]')}
+                  >
+                    <span className="flex flex-wrap items-center justify-center gap-1.5">
+                      {active && <Check size={14} className="shrink-0 text-[var(--active-bright)]" strokeWidth={2.5} aria-hidden="true" />}
+                      {tr(option.label)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section aria-labelledby="appearance-preview" className="space-y-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <h2 id="appearance-preview" className={headingStyle}>{tr('Preview')}</h2>
+              <span role="status" className="text-xs text-[var(--text-secondary)]">
+                {saving ? tr('Saving…') : !ready && !loadError ? tr('Loading…') : ''}
+              </span>
+            </div>
+            <div
+              role="img"
+              aria-label={`${tr('Appearance preview')}: ${tr(currentAccent.label)}, ${tr(currentDensity.label)}`}
+              className={cn('flex flex-col rounded-xl bg-[var(--surface)]', compact ? 'gap-2.5 p-3' : 'gap-4 p-4')}
             >
-              <span className={cn('grid h-8 w-8 shrink-0 place-items-center transition-colors',
-                active ? 'text-[var(--active-bright)]' : 'text-[var(--text-muted)]')}>
-                <span className={cn('h-3.5 w-3.5 rounded-full', option.swatch)} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium text-[var(--text-primary)]">{option.label}</span>
-                <span className="mt-0.5 block text-xs text-[var(--text-muted)]">{option.description}</span>
-              </span>
-              {active && <Check size={16} className="shrink-0 text-[var(--active-bright)]" strokeWidth={2.5} />}
-            </button>
-          );
-        })}
-      </SettingsGroup>
+              <div aria-hidden="true" className="flex items-center gap-2.5">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--active)] text-base font-bold text-[var(--active-foreground)]">V</span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold leading-tight text-[var(--text-primary)]">VANTA</p>
+                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">@vanta</p>
+                </div>
+                <span className="shrink-0 rounded-full bg-[var(--active)] px-3 py-1.5 text-xs font-semibold text-[var(--active-foreground)]">{tr('Follow')}</span>
+              </div>
+              <p aria-hidden="true" className="text-sm leading-relaxed text-[var(--text-primary)]">{tr('Your world. Your connections.')}</p>
+              <div aria-hidden="true" className="flex items-center justify-between gap-4 pr-1 text-[var(--text-secondary)]">
+                <Heart size={19} className="text-[var(--active-bright)]" fill="currentColor" />
+                <MessageCircle size={19} />
+                <Repeat2 size={19} />
+                <Share size={18} />
+              </div>
+            </div>
+            {loadError && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--text-secondary)]">
+                <p role="alert">{tr('Could not load saved appearance')}</p>
+                <button type="button" onClick={() => setLoadAttempt(attempt => attempt + 1)} className={cn('min-h-[44px] rounded-lg px-2 font-medium text-[var(--active-bright)]', focusStyle)}>
+                  {tr('Try again')}
+                </button>
+              </div>
+            )}
+          </section>
+        </div>
 
-      <SettingsGroup icon={SlidersHorizontal} title="Reading & Display" description="How content is laid out for you">
-        {densityOptions.map((option) => {
-          const active = density === option.value;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              disabled={!ready || saving}
-              aria-pressed={active}
-              onClick={() => chooseDensity(option.value as Density)}
-              className={cn('flex w-full min-h-[58px] items-center gap-3 px-2 py-2.5 text-left transition-colors hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] disabled:opacity-50',active ? 'bg-[var(--active-soft)]' : 'bg-transparent')}
-            >
-              <span className={cn('grid h-8 w-8 shrink-0 place-items-center transition-colors',
-                active ? 'text-[var(--active-bright)]' : 'text-[var(--text-muted)]')}>
-                <SlidersHorizontal size={16} strokeWidth={1.9} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium text-[var(--text-primary)]">{option.label}</span>
-                <span className="mt-0.5 block text-xs text-[var(--text-muted)]">{option.description}</span>
-              </span>
-              {active && <Check size={16} className="shrink-0 text-[var(--active-bright)]" strokeWidth={2.5} />}
-            </button>
-          );
-        })}
-        <ToggleRow
-          icon={Monitor}
-          title="Reduce motion"
-          description="Minimize animations across the app."
-          checked={reducedMotion}
-          onChange={toggleReducedMotion}
-        />
-      </SettingsGroup>
-
-      <CelebrationPreferences />
-
-      <SettingsGroup icon={SlidersHorizontal} title="Localization" description="Language and regional settings">
-        <SettingsLink href="/settings/language" icon={SlidersHorizontal} title="Language & Region" description="Display language and regional preferences" />
-      </SettingsGroup>
+        <section aria-labelledby="appearance-preferences" className="space-y-1">
+          <h2 id="appearance-preferences" className={headingStyle}>{tr('Preferences')}</h2>
+          <ToggleRow
+            icon={Monitor}
+            title={tr('Reduce motion')}
+            description={tr('Minimize animations across the app.')}
+            checked={reducedMotion}
+            onChange={toggleReducedMotion}
+          />
+          <SettingsLink href="/settings/language" icon={Globe2} title="Language & Region" />
+        </section>
+        <CelebrationPreferences />
+      </div>
     </div>
   );
 }
-

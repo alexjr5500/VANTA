@@ -3,6 +3,24 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 
 const changed = 'vanta:celebrations-preference';
+
+// The legacy setting removed the key when turned off. An absent value now
+// uses the new default; a stored 'off' is an explicit, durable opt-out.
+// Unknown values and unreadable storage fail closed.
+export function readCelebrationPreference(storage: Pick<Storage, 'getItem'>, key: string | null): boolean {
+  if (!key) return false;
+  try {
+    const saved = storage.getItem(key);
+    return saved === null || saved === 'on';
+  } catch {
+    return false;
+  }
+}
+
+export function writeCelebrationPreference(storage: Pick<Storage, 'setItem'>, key: string, enabled: boolean) {
+  storage.setItem(key, enabled ? 'on' : 'off');
+}
+
 export function useCelebrationPreference() {
   const { user, token } = useAuth();
   const key = user?.id && token ? 'vanta_celebrations_v1:' + user.id : null;
@@ -11,7 +29,7 @@ export function useCelebrationPreference() {
   useEffect(() => {
     setError('');
     const read = () => {
-      try { setSnapshot({ key, enabled: !!key && localStorage.getItem(key) === 'on' }); }
+      try { setSnapshot({ key, enabled: !!key && readCelebrationPreference(localStorage, key) }); }
       catch { setSnapshot({ key, enabled: false }); }
     };
     read();
@@ -22,8 +40,7 @@ export function useCelebrationPreference() {
   const setEnabled = (enabled: boolean) => {
     if (!key) return;
     try {
-      if (enabled) localStorage.setItem(key, 'on');
-      else localStorage.removeItem(key);
+      writeCelebrationPreference(localStorage, key, enabled);
       setSnapshot({ key, enabled });
       setError('');
       window.dispatchEvent(new Event(changed));

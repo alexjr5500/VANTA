@@ -22,6 +22,13 @@ describe('Settings shared shell layout contract', () => {
     expect(shell).toContain('const persistentBottomNav = persistentSettingsNav || isCreatorStudio;');
   });
 
+  it('keeps Appearance in the settings shell but hides its bottom navigation only', () => {
+    expect(isSettingsPage('/settings/appearance')).toBe(true);
+    expect(shell).toContain("const isAppearanceSettings = pathname === '/settings/appearance';");
+    expect(shell).toContain('const showBottomNav = !isAdminConsole && !isAppearanceSettings');
+    expect(shell).toContain("persistentSettingsNav && (showBottomNav ? 'pb-4'");
+  });
+
   it('allocates the actual footer height rather than overlaying settings content', () => {
     expect(shell).toContain("persistentSettingsNav ? 'relative shrink-0 vanta-settings-nav' : isCreatorStudio ? 'relative shrink-0 vanta-creator-bottom-nav'");
     expect(shell).toContain("persistentSettingsNav && 'vanta-settings-viewport'");
