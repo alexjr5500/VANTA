@@ -142,6 +142,7 @@ export default function StoryCircle({
 
   return (
     <span
+      data-vanta-story-circle=""
       className={cn('relative block flex-none rounded-full transition-[width,height] duration-300 ease-out', outer, className)}
       role={alt ? 'img' : undefined}
       aria-label={alt ? label : undefined}
