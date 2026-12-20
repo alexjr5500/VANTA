@@ -90,7 +90,7 @@ export function HomeFestiveBrand() {
   const event = events.find(item => item.kind === 'christmas') ?? events[0];
   if (!event) return null;
   const christmas = event.kind === 'christmas';
-  return <div data-vanta-seasonal-home className="mb-3 min-w-0">
+  return <div data-vanta-seasonal-home className="mb-3 mt-2 min-w-0">
     <SeasonalBanner event={christmas ? { ...event, title: 'Christmas on VANTA', greeting: 'Celebrate the season with your community.' } : event} variant="compact">
       <Link href={christmas ? celebrationHubHref(event.id) : "/discover?celebration=1"} className="vanta-celebration-button vanta-celebration-button-primary">
         {christmas ? 'Explore Christmas' : 'Explore celebration'} <ArrowRight size={14} aria-hidden="true" />
