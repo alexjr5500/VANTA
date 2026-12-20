@@ -1,12 +1,26 @@
 'use client';
+
 import { Gift } from 'lucide-react';
-import { SettingsGroup, ToggleRow } from '@/components/settings/SettingsUI';
+import { ToggleRow } from '@/components/settings/SettingsUI';
+import { useLocalizedUiText } from '@/lib/i18n/useLocalizedUiText';
 import { useCelebrations } from './CelebrationProvider';
 
 export default function CelebrationPreferences() {
   const { ready, enabled, setEnabled, error } = useCelebrations();
-  return <SettingsGroup icon={Gift} title="Seasons & Celebrations" description="Optional cultural, religious and festive greetings, decorative branding and your own avatar frame in Home, Discover and Profile. Your account colours and badges stay the same.">
-    <ToggleRow title="Show seasonal celebrations" description="Opt in to eligible celebrations on this device. Turn off at any time." checked={enabled} disabled={!ready} onChange={setEnabled} />
-    {error && <p role="alert" className="px-2 py-2 text-sm text-[var(--text-secondary)]">{error}</p>}
-  </SettingsGroup>;
+  const tr = useLocalizedUiText();
+
+  return (
+    <section aria-labelledby="appearance-celebrations" className="space-y-1">
+      <h2 id="appearance-celebrations" className="text-sm font-semibold text-[var(--text-primary)]">{tr('Seasons & Celebrations')}</h2>
+      <ToggleRow
+        icon={Gift}
+        title={tr('Show seasonal celebrations')}
+        description={tr('Optional cultural, religious and festive greetings, branding and avatar frames on this device. Your account colours and badges stay the same.')}
+        checked={enabled}
+        disabled={!ready}
+        onChange={setEnabled}
+      />
+      {error && <p role="alert" className="px-2 py-2 text-sm text-[var(--text-secondary)]">{error}</p>}
+    </section>
+  );
 }
