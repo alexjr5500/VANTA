@@ -587,7 +587,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const isScrollPage = !isImmersiveSurface;
   // Appearance is a focused settings task; keep its back header and safe-area padding.
   const isAppearanceSettings = pathname === '/settings/appearance';
-  const showBottomNav = !isAppearanceSettings && !isAdminConsole && !isVAiPage && !isCommunityInvite && !isHomesTaskPage && !isEditProfilePage && !isPostDetailPage &&
+  const showBottomNav = !isAdminConsole && !isAppearanceSettings && !isVAiPage && !isCommunityInvite && !isHomesTaskPage && !isEditProfilePage && !isPostDetailPage &&
     (!isReelsPage || isReelsFeed) && !isLiveViewer && !isStoryPage && !isGoLivePage &&
     !isChatConversation && !createHubOpen && !activeFlow && !isFloatingCreateOpen;
 
