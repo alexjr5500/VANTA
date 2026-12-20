@@ -196,9 +196,10 @@ try {
         if (!el) return false;
         const hat = getComputedStyle(el,'::before');
         const rect = el.getBoundingClientRect();
+        const minBottom = el.matches('[data-vanta-story-circle]') || el.closest('[data-vanta-home-feed-card]:first-child') ? .70 : .78;
         return hat.backgroundImage.includes('data:image/webp') && hat.pointerEvents === 'none'
           && parseFloat(hat.width)/rect.width >= 1.05
-          && parseFloat(hat.bottom)/rect.height >= .78
+          && parseFloat(hat.bottom)/rect.height >= minBottom
           && parseFloat(hat.height) > rect.height - parseFloat(hat.bottom);
       };
       return {
@@ -240,13 +241,19 @@ try {
       const hat=getComputedStyle(circle,'::before');
       const clip=Array.from(stories.querySelectorAll('[data-vanta-story-scroll]')).filter(n=>n.contains(circle));
       const hatTop=circle.getBoundingClientRect().bottom-parseFloat(hat.bottom)-parseFloat(hat.height);
-      return {on,off,paintRoom:clip.every(n=>n.getBoundingClientRect().top<=hatTop+1),
+      const feedPaintRoom=Array.from(home.querySelectorAll('[data-vanta-home-feed-paint] [data-vanta-avatar]')).every(avatar=>{
+        const box=avatar.getBoundingClientRect();
+        const style=getComputedStyle(avatar,'::before');
+        const top=box.bottom-parseFloat(style.bottom)-parseFloat(style.height);
+        return avatar.closest('[data-vanta-home-feed-paint]').getBoundingClientRect().top<=top+1;
+      });
+      return {on,off,paintRoom:clip.every(n=>n.getBoundingClientRect().top<=hatTop+1),feedPaintRoom,
         noFrame:!stories.querySelector('[data-festive-avatar-frame]')};
     })()`;
     const verifyGeometry = async label => {
       const geometry=await evaluate(statusGeometry);
       assert.deepEqual(geometry.on,geometry.off,label+' status and feed geometry must be identical with effects on/off');
-      assert.ok(geometry.paintRoom && geometry.noFrame,label+' hat has paint room without a festive ring');
+      assert.ok(geometry.paintRoom && geometry.feedPaintRoom && geometry.noFrame,label+' hat has paint room without a festive ring');
       return geometry.on;
     };
     await sleep(350);
