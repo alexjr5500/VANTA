@@ -11,7 +11,6 @@ export interface StoryCardProps {
   hasUnviewed: boolean;
   /** Own tray card (shows the add-story affordance). */
   isOwn?: boolean;
-  festiveFrame?: boolean;
   onCreate?: () => void;
   uploadProgress?: number;
   onOpen: () => void;
@@ -32,7 +31,6 @@ export default function StoryCard({
   stories,
   hasUnviewed,
   isOwn = false,
-  festiveFrame = false,
   onCreate,
   uploadProgress,
   onOpen,
@@ -45,7 +43,7 @@ export default function StoryCard({
   if (isOwn) {
     return (
       <div className={cn("flex shrink-0 flex-col items-center transition-all duration-300 ease-out", collapsed ? "w-[52px] gap-0" : compact ? "w-[74px] gap-1" : "w-[94px] gap-1.5")} data-story-card="own">
-        <span className="group relative" data-festive-avatar-frame={festiveFrame ? "christmas" : undefined}>
+        <span className="group relative">
           <button
             type="button"
             aria-label={stories.length ? 'View your Status' : 'Add a Status'}

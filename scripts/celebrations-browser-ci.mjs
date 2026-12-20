@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 const origin = 'http://127.0.0.1:3000';
 const user = { id:'celebration-qa-admin', username:'celebration_qa', email:'celebrations@example.invalid', status:'ACTIVE', ageEligibility:'adult', role:'ADMIN' };
 let config = { revision:0, enabled:false, celebrations:[] };
-let writes = 0, activeReads = 0, christmasReads = 0, conflict = false;
+let writes = 0, activeReads = 0, christmasReads = 0, conflict = false, crowdedStories = false;
 const christmasGreeting = 'May your Christmas be full of good company.';
 const originalDate = new Date(Date.now() - 44 * 86_400_000).toISOString();
 const previousYear = new Date(new Date().getFullYear() - 1, 11, 18, 12).toISOString();
@@ -39,6 +39,11 @@ const api = createServer(async (req,res) => {
   }
   if(path === '/uploads/fixture-video.mp4') return send(404,{error:'Video intentionally unavailable: preserve real poster'});
   if(path === '/api/feed/home') return send(200,{items:samplePosts,hasMore:false});
+  if(path === '/api/stories' && crowdedStories) return send(200,Array.from({length:8},(_,i)=>({
+    user:{id:'story-user-'+i,username:'story_friend_'+i},
+    stories:[{id:'story-'+i,userId:'story-user-'+i,mediaType:'TEXT',mediaUrl:'',viewed:i%2===0}],
+    hasUnviewed:i%2!==0,
+  })));
   if(path === '/api/auth/me') return send(200,{user});
   if(path === '/api/settings/privacy') return send(200,{accent:'gold',density:'comfortable',language:'en'});
   if(path === '/api/admin/celebrations') {
@@ -177,7 +182,7 @@ try {
     const christmasHome = '[data-vanta-page="home"][data-vanta-home-christmas="on"]';
     const snowLayer = '[data-vanta-home-snow]';
     await until(()=>evaluate('Boolean(document.querySelector('+JSON.stringify(christmasHome)+'))'),'Christmas Home is eligible');
-    await until(()=>evaluate('Boolean(document.querySelector("[data-festive-avatar-frame=christmas]"))'),'own-story frame remains intact');
+    await until(()=>evaluate('Boolean(document.querySelector("[data-story-card=own] [data-vanta-story-circle]"))'),'normal own-story circle');
     await until(()=>evaluate('Array.from(document.querySelectorAll("time[datetime]")).some(t=>t.dateTime==='+JSON.stringify(originalDate)+')'),'fixed publication date rendered');
     const homePlacement = await evaluate(`(() => {
       const home = document.querySelector('[data-vanta-page="home"]');
@@ -187,11 +192,21 @@ try {
       const storyCircle = stories.querySelector('[data-story-card=own] [data-vanta-story-circle]');
       const author = home.querySelector('[data-vanta-avatar][aria-label="seasonal_tester"]');
       const before = (a,b) => !!(a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING));
-      const hasHat = el => !!el && getComputedStyle(el,'::before').backgroundImage.includes('data:image/webp') && getComputedStyle(el,'::before').pointerEvents === 'none';
+      const hasHat = el => {
+        if (!el) return false;
+        const hat = getComputedStyle(el,'::before');
+        const rect = el.getBoundingClientRect();
+        const minBottom = el.matches('[data-vanta-story-circle]') || el.closest('[data-vanta-home-feed-card]:first-child') ? .70 : .78;
+        return hat.backgroundImage.includes('data:image/webp') && hat.pointerEvents === 'none'
+          && parseFloat(hat.width)/rect.width >= 1.05
+          && parseFloat(hat.bottom)/rect.height >= minBottom
+          && parseFloat(hat.height) > rect.height - parseFloat(hat.bottom);
+      };
       return {
         noBanner: !home.querySelector('[data-vanta-seasonal-home], [data-celebration-banner]'),
         storiesBeforeFilters: before(stories, filters),
         filtersBeforePost: before(filters, post),
+        normalStoryRing: !stories.querySelector('[data-festive-avatar-frame]'),
         storyHat: hasHat(storyCircle),
         postAuthorHat: hasHat(author),
         noDuplicateHat: getComputedStyle(storyCircle.querySelector('[data-vanta-avatar]'),'::before').display === 'none',
@@ -200,6 +215,59 @@ try {
       };
     })()`);
     assert.ok(Object.values(homePlacement).every(Boolean), 'Home hats without a banner or displaced feed: ' + JSON.stringify(homePlacement));
+    // Compare the same real DOM with and without the decorative CSS. The
+    // horizontal scroller's paint area may extend upwards, but its children,
+    // controls, original ring, and feed geometry must not move.
+    const statusGeometry = `(() => {
+      const home=document.querySelector('[data-vanta-page="home"]');
+      const stories=home.querySelector('[aria-label="Stories and Status"]');
+      const circle=stories.querySelector('[data-story-card=own] [data-vanta-story-circle]');
+      const box=el=>{const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height].map(v=>Math.round(v*100)/100);};
+      const geo=()=>({
+        tray:box(stories),
+        circles:Array.from(stories.querySelectorAll('[data-vanta-story-circle]'),box),
+        ownCard:box(stories.querySelector('[data-story-card=own]')),
+        addButton:box(stories.querySelector('[aria-label="Add a Status or Story"]')),
+        label:box(stories.querySelector('[data-story-card=own] > span:last-child')),
+        filters:box(home.querySelector('nav[aria-label="Feed filters"]')),
+        authors:Array.from(home.querySelectorAll('[data-vanta-home-feed-card] [data-vanta-avatar]'),box),
+        ring:getComputedStyle(circle.firstElementChild).background,
+        beforeBackground:getComputedStyle(circle.firstElementChild).border,
+      });
+      const on=geo();
+      home.removeAttribute('data-vanta-home-christmas');
+      const off=geo();
+      home.setAttribute('data-vanta-home-christmas','on');
+      const hat=getComputedStyle(circle,'::before');
+      const clip=Array.from(stories.querySelectorAll('[data-vanta-story-scroll]')).filter(n=>n.contains(circle));
+      const hatTop=circle.getBoundingClientRect().bottom-parseFloat(hat.bottom)-parseFloat(hat.height);
+      const feedPaintRoom=Array.from(home.querySelectorAll('[data-vanta-home-feed-paint] [data-vanta-avatar]')).every(avatar=>{
+        const box=avatar.getBoundingClientRect();
+        const style=getComputedStyle(avatar,'::before');
+        const top=box.bottom-parseFloat(style.bottom)-parseFloat(style.height);
+        return avatar.closest('[data-vanta-home-feed-paint]').getBoundingClientRect().top<=top+1;
+      });
+      return {on,off,paintRoom:clip.every(n=>n.getBoundingClientRect().top<=hatTop+1),feedPaintRoom,
+        noFrame:!stories.querySelector('[data-festive-avatar-frame]')};
+    })()`;
+    const verifyGeometry = async label => {
+      const geometry=await evaluate(statusGeometry);
+      assert.deepEqual(geometry.on,geometry.off,label+' status and feed geometry must be identical with effects on/off');
+      assert.ok(geometry.paintRoom && geometry.feedPaintRoom && geometry.noFrame,label+' hat has paint room without a festive ring');
+      return geometry.on;
+    };
+    await sleep(350);
+    await verifyGeometry('Browser');
+    // Emulate the same native Android safe-area CSS used on edge-to-edge Home.
+    // This is a browser simulation, not a physical device test.
+    await evaluate(`document.documentElement.classList.add('vanta-native-global-edge','vanta-native-android');document.documentElement.style.setProperty('--vanta-edge-safe-top','28px');document.documentElement.style.setProperty('--vanta-edge-safe-bottom','24px');true`);
+    await verifyGeometry('Native Android safe-area simulation');
+    await evaluate(`document.querySelector('[data-vanta-page="home"]').removeAttribute('data-vanta-home-christmas')`);
+    await screenshot('home-android-celebrations-off');
+    await evaluate(`document.querySelector('[data-vanta-page="home"]').setAttribute('data-vanta-home-christmas','on')`);
+    await screenshot('home-android-celebrations-on');
+    await evaluate(`document.documentElement.classList.remove('vanta-native-global-edge','vanta-native-android');document.documentElement.style.removeProperty('--vanta-edge-safe-top');document.documentElement.style.removeProperty('--vanta-edge-safe-bottom');true`);
+
     const dates = await evaluate('Array.from(document.querySelectorAll("time[datetime]")).map(t=>({date:t.dateTime,text:t.textContent,title:t.title}))');
     const old = dates.find(t=>t.date===originalDate);
     assert.ok(old && !/\d+d$/.test(old.text) && old.title,'older publication shows a calendar date and accessible full timestamp');
@@ -281,6 +349,24 @@ try {
     await until(()=>evaluate('localStorage.getItem('+JSON.stringify(preferenceKey)+')==="on"'),'explicit re-enable stored');
     await navigate('/discover');
     await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-page=discover] header [data-festive-logo=christmas]"))'),'re-enable restores eligible celebrations');
+    // Exercise a crowded tray with actual viewed/unviewed story segments and
+    // horizontal scrolling. The layout must still be unchanged by hats.
+    crowdedStories=true;
+    await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    await navigate('/home');
+    await until(()=>evaluate('Boolean(document.querySelector('+JSON.stringify(christmasHome)+')) && document.querySelectorAll("[data-vanta-story-circle]").length>=9 && Boolean(document.querySelector("[data-vanta-home-feed-card] [data-vanta-avatar]"))'),'crowded story tray');
+    await sleep(350);
+    await verifyGeometry('Crowded tray');
+    const scrollState = await evaluate(`(() => {
+      const scrollers=Array.from(document.querySelectorAll('[data-vanta-story-scroll]'));
+      const el=scrollers.find(n=>n.scrollWidth>n.clientWidth+20);
+      if (!el) return null;
+      el.scrollLeft=120;
+      return {left:el.scrollLeft,range:el.scrollWidth-el.clientWidth};
+    })()`);
+    assert.ok(scrollState?.left>0,'story row still scrolls horizontally');
+    await verifyGeometry('Scrolled story tray');
+    await screenshot('home-crowded-stories');
     // Admin edit, explicit conflict handling, emergency disable, and delete.
     await navigate('/admin/celebrations');
     await until(()=>evaluate('Boolean(document.querySelector("[data-celebration-editor]"))'),'reload saved admin state');
@@ -301,7 +387,7 @@ try {
     await save(4);assert.deepEqual(config.celebrations,[]);
     await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await screenshot('admin-desktop');
-    console.log('CELEBRATION_BROWSER_QA '+JSON.stringify({layout,mobile:true,desktop:true,create:true,edit:true,conflict:true,disable:true,delete:true,defaultOn:true,optIn:true,optOut:true,homePlacement:true,homeHats:true,homeSnowfall:true,homeAndDiscover:true,reducedMotion:true,accentIsolation:true}));
+    console.log('CELEBRATION_BROWSER_QA '+JSON.stringify({layout,mobile:true,desktop:true,create:true,edit:true,conflict:true,disable:true,delete:true,defaultOn:true,optIn:true,optOut:true,homePlacement:true,homeHats:true,normalStatusRing:true,statusLayoutParity:true,androidSafeAreaSimulation:true,crowdedStoryScroll:true,homeSnowfall:true,homeAndDiscover:true,reducedMotion:true,accentIsolation:true}));
   } catch(error) {
     await screenshot('failure').catch(()=>{});
     console.log('CELEBRATION_BROWSER_DIAGNOSTICS '+JSON.stringify({requests:requests.slice(-35),page:await evaluate('({path:location.pathname,text:document.body.innerText.slice(0,1200)})').catch(()=>null)}));
