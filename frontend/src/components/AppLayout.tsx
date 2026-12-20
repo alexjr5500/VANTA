@@ -585,7 +585,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const isProfilePage = pathname === '/profile' || (pathname?.startsWith('/profile/') && pathname !== '/profile/settings');
   const isImmersiveSurface = isCreatorStudio || isHomesTaskPage || isChatPage || isHomePage || isDiscoverPage || isStoryPage || isReelsFeed || isReelViewerPage || isGoLivePage || isProfilePage || isPostReplyPage;
   const isScrollPage = !isImmersiveSurface;
-  const showBottomNav = !isAdminConsole && !isVAiPage && !isCommunityInvite && !isHomesTaskPage && !isEditProfilePage && !isPostDetailPage &&
+  // Appearance is a focused settings task; keep its back header and safe-area padding.
+  const isAppearanceSettings = pathname === '/settings/appearance';
+  const showBottomNav = !isAppearanceSettings && !isAdminConsole && !isVAiPage && !isCommunityInvite && !isHomesTaskPage && !isEditProfilePage && !isPostDetailPage &&
     (!isReelsPage || isReelsFeed) && !isLiveViewer && !isStoryPage && !isGoLivePage &&
     !isChatConversation && !createHubOpen && !activeFlow && !isFloatingCreateOpen;
 
