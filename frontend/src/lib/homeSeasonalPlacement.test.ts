@@ -32,9 +32,10 @@ describe('Home Christmas decoration', () => {
     expect(css).toMatch(/\.vanta-home-christmas-snow\s*\{[^}]*position: absolute;[^}]*pointer-events: none;/);
     expect(css).toContain('data:image/webp;base64,');
     expect(css).toMatch(/bottom: 81%;[\s\S]*?left: -3%;[\s\S]*?width: 112%;/);
-    expect(css).toContain('overflow-clip-margin: 24px;');
+    expect(css).toMatch(/\[data-vanta-home-feed-paint\] \{\s*padding-top: 24px;\s*margin-top: -24px;/);
     expect(css).toMatch(/\[data-vanta-story-scroll\] \{\s*padding-top: 24px;\s*margin-top: -24px;/);
-    expect(source).toContain('data-vanta-home-feed-card=""');
+    expect(source).toContain('data-vanta-home-feed-card="" className="vanta-content-reveal flow-root"');
+    expect(source).toContain('data-vanta-home-feed-paint=""');
     expect(read('src/components/ui/Avatar.tsx')).toContain('data-vanta-avatar=""');
     expect(read('src/components/ui/StoryCircle.tsx')).toContain('data-vanta-story-circle=""');
   });
