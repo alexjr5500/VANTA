@@ -15,7 +15,7 @@ export default function CelebrationPreferences() {
       <ToggleRow
         icon={Gift}
         title={tr('Show seasonal celebrations')}
-        description={tr('Optional cultural, religious and festive greetings, branding and avatar frames on this device. Your account colours and badges stay the same.')}
+        description={tr('Show cultural, religious and festive greetings, branding and avatar frames on this device. Turn off at any time. Your account colours and badges stay the same.')}
         checked={enabled}
         disabled={!ready}
         onChange={setEnabled}
