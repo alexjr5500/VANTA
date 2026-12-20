@@ -20,6 +20,9 @@ const samplePosts = [
     media:'/uploads/fixture-video.mp4', attachments:[{ id:'fixture-video', url:'/uploads/fixture-video.mp4', type:'VIDEO', thumbnailUrl:'/uploads/fixture-poster.webp' }] },
 ];
 const requests = [];
+// Publishing a post uses POST /api/feed exactly. Feed view tracking uses
+// POST /api/feed/:id/views and may run during the longer snowfall checks.
+const noPostPublished = () => !requests.includes('POST /api/feed');
 const api = createServer(async (req,res) => {
   res.setHeader('Access-Control-Allow-Origin',origin);
   res.setHeader('Access-Control-Allow-Methods','GET, PUT, POST, OPTIONS');
@@ -231,7 +234,7 @@ try {
     await until(()=>evaluate(`document.querySelector('textarea[aria-label="Post content"]')?.value === ${JSON.stringify(christmasGreeting+'\n\n#Christmas')}`),'assigned greeting prefilled in composer');
     await input('textarea[aria-label="Post content"]','My own holiday message #Christmas');
     assert.equal(await evaluate(`document.querySelector('textarea[aria-label="Post content"]').value`),'My own holiday message #Christmas');
-    assert.ok(!requests.some(request=>request.startsWith('POST /api/feed')),'opening and editing a greeting never publishes it');
+    assert.ok(noPostPublished(),'opening and editing a greeting never publishes it');
     await evaluate(`(async () => {
       const response = await fetch('/celebrations/christmas-banner.webp');
       const image = await createImageBitmap(await response.blob());
@@ -251,7 +254,7 @@ try {
     await screenshot('christmas-composer-mobile');
     await evaluate('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==="Remove frame").click()');
     await until(async()=>!(await evaluate(frameVisible)),'remove festive frame');
-    assert.ok(!requests.some(request=>request.startsWith('POST /api/feed')),'editing a photo frame never publishes a post');
+    assert.ok(noPostPublished(),'editing a photo frame never publishes a post');
     await navigate('/settings/appearance');
     await until(()=>evaluate('document.querySelector('+JSON.stringify(toggle)+')?.getAttribute("aria-checked")==="true"'),'default-on remains enabled');
     await evaluate('document.querySelector('+JSON.stringify(toggle)+').click()');
