@@ -31,7 +31,22 @@ describe('Home Christmas decoration', () => {
     expect(css).toContain('[data-vanta-home-christmas="on"] [data-vanta-story-circle] [data-vanta-avatar]::before { display: none; }');
     expect(css).toMatch(/\.vanta-home-christmas-snow\s*\{[^}]*position: absolute;[^}]*pointer-events: none;/);
     expect(css).toContain('data:image/webp;base64,');
+    expect(css).toMatch(/bottom: 81%;[\s\S]*?left: -3%;[\s\S]*?width: 112%;/);
+    expect(css).toContain('overflow-clip-margin: 24px;');
+    expect(css).toMatch(/\[data-vanta-story-scroll\] \{\s*padding-top: 24px;\s*margin-top: -24px;/);
+    expect(source).toContain('data-vanta-home-feed-card=""');
     expect(read('src/components/ui/Avatar.tsx')).toContain('data-vanta-avatar=""');
     expect(read('src/components/ui/StoryCircle.tsx')).toContain('data-vanta-story-circle=""');
+  });
+
+  it('never replaces normal status rings with a festive frame', () => {
+    const tray = read('src/components/story/StoryTray.tsx');
+    const card = read('src/components/story/StoryCard.tsx');
+    expect(tray).not.toContain('festiveFrame');
+    expect(tray).not.toContain('festiveOwn');
+    expect(card).not.toContain('data-festive-avatar-frame');
+    expect(card).toContain('active={hasUnviewed}');
+    expect(card).toContain('aria-label="Add a Status or Story"');
+    expect(tray.match(/data-vanta-story-scroll=""/g)).toHaveLength(2);
   });
 });
