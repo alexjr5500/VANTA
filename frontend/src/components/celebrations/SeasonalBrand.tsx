@@ -1,11 +1,10 @@
 'use client';
 
-import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
 import { useAccessibility } from '@/context/AccessibilityContext';
-import { Snowflake, ArrowRight, MoonStar, Heart, Flame, Sparkles, Ghost, Egg, PartyPopper, LampCeiling, Star } from 'lucide-react';
+import { Snowflake, MoonStar, Heart, Flame, Sparkles, Ghost, Egg, PartyPopper, LampCeiling, Star } from 'lucide-react';
 import VantaLogo from '@/components/ui/VantaLogo';
-import { celebrationHubHref, type ActiveCelebration, type CelebrationKind } from '@/lib/celebrations';
+import { type ActiveCelebration, type CelebrationKind } from '@/lib/celebrations';
 import { useCelebrations } from './CelebrationProvider';
 
 // Tiny, locally rendered, purpose-built motifs: never replace the brand mark,
@@ -60,7 +59,7 @@ export function DiscoverFestiveBrand() {
   </span>;
 }
 
-/** One responsive celebration surface for Home, Discover and the admin preview.
+/** One responsive celebration surface for Discover and the admin preview.
  * Local artwork is requested only when the scheduled event is enabled and visible.
  * The original VANTA brand and account accents remain untouched. */
 export function SeasonalBanner({ event, variant = 'feature', children, heading: Heading = 'h3' }: { event: ActiveCelebration; variant?: 'compact' | 'feature'; children?: ReactNode; heading?: 'h1' | 'h3' }) {
@@ -83,18 +82,4 @@ export function SeasonalBanner({ event, variant = 'feature', children, heading: 
     </div>}
     {christmas && <span className="vanta-celebration-banner-motif"><SeasonalArt kind={event.kind} size={30} /></span>}
   </article>;
-}
-
-export function HomeFestiveBrand() {
-  const { events } = useCelebrations();
-  const event = events.find(item => item.kind === 'christmas') ?? events[0];
-  if (!event) return null;
-  const christmas = event.kind === 'christmas';
-  return <div data-vanta-seasonal-home className="mb-3 mt-2 min-w-0">
-    <SeasonalBanner event={christmas ? { ...event, title: 'Christmas on VANTA', greeting: 'Celebrate the season with your community.' } : event} variant="compact">
-      <Link href={christmas ? celebrationHubHref(event.id) : "/discover?celebration=1"} className="vanta-celebration-button vanta-celebration-button-primary">
-        {christmas ? 'Explore Christmas' : 'Explore celebration'} <ArrowRight size={14} aria-hidden="true" />
-      </Link>
-    </SeasonalBanner>
-  </div>;
 }
