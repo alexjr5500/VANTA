@@ -161,10 +161,19 @@
   pointer-events: none;
   background: var(--vanta-home-santa-hat) center / 100% 100% no-repeat;
 }
-/* Keep the content-visibility optimization. Expand only its paint clip so
-   the crown is visible above the feed card, without changing its geometry. */
-[data-vanta-home-christmas="on"] [data-vanta-home-feed-card] {
-  overflow-clip-margin: 24px;
+/* content-visibility:auto clips paint at the inner wrapper. Extend its
+   padding box upward by 24px while cancelling the added height with a
+   negative margin. The outer flow-root preserves the existing card and
+   its spacing, so the full crown paints without shifting the feed. */
+[data-vanta-home-christmas="on"] [data-vanta-home-feed-paint] {
+  padding-top: 24px;
+  margin-top: -24px;
+}
+/* The first avatar sits just under the feed navigation divider. Fit its cap
+   to the existing 8px of headroom rather than drawing under the tabs. */
+[data-vanta-home-christmas="on"] [data-vanta-home-feed-card]:first-child > [data-vanta-home-feed-paint] > article > header > button > [data-vanta-avatar]::before {
+  bottom: 72%;
+  height: min(60%, calc(28% + 8px));
 }
 /* The tray scrolls horizontally, so its normal overflow clip would cut off
    the hat. Equal top padding and negative margin preserve all content
@@ -178,10 +187,14 @@
    a larger safe top inset; use up to 15px while avoiding the system status UI. */
 [data-vanta-home-christmas="on"] [data-vanta-story-circle] [data-vanta-avatar]::before { display: none; }
 [data-vanta-home-christmas="on"] [data-vanta-story-circle]::before {
-  height: min(60%, calc(19% + 8px));
+  /* A flush-top browser has only a few pixels above the circle. Rest the
+     brim a little lower on its upper arc to keep the crown fully visible. */
+  bottom: 72%;
+  height: min(60%, calc(28% + 8px));
 }
 html.vanta-native-global-edge [data-vanta-home-christmas="on"] [data-vanta-story-circle]::before {
-  height: min(60%, calc(19% + min(15px, 8px + var(--vanta-edge-safe-top, 0px))));
+  bottom: 77%;
+  height: min(60%, calc(23% + min(15px, 8px + var(--vanta-edge-safe-top, 0px))));
 }
 
 /* A brief, non-interactive snowfall layer confined to the Home viewport. */
