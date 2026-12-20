@@ -174,6 +174,23 @@ try {
     await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-seasonal-home] [data-festive-logo=christmas]"))'),'home brand');
     await until(()=>evaluate('Boolean(document.querySelector("[data-festive-avatar-frame=christmas]"))'),'optional own-story frame');
     await until(()=>evaluate('Array.from(document.querySelectorAll("time[datetime]")).some(t=>t.dateTime==='+JSON.stringify(originalDate)+')'),'fixed publication date rendered');
+    const homePlacement = await evaluate(`(() => {
+      const home = document.querySelector('[data-vanta-page="home"]');
+      const stories = home.querySelector('[aria-label="Stories and Status"]');
+      const filters = home.querySelector('nav[aria-label="Feed filters"]');
+      const banner = home.querySelector('[data-vanta-seasonal-home]');
+      const post = Array.from(home.querySelectorAll('time[datetime]')).find(item => item.dateTime === ${JSON.stringify(originalDate)});
+      const before = (a,b) => !!(a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING));
+      return {
+        oneBanner: home.querySelectorAll('[data-vanta-seasonal-home]').length === 1,
+        storiesBeforeFilters: before(stories, filters),
+        filtersBeforeBanner: before(filters, banner),
+        bannerBeforePost: before(banner, post),
+        bannerBelowFilters: banner?.getBoundingClientRect().top >= filters?.getBoundingClientRect().bottom - 1,
+        noHorizontalOverflow: banner?.scrollWidth <= banner?.clientWidth + 1
+      };
+    })()`);
+    assert.ok(Object.values(homePlacement).every(Boolean), 'Home celebration belongs below the feed filters and before posts: ' + JSON.stringify(homePlacement));
     const dates = await evaluate('Array.from(document.querySelectorAll("time[datetime]")).map(t=>({date:t.dateTime,text:t.textContent,title:t.title}))');
     const old = dates.find(t=>t.date===originalDate);
     assert.ok(old && !/\d+d$/.test(old.text) && old.title,'older publication shows a calendar date and accessible full timestamp');
@@ -251,7 +268,7 @@ try {
     await save(4);assert.deepEqual(config.celebrations,[]);
     await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await screenshot('admin-desktop');
-    console.log('CELEBRATION_BROWSER_QA '+JSON.stringify({layout,mobile:true,desktop:true,create:true,edit:true,conflict:true,disable:true,delete:true,defaultOn:true,optIn:true,optOut:true,homeAndDiscover:true,reducedMotion:true,accentIsolation:true}));
+    console.log('CELEBRATION_BROWSER_QA '+JSON.stringify({layout,mobile:true,desktop:true,create:true,edit:true,conflict:true,disable:true,delete:true,defaultOn:true,optIn:true,optOut:true,homePlacement:true,homeAndDiscover:true,reducedMotion:true,accentIsolation:true}));
   } catch(error) {
     await screenshot('failure').catch(()=>{});
     console.log('CELEBRATION_BROWSER_DIAGNOSTICS '+JSON.stringify({requests:requests.slice(-35),page:await evaluate('({path:location.pathname,text:document.body.innerText.slice(0,1200)})').catch(()=>null)}));
