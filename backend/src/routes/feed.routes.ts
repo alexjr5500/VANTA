@@ -10,6 +10,7 @@ import {
   likePost,
   commentOnPost,
   getPostComments,
+  getReposters,
   updatePostComment,
   deletePostComment,
   likePostComment,
@@ -52,6 +53,7 @@ router.post("/:id/views", viewPost);
 router.post("/:id/save", savePost);
 router.delete("/:id/save", unsavePost);
 router.post("/:id/comments", commentOnPost);
+router.get("/:id/reposters", getReposters);
 router.get("/:id/comments", getPostComments);
 router.put("/:id/comments/:commentId", updatePostComment);
 router.delete("/:id/comments/:commentId", deletePostComment);
