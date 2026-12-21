@@ -1,3 +1,4 @@
+import { replyStats } from "./reply-actions";
 import { orderedPostAttachments, postMetadataForViewer } from "./post-attachment-metadata";
 import {prioritizeLanguages,viewerContentLanguages} from './content-language-ranking';
 import { sensitiveFilter, hideSensitiveForViewer } from "./sensitive-content.service";
@@ -38,7 +39,7 @@ const WITH_AUTHOR = {
   },
 } as const;
 
-const COMMENT_USER = {
+export const COMMENT_USER = {
   id: true,
   username: true,
   fullName: true,
@@ -94,7 +95,7 @@ export function seededShuffle<T>(items: T[], seed: string): T[] {
   return arr;
 }
 
-const formatComment = (comment: any) => {
+export const formatComment = (comment: any) => {
   let media: Array<{ fileId: string; url: string; type: "IMAGE" | "VIDEO" }> = [];
   try {
     const parsed = typeof comment.media === "string" ? JSON.parse(comment.media) : comment.media;
@@ -901,7 +902,11 @@ export class FeedService {
     const hasMore = comments.length > limit;
     if (hasMore) comments.pop();
     const nextCursor = hasMore ? comments[comments.length - 1]?.id : undefined;
-    return { items: comments.map((comment: any) => ({ ...formatComment(comment), replies: comment.replies.map(formatComment) })), nextCursor };
+    const stats = await replyStats(userId, comments.flatMap(c => [c.id, ...c.replies.map(r => r.id)]));
+    return { items: comments.map(c => ({
+      ...formatComment(c), engagement: stats.get(c.id),
+      replies: c.replies.map(r => ({ ...formatComment(r), engagement: stats.get(r.id) })),
+    })), nextCursor };
   }
 
   async getCommentReplies(postId: string, commentId: string, userId: string, cursor?: string, limit = 20) {
@@ -917,7 +922,8 @@ export class FeedService {
     const hasMore = replies.length > limit;
     if (hasMore) replies.pop();
     const nextCursor = hasMore ? replies[replies.length - 1]?.id : undefined;
-    return { items: replies.map(formatComment), nextCursor };
+    const stats = await replyStats(userId, replies.map(r => r.id));
+    return { items: replies.map(r => ({ ...formatComment(r), engagement: stats.get(r.id) })), nextCursor };
   }
 
   async updateComment(commentId: string, userId: string, content: string) {
