@@ -1,5 +1,6 @@
 'use client';
 
+import { deviceAccountsEligible, openDeviceAccounts } from '@/lib/deviceAccountApi';
 import KlipyCatalog from '@/components/messages/KlipyCatalog';
 import { remoteExpressionFile } from '@/lib/klipyExpressions';
 import { extractQuoteRef } from '@/lib/quotePost';
@@ -184,12 +185,15 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
   const options = { newest: 'Most recent', relevant: 'Most relevant', top: 'Most liked' };
   const [sort, setSort] = useState<keyof typeof options>(inline && kind === 'post' ? 'relevant' : 'top');
   const [search, setSearch] = useState('');
+  const [typing, setTyping] = useState(false);
   const [composerExpanded, setComposerExpanded] = useState(false);
   useEffect(() => {
     if (!composerExpanded) { editor.current?.close(); return; }
+    setTyping(false);
     editor.current?.showModal();
     inputRef.current?.focus();
   }, [composerExpanded]);
+  const focused = typing && !composerExpanded;
   const [text, setText] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [filePreviews, setFilePreviews] = useState<Array<{ file: File; url: string }>>([]);
@@ -343,9 +347,13 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
         ? await apiPost<CommentItem>(`${base}/${postId}/comments`, { content: clean }, token)
         : await apiPost<{ comment: CommentItem; commentCount: number }>(`${base}/${postId}/comments`, { content: clean, parentId: replyTo?.id, mediaFileIds }, token);
       if (kind === 'post' && replyTo) setComments(items => items.map(item => item.id === replyTo.id ? { ...item, replies: [...(item.replies || []), (result as { comment: CommentItem }).comment], _count: { likes: item._count?.likes || 0, replies: (item._count?.replies || 0) + 1 } } : item));
-      else if (kind === 'post') setComments(items => [(result as { comment: CommentItem }).comment, ...items]);
+      else if (kind === 'post') {
+        const posted = (result as { comment: CommentItem }).comment;
+        setComments(items => [posted, ...items.filter(item => item.id !== posted.id)]);
+      }
       else setComments(items => [result as CommentItem, ...items]);
       onCountChange(kind === 'reel' ? comments.length + 1 : (result as { commentCount: number }).commentCount);
+      inputRef.current?.blur(); setTyping(false);
       setReplyTo(null); setText(''); setComposerExpanded(false); setSelectedFiles([]); setEmojiOpen(false);
     } catch (error: any) { toast.error('Comment not saved', error.message); }
     finally { setSubmitting(false); submittingRef.current = false; }
@@ -450,11 +458,17 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
           </div>
           <MentionSuggestions mention={mentions} className="mb-1 !max-h-[min(24dvh,140px)] rounded-xl" />
           {filePreviews.length > 0 && <div className="mb-2 flex gap-2 overflow-x-auto pb-1">{filePreviews.map(({ file, url }, index) => <div key={`${file.name}-${file.lastModified}-${index}`} className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-white/[.06]">{file.type.startsWith('video/') ? <video src={url} muted playsInline preload="metadata" className="h-full w-full object-cover" /> : <img src={url} alt={`Selected image ${index + 1}`} className="h-full w-full object-cover" />}<button type="button" onClick={() => setSelectedFiles(items => items.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Remove attachment ${index + 1}`} className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-black/75 text-white"><X size={12} /></button></div>)}</div>}
-          <div className={composerExpanded ? "flex flex-1 flex-wrap content-between items-start gap-2" : "flex items-end gap-1 rounded-[26px] bg-[var(--surface)] px-2 py-1.5 focus-within:ring-1 focus-within:ring-theme-accent-base/40"}>
-            <div className="mb-1 shrink-0"><Avatar src={currentUser?.avatar} alt={currentUser?.username || 'Your avatar'} size="xs" /></div>
-            <MentionTextarea surfaceClassName={composerExpanded ? "min-w-0 flex-1" : "self-center"} ref={inputRef} onClick={e => mentions.syncCaret(e.currentTarget)} onKeyUp={e => mentions.syncCaret(e.currentTarget)} rows={composerExpanded ? 5 : 1} value={text} onChange={e => { setText(e.target.value); mentions.syncCaret(e.currentTarget); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 120)}px`; }} onKeyDown={e => { if (mentions.onKeyDown(e)) return; if (!composerExpanded && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }} placeholder="Post your reply" aria-label="Add a comment" maxLength={2000} className="min-h-10 max-h-[min(30dvh,120px)] min-w-0 flex-1 resize-none overflow-y-auto rounded-2xl border-0 bg-transparent px-1 py-2.5 text-sm leading-5 text-white outline-none placeholder:text-white/55" />
- 
-            {enableAttachments && !editing && <div className={composerExpanded ? "sticky bottom-0 mt-auto flex w-full items-center gap-3 bg-[var(--background)] text-theme-accent-warm" : "contents"}>
+          <div onBlur={event => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setTyping(false);
+          }} className={composerExpanded ? "flex flex-1 flex-wrap content-between items-start gap-2" : focused
+            ? "grid grid-cols-[auto_1fr_auto] items-center gap-1 rounded-[26px] bg-[var(--surface)] px-2 py-1.5"
+            : "flex items-end gap-1 rounded-[26px] bg-[var(--surface)] px-2 py-1.5 focus-within:ring-1 focus-within:ring-theme-accent-base/40"}>
+            {deviceAccountsEligible(currentUser ?? null) && !composerExpanded && !text && !selectedFiles.length && !editing && !replyTo
+              ? <button type="button" aria-label="Switch account" onClick={openDeviceAccounts} className="grid h-10 w-9 place-items-center"><Avatar src={currentUser?.avatar} alt={currentUser?.username || 'Your avatar'} size="xs"/></button>
+              : <div className="mb-1 shrink-0"><Avatar src={currentUser?.avatar} alt={currentUser?.username || 'Your avatar'} size="xs" /></div>}
+            <MentionTextarea onFocus={() => { if (!composerExpanded) setTyping(true); }} surfaceClassName={composerExpanded ? "min-w-0 flex-1" : "self-center"} ref={inputRef} onClick={e => mentions.syncCaret(e.currentTarget)} onKeyUp={e => mentions.syncCaret(e.currentTarget)} rows={composerExpanded ? 5 : 1} value={text} onChange={e => { setText(e.target.value); mentions.syncCaret(e.currentTarget); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 120)}px`; }} onKeyDown={e => { if (mentions.onKeyDown(e)) return; if (!composerExpanded && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }} placeholder="Post your reply" aria-label="Add a comment" maxLength={2000} className="min-h-10 max-h-[min(30dvh,120px)] min-w-0 flex-1 resize-none overflow-y-auto rounded-2xl border-0 bg-transparent px-1 py-2.5 text-sm leading-5 text-white outline-none placeholder:text-white/55" />
+
+            {enableAttachments && !editing && <div className={composerExpanded ? "sticky bottom-0 mt-auto flex w-full items-center gap-3 bg-[var(--background)] text-theme-accent-warm" : focused ? "col-span-2 col-start-1 row-start-2 flex items-center gap-2" : "contents"}>
             {composerExpanded && <label className="grid h-11 w-11 cursor-pointer place-items-center"><Camera size={20}/><input type="file" className="sr-only" accept="image/*" capture="environment" aria-label="Take a photo" onChange={event => { selectCommentFiles(event.target.files); event.target.value = ''; }}/></label>}
             <button type="button" onClick={() => fileInputRef.current?.click()} aria-label="Select images or videos" title="Select images or videos" className="btn-icon mb-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full  text-white/70 transition hover:bg-white/[0.08]"><ImageIcon size={19} /></button><input ref={fileInputRef} type="file" accept="image/*,video/*" multiple hidden onChange={event => selectCommentFiles(event.target.files)} />
               {!selectedFiles.length && <button type="button" aria-label="Choose a GIF" onClick={() => {
@@ -469,7 +483,7 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
                 setGifOpen(false);
                 setGifBusy(false);
                 setGifQuery('');
-              }} className={screen + ' px-2 [&_.vanta-expression-gif-grid]:!grid-cols-2 [&_.vanta-expression-media_img]:!object-cover'}>
+              }} className={screen + ' px-2 [&_.vanta-expression-gif-grid]:!block [&_.vanta-expression-gif-grid]:columns-2 [&_.vanta-expression-gif-grid]:gap-1 [&_.vanta-expression-media]:mb-1 [&_.vanta-expression-media]:!aspect-auto [&_.vanta-expression-media]:w-full [&_.vanta-expression-media]:break-inside-avoid [&_.vanta-expression-media]:rounded-lg [&_.vanta-expression-media_img]:!h-auto'}>
                 <div className="sticky top-0 z-10 flex flex-row-reverse items-center gap-2 bg-[var(--background)] py-2">
                   <input type="search" value={gifQuery} placeholder="Search GIFs" aria-label="Search GIFs"
                     onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
@@ -505,11 +519,20 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
               }} />
             </div>}
             {!hideEmojiPicker && <button type="button" onClick={() => setEmojiOpen(value => !value)} aria-label="Add emoji" className="mb-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/[0.045] text-white/60 transition hover:bg-white/[.08] hover:text-white"><Smile size={16} /></button>}
-            {!composerExpanded && (text.trim() || selectedFiles.length || submitting) ? (
+            {focused ? <div className="col-start-3 row-start-2 flex items-center justify-end gap-2">
+              <span aria-label={text.length + ' of 2000 characters'} className="grid h-5 w-5 place-items-center rounded-full"
+                style={{ background: 'conic-gradient(var(--active) ' + text.length / 20 + '%, #ffffff40 0)' }}>
+                <span className="h-4 w-4 rounded-full bg-[var(--surface)]"/>
+              </span>
+              <button type="submit" disabled={(!text.trim() && !selectedFiles.length) || submitting}
+                className="min-h-9 rounded-full bg-theme-accent-base px-4 text-sm font-semibold text-[#171b20] disabled:opacity-40">
+                {submitting ? 'Sending…' : editing ? 'Save' : 'Reply'}
+              </button>
+            </div> : !composerExpanded && (text.trim() || selectedFiles.length || submitting) ? (
             <button type="submit" aria-label="Send comment" disabled={(!text.trim() && selectedFiles.length === 0) || submitting} className="mb-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-theme-accent-base text-[#171b20] transition-colors hover:bg-theme-accent-soft disabled:opacity-30">{submitting ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}</button>
             ) : null}
             {!composerExpanded && <button type="button" aria-label="Expand reply" onClick={() => setComposerExpanded(true)}
-              className="mb-0.5 grid h-9 w-9 shrink-0 place-items-center text-white/70"><Maximize2 size={17}/></button>}
+              className="col-start-3 row-start-1 mb-0.5 ml-auto grid h-9 w-9 shrink-0 place-items-center text-white/70"><Maximize2 size={17}/></button>}
           </div>
           {!hideEmojiPicker && emojiOpen && <div className="absolute bottom-16 right-4 grid w-64 max-w-[calc(100vw-2rem)] grid-cols-8 gap-1 rounded-lg border border-white/10 bg-[#151517] p-3 shadow-2xl">{EMOJIS.map(emoji => <button type="button" key={emoji} onClick={() => setText(value => value + emoji)} className="rounded-md p-1 text-lg hover:bg-white/10" aria-label={`Add ${emoji}`}>{emoji}</button>)}</div>}
           </form>, composerExpanded && editor.current ? editor.current : document.body)}
