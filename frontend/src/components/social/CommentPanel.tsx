@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AtSign, Check, ChevronDown, ChevronUp, Copy, Edit3, FilePlus2, Flag, Heart, Loader2, MessageCircle, MoreHorizontal, RefreshCw, Reply, Send, Smile, Trash2, X } from 'lucide-react';
+import { AtSign, Check, ChevronDown, ChevronUp, Copy, Edit3, Image as ImageIcon, Maximize2, Minimize2, Flag, Heart, Loader2, MessageCircle, MoreHorizontal, RefreshCw, Reply, Send, Smile, Trash2, X } from 'lucide-react';
 import { apiDelete, apiGet, apiPost, apiPut, apiUpload } from '@/lib/apiClient';
 import { createSocket } from '@/lib/socketClient';
 import Avatar from '@/components/ui/Avatar';
@@ -39,6 +39,7 @@ export default function CommentPanel({ postId, postAuthor, token, currentUser, o
   // two comment models (replies, like/update/report) are guarded below.
   const base = kind === 'reel' ? '/api/reels' : '/api/feed';
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const gifInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const submittingRef = useRef(false);
   const [comments, setComments] = useState<CommentItem[]>([]);
@@ -48,6 +49,7 @@ export default function CommentPanel({ postId, postAuthor, token, currentUser, o
   const [loadError, setLoadError] = useState(false);
   const [sort, setSort] = useState<'newest' | 'top'>('top');
   const [search, setSearch] = useState('');
+  const [composerExpanded, setComposerExpanded] = useState(false);
   const [text, setText] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [filePreviews, setFilePreviews] = useState<Array<{ file: File; url: string }>>([]);
@@ -60,6 +62,10 @@ const [deleteConfirm, setDeleteConfirm] = useState<CommentItem | null>(null);
   const [replyCursors, setReplyCursors] = useState<Record<string, string | undefined>>({});
   const [replyLoading, setReplyLoading] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  useEffect(() => {
+    if (isInline && !text && inputRef.current) inputRef.current.style.height = 'auto';
+  }, [isInline, text]);
+
   const mentions = useMentionSuggestions({ value: text, onChange: setText, token, inputRef });
 
   // Create temporary local previews as soon as the user selects media. Revoke
@@ -181,7 +187,7 @@ const [deleteConfirm, setDeleteConfirm] = useState<CommentItem | null>(null);
       if (kind === 'post' && editing) {
         const updated = await apiPut<CommentItem>(`${base}/${postId}/comments/${editing.id}`, { content: clean }, token);
         setComments(items => items.map(item => item.id === updated.id ? { ...item, ...updated } : item));
-        setEditing(null); setText(''); setEmojiOpen(false); return;
+        setEditing(null); setText(''); setComposerExpanded(false); setEmojiOpen(false); return;
       }
       let mediaFileIds: string[] = [];
       if (kind === 'post' && enableAttachments && selectedFiles.length) {
@@ -200,7 +206,7 @@ const [deleteConfirm, setDeleteConfirm] = useState<CommentItem | null>(null);
       else if (kind === 'post') setComments(items => [(result as { comment: CommentItem }).comment, ...items]);
       else setComments(items => [result as CommentItem, ...items]);
       onCountChange(kind === 'reel' ? comments.length + 1 : (result as { commentCount: number }).commentCount);
-      setReplyTo(null); setText(''); setSelectedFiles([]); setEmojiOpen(false);
+      setReplyTo(null); setText(''); setComposerExpanded(false); setSelectedFiles([]); setEmojiOpen(false);
     } catch (error: any) { toast.error('Comment not saved', error.message); }
     finally { setSubmitting(false); submittingRef.current = false; }
   };
@@ -219,7 +225,7 @@ const [deleteConfirm, setDeleteConfirm] = useState<CommentItem | null>(null);
   };
   const report = async (comment: CommentItem) => { if (kind === 'reel') return; const reason = window.prompt('Report reason: SPAM, HARASSMENT, HATE, THREATS, MISINFORMATION, or OTHER'); if (!reason) return; try { await apiPost(`${base}/${postId}/comments/${comment.id}/report`, { reason }, token); toast.success('Report submitted'); } catch (error: any) { toast.error('Report failed', error.message); } setMenu(null); };
 
-  const CommentRow = ({ comment, depth = 0 }: { comment: CommentItem; depth?: number }) => <article className={`group relative px-1 ${compact ? 'py-2.5 first:pt-2.5' : 'py-3 first:pt-3'} transition-colors sm:px-2`} style={{ marginLeft: Math.min(depth, 4) * 14 }}><div className="flex gap-2.5"><Link href={`/profile/${encodeURIComponent(comment.user.username)}`} aria-label={`Open @${comment.user.username}'s profile`} className="h-9 w-9 shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-accent-base"><Avatar src={comment.user.avatar} alt={comment.user.username} size="sm" /></Link><div className="min-w-0 flex-1"><div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px]"><strong className="inline-flex min-w-0 items-center gap-1 font-semibold text-white"><Link href={`/profile/${encodeURIComponent(comment.user.username)}`} onClick={() => onClose?.()} className="truncate hover:underline">{comment.user.fullName || comment.user.username}</Link></strong>{comment.user.verified && comment.user.verificationType && <VerificationBadge verified type={comment.user.verificationType} size="xs" className="shrink-0 align-[-1px]" />}{comment.user.role === 'CREATOR' && <span className="rounded bg-fuchsia-500/15 px-1.5 py-0.5 text-[9px] text-fuchsia-200">CREATOR</span>}<span className="truncate text-white/35">@{comment.user.username}</span><PostTimestamp value={comment.createdAt} prefix="· " className="shrink-0 text-white/50" />{comment.edited && <span className="text-white/30">· edited</span>}</div><p className={`${compact ? 'mt-1 text-[13px] leading-[1.5]' : 'mt-1.5 text-[13px] leading-[1.65] sm:text-sm'} whitespace-pre-wrap break-words text-white/80`}>{renderTextWithLinks(comment.content, 'linkify', { mentions: true, hashtags: true })}</p>{comment.media && comment.media.length > 0 && <div className="mt-2 grid grid-cols-2 gap-2 sm:max-w-md">{comment.media.map(media => media.type === 'VIDEO' ? <video key={media.fileId} src={resolveMediaUrl(media.url)} controls playsInline preload="metadata" className="max-h-64 w-full rounded-xl bg-black object-contain" /> : <img key={media.fileId} src={resolveMediaUrl(media.url)} alt="Comment attachment" loading="lazy" className="max-h-64 w-full rounded-xl bg-black/20 object-cover" />)}</div>}<div className={`mt-2 flex items-center gap-1.5 text-[12px] text-white/50 ${compact ? 'mt-1.5' : ''}`}><button onClick={() => toggleLike(comment)} aria-label={comment.liked ? 'Unlike comment' : 'Like comment'} className={`rounded-full px-2.5 py-1 transition hover:bg-white/[0.06] ${comment.liked ? 'text-theme-accent-light' : 'hover:text-white'}`}><Heart size={13} className="mr-1 inline" fill={comment.liked ? 'currentColor' : 'none'} />Like {comment._count?.likes || 0}</button><button onClick={() => { setReplyTo(comment); inputRef.current?.focus(); }} aria-label="Reply to comment" className="rounded-full px-2.5 py-1 transition hover:bg-white/[0.06] hover:text-white"><Reply size={13} className="mr-1 inline" />Reply</button><button onClick={() => setMenu(menu === comment.id ? null : comment.id)} aria-label="More comment actions"><MoreHorizontal size={15} /></button></div>{menu === comment.id && <div className="mt-2 flex flex-wrap gap-2 rounded-xl border border-white/10 bg-white/[.04] p-2 text-[11px] text-white/70"><button onClick={() => { navigator.clipboard.writeText(comment.content); setMenu(null); toast.success('Comment copied'); }}><Copy size={12} className="mr-1 inline" />Copy</button>{comment.userId === currentUser?.id && <><button onClick={() => { setEditing(comment); setText(comment.content); setMenu(null); inputRef.current?.focus(); }}><Edit3 size={12} className="mr-1 inline" />Edit</button><button onClick={() => void remove(comment)} className="text-rose-300"><Trash2 size={12} className="mr-1 inline" />Delete</button></>}<button onClick={() => void report(comment)} className="text-amber-200"><Flag size={12} className="mr-1 inline" />Report</button></div>}{(comment._count?.replies || 0) > 0 && <div className="mt-3">{!expanded[comment.id] ? <button onClick={() => void loadReplies(comment)} className="text-xs font-semibold text-[#c8c8cc]">View {comment._count?.replies} {comment._count?.replies === 1 ? 'reply' : 'replies'} <ChevronDown size={13} className="inline" /></button> : <><button onClick={() => setExpanded(items => ({ ...items, [comment.id]: false }))} className="text-xs font-semibold text-[#c8c8cc]">Hide replies <ChevronUp size={13} className="inline" /></button>{replyLoading === comment.id ? <Loader2 size={14} className="ml-2 inline animate-spin" /> : comment.replies?.map(reply => <CommentRow key={reply.id} comment={reply} depth={depth + 1} />)}{replyCursors[comment.id] && <button onClick={() => void loadReplies(comment, false)} className="mt-2 text-xs text-white/50">Load more replies</button>}</>}</div>}</div></div></article>;
+  const CommentRow = ({ comment, depth = 0 }: { comment: CommentItem; depth?: number }) => <article className={`group relative px-1 ${compact ? 'py-3' : 'py-3 first:pt-3'} transition-colors sm:px-2`} style={{ marginLeft: Math.min(depth, 4) * 14 }}><div className="flex gap-2.5"><Link href={`/profile/${encodeURIComponent(comment.user.username)}`} aria-label={`Open @${comment.user.username}'s profile`} className="h-9 w-9 shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-accent-base"><Avatar src={comment.user.avatar} alt={comment.user.username} size="sm" /></Link><div className="min-w-0 flex-1"><div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px]"><strong className="inline-flex min-w-0 items-center gap-1 font-semibold text-white"><Link href={`/profile/${encodeURIComponent(comment.user.username)}`} onClick={() => onClose?.()} className="truncate hover:underline">{comment.user.fullName || comment.user.username}</Link></strong>{comment.user.verified && comment.user.verificationType && <VerificationBadge verified type={comment.user.verificationType} size="xs" className="shrink-0 align-[-1px]" />}{comment.user.role === 'CREATOR' && <span className="rounded bg-fuchsia-500/15 px-1.5 py-0.5 text-[9px] text-fuchsia-200">CREATOR</span>}<span className="truncate text-white/35">@{comment.user.username}</span><PostTimestamp value={comment.createdAt} prefix="· " className="shrink-0 text-white/50" />{comment.edited && <span className="text-white/30">· edited</span>}</div><p className={`${compact ? 'mt-0.5 text-sm leading-5' : 'mt-1.5 text-[13px] leading-[1.65] sm:text-sm'} whitespace-pre-wrap break-words text-white/80`}>{renderTextWithLinks(comment.content, 'linkify', { mentions: true, hashtags: true })}</p>{comment.media && comment.media.length > 0 && <div className="mt-2 grid grid-cols-2 gap-2 sm:max-w-md">{comment.media.map(media => media.type === 'VIDEO' ? <video key={media.fileId} src={resolveMediaUrl(media.url)} controls playsInline preload="metadata" className="max-h-64 w-full rounded-xl bg-black object-contain" /> : <img key={media.fileId} src={resolveMediaUrl(media.url)} alt="Comment attachment" loading="lazy" className="max-h-64 w-full rounded-xl bg-black/20 object-cover" />)}</div>}<div className={`mt-2 flex items-center gap-1.5 text-[12px] text-white/50 ${compact ? 'mt-1.5 justify-between' : ''}`}><button onClick={() => toggleLike(comment)} aria-label={comment.liked ? 'Unlike comment' : 'Like comment'} className={`rounded-full px-2.5 py-1 transition hover:bg-white/[0.06] ${comment.liked ? 'text-theme-accent-light' : 'hover:text-white'}`}><Heart size={compact ? 16 : 13} className="mr-1 inline" fill={comment.liked ? 'currentColor' : 'none'} />{!compact && 'Like '}{comment._count?.likes || 0}</button><button onClick={() => { setReplyTo(comment); inputRef.current?.focus(); }} aria-label="Reply to comment" className={compact ? "order-first grid h-9 w-9 place-items-center" : "rounded-full px-2.5 py-1 transition hover:bg-white/[0.06] hover:text-white"}>{compact ? <MessageCircle size={16} /> : <><Reply size={13} className="mr-1 inline" />Reply</>}</button><button onClick={() => setMenu(menu === comment.id ? null : comment.id)} className={compact ? "grid h-9 w-9 place-items-center" : undefined} aria-label="More comment actions"><MoreHorizontal size={15} /></button></div>{menu === comment.id && <div className="mt-2 flex flex-wrap gap-2 rounded-xl border border-white/10 bg-white/[.04] p-2 text-[11px] text-white/70"><button onClick={() => { navigator.clipboard.writeText(comment.content); setMenu(null); toast.success('Comment copied'); }}><Copy size={12} className="mr-1 inline" />Copy</button>{comment.userId === currentUser?.id && <><button onClick={() => { setEditing(comment); setText(comment.content); setMenu(null); inputRef.current?.focus(); }}><Edit3 size={12} className="mr-1 inline" />Edit</button><button onClick={() => void remove(comment)} className="text-rose-300"><Trash2 size={12} className="mr-1 inline" />Delete</button></>}<button onClick={() => void report(comment)} className="text-amber-200"><Flag size={12} className="mr-1 inline" />Report</button></div>}{(comment._count?.replies || 0) > 0 && <div className="mt-3">{!expanded[comment.id] ? <button onClick={() => void loadReplies(comment)} className="text-xs font-semibold text-[#c8c8cc]">View {comment._count?.replies} {comment._count?.replies === 1 ? 'reply' : 'replies'} <ChevronDown size={13} className="inline" /></button> : <><button onClick={() => setExpanded(items => ({ ...items, [comment.id]: false }))} className="text-xs font-semibold text-[#c8c8cc]">Hide replies <ChevronUp size={13} className="inline" /></button>{replyLoading === comment.id ? <Loader2 size={14} className="ml-2 inline animate-spin" /> : comment.replies?.map(reply => <CommentRow key={reply.id} comment={reply} depth={depth + 1} />)}{replyCursors[comment.id] && <button onClick={() => void loadReplies(comment, false)} className="mt-2 text-xs text-white/50">Load more replies</button>}</>}</div>}</div></div></article>;
 
   // Shared delete-confirmation dialog (used by both the sheet and inline modes).
   const deleteConfirmDialog = deleteConfirm && <DeleteConfirmDialog title="Delete this comment?" description="This cannot be undone. The comment will be removed permanently." confirmLabel="Delete comment" onCancel={() => setDeleteConfirm(null)} onConfirm={() => void confirmDeleteComment()} />;
@@ -231,14 +237,19 @@ const [deleteConfirm, setDeleteConfirm] = useState<CommentItem | null>(null);
   if (isInline) {
     return (
       <section aria-label="Comments" className="flex min-h-[320px] w-full min-w-0 flex-col pb-24">
-        <header className={`flex shrink-0 items-center justify-between gap-3 px-1 ${compact ? 'pt-2' : 'pt-3'}`}>
-          <h2 id="comments-title" className="truncate text-sm font-bold text-[#f5f5f5]">Comments</h2>
-          <div className="flex shrink-0 items-center gap-1 rounded-full bg-white/[0.045] p-0.5" role="group" aria-label="Comment sorting">
-            <button type="button" onClick={() => setSort('top')} aria-pressed={sort === 'top'} className={cnSort(sort === 'top')}>Relevant</button>
-            <button type="button" onClick={() => setSort('newest')} aria-pressed={sort === 'newest'} className={cnSort(sort === 'newest')}>Latest</button>
-          </div>
+        <header className="flex items-center px-3">
+          <h2 id="comments-title" className="sr-only">Replies</h2>
+          <label className="relative flex items-center text-[13px] text-white/70">
+            <select aria-label="Sort replies" value={sort} disabled={loading || loadingMore}
+              onChange={event => setSort(event.target.value === 'newest' ? 'newest' : 'top')}
+              className="min-h-11 appearance-none bg-transparent pr-5 focus-visible:text-theme-accent-warm">
+              <option className="bg-[var(--background)]" value="top">Relevant</option>
+              <option className="bg-[var(--background)]" value="newest">Latest</option>
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-0" size={14} />
+          </label>
         </header>
-        <div className="min-w-0 px-1">
+        <div className="min-w-0 px-3">
           {loading ? (
             <div className="space-y-4 py-6">{[1, 2, 3].map(item => <div key={item} className="flex animate-pulse gap-3"><div className="h-9 w-9 rounded-full bg-white/10" /><div className="h-14 flex-1 rounded-lg bg-white/[.05]" /></div>)}</div>
           ) : loadError ? (
@@ -249,7 +260,7 @@ const [deleteConfirm, setDeleteConfirm] = useState<CommentItem | null>(null);
               <button type="button" onClick={() => void load(true)} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/10 bg-white/[0.05] px-4 text-xs font-medium text-white transition hover:bg-white/[0.1]"><RefreshCw size={14} /> Retry</button>
             </div>
           ) : comments.length ? (
-            <div>{comments.map(comment => <CommentRow key={comment.id} comment={comment} />)}</div>
+            <div className="divide-y divide-white/[.07]">{comments.map(comment => <CommentRow key={comment.id} comment={comment} />)}</div>
           ) : (
             <div className="py-10 text-center">
               <div className="mx-auto grid h-11 w-11 place-items-center rounded-full bg-white/[0.04]"><MessageCircle size={18} className="text-white/25" /></div>
@@ -258,21 +269,49 @@ const [deleteConfirm, setDeleteConfirm] = useState<CommentItem | null>(null);
               {search.trim() && <button type="button" onClick={() => { setSearch(''); void load(true); }} className="mt-3 inline-flex min-h-10 items-center rounded-lg border border-white/10 bg-white/[0.05] px-3.5 text-xs font-medium text-white transition hover:bg-white/[0.1]">Clear search</button>}
             </div>
           )}
+          {cursor && !loading && !loadError && !loadingMore && (
+            <button type="button" onClick={() => void load(false)} className="min-h-12 w-full text-sm text-theme-accent-warm">
+              Show more replies
+            </button>
+          )}
           {loadingMore && <Loader2 className="mx-auto my-4 animate-spin text-white/50" />}
         </div>
-        {typeof document !== "undefined" && createPortal(<form onSubmit={submit} className="vanta-post-composer vanta-comment-composer fixed inset-x-0 bottom-[var(--vanta-kb,0px)] z-[65] mx-auto w-full max-w-[680px] border-t border-white/[.06] bg-[var(--header-surface)] px-3 pt-2">
+        {typeof document !== "undefined" && createPortal(<form onSubmit={submit} className="vanta-post-composer vanta-comment-composer fixed inset-x-0 bottom-[var(--vanta-kb,0px)] z-[65] mx-auto w-full max-w-[680px] bg-[var(--background)] px-2 py-2">
           <div className="empty:hidden mb-1 flex items-center gap-2 text-[11px] text-white/50">
             {replyTo && <><span>Replying to @{replyTo.user.username}</span><button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply"><X size={12} /></button></>}
             {editing && <><span>Editing comment</span><button type="button" onClick={() => { setEditing(null); setText(''); }} aria-label="Cancel edit"><X size={12} /></button></>}
           </div>
           <MentionSuggestions mention={mentions} className="mb-1 !max-h-[min(24dvh,140px)] rounded-xl" />
           {filePreviews.length > 0 && <div className="mb-2 flex gap-2 overflow-x-auto pb-1">{filePreviews.map(({ file, url }, index) => <div key={`${file.name}-${file.lastModified}-${index}`} className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-white/[.06]">{file.type.startsWith('video/') ? <video src={url} muted playsInline preload="metadata" className="h-full w-full object-cover" /> : <img src={url} alt={`Selected image ${index + 1}`} className="h-full w-full object-cover" />}<button type="button" onClick={() => setSelectedFiles(items => items.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Remove attachment ${index + 1}`} className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-black/75 text-white"><X size={12} /></button></div>)}</div>}
-          <div className="flex items-end gap-1.5 bg-transparent px-0 py-0">
-            {enableAttachments ? <><button type="button" onClick={() => fileInputRef.current?.click()} aria-label="Select images or videos" title="Select images or videos" className="btn-icon mb-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/[0.045] text-white/70 transition hover:bg-white/[0.08]"><FilePlus2 size={17} /></button><input ref={fileInputRef} type="file" accept="image/*,video/*" multiple hidden onChange={event => selectCommentFiles(event.target.files)} /></> : <Avatar src={currentUser?.avatar} alt={currentUser?.username || 'Your avatar'} size="xs" />}
-            <MentionTextarea surfaceClassName="rounded-2xl bg-[var(--surface)]" ref={inputRef} onClick={e => mentions.syncCaret(e.currentTarget)} onKeyUp={e => mentions.syncCaret(e.currentTarget)} rows={1} value={text} onChange={e => { setText(e.target.value); mentions.syncCaret(e.currentTarget); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 120)}px`; }} onKeyDown={e => { if (mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } }} placeholder="Add a comment..." aria-label="Add a comment" maxLength={2000} className="min-h-10 max-h-[120px] min-w-0 flex-1 resize-none overflow-y-auto rounded-2xl border-0 bg-[#27313d] px-3.5 py-2.5 text-sm leading-5 text-white outline-none placeholder:text-white/35 focus:bg-[#354252]" />
+          <div className="flex items-end gap-1 rounded-[26px] bg-[var(--surface)] px-2 py-1.5 focus-within:ring-1 focus-within:ring-theme-accent-base/40">
+            <div className="mb-1 shrink-0"><Avatar src={currentUser?.avatar} alt={currentUser?.username || 'Your avatar'} size="xs" /></div>
+            <MentionTextarea surfaceClassName="self-center" ref={inputRef} onClick={e => mentions.syncCaret(e.currentTarget)} onKeyUp={e => mentions.syncCaret(e.currentTarget)} rows={composerExpanded ? 5 : 1} value={text} onChange={e => { setText(e.target.value); mentions.syncCaret(e.currentTarget); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 120)}px`; }} onKeyDown={e => { if (mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } }} placeholder="Post your reply" aria-label="Add a comment" maxLength={2000} className="min-h-10 max-h-[min(30dvh,120px)] min-w-0 flex-1 resize-none overflow-y-auto rounded-2xl border-0 bg-transparent px-1 py-2.5 text-sm leading-5 text-white outline-none placeholder:text-white/55" />
+            {enableAttachments && !editing && <><button type="button" onClick={() => fileInputRef.current?.click()} aria-label="Select images or videos" title="Select images or videos" className="btn-icon mb-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full  text-white/70 transition hover:bg-white/[0.08]"><ImageIcon size={19} /></button><input ref={fileInputRef} type="file" accept="image/*,video/*" multiple hidden onChange={event => selectCommentFiles(event.target.files)} /></>}
+            {enableAttachments && !text.trim() && !selectedFiles.length && !editing && <>
+              <button type="button" aria-label="Choose a GIF from device" onClick={() => gifInputRef.current?.click()}
+                className="mb-0.5 grid h-9 w-9 shrink-0 place-items-center text-white/70">
+                <span className="rounded border border-current px-0.5 text-[10px] font-bold leading-4">GIF</span>
+              </button>
+              <input ref={gifInputRef} type="file" accept="image/gif" hidden onChange={event => {
+                selectCommentFiles(event.target.files);
+                event.target.value = '';
+              }} />
+            </>}
             {!hideEmojiPicker && <button type="button" onClick={() => setEmojiOpen(value => !value)} aria-label="Add emoji" className="mb-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/[0.045] text-white/60 transition hover:bg-white/[.08] hover:text-white"><Smile size={16} /></button>}
-            <button type="button" onClick={() => setText(value => `${value}${value ? ' ' : ''}@`)} aria-label="Mention a user" className="mb-0.5 hidden h-9 w-9 shrink-0 place-items-center rounded-full bg-white/[0.045] text-white/60 transition hover:bg-white/[.08] hover:text-white sm:grid"><AtSign size={16} /></button>
+            {text.trim() || selectedFiles.length || submitting ? (
             <button type="submit" aria-label="Send comment" disabled={(!text.trim() && selectedFiles.length === 0) || submitting} className="mb-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-theme-accent-base text-[#171b20] transition-colors hover:bg-theme-accent-soft disabled:opacity-30">{submitting ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}</button>
+            ) : null}
+            <button type="button" aria-label={composerExpanded ? 'Collapse reply' : 'Expand reply'} aria-expanded={composerExpanded}
+              onClick={() => {
+                setComposerExpanded(value => !value);
+                if (inputRef.current) {
+                  inputRef.current.style.height = 'auto';
+                  inputRef.current.focus();
+                }
+              }}
+              className="mb-0.5 grid h-9 w-9 shrink-0 place-items-center text-white/70">
+              {composerExpanded ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+            </button>
           </div>
           {!hideEmojiPicker && emojiOpen && <div className="absolute bottom-16 right-4 grid w-64 max-w-[calc(100vw-2rem)] grid-cols-8 gap-1 rounded-lg border border-white/10 bg-[#151517] p-3 shadow-2xl">{EMOJIS.map(emoji => <button type="button" key={emoji} onClick={() => setText(value => value + emoji)} className="rounded-md p-1 text-lg hover:bg-white/10" aria-label={`Add ${emoji}`}>{emoji}</button>)}</div>}
           </form>, document.body)}
