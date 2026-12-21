@@ -416,6 +416,8 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
               enableAttachments
               postId={id}
               postAuthor={post.author}
+              sourceText={visibleText || ''}
+              sourceImage={media && !isVideoSource(media) ? media : attachments[0]?.poster}
               initialCount={commentCount}
               token={token}
               currentUser={user}
