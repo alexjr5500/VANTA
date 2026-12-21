@@ -870,12 +870,15 @@ export class FeedService {
     return { comment: enriched, commentCount };
   }
 
-  async getPostComments(postId: string, userId: string, cursor?: string, limit: number = 20, sort: "newest" | "top" = "newest", search?: string) {
+  async getPostComments(postId: string, userId: string, cursor?: string, limit: number = 20, sort: "newest" | "top" | "relevant" = "newest", search?: string) {
     const blocked = await prisma.blockedUser.findMany({ where: { OR: [{ userId }, { targetId: userId }] }, select: { userId: true, targetId: true } });
     const excludedUsers = blocked.map(entry => entry.userId === userId ? entry.targetId : entry.userId);
     const comments = await prisma.postComment.findMany({
       where: { postId, parentId: null, moderationRemovedAt: null, post: { moderationRemovedAt: null }, userId: { notIn: excludedUsers }, ...(search ? { content: { contains: search } } : {}) },
-      orderBy: sort === "top" ? [{ likes: { _count: "desc" } }, { createdAt: "desc" }] : { createdAt: "desc" },
+      orderBy: sort === "relevant"
+        ? [{ replies: { _count: "desc" } }, { likes: { _count: "desc" } }, { createdAt: "desc" }, { id: "desc" }]
+        : sort === "top" ? [{ likes: { _count: "desc" } }, { createdAt: "desc" }, { id: "desc" }]
+        : [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       include: {
