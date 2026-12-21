@@ -15,7 +15,7 @@ import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Eye, Heart, Loader2, MessageCircle, MoreHorizontal, RefreshCw, Share2 } from 'lucide-react';
+import { Repeat2, Heart, Loader2, MessageCircle, MoreHorizontal, RefreshCw, Share2 } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
 import VerificationBadge from '@/components/ui/VerificationBadge';
 import type { VerificationType } from '@/types/verification';
@@ -35,7 +35,7 @@ import { extractQuoteRef } from '@/lib/quotePost';
 
 type Post = {
   id: string; content: string; mediaUrl?: string | null; attachments?: PostAttachment[]; createdAt: string;
-  likesCount?: number; commentsCount?: number; shareCount?: number; views?: number;
+  likesCount?: number; commentsCount?: number; shareCount?: number; reposts?: number; savesCount?: number; views?: number;
   isSaved?: boolean; isReposted?: boolean; isLiked?: boolean; liked?: boolean; saved?: boolean; shares?: number; likes?: number; comments?: number;
   hashtags?: string[];
   location?: string;
@@ -70,6 +70,8 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [openingChat, setOpeningChat] = useState(false);
+  const [reposting, setReposting] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -85,10 +87,42 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
   const likeCount = Number(post?.likes ?? post?.likesCount ?? 0);
   const commentCount = Number(post?.comments ?? post?.commentsCount ?? 0);
   const shareCount = Number(post?.shares ?? post?.shareCount ?? 0);
-  // Lightweight engagement-action base style: evenly distributed icon
-  // actions with restrained transitions — a toolbar, not four rectangular
-  // buttons. Active states use the VANTA gold accent.
-  const toolClass = (extra?: string) => `flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full text-[#8a8a8a] transition hover:bg-white/[0.05] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 active:scale-[0.97] ${extra ?? ''}`;
+  const messageAuthor = async () => {
+    if (!post || openingChat || blockSuspendedAction()) return;
+    if (!token) { router.push('/login'); return; }
+    setOpeningChat(true);
+    try {
+      const result = await apiPost<{ conversation?: { id: string }; id?: string }>(
+        '/api/messages/start', { participantIds: [post.author.id] }, token);
+      const conversationId = result.conversation?.id || result.id;
+      if (!conversationId) throw new Error('No conversation returned');
+      router.push('/chat?conversation=' + encodeURIComponent(conversationId));
+    } catch {
+      toast.error('Could not open conversation');
+    } finally {
+      setOpeningChat(false);
+    }
+  };
+
+  const toggleRepost = async () => {
+    if (!post || reposting || blockSuspendedAction()) return;
+    if (!token) { router.push('/login'); return; }
+    setReposting(true);
+    try {
+      const result = await apiPost<{ reposted: boolean; reposts: number }>(
+        '/api/feed/' + encodeURIComponent(post.id) + '/repost', {}, token);
+      setPost(current => current?.id === post.id
+        ? { ...current, isReposted: result.reposted, reposts: result.reposts }
+        : current);
+      toast.success(result.reposted ? 'Reposted' : 'Repost removed');
+    } catch {
+      toast.error('Could not update repost');
+    } finally {
+      setReposting(false);
+    }
+  };
+
+  const toolClass = (extra?: string) => `flex min-h-11 min-w-10 items-center justify-center gap-1 rounded-full text-white/65 transition hover:bg-white/[0.05] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 active:scale-[0.97] ${extra ?? ''}`;
 
   useEffect(() => {
     let active = true;
@@ -127,7 +161,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
     if (blockSuspendedAction()) return;
     if (!token || !post) return;
     const before = post;
-    setPost({ ...post, saved: !savedState });
+    setPost({ ...post, saved: !savedState, savesCount: Math.max(0, (post.savesCount ?? 0) + (savedState ? -1 : 1)) });
     try {
       if (savedState) await apiDelete(`/api/feed/${post.id}/save`, token);
       else await apiPost(`/api/feed/${post.id}/save`, {}, token);
@@ -154,6 +188,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
   // though comments are now inline, by scrolling the conversation into view
   // right where the composer lives.
   const openComments = () => {
+    document.querySelector<HTMLTextAreaElement>('.vanta-post-composer textarea')?.focus({ preventScroll: true });
     conversationRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
@@ -215,12 +250,12 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
           if (action === 'share') { setShareOpen(true); return; }
           if (action !== 'like' && action !== 'repost' && action !== 'bookmark') return;
           const suffix = action === 'bookmark' ? 'save' : action;
-          const result = await apiPut<{ liked?: boolean; likeCount?: number; saved?: boolean; reposted?: boolean }>(
+          const result = await apiPut<{ liked?: boolean; likeCount?: number; saved?: boolean; reposted?: boolean; reposts?: number }>(
             '/api/feed/' + encodeURIComponent(id) + '/' + suffix, {}, token);
           if (!(action === 'like' ? result.liked : action === 'repost' ? result.reposted : result.saved)) throw new Error('Action unconfirmed');
           setPost(current => current?.id !== id ? current : {
             ...current, ...(action === 'like' ? { liked: true, isLiked: true, likes: result.likeCount ?? likeCount }
-              : action === 'repost' ? { isReposted: true } : { saved: true, isSaved: true }),
+              : action === 'repost' ? { isReposted: true, reposts: result.reposts ?? current.reposts } : { saved: true, isSaved: true }),
           });
           toast.success(action === 'like' ? 'Post liked' : action === 'repost' ? 'Post reposted' : 'Post bookmarked');
         }}/>}
@@ -245,7 +280,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
       <div className="mx-auto min-h-[calc(100dvh-3rem)] w-full min-w-0 max-w-[680px]">
         <section className="min-w-0">
           <article className="w-full min-w-0">
-            <header className="flex min-w-0 items-center gap-2.5 px-3.5 py-2">
+            <header className="flex min-w-0 items-center gap-2.5 px-3 py-2">
               <Link
                 href={`/profile/${post.author.username}`}
                 className="grid shrink-0 place-items-center"
@@ -254,29 +289,35 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
                 <Avatar
                   src={post.author.avatar}
                   alt={post.author.username}
-                  size="sm"
-                  verified={Boolean(post.author.verified && post.author.verificationType)}
-                  verificationType={post.author.verificationType}
+                  size="md"
                 />
               </Link>
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 flex-nowrap items-center gap-x-1.5">
                   <Link
                     href={`/profile/${post.author.username}`}
-                    className="min-w-0 max-w-[42%] shrink truncate text-[13px] font-bold text-white hover:underline"
+                    className="min-w-0 shrink truncate text-sm font-bold text-white hover:underline"
                   >
                     {post.author.fullName || post.author.username}
                   </Link>
                   {post.author.verified && (
                     <VerificationBadge verified type={post.author.verificationType || (post.author.verificationBadge?.badgeType === 'BLUE' ? 'BLUE' : 'GOLD')} size="sm" />
                   )}
-                  <span className="min-w-0 truncate text-[11px] text-white/40">@{post.author.username}</span>
                 </div>
+                <Link href={`/profile/${post.author.username}`} className="block truncate text-xs text-white/60">
+                  @{post.author.username}
+                </Link>
               </div>
+              {!isOwn && (
+                <button type="button" onClick={() => void messageAuthor()} disabled={openingChat}
+                  className="rounded-full border border-white/25 px-4 py-1.5 text-xs font-semibold text-white hover:border-theme-accent-base disabled:opacity-50">
+                  Message
+                </button>
+              )}
             </header>
             {(visibleText || quote) && (
-              <div className="px-3.5 pb-2 pt-2">
-                <p className="whitespace-pre-wrap break-words text-[14px] leading-[1.4] tracking-normal text-[#f0f0f0]">
+              <div className="px-3 pb-3 pt-1">
+                <p className="whitespace-pre-wrap break-words text-[15px] leading-[1.4] tracking-normal text-[#f0f0f0]">
                   {renderTextWithLinks(visibleText, 'linkify', { mentions: true, hashtags: true })}
                 </p>
                 {quote && <QuoteEmbed quote={quote.ref} className="mt-2" />}
@@ -284,7 +325,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
             )}
 
             {Array.isArray(post.hashtags) && post.hashtags.length > 0 && (
-              <p className="px-3.5 pb-2 text-[12px] font-medium leading-5 text-theme-accent-warm">
+              <p className="px-3 pb-2 text-[12px] font-medium leading-5 text-theme-accent-warm">
                 {post.hashtags.map(tag => `#${tag}`).join(' ')}
               </p>
             )}
@@ -292,7 +333,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
             {post.location && <p className="px-4 text-xs text-[var(--text-muted)]">{post.location}</p>}
             {!!post.taggedPeople?.length && <p className="px-4 text-xs text-[var(--text-muted)]">With {post.taggedPeople.map(person => '@' + person.username).join(', ')}</p>}
             {media && (
-              <div className="relative w-full min-w-0 overflow-hidden bg-[#080808]">
+              <div className="relative mx-3 min-w-0 overflow-hidden rounded-2xl bg-[var(--surface)]">
                 {attachments.length > 1 ? (
                   <PostMediaCarousel
                     attachments={attachments}
@@ -312,11 +353,21 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
               </div>
             )}
 
-            <div className="px-3.5 pt-1">
-              <div className="flex min-h-8 items-center gap-2 pb-2 text-[10px] text-white/40">
-                <PostTimestamp value={post.createdAt} full className="tabular-nums" /><span>·</span><Eye size={13} /><span className="tabular-nums">{typeof post.views === 'number' ? formatCount(post.views) : '0'} views</span>
+            <div className="px-3 pt-1">
+              <div className="flex min-h-10 items-center gap-1 text-xs text-white/60">
+                <PostTimestamp value={post.createdAt} full className="tabular-nums" /><span>·</span><span className="tabular-nums">{typeof post.views === 'number' ? formatCount(post.views) : '0'} Views</span>
               </div>
-              <footer className="flex min-h-10 w-full min-w-0 items-center gap-1">
+              <footer className="flex w-full items-center justify-between border-y border-white/[.08]">
+                <button type="button" onClick={openComments} className={toolClass()} aria-label="Go to comments">
+                  <MessageCircle size={20} />
+                  <span className="text-xs tabular-nums">{formatCount(commentCount)}</span>
+                </button>
+                <button type="button" onClick={() => void toggleRepost()} disabled={reposting}
+                  aria-label={post.isReposted ? 'Undo repost' : 'Repost'} aria-pressed={Boolean(post.isReposted)}
+                  className={toolClass(post.isReposted ? '!text-theme-accent-warm' : '')}>
+                  <Repeat2 size={20} />
+                  {!!post.reposts && <span className="text-xs tabular-nums">{formatCount(post.reposts)}</span>}
+                </button>
                 <motion.button
                   type="button"
                   onClick={() => { setLikePulse(value => value + 1); void toggleLike(); }}
@@ -327,18 +378,10 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
                   aria-pressed={liked}
                 >
                   <motion.span key={likePulse} initial={{ scale: 0.55, rotate: -24 }} animate={{ scale: [0.55, 1.38, 0.94, 1], rotate: [-24, 9, -4, 0] }} transition={{ duration: 0.42, times: [0, 0.42, 0.72, 1], ease: 'easeOut' }}>
-                    <Heart size={18} className={liked ? 'fill-current' : ''} />
+                    <Heart size={20} className={liked ? 'fill-current' : ''} />
                   </motion.span>
                   <motion.span key={likeCount} initial={{ y: 3, opacity: 0.55 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.16 }} className="text-xs tabular-nums">{formatCount(likeCount)}</motion.span>
                 </motion.button>
-                <button type="button" onClick={openComments} className={toolClass()} aria-label="Go to comments">
-                  <MessageCircle size={18} />
-                  <span className="text-xs tabular-nums">{formatCount(commentCount)}</span>
-                </button>
-                <button type="button" onClick={() => setShareOpen(true)} className={toolClass()} aria-label="Share post">
-                  <Share2 size={18} />
-                  <span className="text-xs tabular-nums">{formatCount(shareCount)}</span>
-                </button>
                 <button
                   type="button"
                   onClick={() => void toggleSave()}
@@ -346,8 +389,13 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
                   aria-label={savedState ? 'Remove from saved' : 'Save post'}
                   aria-pressed={savedState}
                 >
-                  <BookmarkIcon size={18} saved={savedState} />
+                  <BookmarkIcon size={20} saved={savedState} />
+                  {!!post.savesCount && <span className="text-xs tabular-nums">{formatCount(post.savesCount)}</span>}
                   <span className="sr-only">{savedState ? 'Saved' : 'Save'}</span>
+                </button>
+                <button type="button" onClick={() => setShareOpen(true)} className={toolClass()} aria-label="Share post">
+                  <Share2 size={20} />
+                  <span className="text-xs tabular-nums">{formatCount(shareCount)}</span>
                 </button>
               </footer>
 

@@ -139,7 +139,7 @@ export class PostService {
         reposts: userId ? { where: { userId }, select: { id: true } } : false,
         likes: userId ? { where: { userId }, select: { id: true } } : false,
         saves: userId ? { where: { userId }, select: { id: true } } : false,
-        _count: { select: { likes: true, comments: true, saves: true } },
+        _count: { select: { likes: true, comments: true, saves: true, reposts: true } },
       },
     });
 
@@ -163,7 +163,7 @@ export class PostService {
       mediaUrl,
       attachments: attachments.length > 0 ? attachments : mediaUrl ? [{ url: mediaUrl }] : [],
       isReposted: Boolean(post.reposts?.length),
-      reposts: undefined,
+      reposts: post._count.reposts,
       isLiked: userId ? (post as any).likes?.length > 0 : false,
       isSaved: userId ? (post as any).saves?.length > 0 : false,
       likes: undefined,
