@@ -91,6 +91,7 @@ model User {
   postLikes         PostLike[]
   postComments      PostComment[]
   postCommentLikes  PostCommentLike[]
+  replyActions      ReplyAction[]
   postSaves         PostSave[]
   videos            Video[]                  @relation("CreatorVideos")
   reelShares        ReelShare[]
@@ -881,6 +882,7 @@ model PostComment {
   parent    PostComment?      @relation("PostCommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
   replies   PostComment[]     @relation("PostCommentReplies")
   likes     PostCommentLike[]
+  actions   ReplyAction[]
   createdAt DateTime          @default(now())
   updatedAt DateTime          @updatedAt
 
@@ -888,6 +890,20 @@ model PostComment {
   @@index([userId, createdAt])
   @@index([parentId, createdAt])
   @@index([moderationRemovedAt])
+}
+
+model ReplyAction {
+  id        String      @id @default(cuid())
+  userId    String
+  commentId String
+  kind      String
+  createdAt DateTime    @default(now())
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comment   PostComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, commentId, kind])
+  @@index([commentId, kind])
+  @@index([userId, kind, createdAt, id])
 }
 
 model PostCommentLike {
