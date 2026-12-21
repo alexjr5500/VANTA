@@ -11,6 +11,7 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { FundingKind, FundingSpend, planFundedGift } from '../../services/funding-allocation.model';
 import { FundingRoot, RootedFundingLot, TransferFundingAllocation, planRootedTransfer } from '../../services/funding-provenance.model';
+import type { GiftFundingInput } from '../../services/funding-gift-transaction.port';
 
 type Tx = Prisma.TransactionClient;
 type RootRow = { id: string; kind: FundingKind; disputed: boolean };
@@ -71,10 +72,13 @@ export class FundingLedgerPrototype {
       await this.db.$executeRawUnsafe('DROP SCHEMA IF EXISTS "' + this.schema + '" CASCADE');
     } finally { await this.db.$disconnect(); }
   }
+  private async lock(tx: Tx) {
+    const rows = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM ${this.table('mutex')} WHERE id = 1 FOR UPDATE`;
+    if (rows.length !== 1) throw new Error('Missing funding mutex');
+  }
   private async locked<T>(fn: (tx: Tx) => Promise<T>) {
     return this.db.$transaction(async tx => {
-      const rows = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM ${this.table('mutex')} WHERE id = 1 FOR UPDATE`;
-      if (rows.length !== 1) throw new Error('Missing funding mutex');
+      await this.lock(tx);
       return fn(tx);
     }, { timeout: 20000, maxWait: 10000 });
   }
@@ -119,21 +123,22 @@ export class FundingLedgerPrototype {
       await this.insertLot(tx, lot);
     });
   }
-  private async event<T>(id: string, intent: unknown, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  private async eventInTransaction<T>(tx: Tx, id: string, intent: unknown, fn: (tx: Tx) => Promise<T>): Promise<T> {
     validId(id);
     const fingerprint = JSON.stringify(intent);
-    return this.locked(async tx => {
-      const existing = await tx.$queryRaw<{ fingerprint: string; result: string | null }[]>
-        `SELECT fingerprint,result FROM ${this.table('event')} WHERE id=${id}`;
-      if (existing.length) {
-        if (existing[0].fingerprint !== fingerprint || existing[0].result === null) throw new Error('Event key conflicts with prior intent');
-        return JSON.parse(existing[0].result) as T;
-      }
-      await tx.$executeRaw`INSERT INTO ${this.table('event')}(id,fingerprint) VALUES (${id},${fingerprint})`;
-      const result = await fn(tx);
-      await tx.$executeRaw`UPDATE ${this.table('event')} SET result=${JSON.stringify(result)} WHERE id=${id}`;
-      return result;
-    });
+    const existing = await tx.$queryRaw<{ fingerprint: string; result: string | null }[]>
+      `SELECT fingerprint,result FROM ${this.table('event')} WHERE id=${id}`;
+    if (existing.length) {
+      if (existing[0].fingerprint !== fingerprint || existing[0].result === null) throw new Error('Event key conflicts with prior intent');
+      return JSON.parse(existing[0].result) as T;
+    }
+    await tx.$executeRaw`INSERT INTO ${this.table('event')}(id,fingerprint) VALUES (${id},${fingerprint})`;
+    const result = await fn(tx);
+    await tx.$executeRaw`UPDATE ${this.table('event')} SET result=${JSON.stringify(result)} WHERE id=${id}`;
+    return result;
+  }
+  private async event<T>(id: string, intent: unknown, fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.locked(tx => this.eventInTransaction(tx, id, intent, fn));
   }
   async transfer(eventId: string, sender: string, receiver: string, coins: number, allocations: readonly TransferFundingAllocation[]): Promise<Outcome> {
     // Explicit allocations are trusted synthetic inputs, not a production API.
@@ -153,43 +158,63 @@ export class FundingLedgerPrototype {
       return { receivedCoins: plan.receivedCoins, earningsCents: 0, retiredBackingCents: plan.retiredFeeBackingCents };
     });
   }
-  async gift(eventId: string, sender: string, receiver: string, coins: number, allocations: readonly FundingSpend[]): Promise<Outcome> {
+  private async recordGift(tx: Tx, eventId: string, sender: string, receiver: string, coins: number, allocations: readonly FundingSpend[]): Promise<Outcome> {
     validId(sender); validId(receiver);
     if (sender === receiver) throw new Error('Self gift');
-    return this.event(eventId, ['gift', sender, receiver, coins, allocations], async tx => {
-      const roots = new Map((await this.roots(tx)).map(r => [r.id, r]));
-      const lots = await this.lots(tx, sender);
-      const plan = planFundedGift(lots.map(l => ({
-        id: l.id, coins: l.coins, backingCents: l.backingCents,
-        kind: roots.get(l.rootId)!.kind, disputed: roots.get(l.rootId)!.disputed,
-      })), allocations, coins);
-      const parents = new Set(plan.allocations.map(a => lots.find(l => l.id === a.lotId)!.rootId));
-      const childId = plan.recycledGiftCoins > 0 ? 'gift-lot:' + eventId : null;
-      if (childId) {
-        const rootId = 'gift-root:' + eventId;
-        await tx.$executeRaw`INSERT INTO ${this.table('root')}(id,kind,issued_coins,initial_backing)
-          VALUES (${rootId},'RECYCLED_GIFT',${BigInt(plan.recycledGiftCoins)},0)`;
-        for (const parent of parents) await tx.$executeRaw`INSERT INTO ${this.table('root_parent')}(child,parent) VALUES (${rootId},${parent})`;
-        await this.insertLot(tx, { id: childId, rootId, ownerId: receiver, coins: plan.recycledGiftCoins, backingCents: 0 });
+    const roots = new Map((await this.roots(tx)).map(r => [r.id, r]));
+    const lots = await this.lots(tx, sender);
+    const plan = planFundedGift(lots.map(l => ({
+      id: l.id, coins: l.coins, backingCents: l.backingCents,
+      kind: roots.get(l.rootId)!.kind, disputed: roots.get(l.rootId)!.disputed,
+    })), allocations, coins);
+    const parents = new Set(plan.allocations.map(a => lots.find(l => l.id === a.lotId)!.rootId));
+    const childId = plan.recycledGiftCoins > 0 ? 'gift-lot:' + eventId : null;
+    if (childId) {
+      const rootId = 'gift-root:' + eventId;
+      await tx.$executeRaw`INSERT INTO ${this.table('root')}(id,kind,issued_coins,initial_backing)
+        VALUES (${rootId},'RECYCLED_GIFT',${BigInt(plan.recycledGiftCoins)},0)`;
+      for (const parent of parents) await tx.$executeRaw`INSERT INTO ${this.table('root_parent')}(child,parent) VALUES (${rootId},${parent})`;
+      await this.insertLot(tx, { id: childId, rootId, ownerId: receiver, coins: plan.recycledGiftCoins, backingCents: 0 });
+    }
+    for (const a of plan.allocations) {
+      const source = lots.find(l => l.id === a.lotId)!;
+      await this.debit(tx, source, plan.remainingLots.find(l => l.id === a.lotId));
+      // All gift-consumed backing leaves spendable lots; a separate earning
+      // record represents only the approved cash conversion, not another lot.
+      await tx.$executeRaw`INSERT INTO ${this.table('movement')}(event_id,source_lot,root_id,recipient_lot,spent_coins,consumed_backing,retired_backing)
+        VALUES (${eventId},${source.id},${source.rootId},${childId},${BigInt(a.coins)},${BigInt(a.consumedBackingCents)},${BigInt(a.consumedBackingCents)})`;
+    }
+    if (plan.creatorEarningsCents > 0) {
+      await tx.$executeRaw`INSERT INTO ${this.table('earning')}(event_id,owner_id,cents) VALUES (${eventId},${receiver},${BigInt(plan.creatorEarningsCents)})`;
+      for (const root of parents) {
+        // Conservatively hold the whole earning if any contributing root
+        // becomes disputed. No partial release or automatic cash clawback.
+        await tx.$executeRaw`INSERT INTO ${this.table('earning_root')}(event_id,root_id) VALUES (${eventId},${root})`;
       }
-      for (const a of plan.allocations) {
-        const source = lots.find(l => l.id === a.lotId)!;
-        await this.debit(tx, source, plan.remainingLots.find(l => l.id === a.lotId));
-        // All gift-consumed backing leaves spendable lots; a separate earning
-        // record represents only the approved cash conversion, not another lot.
-        await tx.$executeRaw`INSERT INTO ${this.table('movement')}(event_id,source_lot,root_id,recipient_lot,spent_coins,consumed_backing,retired_backing)
-          VALUES (${eventId},${source.id},${source.rootId},${childId},${BigInt(a.coins)},${BigInt(a.consumedBackingCents)},${BigInt(a.consumedBackingCents)})`;
-      }
-      if (plan.creatorEarningsCents > 0) {
-        await tx.$executeRaw`INSERT INTO ${this.table('earning')}(event_id,owner_id,cents) VALUES (${eventId},${receiver},${BigInt(plan.creatorEarningsCents)})`;
-        for (const root of parents) {
-          // Conservatively hold the whole earning if any contributing root
-          // becomes disputed. No partial release or automatic cash clawback.
-          await tx.$executeRaw`INSERT INTO ${this.table('earning_root')}(event_id,root_id) VALUES (${eventId},${root})`;
-        }
-      }
-      return { receivedCoins: plan.recycledGiftCoins, earningsCents: plan.creatorEarningsCents, retiredBackingCents: plan.consumedBackingCents };
-    });
+    }
+    return { receivedCoins: plan.recycledGiftCoins, earningsCents: plan.creatorEarningsCents, retiredBackingCents: plan.consumedBackingCents };
+  }
+  async gift(eventId: string, sender: string, receiver: string, coins: number, allocations: readonly FundingSpend[]): Promise<Outcome> {
+    return this.event(eventId, ['gift', sender, receiver, coins, allocations],
+      tx => this.recordGift(tx, eventId, sender, receiver, coins, allocations));
+  }
+
+  /** Same transaction as the real GiftService, never opens a second one.
+   * This accepts synthetic, server-owned explicit allocations ONLY.
+   */
+  async applyGiftWithinWalletTransaction(tx: Tx, input: GiftFundingInput, allocations: readonly FundingSpend[]): Promise<Outcome> {
+    await this.lock(tx);
+    const [senderLots, receiverLots] = await Promise.all([
+      this.lots(tx, input.senderId), this.lots(tx, input.receiverId),
+    ]);
+    const coinTotal = (lots: RootedFundingLot[]) => lots.reduce((sum, lot) => sum + BigInt(lot.coins), BigInt(0));
+    if (!Number.isSafeInteger(input.senderBalanceBefore) || !Number.isSafeInteger(input.receiverBalanceBefore) ||
+        coinTotal(senderLots) !== BigInt(input.senderBalanceBefore) || coinTotal(receiverLots) !== BigInt(input.receiverBalanceBefore)) {
+      throw new Error('Wallet funding inventory does not match recorded coins');
+    }
+    const eventId = 'wallet-gift:' + input.giftTransactionId;
+    return this.eventInTransaction(tx, eventId, ['wallet-gift', input, allocations],
+      current => this.recordGift(current, eventId, input.senderId, input.receiverId, input.costCoins, allocations));
   }
   async dispute(eventId: string, rootId: string) {
     return this.event(eventId, ['dispute', rootId], async tx => {
