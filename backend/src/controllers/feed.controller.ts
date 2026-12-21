@@ -433,7 +433,7 @@ export const getReposters = async (req: AuthRequest, res: Response): Promise<voi
         where, orderBy: [{ createdAt: req.query.order === "oldest" ? "asc" : "desc" }, { id: "asc" }],
         take: limit + 1, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
         select: { id: true, user: { select: {
-          id: true, username: true, avatar: true, fullName: true,
+          id: true, username: true, avatar: true, fullName: true, bio: true,
           followers: { where: { followerId: userId }, select: { followerId: true } },
         } } },
       }),
