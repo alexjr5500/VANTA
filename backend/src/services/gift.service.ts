@@ -4,6 +4,7 @@ import { walletService } from './wallet.service';
 import { notificationService } from './notification.service';
 import { emitSocialEvent, emitSocialEventToRoom, emitSocialEventToUser } from './social-events.service';
 import type { GiftTransaction, Wallet } from '@prisma/client';
+import { assertDisposableGiftFundingIntegration, type GiftFundingTransactionPort } from './funding-gift-transaction.port';
 import { calculateCreatorEarningsCents, calculateGiftRecipientCoins, creatorEarningsCentsToUsd } from '../config/wallet.config';
 
 export type GiftCatalogInput = {
@@ -130,6 +131,11 @@ function buildGiftRealtimeEvent(
 }
 
 export class GiftService {
+  // Production continues to instantiate GiftService without a funding port.
+  constructor(private readonly fundingPort?: GiftFundingTransactionPort) {
+    if (fundingPort) assertDisposableGiftFundingIntegration();
+  }
+
   // Catalog provisioning is migration-owned. Reading gifts must never reactivate or reseed them.
 
   private announceCatalogChange(action: 'created' | 'updated' | 'deleted', giftId: string) {
@@ -319,8 +325,7 @@ export class GiftService {
     const platformCoins = totalCost - recipientCoins;
     // Cash earnings use the explicit 2-cent-per-3-eligible-coins rule. This is
     // independent of the spendable-coin share and must not apply the 70% split again.
-    const creatorEarningsCents = calculateCreatorEarningsCents(totalCost);
-    const creatorEarningsUsd = creatorEarningsCentsToUsd(creatorEarningsCents);
+    const maximumEarningsCents = calculateCreatorEarningsCents(totalCost);
 
     // Execute gift atomically
     let result: { transaction: GiftTransaction; updatedSender: Wallet; updatedReceiver: Wallet };
@@ -332,6 +337,42 @@ export class GiftService {
         if (currentSender.isFrozen || currentSender.coinBalance - currentSender.lockedCoins < totalCost) {
           throw new Error('Insufficient available coins');
         }
+        // The existing production path stays unchanged. The injected test
+        // port writes funding movements using this very Prisma transaction.
+        // Allocate the real GiftTransaction ID before funding so its ledger
+        // event cannot become detached from the gift or wallet movements.
+        const giftData = {
+          requestId: options.requestId,
+          senderId,
+          receiverId,
+          giftId,
+          streamId,
+          videoId: options.videoId,
+          amount: totalCost,
+          quantity,
+          message,
+          isAnon: Boolean(options.isAnon),
+        };
+        let fundedTransaction: GiftTransaction | undefined;
+        let creatorEarningsCents = maximumEarningsCents;
+        if (this.fundingPort) {
+          assertDisposableGiftFundingIntegration();
+          const currentReceiver = await tx.wallet.findUniqueOrThrow({ where: { userId: receiverId } });
+          if (currentReceiver.isFrozen) throw new Error("Recipient's wallet is frozen.");
+          fundedTransaction = await tx.giftTransaction.create({ data: giftData });
+          const planned = await this.fundingPort.apply(tx, {
+            giftTransactionId: fundedTransaction.id,
+            senderId, receiverId, costCoins: totalCost,
+            senderBalanceBefore: currentSender.coinBalance,
+            receiverBalanceBefore: currentReceiver.coinBalance,
+          });
+          if (planned.receivedCoins !== recipientCoins || !Number.isSafeInteger(planned.earningsCents) ||
+              planned.earningsCents < 0 || planned.earningsCents > maximumEarningsCents) {
+            throw new Error('Invalid funded gift decision');
+          }
+          creatorEarningsCents = planned.earningsCents;
+        }
+        const creatorEarningsUsd = creatorEarningsCentsToUsd(creatorEarningsCents);
         const deduction = await tx.wallet.updateMany({
           where: {
             id: currentSender.id,
@@ -362,21 +403,8 @@ export class GiftService {
         },
       });
 
-      // Record gift transaction
-      const transaction = await tx.giftTransaction.create({
-        data: {
-          requestId: options.requestId,
-          senderId,
-          receiverId,
-          giftId,
-          streamId,
-          videoId: options.videoId,
-          amount: totalCost,
-          quantity,
-          message,
-          isAnon: Boolean(options.isAnon),
-        },
-      });
+      // Record the normal gift transaction; funded testing already created it.
+      const transaction = fundedTransaction ?? await tx.giftTransaction.create({ data: giftData });
 
       if (streamId) {
         await tx.liveGiftEvent.create({
