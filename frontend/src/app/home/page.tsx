@@ -36,6 +36,9 @@ import VerificationBadge from '@/components/ui/VerificationBadge';
 import GlobalSearch from '@/components/search/GlobalSearch';
 import PostMedia from '@/components/social/PostMedia';
 import FeedPostCard from '@/components/social/FeedPostCard';
+import { FeedHome, useFeedHomes } from '@/components/homes/FeedHomes';
+import { listingSlots } from '@/lib/homeFeedListings';
+import { insertHomeSuggestions, peoplePosition } from '@/lib/homePeoplePlacement';
 import PeopleSuggestions from '@/components/social/PeopleSuggestions';
 import CommentPanel from '@/components/social/CommentPanel';
 import FeedPostMoreSheet from '@/components/social/FeedPostMoreSheet';
@@ -500,6 +503,35 @@ export default function HomePage() {
   const quote = (target: Item) => {
     if (blockSuspendedAction()) return; setRepostFor(undefined); openQuotePost({ kind: isVideoItem(target) ? 'reel' : 'post', id: cleanId(target), url: `${location.origin}${detailPathFor(target)}`, path: detailPathFor(target) }); };
   const visible = useMemo(() => { const base = items.filter(item => item.type !== 'suggested_creator'); if (tab === 'latest') return [...base].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()); return base; }, [items, tab]);
+  const discovery = sectionReady && tab !== 'following' && user?.status !== 'SUSPENDED';
+  const seed = feedSeedRef.current;
+  const homes = useFeedHomes(discovery ? user?.id : undefined, token || undefined, seed);
+  const suggestions = discovery && token && user?.id ? (
+    <PeopleSuggestions
+      key={`people-suggestions:${user.id}`}
+      viewerId={user.id}
+      token={token}
+      refreshKey={storyRefreshKey}
+      onFollowed={id => setItems(previous => previous.map(entry =>
+        getAuthor(entry).id === id ? { ...entry, following: true, isFollowing: true } : entry
+      ))}
+    />
+  ) : null;
+  const feedCards = insertHomeSuggestions(
+    visible.map(item => <div key={item.id} data-vanta-home-feed-card="" className="vanta-content-reveal flow-root"><div data-vanta-home-feed-paint="" className="[content-visibility:auto] [contain-intrinsic-size:auto_400px]"><FeedPostCard item={item} currentUserId={user?.id} onLike={() => optimistic(item, 'like')} onSave={() => optimistic(item, 'save')} onComment={item => { if (isVideoItem(item)) { if (token) setReelCommentsFor(item); else router.push('/login'); } else router.push(`/post/${encodeURIComponent(cleanId(item))}/reply`); }} onShare={target => { if (!blockSuspendedAction()) setRepostFor(target); }} onGift={openGift} onFollow={follow} onMore={target => { shareHandledRef.current = false; setMoreFor(target); }} compactCaption feedCompactMedia hideFollowButton/></div></div>),
+    suggestions,
+    seed,
+    hasMore,
+  );
+  const peopleAfter = hasMore ? peoplePosition(seed) : Math.min(visible.length, peoplePosition(seed));
+  const slots = listingSlots(visible.length, peopleAfter, seed, hasMore);
+  // Insert backwards to retain original feed indices. The people component can
+  // render null, but still occupies a React array position when mounted.
+  for (let i = Math.min(slots.length, homes.length) - 1; i >= 0; i--) {
+    const after = slots[i];
+    const index = after + (suggestions && after > peopleAfter ? 1 : 0);
+    feedCards.splice(index, 0, <FeedHome key={`home:${homes[i].id}`} listing={homes[i]}/>);
+  }
 
 
   return <div data-vanta-page="home" data-vanta-home-christmas={showChristmas ? 'on' : undefined} className="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-[var(--background)] text-white">
@@ -522,8 +554,7 @@ export default function HomePage() {
         {user?.status === 'SUSPENDED' && <SuspensionFeedNotice />}
         <button type="button" onClick={openPostModal} className="mb-4 hidden w-full items-center gap-3 rounded-lg border border-white/[.08] bg-[#0d0d0f] px-4 py-3 text-left text-sm text-[#666] transition hover:border-white/[.14] hover:bg-[#151517] hover:text-[#b8b8b8] "><Avatar src={user?.avatar || user?.avatarUrl || (user?.profile as any)?.avatar || (user?.profile as any)?.avatarUrl} alt={user?.username || 'You'} size="md"/><span className="flex-1">Share something with VANTA...</span><span className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[.08] text-[#b8b8b8]"><ImageIcon size={17}/></span></button>
         {!online && <div className="mb-4 flex items-center gap-2 rounded-lg border border-white/[.08] bg-[var(--surface)] px-3 py-2.5 text-xs text-[#b8b8b8]"><WifiOff size={14}/>You are offline. Some actions are unavailable.</div>}
-        {sectionReady && token && user?.id && tab !== 'following' && <PeopleSuggestions key={user.id} viewerId={user.id} token={token} refreshKey={storyRefreshKey} onFollowed={id => setItems(previous => previous.map(entry => getAuthor(entry).id === id ? { ...entry, following: true, isFollowing: true } : entry))} />}
-        {loading && !items.length ? <FeedSkeleton/> : error && !items.length ? <ErrorState retry={() => fetchFeed(true)}/> : !visible.length ? <EmptyFeed discover={() => router.push('/discover')}/> : <div className="space-y-2">{visible.map(item => <div key={item.id} data-vanta-home-feed-card="" className="vanta-content-reveal flow-root"><div data-vanta-home-feed-paint="" className="[content-visibility:auto] [contain-intrinsic-size:auto_400px]"><FeedPostCard item={item} currentUserId={user?.id} onLike={() => optimistic(item, 'like')} onSave={() => optimistic(item, 'save')} onComment={item => { if (isVideoItem(item)) { if (token) setReelCommentsFor(item); else router.push('/login'); } else router.push(`/post/${encodeURIComponent(cleanId(item))}/reply`); }} onShare={target => { if (!blockSuspendedAction()) setRepostFor(target); }} onGift={openGift} onFollow={follow} onMore={target => { shareHandledRef.current = false; setMoreFor(target); }} compactCaption feedCompactMedia hideFollowButton/></div></div>)}<div ref={sentinel} className="flex justify-center py-6">{loadingMore && <Loader2 className="animate-spin text-[#666]"/>}{loadMoreError && <button type="button" onClick={() => void fetchFeed(false, cursor)} className="rounded-lg px-4 py-2 text-xs text-theme-accent-base hover:bg-white/[.05]">Couldn&apos;t load more posts. Retry</button>}{!hasMore && <span className="text-xs text-[#666]">You&apos;re all caught up.</span>}</div></div>}
+        {loading && !items.length ? <FeedSkeleton/> : error && !items.length ? <ErrorState retry={() => fetchFeed(true)}/> : !visible.length ? <EmptyFeed discover={() => router.push('/discover')}/> : <div className="space-y-2">{feedCards}<div ref={sentinel} className="flex justify-center py-6">{loadingMore && <Loader2 className="animate-spin text-[#666]"/>}{loadMoreError && <button type="button" onClick={() => void fetchFeed(false, cursor)} className="rounded-lg px-4 py-2 text-xs text-theme-accent-base hover:bg-white/[.05]">Couldn&apos;t load more posts. Retry</button>}{!hasMore && <span className="text-xs text-[#666]">You&apos;re all caught up.</span>}</div></div>}
       </main>
       </div>
     </PullToRefresh>
