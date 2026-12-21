@@ -886,7 +886,7 @@ export class FeedService {
         user: { select: COMMENT_USER },
         likes: { where: { userId }, select: { id: true } },
         replies: {
-          where: { moderationRemovedAt: null },
+          where: { moderationRemovedAt: null, userId: { notIn: excludedUsers } },
           orderBy: { createdAt: "asc" },
           take: 3,
           include: {
