@@ -1,172 +1,128 @@
-"use client";
+'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { DollarSign, Gift, Coins, Wallet, Crown, BadgeCheck, AlertCircle, RefreshCw, ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { apiGet } from '@/lib/apiClient';
-import { getVerificationStatus, type VerificationStatus } from '@/lib/verificationApi';
-import { getBalance } from '@/lib/walletApi';
+import { getVerificationStatus } from '@/lib/verificationApi';
+import { admissionStatus } from '@/lib/monetizationAdmission';
+import { creatorAdmissionSummary, creatorMonetizationMetrics, displayMonetizationValue } from '@/lib/creatorMonetization';
 
-// ============================================================================
-// CREATOR MONETIZATION — real VANTA economy surface. All values come from the
-// existing wallet, verification and gift systems; nothing is fabricated.
-// ============================================================================
-
-interface CreatorStats {
-  totalFollowers: number;
-  giftsReceived: number;
-  coins: number;
-  earnings: number;
-  earningsBalance: number;
-}
-
-const fmtCurrency = (n: number) => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+type Snapshot = {
+  token: string;
+  revision: number;
+  wallet: unknown;
+  creator: unknown;
+  capabilities: unknown;
+  verification: Awaited<ReturnType<typeof getVerificationStatus>> | null;
+};
 
 export default function MonetizationPage() {
-  const { token } = useAuth();
-  const [stats, setStats] = useState<CreatorStats | null>(null);
-  const [verification, setVerification] = useState<VerificationStatus | null>(null);
-  const [wallet, setWallet] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { token, isLoading } = useAuth();
+  const [revision, setRevision] = useState(0);
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
 
-  const fetchData = useCallback(async () => {
-    if (!token) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const [statsRes, verifyRes, walletRes] = await Promise.all([
-        apiGet<{ stats: CreatorStats }>('/api/creator/stats', token, { skipCache: true }),
-        getVerificationStatus(token).catch(() => null),
-        getBalance().catch(() => null),
-      ]);
-      setStats(statsRes?.stats ?? null);
-      setVerification(verifyRes);
-      setWallet(walletRes);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load monetization.');
-    } finally {
-      setLoading(false);
-    }
-  }, [token]);
+  useEffect(() => {
+    if (!token || isLoading) return;
+    let active = true;
+    void Promise.allSettled([
+      apiGet<unknown>('/api/wallets/balance', token, { skipCache: true }),
+      apiGet<unknown>('/api/creator/stats', token, { skipCache: true }),
+      apiGet<unknown>('/api/wallets/shop-capabilities', token, { skipCache: true }),
+      getVerificationStatus(token),
+    ] as const).then(([wallet, creator, capabilities, verification]) => {
+      if (!active) return;
+      setSnapshot({
+        token, revision,
+        wallet: wallet.status === 'fulfilled' ? wallet.value : null,
+        creator: creator.status === 'fulfilled' ? creator.value : null,
+        capabilities: capabilities.status === 'fulfilled' ? capabilities.value : null,
+        verification: verification.status === 'fulfilled' ? verification.value : null,
+      });
+    });
+    return () => { active = false; };
+  }, [token, revision, isLoading]);
 
-  useEffect(() => { void fetchData(); }, [fetchData]);
+  // Do not display a previous session's financial data, including during refresh.
+  const current = snapshot && snapshot.token === token && snapshot.revision === revision ? snapshot : null;
+  const loading = isLoading || Boolean(token && !current);
+  const metrics = creatorMonetizationMetrics(current?.wallet, current?.creator);
+  const admission = loading ? 'checking' : admissionStatus(current?.capabilities);
+  const availability = creatorAdmissionSummary(admission, metrics.frozen);
+  const verification = current?.verification;
+  const membership = verification?.hasGoldBadge === true ? 'Gold verified'
+    : verification?.hasBlueBadge === true ? 'Blue verified'
+    : verification?.hasGoldBadge === false && verification?.hasBlueBadge === false ? 'Not verified' : 'Unavailable';
 
-  if (loading) {
-    return (
-      <div className="w-full space-y-3">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {[1, 2, 3].map((i) => <div key={i} className="skeleton h-32 rounded-2xl" />)}
-        </div>
-        <div className="skeleton h-64 rounded-2xl" />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="flex w-full flex-col items-center py-14 text-center">
-        <div className="mb-4 grid h-14 w-14 place-items-center rounded-2xl border border-red-500/20 bg-red-500/10">
-          <AlertCircle size={22} className="text-red-400" />
-        </div>
-        <h2 className="text-base font-semibold text-white/80">Couldn&apos;t load monetization</h2>
-        <p className="mt-1 mb-5 max-w-sm text-sm text-console-text-2">{error}</p>
-        <button onClick={() => void fetchData()} className="vc-button"><RefreshCw size={14} className="mr-1.5 inline" /> Try again</button>
-      </div>
-    );
-  }
+  if (!token && !isLoading) return <p className="text-sm text-console-text-3">Sign in to view your monetization information.</p>;
 
   const channels = [
-    {
-      icon: Gift,
-      label: 'Gifts',
-      desc: 'Followers send gifts that appear on your content and live streams.',
-      value: stats ? `${Number(stats.giftsReceived).toLocaleString()} gift units received` : 'Unavailable',
-      tile: 'bg-theme-accent-base/15 text-theme-accent-light',
-      href: '/gift-store',
-      cta: 'Browse gift store',
-    },
-    {
-      icon: Coins,
-      label: 'VANTA Coins',
-      desc: 'The platform currency behind gifts, rewards and transfers.',
-      value: `${Number(stats?.coins || 0).toLocaleString()} coins`,
-      tile: 'bg-theme-accent-base/15 text-theme-accent-classic',
-      href: '/balance',
-      cta: 'View balance',
-    },
-    {
-      icon: DollarSign,
-      label: 'Earnings',
-      desc: 'Your creator earnings accumulate in your wallet balance.',
-      value: fmtCurrency(stats?.earnings ?? 0),
-      tile: 'bg-emerald-500/15 text-emerald-400',
-      href: '/balance',
-      cta: 'Manage earnings',
-    },
+    { name: 'Gifts', detail: 'Gift activity from posts, Reels and live streams. New gifts depend on the existing wallet and admission checks.', href: '/gift-store', action: 'Gift catalog' },
+    { name: 'Creator earnings', detail: 'Review credited earnings, transaction history and received gifts. Payouts are managed in Balance.', href: '/creator/earnings', action: 'View earnings' },
+    { name: 'VANTA Coins', detail: 'Review coin balances, purchases, transfers and transaction recovery.', href: '/balance', action: 'Open balance' },
+    { name: 'Follower rewards', detail: 'Manage funded follower campaigns and existing claims. Rewards spend coins rather than create cash income.', href: '/creator/rewards', action: 'Manage rewards' },
+    { name: 'Verification plans', detail: 'Manage your own VANTA membership. This is separate from subscriptions sold to your audience.', href: '/creator/subscriptions', action: 'View membership' },
+    { name: 'Amplifier', detail: 'Share published content and review organic reach. Paid promotion is not offered on this page.', href: '/creator/amplifier', action: 'Open Amplifier' },
   ];
 
-  const isGold = Boolean(verification?.hasGoldBadge);
-  const isBlue = Boolean(verification?.hasBlueBadge);
-return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="vc-page w-full pb-8">
-      {/* Status banner */}
-      <section className={`vc-panel p-5 ${isGold ? 'border-console-gold' : ''}`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className={`grid h-11 w-11 place-items-center rounded-2xl ${isGold ? 'bg-[var(--active-soft)] text-[var(--active)]' : 'bg-white/[0.05] text-console-text-2'}`}>
-              <Crown size={20} />
-            </span>
-            <div>
-              <p className="text-sm font-bold text-white">{isGold ? 'Gold creator' : isBlue ? 'Verified creator' : 'Creator'}</p>
-              <p className="text-xs text-white/45">{isGold ? 'All monetization tools are available to you.' : 'Upgrade to Gold to unlock the full creator toolkit.'}</p>
-            </div>
+  const money = (value: number | null) => loading ? '—' : displayMonetizationValue(value, 'usd');
+  const count = (value: number | null) => loading ? '—' : displayMonetizationValue(value, 'count');
+
+  return (
+    <div className="vc-page w-full min-w-0 pb-10" aria-busy={loading}>
+      <section className="vc-panel p-5" aria-label="Monetization availability">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div role="status">
+            <h2 className="text-base font-semibold text-console-text">{availability.title}</h2>
+            <p className="mt-1 max-w-xl text-sm leading-6 text-console-text-3">{availability.detail}</p>
           </div>
-          <Link href="/creator/verification" className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--active-border)] bg-[var(--active-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--active-bright)]">
-            <BadgeCheck size={14} /> {isGold ? 'Verification' : 'Upgrade'} <ArrowUpRight size={13} />
-          </Link>
+          <button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)} className="vc-button inline-flex min-h-10 items-center gap-2 disabled:opacity-50">
+            <RefreshCw size={14} aria-hidden /> Refresh
+          </button>
         </div>
       </section>
 
-      {/* Wallet balance strip */}
-      <section className="vc-panel p-5">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+      <section className="vc-panel p-5" aria-label="Wallet and earnings summary">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-console-text-2"><Wallet size={12} /> Wallet</p>
-            <p className="mt-1 text-3xl font-bold tracking-tight text-white">{fmtCurrency(stats?.earningsBalance ?? wallet?.earningsBalance ?? 0)}</p>
-            <p className="mt-1 text-xs text-console-text-2">Available earnings balance</p>
+            <p className="text-sm font-medium text-console-text-3">Recorded earnings balance</p>
+            <p className="mt-2 text-3xl font-semibold tabular-nums text-console-text">{money(metrics.recordedEarnings)}</p>
+            <p className="mt-2 max-w-md text-xs leading-5 text-console-text-3">This ledger balance is not a guarantee that a payout is eligible or available.</p>
           </div>
-          <Link href="/balance" className="vc-button inline-flex items-center gap-2">
-            Open balance <ArrowUpRight size={13} />
-          </Link>
+          <Link href="/balance" className="vc-button inline-flex min-h-10 items-center gap-2">Balance &amp; withdrawals <ArrowUpRight size={14} aria-hidden /></Link>
         </div>
+        <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
+          {[
+            ['Lifetime earnings', money(metrics.lifetimeEarnings)],
+            ['Total coins', count(metrics.totalCoins)],
+            ['Spendable coins', count(metrics.availableCoins)],
+            ['Gift units received', count(metrics.giftsReceived)],
+          ].map(([label, value]) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-xs text-console-text-3">{label}</dt>
+              <dd className="mt-1 break-words text-lg font-semibold tabular-nums text-console-text">{value}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
-      {/* Channels */}
-      <section>
-        <h3 className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-console-text-3">How you earn on VANTA</h3>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          {channels.map((c) => {
-            const Icon = c.icon;
-            return (
-              <div key={c.label} className="flex flex-col border-t border-console-border py-4">
-                <span className={`mb-3 grid h-10 w-10 place-items-center rounded-xl ${c.tile}`}><Icon size={17} /></span>
-                <p className="text-sm font-bold text-white">{c.label}</p>
-                <p className="mt-1 flex-1 text-[11px] leading-relaxed text-console-text-2">{c.desc}</p>
-                <p className="mt-3 text-lg font-semibold text-white">{c.value}</p>
-                <Link href={c.href} className="mt-3 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--active-bright)]">
-                  {c.cta} <ArrowUpRight size={11} />
-                </Link>
-              </div>
-            );
-          })}
+      <section aria-labelledby="tools-heading">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="tools-heading" className="text-base font-semibold text-console-text">Monetization tools</h2>
+          <Link href="/creator/verification" className="text-xs font-medium text-console-gold">Verification: {loading ? 'Checking' : membership}</Link>
+        </div>
+        <div className="mt-3 grid grid-cols-1 gap-x-7 gap-y-5 sm:grid-cols-2">
+          {channels.map(channel => (
+            <div key={channel.name} className="vc-panel flex min-w-0 flex-col p-4">
+              <h3 className="text-sm font-semibold text-console-text">{channel.name}</h3>
+              <p className="mt-1 flex-1 text-xs leading-5 text-console-text-3">{channel.detail}</p>
+              <Link href={channel.href} className="mt-3 inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-console-gold">{channel.action} <ArrowUpRight size={13} aria-hidden /></Link>
+            </div>
+          ))}
         </div>
       </section>
-    </motion.div>
+      <p className="text-xs leading-5 text-console-text-3">New fan subscriptions and premium purchases through the legacy monetization endpoint are under maintenance. Existing membership management is unaffected.</p>
+    </div>
   );
 }

@@ -16,7 +16,7 @@ import { fmtCompact, fmtCurrency, fmtDateTime } from '@/components/console/forma
 // CREATOR EARNINGS / MONETIZATION — real creator wallet + aggregated stats.
 // No client-side financial math: earnings, balances and every transaction come
 // from the existing /api/creator/stats and /api/wallets/* services. The four
-// figures are kept deliberately distinct (lifetime earnings vs. withdrawable
+// figures are kept deliberately distinct (lifetime earnings vs. recorded earnings
 // balance vs. coin balance vs. gifts received) because they are not
 // interchangeable in VANTA's economy. Withdrawals stay on the existing
 // /balance flow — the backend payout workflow is not duplicated here.
@@ -116,7 +116,7 @@ export default function CreatorEarningsPage() {
               {fmtCurrency(wallet.lifetimeEarnings)}
             </p>
             <p className="mt-1.5 text-xs text-console-text-3">
-              Total credited to date. Not the same as your withdrawable balance.
+              Total credited to date. Not a guarantee of payout eligibility.
             </p>
           </div>
           <Link
@@ -130,7 +130,7 @@ export default function CreatorEarningsPage() {
         <dl className="mt-5 grid grid-cols-1 gap-x-8 gap-y-4 border-t border-console-border pt-5 sm:grid-cols-3">
           <div>
             <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-console-text-3">
-              <Wallet size={12} aria-hidden /> Withdrawable balance
+              <Wallet size={12} aria-hidden /> Recorded earnings balance
             </dt>
             <dd className="mt-1 text-xl font-semibold text-console-gold tabular-nums">{fmtCurrency(wallet.earningsBalance)}</dd>
           </div>
@@ -224,7 +224,7 @@ export default function CreatorEarningsPage() {
       {!hasActivity && (
         <p className="flex items-start gap-2 text-[11px] leading-relaxed text-console-text-3">
           <Info size={13} className="mt-px shrink-0" aria-hidden />
-          Earnings update as gifts and payments settle. Withdrawals, payout requests and your wallet address are managed on the
+          Earnings display recorded wallet activity. Withdrawals, payout requests and your wallet address are managed on the
           existing Balance page.
         </p>
       )}
