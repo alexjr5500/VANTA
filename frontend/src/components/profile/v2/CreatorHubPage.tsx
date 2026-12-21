@@ -1,4 +1,5 @@
 'use client';
+import IntentPrompt from '@/components/social/IntentPrompt';
 
 
 import { blockSuspendedAction } from '@/lib/suspensionActions';
@@ -239,11 +240,12 @@ export default function CreatorHubPage({ username }: { username?: string }) {
       router.push(`/chat?conversation=${encodeURIComponent(conversationId)}`);
     } catch (reason: any) { toast.error('Could not start chat', reason?.message); }
   };
-  const follow = async () => {
+  const follow = async (fromIntent = false) => {
     if (blockSuspendedAction()) return;
     if (!profile || own || followPending || followInFlightRef.current) return;
     if (!token) return router.push(`/login?next=${encodeURIComponent(`/profile/${profile.username}`)}`);
     const wasFollowing = !!profile.isFollowing;
+    if (fromIntent && wasFollowing) return;
     if (wasFollowing && !unfollowOpen) { setUnfollowOpen(true); return; }
     setUnfollowOpen(false);
     followInFlightRef.current = true;
@@ -262,6 +264,7 @@ export default function CreatorHubPage({ username }: { username?: string }) {
     }
     catch (reason: any) {
       setProfile(current => current?.id === targetId ? { ...current, isFollowing: wasFollowing, stats: { ...current.stats, followers: finite(current.stats?.followers ?? current._count?.followers) + (wasFollowing ? -1 : 1) } } : current);
+      if (fromIntent) throw reason;
       toast.error('Follow update failed', reason?.message);
     }
     finally { followInFlightRef.current = false; setFollowPending(false); }
@@ -424,6 +427,8 @@ export default function CreatorHubPage({ username }: { username?: string }) {
 
   return <PullToRefresh onRefresh={refreshProfile} ariaLabel="Profile feed" className="profile-pull-refresh" scrollRef={scrollRef}>
     <main data-vanta-page="profile" className="profile-page">
+    {!own && token && profile.username.toLowerCase() === normalized.toLowerCase() &&
+      <IntentPrompt kind="follow" name={profile.username} done={{ follow: profile.isFollowing }} confirm={() => follow(true)} />}
     <ProfileHeader profile={profile} own={own} onFollow={() => { void follow(); }} onMessage={() => { void messageProfile(); }} onGift={() => { void openGift(profile); }} onShare={() => setProfileShareOpen(true)} onPeople={setPeople} followPending={followPending} />
     {!own && <FollowerRewardGiftBox creatorUsername={profile.username} token={token} />}
     {!own && token && user?.id && profile.isFollowing && !followPending && profile.username.toLowerCase() === normalized.toLowerCase() &&

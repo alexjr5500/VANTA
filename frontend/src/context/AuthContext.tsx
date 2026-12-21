@@ -1,4 +1,5 @@
 "use client";
+import { parseIntent } from '@/lib/socialIntent';
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
@@ -706,7 +707,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const entryRoutes = ['/login', '/register', '/forgot-password', '/reset-password', '/'];
     // Public invitation shell reveals no community data until authentication.
     const isCommunityInvite = /^\/communities\/[^/]+\/?$/.test(pathname);
-    const isPublicRoute = [...entryRoutes, ...legalRoutes, '/download'].includes(pathname) || isCommunityInvite;
+    const isPublicRoute = [...entryRoutes, ...legalRoutes, '/download'].includes(pathname) || isCommunityInvite || pathname.startsWith('/intent/');
 
     // A refresh token represents a recoverable persisted session. Do not turn
     // a temporary API/dev-server outage into a logout while recovery retries.
@@ -715,8 +716,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     } else if (token && entryRoutes.includes(pathname) && (accountStatus !== 'SUSPENDED' || user?.ageEligibility === 'adult')) {
       const params = new URLSearchParams(window.location.search);
       const destination = params.get('redirect') || params.get('next') || '';
-      // Match only the existing public invitation path, not arbitrary URLs.
-      router.replace(/^\/communities\/[A-Za-z0-9_-]+\/?$/.test(destination) ? destination : '/reels');
+      // Preserve recognized community invitations and validated action links.
+      router.replace(/^\/communities\/[A-Za-z0-9_-]+\/?$/.test(destination) || parseIntent(destination) ? destination : '/reels');
     }
   }, [isLoading, signingOut, token, refreshToken, pathname, router, user]);
 

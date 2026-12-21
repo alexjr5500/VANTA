@@ -1,4 +1,5 @@
 'use client';
+import ActionLinks from '@/components/social/ActionLinks';
 
 import { useEffect, useState } from 'react';
 import { Check, Copy, Loader2, Share2 } from 'lucide-react';
@@ -57,6 +58,8 @@ export default function ShareLinkPopup({ title, name, endpoint, token, descripti
           <button type="button" onClick={() => void copy()} disabled={copied} className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[var(--border)] text-sm font-semibold">{copied ? <Check size={17}/> : <Copy size={17}/>}<span aria-live="polite">{copied ? 'Copied' : 'Copy link'}</span></button>
           <button type="button" disabled={sharing} onClick={() => void share()} className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[var(--active)] text-sm font-semibold text-[var(--active-foreground)] disabled:opacity-50"><Share2 size={17}/>Share</button>
         </div>
+        {endpoint.startsWith('/api/communities/discover/') && <ActionLinks kind="join" target={endpoint.split('?')[0].split('/').pop() || ''}/>}
+        {endpoint.startsWith('/api/profiles/public/') && name.startsWith('@') && <ActionLinks kind="follow" target={name.slice(1)}/>}
       </div>}
   </VantaPopup>;
 }

@@ -5,9 +5,14 @@ import { contentViewService } from "./content-view.service";
 import { BADGE_USER_SELECT, enrichItemAuthors } from "./public-verification";
 
 export class PostService {
-  async savePost(userId: string, postId: string) {
+  async savePost(userId: string, postId: string, ensure = false) {
     const post = await prisma.post.findUnique({ where: { id: postId, moderationRemovedAt: null }, select: { id: true } });
     if (!post) throw new Error("Post not found");
+    if (ensure) {
+      const added = await prisma.postSave.createMany({ data: [{ userId, postId }], skipDuplicates: true });
+      if (added.count) emitSocialEventToUser(userId, "social:bookmark-updated", { postId, saved: true });
+      return { saved: true };
+    }
     const existing = await prisma.postSave.findUnique({
       where: { userId_postId: { userId, postId } },
     });
@@ -100,9 +105,15 @@ export class PostService {
   }
 
   // Toggle a repost of a normal post. Reposts show on the reposter's profile Reposts tab.
-  async repostPost(postId: string, userId: string) {
+  async repostPost(postId: string, userId: string, ensure = false) {
     const post = await prisma.post.findUnique({ where: { id: postId, moderationRemovedAt: null }, select: { id: true } });
     if (!post) throw new Error("Post not found");
+    if (ensure) {
+      const added = await prisma.postRepost.createMany({ data: [{ userId, postId }], skipDuplicates: true });
+      const reposts = await prisma.postRepost.count({ where: { postId } });
+      if (added.count) emitSocialEvent("social:post-updated", { postId, reposts });
+      return { reposted: true, reposts };
+    }
     const existing = await prisma.postRepost.findUnique({ where: { userId_postId: { userId, postId } } });
     if (existing) await prisma.postRepost.delete({ where: { id: existing.id } });
     else await prisma.postRepost.create({ data: { userId, postId } });
@@ -125,6 +136,7 @@ export class PostService {
             ...BADGE_USER_SELECT,
           },
         },
+        reposts: userId ? { where: { userId }, select: { id: true } } : false,
         likes: userId ? { where: { userId }, select: { id: true } } : false,
         saves: userId ? { where: { userId }, select: { id: true } } : false,
         _count: { select: { likes: true, comments: true, saves: true } },
@@ -150,6 +162,8 @@ export class PostService {
       ...metadata,
       mediaUrl,
       attachments: attachments.length > 0 ? attachments : mediaUrl ? [{ url: mediaUrl }] : [],
+      isReposted: Boolean(post.reposts?.length),
+      reposts: undefined,
       isLiked: userId ? (post as any).likes?.length > 0 : false,
       isSaved: userId ? (post as any).saves?.length > 0 : false,
       likes: undefined,

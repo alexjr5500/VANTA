@@ -729,20 +729,25 @@ export class FeedService {
     return { success: true };
   }
 
-  async likePost(postId: string, userId: string) {
+  async likePost(postId: string, userId: string, ensure = false) {
     const post = await prisma.post.findUnique({ where: { id: postId, moderationRemovedAt: null }, select: { authorId: true } });
     if (!post) throw new Error("Post not found");
 
     const result = await prisma.$transaction(async (tx) => {
-      const existing = await tx.postLike.findUnique({ where: { userId_postId: { userId, postId } } });
+      if (ensure) {
+        const added = await tx.postLike.createMany({ data: [{ userId, postId }], skipDuplicates: true });
+        if (!added.count) return null;
+      }
+      const existing = ensure ? null : await tx.postLike.findUnique({ where: { userId_postId: { userId, postId } } });
       if (existing) await tx.postLike.delete({ where: { id: existing.id } });
-      else await tx.postLike.create({ data: { userId, postId } });
+      else if (!ensure) await tx.postLike.create({ data: { userId, postId } });
       const likeCount = await tx.postLike.count({ where: { postId } });
       const authorLikes = await tx.postLike.count({ where: { post: { authorId: post.authorId, moderationRemovedAt: null } } });
       await tx.interactionEvent.create({ data: { userId, eventType: existing ? "POST_UNLIKE" : "POST_LIKE", targetType: "POST", targetId: postId } });
       return { liked: !existing, likeCount, authorLikes, authorId: post.authorId };
     });
 
+    if (!result) return { liked: true, likeCount: await prisma.postLike.count({ where: { postId } }) };
     // Invalidate feed caches as likes changed
     await cacheService.delPattern(`feed:*`);
     await cacheService.delPattern(`homefeed:*`);

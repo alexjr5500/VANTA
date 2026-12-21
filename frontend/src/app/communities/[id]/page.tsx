@@ -1,4 +1,6 @@
 'use client';
+import ActionLinks from '@/components/social/ActionLinks';
+import IntentPrompt from '@/components/social/IntentPrompt';
 
 import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -65,7 +67,7 @@ export default function CommunityPage({ params }: { params: Promise<{ id: string
     return () => { current = false; };
   }, [id, inviteToken, token, isLoading, attempt, router]);
 
-  const join = async () => {
+  const join = async (fromIntent = false) => {
     if (!token || !community || community.joined || joining) return;
     setJoining(true);
     const endpoint = community.kind === 'channel' ? '/api/channels/' : '/api/groups/';
@@ -81,7 +83,8 @@ export default function CommunityPage({ params }: { params: Promise<{ id: string
       // a conversation or automatically retry a membership mutation.
       setCommunity(previous => previous ? { ...previous, joined: true } : previous);
       setAttempt(value => value + 1);
-    } catch {
+    } catch (error) {
+      if (fromIntent) throw error;
       toast.error('Could not join this community', 'Please try again.');
     } finally {
       setJoining(false);
@@ -104,6 +107,8 @@ export default function CommunityPage({ params }: { params: Promise<{ id: string
   const busy = isLoading || (Boolean(token) && loading);
   return (
     <div className="flex min-h-full w-full flex-col bg-[var(--background)] text-[var(--text-primary)]">
+      {token && !loading && !inviteToken && community?.id === id && !community.isPrivate &&
+        <IntentPrompt kind="join" name={community.name} done={{ join: community.joined }} confirm={() => join(true)}/>}
       <header className="mx-auto flex w-full max-w-xl items-center justify-between px-4 pb-3 pt-[max(1rem,var(--vanta-native-safe-top,env(safe-area-inset-top,0px)))]">
         <Link href={user ? '/discover' : '/'} aria-label="Back" className="grid h-11 w-11 place-items-center rounded-full text-[var(--text-secondary)] hover:bg-black/5 focus-visible:outline focus-visible:outline-theme-accent-classic"><ArrowLeft size={22}/></Link>
         <span className="text-sm font-bold tracking-[.24em] text-theme-accent-base">VANTA</span>
@@ -153,6 +158,7 @@ export default function CommunityPage({ params }: { params: Promise<{ id: string
               ) : (
                 <button type="button" disabled={joining} onClick={() => void join()} className={primary}>{joining && <Loader2 size={18} className="animate-spin"/>}{joining ? 'Joining…' : inviteToken ? 'Accept invitation' : channel ? 'Subscribe to channel' : 'Join group'}</button>
               )}
+              {!community.isPrivate && !inviteToken && <ActionLinks kind="join" target={community.id}/>}
               {!community.isPrivate && <button type="button" onClick={() => void copyLink()} className={secondary + ' mt-3'}><Share2 size={17}/>Copy invite link</button>}
             </div>
           </section>
