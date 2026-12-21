@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { FundingKind, FundingSpend, planFundedGift } from '../../services/funding-allocation.model';
 import { FundingRoot, RootedFundingLot, TransferFundingAllocation, planRootedTransfer } from '../../services/funding-provenance.model';
 import type { GiftFundingInput } from '../../services/funding-gift-transaction.port';
+import type { TransferFundingInput, WithdrawalFundingInput } from '../../services/funding-wallet-transaction.port';
 
 type Tx = Prisma.TransactionClient;
 type RootRow = { id: string; kind: FundingKind; disputed: boolean };
@@ -42,7 +43,7 @@ export class FundingLedgerPrototype {
     assertDisposable(url);
     this.db = new PrismaClient({ datasources: { db: { url } } });
   }
-  private table(name: 'mutex' | 'root' | 'lot' | 'event' | 'movement' | 'root_parent' | 'earning' | 'earning_root') {
+  private table(name: 'mutex' | 'root' | 'lot' | 'event' | 'movement' | 'root_parent' | 'earning' | 'earning_root' | 'withdrawal_reservation' | 'withdrawal_allocation') {
     // Only the runtime-generated UUID schema and a fixed table-name union
     // become SQL identifiers. All other values use parameterized SQL.
     return Prisma.raw('"' + this.schema + '"."' + name + '"');
@@ -63,6 +64,8 @@ export class FundingLedgerPrototype {
         'CREATE TABLE ' + q('root_parent') + ' (child text NOT NULL REFERENCES ' + q('root') + '(id), parent text NOT NULL REFERENCES ' + q('root') + '(id), CHECK (child <> parent), PRIMARY KEY(child,parent))',
         'CREATE TABLE ' + q('earning') + ' (event_id text PRIMARY KEY REFERENCES ' + q('event') + '(id), owner_id text NOT NULL, cents bigint NOT NULL CHECK (cents > 0))',
         'CREATE TABLE ' + q('earning_root') + ' (event_id text NOT NULL REFERENCES ' + q('earning') + '(event_id), root_id text NOT NULL REFERENCES ' + q('root') + '(id), PRIMARY KEY(event_id,root_id))',
+        'CREATE TABLE ' + q('withdrawal_reservation') + " (id text PRIMARY KEY, owner_id text NOT NULL, gross_cents bigint NOT NULL CHECK (gross_cents>0), status text NOT NULL CHECK(status IN ('RESERVED','PAYOUT_RESERVED','RELEASED')))",
+        'CREATE TABLE ' + q('withdrawal_allocation') + ' (withdrawal_id text NOT NULL REFERENCES ' + q('withdrawal_reservation') + '(id), earning_id text NOT NULL REFERENCES ' + q('earning') + '(event_id), cents bigint NOT NULL CHECK(cents>0), PRIMARY KEY(withdrawal_id,earning_id))',
       ];
       for (const statement of statements) await tx.$executeRawUnsafe(statement);
     });
@@ -143,6 +146,11 @@ export class FundingLedgerPrototype {
   async transfer(eventId: string, sender: string, receiver: string, coins: number, allocations: readonly TransferFundingAllocation[]): Promise<Outcome> {
     // Explicit allocations are trusted synthetic inputs, not a production API.
     return this.event(eventId, ['transfer', sender, receiver, coins, allocations], async tx => {
+      const { receivedCoins, earningsCents, retiredBackingCents } = await this.recordTransfer(tx,eventId,sender,receiver,coins,allocations);
+      return { receivedCoins, earningsCents, retiredBackingCents };
+    });
+  }
+  private async recordTransfer(tx: Tx, eventId: string, sender: string, receiver: string, coins: number, allocations: readonly TransferFundingAllocation[]) {
       const roots = await this.roots(tx);
       const lots = await this.lots(tx, sender);
       const plan = planRootedTransfer(roots, lots, allocations, sender, receiver, coins);
@@ -155,8 +163,7 @@ export class FundingLedgerPrototype {
           VALUES (${eventId},${m.sourceLotId},${m.rootId},${m.recipientLotId ?? null},${BigInt(m.receiverCoins + m.feeCoins)},
           ${BigInt(m.movedBackingCents + m.retiredFeeBackingCents)},${BigInt(m.retiredFeeBackingCents)})`;
       }
-      return { receivedCoins: plan.receivedCoins, earningsCents: 0, retiredBackingCents: plan.retiredFeeBackingCents };
-    });
+      return { receivedCoins: plan.receivedCoins, feeCoins: plan.feeCoins, earningsCents: 0, retiredBackingCents: plan.retiredFeeBackingCents };
   }
   private async recordGift(tx: Tx, eventId: string, sender: string, receiver: string, coins: number, allocations: readonly FundingSpend[]): Promise<Outcome> {
     validId(sender); validId(receiver);
@@ -215,6 +222,88 @@ export class FundingLedgerPrototype {
     const eventId = 'wallet-gift:' + input.giftTransactionId;
     return this.eventInTransaction(tx, eventId, ['wallet-gift', input, allocations],
       current => this.recordGift(current, eventId, input.senderId, input.receiverId, input.costCoins, allocations));
+  }
+  async applyTransferWithinWalletTransaction(tx: Tx, input: TransferFundingInput, allocations: readonly TransferFundingAllocation[]) {
+    await this.lock(tx);
+    const sender = await this.lots(tx, input.senderId), receiver = await this.lots(tx, input.receiverId);
+    const sum = (lots: RootedFundingLot[]) => lots.reduce((total, lot) => total + BigInt(lot.coins), BigInt(0));
+    if (!Number.isSafeInteger(input.senderBalanceBefore) || !Number.isSafeInteger(input.receiverBalanceBefore) ||
+        sum(sender) !== BigInt(input.senderBalanceBefore) || sum(receiver) !== BigInt(input.receiverBalanceBefore)) {
+      throw new Error('Wallet funding inventory does not match recorded coins');
+    }
+    const eventId = 'wallet-transfer:' + input.transferId;
+    const outcome = await this.eventInTransaction(tx, eventId, ['wallet-transfer',input,allocations],
+      current => this.recordTransfer(current,eventId,input.senderId,input.receiverId,input.coins,allocations));
+    if (outcome.feeCoins !== input.feeCoins) throw new Error('Funding transfer fee mismatch');
+    return outcome;
+  }
+
+  /** Reserve gross cents (including fee) from proven, undisputed earning rows.
+   * Order is deterministic but for CI only; no production allocation policy.
+   */
+  async reserveWithdrawalWithinWalletTransaction(tx: Tx, input: WithdrawalFundingInput & { balanceBeforeCents: number }) {
+    validId(input.withdrawalId); validId(input.ownerId);
+    if (!Number.isSafeInteger(input.grossCents) || input.grossCents <= 0 || !Number.isSafeInteger(input.balanceBeforeCents)) {
+      throw new Error('Invalid withdrawal funding amount');
+    }
+    await this.lock(tx);
+    const rows = await tx.$queryRaw<{ id: string; remaining: bigint; held: boolean }[]>`
+      ${this.effectiveRoots()}
+      SELECT e.event_id AS id,
+        (e.cents - COALESCE((SELECT sum(a.cents) FROM ${this.table('withdrawal_allocation')} a
+          JOIN ${this.table('withdrawal_reservation')} w ON w.id=a.withdrawal_id
+          WHERE a.earning_id=e.event_id AND w.status <> 'RELEASED'),0))::bigint AS remaining,
+        EXISTS (SELECT 1 FROM ${this.table('earning_root')} er JOIN effective r ON r.id=er.root_id
+          WHERE er.event_id=e.event_id AND r.disputed) AS held
+      FROM ${this.table('earning')} e WHERE e.owner_id=${input.ownerId} ORDER BY e.event_id`;
+    if (rows.some(r => r.remaining < BigInt(0)) ||
+        rows.reduce((sum, r) => sum + r.remaining, BigInt(0)) !== BigInt(input.balanceBeforeCents)) {
+      throw new Error('Wallet earnings do not match verified funding inventory');
+    }
+    let remaining = BigInt(input.grossCents);
+    const allocations: { id: string; cents: bigint }[] = [];
+    for (const row of rows) {
+      if (row.held || row.remaining === BigInt(0) || remaining === BigInt(0)) continue;
+      const cents = row.remaining < remaining ? row.remaining : remaining;
+      remaining -= cents;
+      allocations.push({ id: row.id, cents });
+    }
+    if (remaining !== BigInt(0)) throw new Error('Insufficient undisputed funded earnings');
+    await tx.$executeRaw`INSERT INTO ${this.table('withdrawal_reservation')}(id,owner_id,gross_cents,status)
+      VALUES (${input.withdrawalId},${input.ownerId},${BigInt(input.grossCents)},'RESERVED')`;
+    for (const a of allocations) await tx.$executeRaw`INSERT INTO ${this.table('withdrawal_allocation')}(withdrawal_id,earning_id,cents)
+      VALUES (${input.withdrawalId},${a.id},${a.cents})`;
+  }
+
+  private async transitionWithdrawal(tx: Tx, input: WithdrawalFundingInput, to: 'PAYOUT_RESERVED' | 'RELEASED') {
+    await this.lock(tx);
+    const rows = await tx.$queryRaw<{ allocated: bigint; held: boolean; foreignOwner: boolean }[]>`
+      ${this.effectiveRoots()}
+      SELECT COALESCE(sum(a.cents),0)::bigint AS allocated,
+        COALESCE(bool_or(EXISTS (SELECT 1 FROM ${this.table('earning_root')} er JOIN effective r ON r.id=er.root_id
+          WHERE er.event_id=a.earning_id AND r.disputed)),false) AS held,
+        COALESCE(bool_or(e.owner_id <> ${input.ownerId}),false) AS "foreignOwner"
+      FROM ${this.table('withdrawal_allocation')} a JOIN ${this.table('earning')} e ON e.event_id=a.earning_id
+      WHERE a.withdrawal_id=${input.withdrawalId}`;
+    const row = rows[0];
+    if (!row || row.allocated !== BigInt(input.grossCents) || row.foreignOwner) throw new Error('Withdrawal funding allocation mismatch');
+    if (to === 'PAYOUT_RESERVED' && row.held) throw new Error('Withdrawal funding is disputed; review required');
+    const updated = await tx.$executeRaw`UPDATE ${this.table('withdrawal_reservation')} SET status=${to}
+      WHERE id=${input.withdrawalId} AND owner_id=${input.ownerId} AND gross_cents=${BigInt(input.grossCents)} AND status='RESERVED'`;
+    if (updated !== 1) throw new Error('Withdrawal funding reservation missing or already transitioned');
+  }
+  fencePayoutWithinWalletTransaction(tx: Tx, input: WithdrawalFundingInput) {
+    return this.transitionWithdrawal(tx,input,'PAYOUT_RESERVED');
+  }
+  releaseWithdrawalWithinWalletTransaction(tx: Tx, input: WithdrawalFundingInput) {
+    return this.transitionWithdrawal(tx,input,'RELEASED');
+  }
+  async withdrawalReservation(id: string) {
+    const rows = await this.db.$queryRaw<{ status: string; gross: bigint; allocated: bigint }[]>`
+      SELECT w.status,w.gross_cents AS gross,COALESCE(sum(a.cents),0)::bigint AS allocated
+      FROM ${this.table('withdrawal_reservation')} w LEFT JOIN ${this.table('withdrawal_allocation')} a ON a.withdrawal_id=w.id
+      WHERE w.id=${id} GROUP BY w.id,w.status,w.gross_cents`;
+    return rows.length ? { status: rows[0].status, gross: safe(rows[0].gross), allocated: safe(rows[0].allocated) } : null;
   }
   async dispute(eventId: string, rootId: string) {
     return this.event(eventId, ['dispute', rootId], async tx => {

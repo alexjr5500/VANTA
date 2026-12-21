@@ -5,6 +5,8 @@ import { shopCardEnabled } from '../config/shop-card.config';
 import { shopSandboxEnabled } from '../config/shop-sandbox.config';
 import { prisma } from "../prisma";
 import type { Prisma } from "@prisma/client";
+import { assertDisposableWalletFundingIntegration, fundingBalanceCents } from "./funding-wallet-transaction.port";
+import type { WalletFundingTransactionPort } from "./funding-wallet-transaction.port";
 
 type WalletPinProof = { id: string; walletId: string; pinHash: string };
 type WalletTwoFactorState = { enabled: boolean; secret: string | null };
@@ -275,6 +277,10 @@ export function buildTransactionDescription(type: string, amount: number, counte
 // ============================================================================
 
 export class WalletService {
+  constructor(private readonly fundingPort?: WalletFundingTransactionPort) {
+    if (fundingPort) assertDisposableWalletFundingIntegration();
+  }
+
   // ============================================================
   // WALLET INITIALIZATION
   // ============================================================
@@ -1203,6 +1209,22 @@ export class WalletService {
         },
       });
 
+      // Optional disposable CI adapter, in the real wallet transaction. No
+      // production factory supplies it. Fail closed on balance drift.
+      if (this.fundingPort) {
+        if (updatedSender.coinBalance !== senderCurrent.coinBalance - totalDeduction ||
+            updatedReceiver.coinBalance !== receiverCurrent.coinBalance + netReceived) {
+          throw new Error('Wallet transfer snapshots changed during funding integration');
+        }
+        const evidence = await this.fundingPort.applyTransfer(tx, {
+          transferId: transfer.id, senderId, receiverId, coins: safeAmount, feeCoins: fee,
+          senderBalanceBefore: senderCurrent.coinBalance, receiverBalanceBefore: receiverCurrent.coinBalance,
+        });
+        if (evidence.receivedCoins !== netReceived || evidence.feeCoins !== fee) {
+          throw new Error('Wallet transfer funding evidence does not match canonical settlement');
+        }
+      }
+
       // Create transaction records for both users
       // Sender: outgoing (negative sign derived from type)
       await tx.walletTransaction.create({
@@ -1736,6 +1758,11 @@ export class WalletService {
         },
       });
 
+      if (this.fundingPort) await this.fundingPort.reserveWithdrawal(tx, {
+        withdrawalId: withdrawal.id, ownerId: userId,
+        grossCents: fundingBalanceCents(amount), balanceBeforeCents: fundingBalanceCents(currentWallet.earningsBalance),
+      });
+
       // Create wallet transaction record
       await tx.walletTransaction.create({
         data: {
@@ -1826,6 +1853,9 @@ export class WalletService {
         data: { status: 'PAYOUT_RESERVED', processedBy: adminId },
       });
       if (claimed.count !== 1) throw new Error('Withdrawal reservation already changed');
+      if (this.fundingPort) await this.fundingPort.fencePayout(tx, {
+        withdrawalId, ownerId: withdrawal.userId, grossCents: fundingBalanceCents(withdrawal.amount),
+      });
       const ledgerCount = await tx.walletTransaction.count({
         where: { reference: withdrawalId, userId: withdrawal.userId, type: 'WITHDRAWAL', status: 'PENDING',
           currency: 'USD', amount: withdrawal.amount, fee: withdrawal.fee },
@@ -1910,6 +1940,7 @@ export class WalletService {
   }
 
   async processWithdrawal(withdrawalId: string, adminId: string, transactionHash: string) {
+    if (this.fundingPort) throw new Error('Disposable funding integration cannot settle a payout');
     const normalizedHash = typeof transactionHash === 'string' ? transactionHash.trim().toLowerCase() : '';
     if (!/^0x[a-f0-9]{64}$/.test(normalizedHash)) throw new Error('A valid BNB Smart Chain transaction hash is required');
 
@@ -2053,6 +2084,9 @@ export class WalletService {
         throw new Error("Pending withdrawal ledger entry is missing or already processed");
       }
 
+      if (this.fundingPort) await this.fundingPort.releaseWithdrawal(tx, {
+        withdrawalId, ownerId: withdrawal.userId, grossCents: fundingBalanceCents(withdrawal.amount),
+      });
       await tx.wallet.update({
         where: { userId: withdrawal.userId },
         data: {
@@ -2137,6 +2171,9 @@ export class WalletService {
         throw new Error("Pending withdrawal ledger entry is missing or already processed");
       }
 
+      if (this.fundingPort) await this.fundingPort.releaseWithdrawal(tx, {
+        withdrawalId, ownerId: withdrawal.userId, grossCents: fundingBalanceCents(withdrawal.amount),
+      });
       await tx.wallet.update({
         where: { userId },
         data: {
