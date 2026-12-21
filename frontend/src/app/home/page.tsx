@@ -36,7 +36,9 @@ import VerificationBadge from '@/components/ui/VerificationBadge';
 import GlobalSearch from '@/components/search/GlobalSearch';
 import PostMedia from '@/components/social/PostMedia';
 import FeedPostCard from '@/components/social/FeedPostCard';
-import { insertHomeSuggestions } from '@/lib/homePeoplePlacement';
+import { FeedHome, useFeedHomes } from '@/components/homes/FeedHomes';
+import { listingSlots } from '@/lib/homeFeedListings';
+import { insertHomeSuggestions, peoplePosition } from '@/lib/homePeoplePlacement';
 import PeopleSuggestions from '@/components/social/PeopleSuggestions';
 import CommentPanel from '@/components/social/CommentPanel';
 import FeedPostMoreSheet from '@/components/social/FeedPostMoreSheet';
@@ -501,7 +503,10 @@ export default function HomePage() {
   const quote = (target: Item) => {
     if (blockSuspendedAction()) return; setRepostFor(undefined); openQuotePost({ kind: isVideoItem(target) ? 'reel' : 'post', id: cleanId(target), url: `${location.origin}${detailPathFor(target)}`, path: detailPathFor(target) }); };
   const visible = useMemo(() => { const base = items.filter(item => item.type !== 'suggested_creator'); if (tab === 'latest') return [...base].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()); return base; }, [items, tab]);
-  const suggestions = sectionReady && token && user?.id && tab !== 'following' ? (
+  const discovery = sectionReady && tab !== 'following' && user?.status !== 'SUSPENDED';
+  const seed = feedSeedRef.current;
+  const homes = useFeedHomes(discovery ? user?.id : undefined, token || undefined, seed);
+  const suggestions = discovery && token && user?.id ? (
     <PeopleSuggestions
       key={`people-suggestions:${user.id}`}
       viewerId={user.id}
@@ -515,9 +520,18 @@ export default function HomePage() {
   const feedCards = insertHomeSuggestions(
     visible.map(item => <div key={item.id} data-vanta-home-feed-card="" className="vanta-content-reveal flow-root"><div data-vanta-home-feed-paint="" className="[content-visibility:auto] [contain-intrinsic-size:auto_400px]"><FeedPostCard item={item} currentUserId={user?.id} onLike={() => optimistic(item, 'like')} onSave={() => optimistic(item, 'save')} onComment={item => { if (isVideoItem(item)) { if (token) setReelCommentsFor(item); else router.push('/login'); } else router.push(`/post/${encodeURIComponent(cleanId(item))}/reply`); }} onShare={target => { if (!blockSuspendedAction()) setRepostFor(target); }} onGift={openGift} onFollow={follow} onMore={target => { shareHandledRef.current = false; setMoreFor(target); }} compactCaption feedCompactMedia hideFollowButton/></div></div>),
     suggestions,
-    feedSeedRef.current,
+    seed,
     hasMore,
   );
+  const peopleAfter = hasMore ? peoplePosition(seed) : Math.min(visible.length, peoplePosition(seed));
+  const slots = listingSlots(visible.length, peopleAfter, seed, hasMore);
+  // Insert backwards to retain original feed indices. The people component can
+  // render null, but still occupies a React array position when mounted.
+  for (let i = Math.min(slots.length, homes.length) - 1; i >= 0; i--) {
+    const after = slots[i];
+    const index = after + (suggestions && after > peopleAfter ? 1 : 0);
+    feedCards.splice(index, 0, <FeedHome key={`home:${homes[i].id}`} listing={homes[i]}/>);
+  }
 
 
   return <div data-vanta-page="home" data-vanta-home-christmas={showChristmas ? 'on' : undefined} className="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-[var(--background)] text-white">

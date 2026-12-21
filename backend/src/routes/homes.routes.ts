@@ -1,3 +1,5 @@
+import type { AuthRequest } from '../middleware/auth.middleware';
+import { homeFeedListings } from '../services/home-feed-listings';
 import { Router } from 'express';
 import authenticate, { authenticateJWT, optionallyAuthenticateJWT } from '../middleware/auth.middleware';
 import {
@@ -54,6 +56,16 @@ const requireAdmin = (req: any, res: any, next: any) => {
 // ============================================================================
 
 router.get('/', optionallyAuthenticateJWT, getListings);
+router.get('/feed', authenticateJWT, async (req: AuthRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const viewerId = req.user?.userId;
+  if (!viewerId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+  try {
+    res.json({ data: await homeFeedListings(viewerId) });
+  } catch {
+    res.status(503).json({ error: 'Home listings temporarily unavailable' });
+  }
+});
 router.get('/property-types', getPropertyTypes);
 router.get('/rent-periods', getRentPeriods);
 
