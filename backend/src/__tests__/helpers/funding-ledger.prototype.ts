@@ -3,9 +3,8 @@
  * code. All DDL and writes require the disposable loopback GitHub Actions
  * finance DB and a generated, dedicated schema. No public-schema mutations.
  *
- * A deliberately conservative single transaction mutex allows us to prove
- * replay, atomicity and dispute/consumption ordering before designing
- * scalable root/lot locks. It is NOT a proposed production locking strategy.
+ * Installs the additive candidate schema and uses the scoped lock protocol.
+ * No production handler or automatic migration uses this implementation.
  */
 import { Prisma, PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
@@ -13,6 +12,8 @@ import { FundingKind, FundingSpend, planFundedGift } from '../../services/fundin
 import { FundingRoot, RootedFundingLot, TransferFundingAllocation, planRootedTransfer } from '../../services/funding-provenance.model';
 import type { GiftFundingInput } from '../../services/funding-gift-transaction.port';
 import type { TransferFundingInput, WithdrawalFundingInput } from '../../services/funding-wallet-transaction.port';
+import { fundingLedgerSchemaStatements } from '../../services/funding-ledger-schema.candidate';
+import { FundingLedgerLocking, FundingTable } from '../../services/funding-ledger-locking';
 
 type Tx = Prisma.TransactionClient;
 type RootRow = { id: string; kind: FundingKind; disputed: boolean };
@@ -39,34 +40,18 @@ function validId(id: string) {
 export class FundingLedgerPrototype {
   readonly schema = 'funding_ci_' + randomUUID().replace(/-/g, '');
   private readonly db: PrismaClient;
+  private readonly locking = new FundingLedgerLocking(this.schema);
   constructor(url: string) {
     assertDisposable(url);
     this.db = new PrismaClient({ datasources: { db: { url } } });
   }
-  private table(name: 'mutex' | 'root' | 'lot' | 'event' | 'movement' | 'root_parent' | 'earning' | 'earning_root' | 'withdrawal_reservation' | 'withdrawal_allocation') {
-    // Only the runtime-generated UUID schema and a fixed table-name union
-    // become SQL identifiers. All other values use parameterized SQL.
-    return Prisma.raw('"' + this.schema + '"."' + name + '"');
-  }
+  private table(name: FundingTable) { return this.locking.table(name); }
   async open() {
     // Identifiers here are generated entirely by this class; never use an
     // environment-provided or client-provided schema name.
-    const q = (name: string) => '"' + this.schema + '"."' + name + '"';
     await this.db.$transaction(async tx => {
       await tx.$executeRawUnsafe('CREATE SCHEMA "' + this.schema + '"');
-      const statements = [
-        'CREATE TABLE ' + q('mutex') + ' (id integer PRIMARY KEY CHECK (id = 1))',
-        'INSERT INTO ' + q('mutex') + ' VALUES (1)',
-        'CREATE TABLE ' + q('root') + " (id text PRIMARY KEY, kind text NOT NULL CHECK (kind IN ('SETTLED_PURCHASE','PROMOTIONAL','RECYCLED_GIFT','LEGACY_UNKNOWN')), disputed boolean NOT NULL DEFAULT false, settlement_ref text UNIQUE, issued_coins bigint NOT NULL CHECK (issued_coins > 0), initial_backing bigint NOT NULL CHECK (initial_backing >= 0), CHECK ((kind = 'SETTLED_PURCHASE' AND settlement_ref IS NOT NULL AND initial_backing > 0) OR (kind <> 'SETTLED_PURCHASE' AND settlement_ref IS NULL AND initial_backing = 0)))",
-        'CREATE TABLE ' + q('lot') + ' (id text PRIMARY KEY, root_id text NOT NULL REFERENCES ' + q('root') + '(id), owner_id text NOT NULL, coins bigint NOT NULL CHECK (coins >= 0), backing_cents bigint NOT NULL CHECK (backing_cents >= 0), CHECK (coins > 0 OR backing_cents = 0))',
-        'CREATE TABLE ' + q('event') + ' (id text PRIMARY KEY, fingerprint text NOT NULL, result text)',
-        'CREATE TABLE ' + q('movement') + ' (event_id text NOT NULL REFERENCES ' + q('event') + '(id), source_lot text NOT NULL REFERENCES ' + q('lot') + '(id), root_id text NOT NULL REFERENCES ' + q('root') + '(id), recipient_lot text REFERENCES ' + q('lot') + '(id), spent_coins bigint NOT NULL CHECK (spent_coins > 0), consumed_backing bigint NOT NULL CHECK (consumed_backing >= 0), retired_backing bigint NOT NULL CHECK (retired_backing >= 0 AND retired_backing <= consumed_backing), PRIMARY KEY(event_id,source_lot))',
-        'CREATE TABLE ' + q('root_parent') + ' (child text NOT NULL REFERENCES ' + q('root') + '(id), parent text NOT NULL REFERENCES ' + q('root') + '(id), CHECK (child <> parent), PRIMARY KEY(child,parent))',
-        'CREATE TABLE ' + q('earning') + ' (event_id text PRIMARY KEY REFERENCES ' + q('event') + '(id), owner_id text NOT NULL, cents bigint NOT NULL CHECK (cents > 0))',
-        'CREATE TABLE ' + q('earning_root') + ' (event_id text NOT NULL REFERENCES ' + q('earning') + '(event_id), root_id text NOT NULL REFERENCES ' + q('root') + '(id), PRIMARY KEY(event_id,root_id))',
-        'CREATE TABLE ' + q('withdrawal_reservation') + " (id text PRIMARY KEY, owner_id text NOT NULL, gross_cents bigint NOT NULL CHECK (gross_cents>0), status text NOT NULL CHECK(status IN ('RESERVED','PAYOUT_RESERVED','RELEASED')))",
-        'CREATE TABLE ' + q('withdrawal_allocation') + ' (withdrawal_id text NOT NULL REFERENCES ' + q('withdrawal_reservation') + '(id), earning_id text NOT NULL REFERENCES ' + q('earning') + '(event_id), cents bigint NOT NULL CHECK(cents>0), PRIMARY KEY(withdrawal_id,earning_id))',
-      ];
+      const statements = fundingLedgerSchemaStatements(this.schema);
       for (const statement of statements) await tx.$executeRawUnsafe(statement);
     });
   }
@@ -75,32 +60,21 @@ export class FundingLedgerPrototype {
       await this.db.$executeRawUnsafe('DROP SCHEMA IF EXISTS "' + this.schema + '" CASCADE');
     } finally { await this.db.$disconnect(); }
   }
-  private async lock(tx: Tx) {
-    const rows = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM ${this.table('mutex')} WHERE id = 1 FOR UPDATE`;
-    if (rows.length !== 1) throw new Error('Missing funding mutex');
-  }
   private async locked<T>(fn: (tx: Tx) => Promise<T>) {
-    return this.db.$transaction(async tx => {
-      await this.lock(tx);
-      return fn(tx);
-    }, { timeout: 20000, maxWait: 10000 });
+    return this.db.$transaction(fn, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 20000, maxWait: 10000 });
   }
-  private effectiveRoots() {
-    // UNION (rather than UNION ALL) bounds ancestor enumeration even in
-    // malformed graphs. Child roots are always freshly minted by this prototype.
-    return Prisma.sql`WITH RECURSIVE ancestry(child, ancestor) AS (
-      SELECT id, id FROM ${this.table('root')}
-      UNION
-      SELECT a.child, p.parent FROM ancestry a JOIN ${this.table('root_parent')} p ON p.child = a.ancestor
-    ), effective AS (
-      SELECT r.id, r.kind, EXISTS (
-        SELECT 1 FROM ancestry a JOIN ${this.table('root')} parent ON parent.id = a.ancestor
-        WHERE a.child = r.id AND parent.disputed
-      ) AS disputed FROM ${this.table('root')} r
-    )`;
+  private async lockOwners(tx: Tx, ...ids: string[]) {
+    await this.locking.lockKeys(tx,'OWNER',ids);
   }
-  private async roots(tx: Tx): Promise<FundingRoot[]> {
-    return tx.$queryRaw<RootRow[]>`${this.effectiveRoots()} SELECT id, kind, disputed FROM effective ORDER BY id`;
+  private async spendRoots(tx: Tx, sender: string): Promise<FundingRoot[]> {
+    const ids = await this.locking.ownerLotRoots(tx,sender);
+    await this.locking.lockRoots(tx,ids);
+    return tx.$queryRaw<RootRow[]>`${this.locking.effectiveRoots(ids)} SELECT id,kind,disputed FROM effective ORDER BY id`;
+  }
+  private async earningRoots(tx: Tx, owner: string) {
+    const ids = await this.locking.ownerEarningRoots(tx,owner);
+    await this.locking.lockRoots(tx,ids);
+    return this.locking.effectiveRoots(ids);
   }
   private async lots(tx: Tx, owner: string): Promise<RootedFundingLot[]> {
     const rows = await tx.$queryRaw<LotRow[]>`SELECT id,root_id AS "rootId",owner_id AS "ownerId",coins,backing_cents AS "backingCents"
@@ -121,6 +95,7 @@ export class FundingLedgerPrototype {
     validId(root.id); validId(lot.id); validId(lot.ownerId);
     if (root.id !== lot.rootId || root.disputed) throw new Error('Invalid synthetic funding seed');
     return this.locked(async tx => {
+      await this.lockOwners(tx,lot.ownerId);
       await tx.$executeRaw`INSERT INTO ${this.table('root')}(id,kind,settlement_ref,issued_coins,initial_backing)
         VALUES (${root.id},${root.kind},${settlementRef},${BigInt(lot.coins)},${BigInt(lot.backingCents)})`;
       await this.insertLot(tx, lot);
@@ -128,6 +103,7 @@ export class FundingLedgerPrototype {
   }
   private async eventInTransaction<T>(tx: Tx, id: string, intent: unknown, fn: (tx: Tx) => Promise<T>): Promise<T> {
     validId(id);
+    await this.locking.lockKeys(tx,'EVENT',[id]);
     const fingerprint = JSON.stringify(intent);
     const existing = await tx.$queryRaw<{ fingerprint: string; result: string | null }[]>
       `SELECT fingerprint,result FROM ${this.table('event')} WHERE id=${id}`;
@@ -151,7 +127,8 @@ export class FundingLedgerPrototype {
     });
   }
   private async recordTransfer(tx: Tx, eventId: string, sender: string, receiver: string, coins: number, allocations: readonly TransferFundingAllocation[]) {
-      const roots = await this.roots(tx);
+      await this.lockOwners(tx,sender,receiver);
+      const roots = await this.spendRoots(tx,sender);
       const lots = await this.lots(tx, sender);
       const plan = planRootedTransfer(roots, lots, allocations, sender, receiver, coins);
       for (const m of plan.movements) {
@@ -168,7 +145,8 @@ export class FundingLedgerPrototype {
   private async recordGift(tx: Tx, eventId: string, sender: string, receiver: string, coins: number, allocations: readonly FundingSpend[]): Promise<Outcome> {
     validId(sender); validId(receiver);
     if (sender === receiver) throw new Error('Self gift');
-    const roots = new Map((await this.roots(tx)).map(r => [r.id, r]));
+    await this.lockOwners(tx,sender,receiver);
+    const roots = new Map((await this.spendRoots(tx,sender)).map(r => [r.id, r]));
     const lots = await this.lots(tx, sender);
     const plan = planFundedGift(lots.map(l => ({
       id: l.id, coins: l.coins, backingCents: l.backingCents,
@@ -210,30 +188,28 @@ export class FundingLedgerPrototype {
    * This accepts synthetic, server-owned explicit allocations ONLY.
    */
   async applyGiftWithinWalletTransaction(tx: Tx, input: GiftFundingInput, allocations: readonly FundingSpend[]): Promise<Outcome> {
-    await this.lock(tx);
-    const [senderLots, receiverLots] = await Promise.all([
-      this.lots(tx, input.senderId), this.lots(tx, input.receiverId),
-    ]);
-    const coinTotal = (lots: RootedFundingLot[]) => lots.reduce((sum, lot) => sum + BigInt(lot.coins), BigInt(0));
-    if (!Number.isSafeInteger(input.senderBalanceBefore) || !Number.isSafeInteger(input.receiverBalanceBefore) ||
-        coinTotal(senderLots) !== BigInt(input.senderBalanceBefore) || coinTotal(receiverLots) !== BigInt(input.receiverBalanceBefore)) {
-      throw new Error('Wallet funding inventory does not match recorded coins');
-    }
     const eventId = 'wallet-gift:' + input.giftTransactionId;
-    return this.eventInTransaction(tx, eventId, ['wallet-gift', input, allocations],
-      current => this.recordGift(current, eventId, input.senderId, input.receiverId, input.costCoins, allocations));
+    return this.eventInTransaction(tx,eventId,['wallet-gift',input,allocations], async current => {
+      await this.lockOwners(current,input.senderId,input.receiverId);
+      await this.assertCoinSnapshots(current,input);
+      return this.recordGift(current,eventId,input.senderId,input.receiverId,input.costCoins,allocations);
+    });
   }
-  async applyTransferWithinWalletTransaction(tx: Tx, input: TransferFundingInput, allocations: readonly TransferFundingAllocation[]) {
-    await this.lock(tx);
-    const sender = await this.lots(tx, input.senderId), receiver = await this.lots(tx, input.receiverId);
-    const sum = (lots: RootedFundingLot[]) => lots.reduce((total, lot) => total + BigInt(lot.coins), BigInt(0));
+  private async assertCoinSnapshots(tx: Tx, input: { senderId: string; receiverId: string; senderBalanceBefore: number; receiverBalanceBefore: number }) {
+    const sender = await this.lots(tx,input.senderId), receiver = await this.lots(tx,input.receiverId);
+    const sum = (lots: RootedFundingLot[]) => lots.reduce((n,l) => n + BigInt(l.coins),BigInt(0));
     if (!Number.isSafeInteger(input.senderBalanceBefore) || !Number.isSafeInteger(input.receiverBalanceBefore) ||
         sum(sender) !== BigInt(input.senderBalanceBefore) || sum(receiver) !== BigInt(input.receiverBalanceBefore)) {
       throw new Error('Wallet funding inventory does not match recorded coins');
     }
+  }
+  async applyTransferWithinWalletTransaction(tx: Tx, input: TransferFundingInput, allocations: readonly TransferFundingAllocation[]) {
     const eventId = 'wallet-transfer:' + input.transferId;
-    const outcome = await this.eventInTransaction(tx, eventId, ['wallet-transfer',input,allocations],
-      current => this.recordTransfer(current,eventId,input.senderId,input.receiverId,input.coins,allocations));
+    const outcome = await this.eventInTransaction(tx,eventId,['wallet-transfer',input,allocations], async current => {
+      await this.lockOwners(current,input.senderId,input.receiverId);
+      await this.assertCoinSnapshots(current,input);
+      return this.recordTransfer(current,eventId,input.senderId,input.receiverId,input.coins,allocations);
+    });
     if (outcome.feeCoins !== input.feeCoins) throw new Error('Funding transfer fee mismatch');
     return outcome;
   }
@@ -246,9 +222,10 @@ export class FundingLedgerPrototype {
     if (!Number.isSafeInteger(input.grossCents) || input.grossCents <= 0 || !Number.isSafeInteger(input.balanceBeforeCents)) {
       throw new Error('Invalid withdrawal funding amount');
     }
-    await this.lock(tx);
+    await this.lockOwners(tx,input.ownerId);
+    const effective = await this.earningRoots(tx,input.ownerId);
     const rows = await tx.$queryRaw<{ id: string; remaining: bigint; held: boolean }[]>`
-      ${this.effectiveRoots()}
+      ${effective}
       SELECT e.event_id AS id,
         (e.cents - COALESCE((SELECT sum(a.cents) FROM ${this.table('withdrawal_allocation')} a
           JOIN ${this.table('withdrawal_reservation')} w ON w.id=a.withdrawal_id
@@ -276,9 +253,10 @@ export class FundingLedgerPrototype {
   }
 
   private async transitionWithdrawal(tx: Tx, input: WithdrawalFundingInput, to: 'PAYOUT_RESERVED' | 'RELEASED') {
-    await this.lock(tx);
+    await this.lockOwners(tx,input.ownerId);
+    const effective = await this.earningRoots(tx,input.ownerId);
     const rows = await tx.$queryRaw<{ allocated: bigint; held: boolean; foreignOwner: boolean }[]>`
-      ${this.effectiveRoots()}
+      ${effective}
       SELECT COALESCE(sum(a.cents),0)::bigint AS allocated,
         COALESCE(bool_or(EXISTS (SELECT 1 FROM ${this.table('earning_root')} er JOIN effective r ON r.id=er.root_id
           WHERE er.event_id=a.earning_id AND r.disputed)),false) AS held,
@@ -307,13 +285,14 @@ export class FundingLedgerPrototype {
   }
   async dispute(eventId: string, rootId: string) {
     return this.event(eventId, ['dispute', rootId], async tx => {
+      await this.locking.lockRoots(tx,[rootId]);
       if (await tx.$executeRaw`UPDATE ${this.table('root')} SET disputed=true WHERE id=${rootId}` !== 1) throw new Error('Unknown funding root');
       return { disputed: true };
     });
   }
   async inspect(owner: string) {
     const rows = await this.db.$queryRaw<{ coins: bigint; backing: bigint; recorded: bigint; held: bigint }[]>
-      `${this.effectiveRoots()}
+      `${this.locking.effectiveRoots()}
       SELECT
         (SELECT COALESCE(sum(coins),0)::bigint FROM ${this.table('lot')} WHERE owner_id=${owner}) AS coins,
         (SELECT COALESCE(sum(backing_cents),0)::bigint FROM ${this.table('lot')} WHERE owner_id=${owner}) AS backing,
