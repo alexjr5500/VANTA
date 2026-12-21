@@ -13,6 +13,7 @@ import { useContentCreation } from '@/components/create/ContentCreationContext';
 import { apiDelete, apiGet, apiPost } from '@/lib/apiClient';
 import GiftPicker, { type GiftCatalogItem } from '@/components/social/GiftPicker';
 import FeedPostMoreSheet from '@/components/social/FeedPostMoreSheet';
+import PeopleSuggestions from '@/components/social/PeopleSuggestions';
 import PullToRefresh from '@/components/ui/PullToRefresh';
 import FeedPostRepostSheet from '@/components/social/FeedPostRepostSheet';
 import { applyProfileRepostResult, type RepostKind } from '@/lib/profileRepostState';
@@ -69,6 +70,7 @@ export default function CreatorHubPage({ username }: { username?: string }) {
   const [unfollowOpen, setUnfollowOpen] = useState(false);
   const [deletePostFor, setDeletePostFor] = useState<ProfileItem>();
   const [followPending, setFollowPending] = useState(false);
+  const [suggestionsRefresh, setSuggestionsRefresh] = useState(0);
   const [profileShareOpen, setProfileShareOpen] = useState(false);
   const [people, setPeople] = useState<'followers' | 'following' | null>(null);
   const [repostFor, setRepostFor] = useState<ProfileItem>(); const [moreFor, setMoreFor] = useState<ProfileItem>();
@@ -173,6 +175,7 @@ export default function CreatorHubPage({ username }: { username?: string }) {
   }, [contentReady, contentIdentity, contentRetry, endpoint, normalized, own, tab, token, user?.id]);
 
   const refreshProfile = useCallback(async () => {
+    setSuggestionsRefresh(key => key + 1);
     await Promise.all([loadProfile(true), new Promise<void>(resolve => {
       if (!profile || !endpoint) { resolve(); return; }
       const requestId = ++contentRequest.current;
@@ -423,6 +426,8 @@ export default function CreatorHubPage({ username }: { username?: string }) {
     <main data-vanta-page="profile" className="profile-page">
     <ProfileHeader profile={profile} own={own} onFollow={() => { void follow(); }} onMessage={() => { void messageProfile(); }} onGift={() => { void openGift(profile); }} onShare={() => setProfileShareOpen(true)} onPeople={setPeople} followPending={followPending} />
     {!own && <FollowerRewardGiftBox creatorUsername={profile.username} token={token} />}
+    {!own && token && user?.id && profile.isFollowing && !followPending && profile.username.toLowerCase() === normalized.toLowerCase() &&
+      <div className="px-3 sm:px-6"><PeopleSuggestions key={`${user.id}:${profile.id}`} viewerId={user.id} token={token} fromUsername={profile.username} refreshKey={suggestionsRefresh} /></div>}
     <div ref={tabAnchor} className="profile-tab-anchor" aria-hidden="true" />
     <div className={`profile-sticky-nav ${tabsPinned ? 'is-pinned' : ''}`}>
     <div className="profile-compact-identity" aria-hidden={!tabsPinned}><strong>{profile.fullName || profile.displayName || profile.username}</strong><span>{formatCount(profile.stats?.posts ?? profile.stats?.totalPosts ?? profile.counts?.posts ?? profile._count?.posts)} posts</span></div>

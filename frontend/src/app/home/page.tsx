@@ -36,6 +36,7 @@ import VerificationBadge from '@/components/ui/VerificationBadge';
 import GlobalSearch from '@/components/search/GlobalSearch';
 import PostMedia from '@/components/social/PostMedia';
 import FeedPostCard from '@/components/social/FeedPostCard';
+import PeopleSuggestions from '@/components/social/PeopleSuggestions';
 import CommentPanel from '@/components/social/CommentPanel';
 import FeedPostMoreSheet from '@/components/social/FeedPostMoreSheet';
 import FeedPostRepostSheet from '@/components/social/FeedPostRepostSheet';
@@ -439,8 +440,8 @@ export default function HomePage() {
     ));
     updateFollowing(!was);
     try {
-      if (was) await apiDelete(`/api/profiles/${encodeURIComponent(creator.username)}/follow`, token);
-      else await apiPost(`/api/profiles/${encodeURIComponent(creator.username)}/follow`, {}, token);
+      const result = was ? await apiDelete(`/api/profiles/${encodeURIComponent(creator.username)}/follow`, token) : await apiPost(`/api/profiles/${encodeURIComponent(creator.username)}/follow`, {}, token);
+      window.dispatchEvent(new CustomEvent('vanta:follow-updated', { detail: result }));
     } catch (reason: any) {
       updateFollowing(was);
       toast.error('Follow failed', reason?.message);
@@ -448,27 +449,7 @@ export default function HomePage() {
       pendingActionsRef.current.delete(actionKey);
     }
   };
-  const followSuggested = async (profile: Item) => {
-    if (blockSuspendedAction()) return;
-    if (!token || !profile.id || !profile.username) return;
-    const actionKey = `follow:${profile.id}`;
-    if (pendingActionsRef.current.has(actionKey)) return;
-    pendingActionsRef.current.add(actionKey);
-    const was = Boolean(profile.following || profile.isFollowing);
-    const updateFollowing = (value: boolean) => {
-      setItems(previous => previous.map(entry => getAuthor(entry).id === profile.id ? { ...entry, following: value, isFollowing: value } : entry));
-    };
-    updateFollowing(!was);
-    try {
-      if (was) await apiDelete(`/api/profiles/${encodeURIComponent(profile.username)}/follow`, token);
-      else await apiPost(`/api/profiles/${encodeURIComponent(profile.username)}/follow`, {}, token);
-    } catch (reason: any) {
-      updateFollowing(was);
-      toast.error('Follow failed', reason?.message);
-    } finally {
-      pendingActionsRef.current.delete(actionKey);
-    }
-  };
+
   const loadGiftData = async () => {
     if (!token) return; setGiftLoading(true); setGiftError('');
     try { const [catalog, wallet] = await Promise.all([apiGet<any>('/api/monetization/gifts', token, { skipCache: true }), apiGet<any>('/api/monetization/wallet', token, { skipCache: true })]); setGifts(normalizeGiftCatalog(unwrap(catalog))); const coinBalance = Number(wallet?.coinBalance); if (!Number.isSafeInteger(coinBalance) || coinBalance < 0) throw new Error('Wallet returned an invalid VANTA balance.'); setBalance(coinBalance); }
@@ -541,6 +522,7 @@ export default function HomePage() {
         {user?.status === 'SUSPENDED' && <SuspensionFeedNotice />}
         <button type="button" onClick={openPostModal} className="mb-4 hidden w-full items-center gap-3 rounded-lg border border-white/[.08] bg-[#0d0d0f] px-4 py-3 text-left text-sm text-[#666] transition hover:border-white/[.14] hover:bg-[#151517] hover:text-[#b8b8b8] "><Avatar src={user?.avatar || user?.avatarUrl || (user?.profile as any)?.avatar || (user?.profile as any)?.avatarUrl} alt={user?.username || 'You'} size="md"/><span className="flex-1">Share something with VANTA...</span><span className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[.08] text-[#b8b8b8]"><ImageIcon size={17}/></span></button>
         {!online && <div className="mb-4 flex items-center gap-2 rounded-lg border border-white/[.08] bg-[var(--surface)] px-3 py-2.5 text-xs text-[#b8b8b8]"><WifiOff size={14}/>You are offline. Some actions are unavailable.</div>}
+        {sectionReady && token && user?.id && tab !== 'following' && <PeopleSuggestions key={user.id} viewerId={user.id} token={token} refreshKey={storyRefreshKey} onFollowed={id => setItems(previous => previous.map(entry => getAuthor(entry).id === id ? { ...entry, following: true, isFollowing: true } : entry))} />}
         {loading && !items.length ? <FeedSkeleton/> : error && !items.length ? <ErrorState retry={() => fetchFeed(true)}/> : !visible.length ? <EmptyFeed discover={() => router.push('/discover')}/> : <div className="space-y-2">{visible.map(item => <div key={item.id} data-vanta-home-feed-card="" className="vanta-content-reveal flow-root"><div data-vanta-home-feed-paint="" className="[content-visibility:auto] [contain-intrinsic-size:auto_400px]"><FeedPostCard item={item} currentUserId={user?.id} onLike={() => optimistic(item, 'like')} onSave={() => optimistic(item, 'save')} onComment={item => { if (isVideoItem(item)) { if (token) setReelCommentsFor(item); else router.push('/login'); } else router.push(`/post/${encodeURIComponent(cleanId(item))}/reply`); }} onShare={target => { if (!blockSuspendedAction()) setRepostFor(target); }} onGift={openGift} onFollow={follow} onMore={target => { shareHandledRef.current = false; setMoreFor(target); }} compactCaption feedCompactMedia hideFollowButton/></div></div>)}<div ref={sentinel} className="flex justify-center py-6">{loadingMore && <Loader2 className="animate-spin text-[#666]"/>}{loadMoreError && <button type="button" onClick={() => void fetchFeed(false, cursor)} className="rounded-lg px-4 py-2 text-xs text-theme-accent-base hover:bg-white/[.05]">Couldn&apos;t load more posts. Retry</button>}{!hasMore && <span className="text-xs text-[#666]">You&apos;re all caught up.</span>}</div></div>}
       </main>
       </div>
@@ -558,7 +540,7 @@ function LiveStrip({ streams, openStream, openAll }: { streams: Item[]; openStre
 
 function Panel({ title, action, onAction, children }: any) { return <section className="border-b border-white/[.08] pb-4"><div className="mb-2 flex items-center justify-between"><h2 className="text-[11px] font-semibold tracking-[.16em] text-[#8a8a8a]">{title}</h2>{action && <button type="button" onClick={onAction} className="text-[11px] text-[#666] hover:text-white">{action}</button>}</div>{children}</section>; }
 function LiveRow({ stream, open }: { stream: Item; open: () => void }) { const creator = getAuthor(stream); return <button type="button" onClick={open} className="flex w-full items-center gap-3 rounded-lg px-1 py-2.5 text-left transition hover:bg-white/[.035]"><span className="relative"><span aria-hidden="true" className="absolute -inset-1 rounded-full border-2 border-[#e43d4b] animate-pulse"/><Avatar src={creator.avatar} alt={creator.username || 'Creator'} size="md" verified={Boolean(creator.verified && creator.verificationType)} verificationType={creator.verificationType} className="relative z-10 ring-2 ring-[#e43d4b]"/><i className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[#b4232f] ring-2 ring-[#050505] animate-pulse"/></span><span className="min-w-0"><b className="block truncate text-sm font-medium text-[#d8d8d8]">{creator.fullName || creator.username}</b><small className="flex items-center gap-1 text-[#666]"><span className="font-bold tracking-[.1em] text-[#ef5660]">LIVE</span><span>·</span><Eye size={11}/>{formatCount(stream.viewerCount || stream.viewers)} watching</small></span></button>; }
-function SuggestedRow({ profile, follow, open }: { profile: Item; follow: () => void; open: () => void }) { const active = Boolean(profile.following || profile.isFollowing); return <div className="flex items-center gap-3 px-1 py-2.5"><button type="button" onClick={open}><Avatar src={profile.avatar} alt={profile.username || 'Creator'} size="md" verified={Boolean(profile.verified && profile.verificationType)} verificationType={profile.verificationType} /></button><button type="button" onClick={open} className="min-w-0 flex-1 text-left"><b className="flex items-center gap-1 truncate text-sm font-medium text-[#d8d8d8]">{profile.fullName || profile.username}{profile.verified && profile.verificationType && <VerificationBadge verified type={profile.verificationType} size="xs" />}</b><small className="block truncate text-[#666]">@{profile.username}</small></button><button type="button" onClick={follow} className={cn('min-h-9 rounded-lg px-3 text-xs font-semibold transition', active ? 'border border-white/[.1] text-[#8a8a8a]' : 'bg-[#f5f5f5] text-black hover:bg-white')}>{active ? 'Following' : 'Follow'}</button></div>; }
+
 function SmallEmpty({ text }: { text: string }) { return <p className="px-1 py-4 text-xs leading-5 text-[#666]">{text}</p>; }
 function ErrorState({ retry }: { retry: () => void }) { return <ScreenFeedback kind="error" title="Couldn’t load your feed." description="VANTA could not reach the feed service." actionLabel="Try again" onAction={retry} />; }
 function EmptyFeed({ discover }: { discover: () => void }) { return <ScreenFeedback kind="empty" icon={<Sparkles size={24}/>} title="Nothing here yet." description="Discover creators and communities to start building your VANTA feed." actionLabel="Discover" onAction={discover} />; }
