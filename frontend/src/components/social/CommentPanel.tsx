@@ -1,5 +1,8 @@
 'use client';
 
+import KlipyCatalog from '@/components/messages/KlipyCatalog';
+import { remoteExpressionFile } from '@/lib/klipyExpressions';
+import { extractQuoteRef } from '@/lib/quotePost';
 import PostTimestamp from '@/components/social/PostTimestamp';
 
 
@@ -30,6 +33,52 @@ type Props = { postId: string; postAuthor?: User; initialCount: number; token: s
 const EMOJIS = ['😀', '😂', '😍', '🥳', '😎', '🙌', '👏', '🔥', '❤️', '💜', '✨', '🎉', '🌹', '💯', '🙏', '😅', '🤔', '😭', '🤣', '🚀', '👑', '💎', '🫶', '😮'];
 const cnSort = (active: boolean) => `rounded-full px-3 py-1.5 text-[11px] font-medium transition ${active ? 'bg-theme-accent-classic/15 text-theme-accent-light' : 'text-[#858585] hover:text-white'}`;
 
+function PostQuotes({ token, postId }: { token: string; postId: string }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [quotes, setQuotes] = useState<{ id: string; username: string; text: string }[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const request = useRef(0);
+
+  const open = async () => {
+    const current = ++request.current;
+    dialog.current?.showModal();
+    setStatus('loading');
+    try {
+      const path = '/post/' + encodeURIComponent(postId);
+      const result = await apiGet<{ posts: { id: string; content: string; author: User }[] }>(
+        '/api/search?type=posts&limit=50&q=' + encodeURIComponent(path), token, { skipCache: true });
+      if (current !== request.current) return;
+      setQuotes(result.posts.flatMap(item => {
+        const quote = extractQuoteRef(item.content, window.location.host);
+        if (!quote || quote.ref.kind !== 'post' || quote.ref.id !== postId || item.id === postId || !item.author) return [];
+        return [{ id: item.id, username: item.author.username, text: quote.rest }];
+      }));
+      setStatus('ready');
+    } catch {
+      if (current === request.current) setStatus('error');
+    }
+  };
+
+  return <>
+    <button type="button" onClick={() => void open()} className="ml-auto flex min-h-11 items-center gap-1 text-[13px] text-white/70">
+      View quotes <ChevronDown size={14} className="-rotate-90" />
+    </button>
+    <dialog ref={dialog} aria-label="Recent quotes" className="m-auto max-h-[75dvh] w-[94%] max-w-lg overflow-y-auto rounded-2xl bg-[var(--background)] p-0 text-white backdrop:bg-black/60">
+      <div className="sticky top-0 flex items-center justify-between bg-[var(--background)] px-4 py-2">
+        <h2 className="font-semibold">Recent quotes</h2>
+        <button type="button" aria-label="Close quotes" className="grid h-10 w-10 place-items-center" onClick={() => dialog.current?.close()}><X size={18} /></button>
+      </div>
+      {status === 'loading' ? <p role="status" className="p-4">Loading quotes…</p>
+        : status === 'error' ? <button type="button" onClick={() => void open()} className="p-4 text-theme-accent-warm">Couldn’t load quotes. Retry</button>
+        : quotes.length === 0 ? <p className="p-4 text-sm text-white/65">No recent quotes found.</p>
+        : quotes.map(item => <Link key={item.id} href={'/post/' + encodeURIComponent(item.id)} onClick={() => dialog.current?.close()} className="block border-t border-white/10 px-4 py-3 text-sm">
+          <span className="text-theme-accent-warm">@{item.username}</span>
+          <p className="mt-1 line-clamp-4 whitespace-pre-wrap break-words">{item.text || 'Quoted this post'}</p>
+        </Link>)}
+    </dialog>
+  </>;
+}
+
 export default function CommentPanel({ postId, postAuthor, token, currentUser, onClose, onCountChange, kind = 'post', inline = false, compact = false, hideEmojiPicker = false, enableAttachments = false }: Props) {
   const toast = useToast();
   const isInline = Boolean(inline);
@@ -39,6 +88,11 @@ export default function CommentPanel({ postId, postAuthor, token, currentUser, o
   // two comment models (replies, like/update/report) are guarded below.
   const base = kind === 'reel' ? '/api/reels' : '/api/feed';
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const gifDialog = useRef<HTMLDialogElement>(null);
+  const [gifQuery, setGifQuery] = useState('');
+  const [gifOpen, setGifOpen] = useState(false);
+  const [gifBusy, setGifBusy] = useState(false);
+  const gifRequest = useRef(0);
   const gifInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const submittingRef = useRef(false);
@@ -56,7 +110,7 @@ export default function CommentPanel({ postId, postAuthor, token, currentUser, o
   const [replyTo, setReplyTo] = useState<CommentItem | null>(null);
   const [editing, setEditing] = useState<CommentItem | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
-const [deleteConfirm, setDeleteConfirm] = useState<CommentItem | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<CommentItem | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [replyCursors, setReplyCursors] = useState<Record<string, string | undefined>>({});
@@ -161,7 +215,7 @@ const [deleteConfirm, setDeleteConfirm] = useState<CommentItem | null>(null);
     }
   };
 
-  const selectCommentFiles = (files: FileList | null) => {
+  const selectCommentFiles = (files: FileList | File[] | null) => {
     if (blockSuspendedAction()) return;
     if (!files?.length) return;
     const incoming = Array.from(files).filter(file => file.type.startsWith('image/') || file.type.startsWith('video/'));
@@ -248,6 +302,7 @@ const [deleteConfirm, setDeleteConfirm] = useState<CommentItem | null>(null);
             </select>
             <ChevronDown className="pointer-events-none absolute right-0" size={14} />
           </label>
+          {kind === 'post' && <PostQuotes key={postId} postId={postId} token={token} />}
         </header>
         <div className="min-w-0 px-3">
           {loading ? (
@@ -287,13 +342,51 @@ const [deleteConfirm, setDeleteConfirm] = useState<CommentItem | null>(null);
             <div className="mb-1 shrink-0"><Avatar src={currentUser?.avatar} alt={currentUser?.username || 'Your avatar'} size="xs" /></div>
             <MentionTextarea surfaceClassName="self-center" ref={inputRef} onClick={e => mentions.syncCaret(e.currentTarget)} onKeyUp={e => mentions.syncCaret(e.currentTarget)} rows={composerExpanded ? 5 : 1} value={text} onChange={e => { setText(e.target.value); mentions.syncCaret(e.currentTarget); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 120)}px`; }} onKeyDown={e => { if (mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } }} placeholder="Post your reply" aria-label="Add a comment" maxLength={2000} className="min-h-10 max-h-[min(30dvh,120px)] min-w-0 flex-1 resize-none overflow-y-auto rounded-2xl border-0 bg-transparent px-1 py-2.5 text-sm leading-5 text-white outline-none placeholder:text-white/55" />
             {enableAttachments && !editing && <><button type="button" onClick={() => fileInputRef.current?.click()} aria-label="Select images or videos" title="Select images or videos" className="btn-icon mb-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full  text-white/70 transition hover:bg-white/[0.08]"><ImageIcon size={19} /></button><input ref={fileInputRef} type="file" accept="image/*,video/*" multiple hidden onChange={event => selectCommentFiles(event.target.files)} /></>}
-            {enableAttachments && !text.trim() && !selectedFiles.length && !editing && <>
-              <button type="button" aria-label="Choose a GIF from device" onClick={() => gifInputRef.current?.click()}
+            {enableAttachments && !selectedFiles.length && !editing && <>
+              <button type="button" aria-label="Choose a GIF" onClick={() => {
+                setGifOpen(true);
+                gifDialog.current?.showModal();
+              }}
                 className="mb-0.5 grid h-9 w-9 shrink-0 place-items-center text-white/70">
                 <span className="rounded border border-current px-0.5 text-[10px] font-bold leading-4">GIF</span>
               </button>
+              <dialog ref={gifDialog} aria-label="Choose a GIF" onClose={() => {
+                gifRequest.current++;
+                setGifOpen(false);
+                setGifBusy(false);
+                setGifQuery('');
+              }} className="m-auto max-h-[65dvh] w-[94%] max-w-lg overflow-y-auto rounded-2xl bg-[var(--background)] p-3 text-white backdrop:bg-black/60">
+                <div className="sticky top-0 flex items-center gap-2 bg-[var(--background)] pb-2">
+                  <input type="search" value={gifQuery} placeholder="Search GIFs" aria-label="Search GIFs"
+                    onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
+                    onChange={event => setGifQuery(event.target.value)}
+                    className="min-w-0 flex-1 rounded-full bg-[var(--surface)] px-4 py-2 text-base text-white" />
+                  <button type="button" className="grid h-10 w-10 place-items-center" aria-label="Close GIFs" onClick={() => gifDialog.current?.close()}><X size={18} /></button>
+                </div>
+                <button type="button" disabled={gifBusy} className="min-h-10 text-sm text-theme-accent-warm" onClick={() => gifInputRef.current?.click()}>Choose from device</button>
+                {gifBusy && <p role="status">Adding GIF…</p>}
+                {gifOpen && <KlipyCatalog key={gifQuery.trim()} token={token} kind="gif" query={gifQuery} disabled={gifBusy}
+                  fallback={<p className="py-3 text-center text-sm text-white/70">GIF search is unavailable.</p>}
+                  onSelect={async item => {
+                    const current = ++gifRequest.current;
+                    setGifBusy(true);
+                    try {
+                      const file = await remoteExpressionFile(token, item);
+                      if (current !== gifRequest.current || !gifDialog.current?.open) return;
+                      selectCommentFiles([file]);
+                      gifDialog.current.close();
+                    } catch {
+                      if (current === gifRequest.current) {
+                        setGifBusy(false);
+                        toast.error('Could not add GIF');
+                        gifDialog.current?.close();
+                      }
+                    }
+                  }} />}
+              </dialog>
               <input ref={gifInputRef} type="file" accept="image/gif" hidden onChange={event => {
                 selectCommentFiles(event.target.files);
+                gifDialog.current?.close();
                 event.target.value = '';
               }} />
             </>}
