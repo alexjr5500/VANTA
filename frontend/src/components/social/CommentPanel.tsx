@@ -406,6 +406,7 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
   const viewsDialog = useRef<HTMLDialogElement>(null);
   const [viewId, setViewId] = useState('');
   const [stats, setStats] = useState<Record<string, Engagement>>({});
+  const viewCount = (stats[viewId] ?? findComment(comments, viewId)?.engagement)?.views ?? 0;
   const [busyId, setBusyId] = useState('');
   const mutating = useRef(false);
   const linkedPost = useRef('');
@@ -456,7 +457,7 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
     if (!id || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) return;
     let cancelled = false;
     void apiGet<CommentItem>(actionPath(id), token, { skipCache: true }).then(item => {
-      if (cancelled || item.id !== id) return;
+      if (cancelled || item.id !== id || thread.current?.open) return;
       linkedPost.current = postId;
       setComments(items => findComment(items, id) ? items : [...items, { ...item, linkedOnly: true }]);
       openThread(item);
@@ -550,7 +551,7 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
         </div>
         <dialog ref={viewsDialog} aria-label="Views" className="mx-auto mb-0 mt-auto w-full max-w-[680px] rounded-t-[26px] bg-[var(--surface)] px-5 pb-[max(20px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))] pt-5 text-white backdrop:bg-black/50">
           <h2 className="text-xl font-bold">Views</h2>
-          <p className="my-3 text-sm text-white/75">{(stats[viewId] ?? findComment(comments, viewId)?.engagement)?.views ?? 0} views · Each signed-in account counts once when it opens this reply.</p>
+          <p className="my-3 text-sm text-white/75">{viewCount.toLocaleString()} {viewCount === 1 ? 'view' : 'views'} · Each signed-in account counts once when it opens this reply.</p>
           <button type="button" className="min-h-11 w-full rounded-full border border-white/20 font-semibold" onClick={() => viewsDialog.current?.close()}>Dismiss</button>
         </dialog>
         <dialog ref={thread} aria-label="Reply thread" className={screen + " open:flex open:flex-col"} onClose={() => { setThreadId(''); setComments(items => items.filter(item => !item.linkedOnly)); setMenu(null); if (!text && !selectedFiles.length) setReplyTo(null); }}>
