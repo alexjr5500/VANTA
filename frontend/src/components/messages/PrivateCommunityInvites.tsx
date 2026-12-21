@@ -7,7 +7,7 @@ import { useToast } from '@/components/ui/Toast';
 import { apiGet, apiPost, apiDelete } from '@/lib/apiClient';
 
 type Invitation = { id: string; expiresAt: string; revokedAt: string | null; acceptedAt: string | null; targetUser: { username: string } };
-const action = 'flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#d6a83f] px-3 text-sm font-semibold text-black disabled:opacity-60';
+const action = 'flex min-h-11 items-center justify-center gap-2 rounded-lg bg-theme-accent-classic px-3 text-sm font-semibold text-black disabled:opacity-60';
 export default function PrivateCommunityInvites({ kind, entityId }: { kind: 'group' | 'channel'; entityId: string }) {
   const { token } = useAuth();
   const toast = useToast();
@@ -64,16 +64,16 @@ export default function PrivateCommunityInvites({ kind, entityId }: { kind: 'gro
   };
 
   return <div className="border-t border-white/[0.07]">
-    <button type="button" aria-expanded={open} onClick={() => { setOpen(value => !value); setCreated(null); }} className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-sm text-white/85"><Lock size={18} className="text-[#d6a83f]"/>Private invitation links</button>
+    <button type="button" aria-expanded={open} onClick={() => { setOpen(value => !value); setCreated(null); }} className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-sm text-white/85"><Lock size={18} className="text-theme-accent-classic"/>Private invitation links</button>
     {open && <div className="space-y-3 px-4 pb-4 text-sm text-white/85">
       <p className="text-xs leading-5 text-white/70">Create a one-time invitation for a specific VANTA account. Forwarding the link will not grant access to another account.</p>
       <label className="block text-xs">Recipient username<input value={username} onChange={event => setUsername(event.target.value)} placeholder="@username" autoComplete="off" maxLength={31} className="mt-1 min-h-11 w-full rounded-lg border border-white/15 bg-[#101012] px-3 text-white"/></label>
       <label className="block text-xs">Link expiration<select value={hours} onChange={event => setHours(Number(event.target.value))} className="mt-1 min-h-11 w-full rounded-lg border border-white/15 bg-[#101012] px-3 text-white"><option value={1}>1 hour</option><option value={24}>24 hours</option><option value={72}>3 days</option><option value={168}>7 days</option></select></label>
       <button type="button" disabled={busy || !username.trim()} onClick={() => void generate()} className={action + ' w-full'}>Generate private invitation</button>
-      {created && <div className="space-y-2"><p className="select-all break-all text-xs text-[#f2c75c]">{created.shareUrl}</p><button type="button" onClick={() => void copy()} className={action + ' w-full'}><Copy size={15}/>Copy link</button><p className="text-xs text-white/65">Copy now. The link cannot be retrieved later; creating a new one revokes the old link.</p></div>}
+      {created && <div className="space-y-2"><p className="select-all break-all text-xs text-theme-accent-light">{created.shareUrl}</p><button type="button" onClick={() => void copy()} className={action + ' w-full'}><Copy size={15}/>Copy link</button><p className="text-xs text-white/65">Copy now. The link cannot be retrieved later; creating a new one revokes the old link.</p></div>}
       <h4 className="pt-2 font-semibold">Recent invitations</h4>
       {loading && <Loader2 size={18} className="animate-spin" aria-label="Loading invitations"/>}
-      {error && <button type="button" onClick={() => setAttempt(n => n + 1)} className="text-xs text-[#f2c75c]">Unable to load invitations. Retry</button>}
+      {error && <button type="button" onClick={() => setAttempt(n => n + 1)} className="text-xs text-theme-accent-light">Unable to load invitations. Retry</button>}
       {!loading && !error && items.length === 0 && <p className="text-xs text-white/65">No invitations yet.</p>}
       {!loading && !error && items.map(item => {
         const status = item.acceptedAt ? 'Accepted' : item.revokedAt ? 'Revoked' : Date.parse(item.expiresAt) <= Date.now() ? 'Expired' : 'Active';

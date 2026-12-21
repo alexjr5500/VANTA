@@ -7,24 +7,30 @@ import { useRouter } from 'next/navigation';
 import { Camera, Check, ImagePlus, Loader2, Save, UserRound, X } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import ImageCropEditor from '@/components/ui/ImageCropEditor';
+import ProfileClipEditor, { ProfileClipPreview, type ProfileClipRange } from '@/components/profile/ProfileClipEditor';
 import { useAuth } from '@/context/AuthContext';
 import { apiGet, apiPut } from '@/lib/apiClient';
-import { MAX_AVATAR_SIZE, MAX_BANNER_SIZE, uploadAvatar, uploadBanner, validateFile } from '@/lib/uploadService';
+import { MAX_AVATAR_SIZE, MAX_BANNER_SIZE, MAX_VIDEO_SIZE, normalizeUploadFile, uploadAvatar, uploadBanner, validateFile } from '@/lib/uploadService';
 import { versionMediaUrl } from '@/lib/profileMedia';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import './edit-profile.css';
 import './edit-profile-recovery.css';
 
 type Form = { fullName: string; username: string; bio: string; city: string; website: string; dateOfBirth: string };
-type Media = { file: File | null; preview: string };
+type Media = { file: File | null; preview: string; range?: ProfileClipRange };
 type Availability = 'idle' | 'checking' | 'available' | 'taken' | 'invalid' | 'error';
 const empty: Form = { fullName: '', username: '', bio: '', city: '', website: '', dateOfBirth: '' };
-const types = ['image/jpeg', 'image/png', 'image/webp'];
+const mediaTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'];
+type MediaKind = 'avatar' | 'cover';
+const isClip = (file: File | null) => Boolean(file?.type.startsWith('video/'));
+
 const profileValue = (value: any) => value?.profile || value?.data || value;
 
 export default function EditProfilePage() {
   const router = useRouter(); const { token, refreshToken, updateUser, isLoading: authLoading } = useAuth();
-  const avatarInput = useRef<HTMLInputElement>(null); const coverInput = useRef<HTMLInputElement>(null);
+  const avatarInput = useRef<HTMLInputElement>(null);
+  const coverInput = useRef<HTMLInputElement>(null);
+  const [clipTarget, setClipTarget] = useState<{ kind: MediaKind; file: File } | null>(null);
   const [cropTarget, setCropTarget] = useState<{ kind: 'avatar' | 'cover'; file: File } | null>(null);
   const [form, setForm] = useState<Form>(empty); const [original, setOriginal] = useState<Form>(empty);
   const [avatar, setAvatar] = useState<Media>({ file: null, preview: '' }); const [cover, setCover] = useState<Media>({ file: null, preview: '' });
@@ -35,6 +41,12 @@ export default function EditProfilePage() {
   const usernameCheck = useRef(0);
   const [verifiedUsername, setVerifiedUsername] = useState('');
   const saveInFlight = useRef(false);
+  const editingMedia = Boolean(cropTarget || clipTarget);
+  const openMediaPicker = (kind: MediaKind) => {
+    if (blockSuspendedAction() || saveInFlight.current || editingMedia) return;
+    setError('');
+    (kind === 'avatar' ? avatarInput : coverInput).current?.click();
+  };
 
   useEffect(() => {
     if (!token) {
@@ -89,12 +101,29 @@ export default function EditProfilePage() {
 
   const setField = (field: keyof Form, value: string) => {
     if (blockSuspendedAction()) return; setSuccess(''); setError(''); setForm(current => ({ ...current, [field]: value })); };
-  const selectImage = (kind: 'avatar' | 'cover', event: ChangeEvent<HTMLInputElement>) => {
-    if (blockSuspendedAction()) return;
-    const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
-    const validation = validateFile(file, { maxSize: kind === 'avatar' ? MAX_AVATAR_SIZE : MAX_BANNER_SIZE, allowedTypes: types, fieldName: kind === 'avatar' ? 'Profile photo' : 'Cover photo' });
+  const selectImage = (kind: MediaKind, event: ChangeEvent<HTMLInputElement>) => {
+    const picked = event.target.files?.[0]; event.target.value = '';
+    if (!picked || blockSuspendedAction() || saveInFlight.current || editingMedia) return;
+    const file = normalizeUploadFile(picked);
+    const validation = validateFile(file, { maxSize: isClip(file) ? MAX_VIDEO_SIZE : kind === 'avatar' ? MAX_AVATAR_SIZE : MAX_BANNER_SIZE, allowedTypes: mediaTypes, fieldName: kind === 'avatar' ? 'Profile photo' : 'Cover photo' });
     if (validation) { setError(validation); return; }
+    setError(''); setSuccess('');
+    if (isClip(file)) {
+      setClipTarget({ kind, file });
+      return;
+    }
+    if (file.type === 'image/gif') {
+      const setter = kind === 'avatar' ? setAvatar : setCover;
+      setter({ file, preview: URL.createObjectURL(file) });
+      return;
+    }
     setCropTarget({ kind, file });
+  };
+  const applyClip = (range: ProfileClipRange) => {
+    if (!clipTarget || blockSuspendedAction()) return;
+    const setter = clipTarget.kind === 'avatar' ? setAvatar : setCover;
+    setter({ file: clipTarget.file, preview: URL.createObjectURL(clipTarget.file), range });
+    setClipTarget(null); setSuccess(''); setError('');
   };
   const applyCrop = (file: File) => {
     if (blockSuspendedAction()) return;
@@ -121,13 +150,13 @@ export default function EditProfilePage() {
   };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (blockSuspendedAction()) return; if (!token || saving || saveInFlight.current || !dirty) return; const validation = validate(); if (validation) { setError(validation); return; }
+    if (blockSuspendedAction()) return; if (!token || saving || saveInFlight.current || editingMedia || !dirty) return; const validation = validate(); if (validation) { setError(validation); return; }
     saveInFlight.current = true;
     setSaving(true); setError(''); setSuccess('');
     try {
       let avatarUrl = initialMedia.avatar; let bannerUrl = initialMedia.cover;
-      if (avatar.file) { setProgress('Uploading profile photo...'); const result = await uploadAvatar(avatar.file, token); const uploadedUrl = result.url; if (!uploadedUrl) throw new Error(result.error || 'Unable to upload profile photo. Please try again.'); avatarUrl = result.profile?.avatarUrl || result.user?.avatarUrl || String(uploadedUrl); }
-      if (cover.file) { setProgress('Uploading cover photo...'); const result = await uploadBanner(cover.file, token); const uploadedUrl = result.url; if (!uploadedUrl) throw new Error(result.error || 'Unable to upload cover photo. Please try again.'); bannerUrl = result.profile?.bannerUrl || result.user?.bannerUrl || String(uploadedUrl); }
+      if (avatar.file) { setProgress('Uploading profile photo...'); const result = await uploadAvatar(avatar.file, token, undefined, avatar.range); const uploadedUrl = result.url; if (!uploadedUrl) throw new Error(result.error || 'Unable to upload profile photo. Please try again.'); avatarUrl = result.profile?.avatarUrl || result.user?.avatarUrl || String(uploadedUrl); }
+      if (cover.file) { setProgress('Uploading cover photo...'); const result = await uploadBanner(cover.file, token, undefined, cover.range); const uploadedUrl = result.url; if (!uploadedUrl) throw new Error(result.error || 'Unable to upload cover photo. Please try again.'); bannerUrl = result.profile?.bannerUrl || result.user?.bannerUrl || String(uploadedUrl); }
       setProgress('Saving changes...'); const website = form.website.trim();
       const payload = { fullName: form.fullName.trim(), username: form.username.trim().toLowerCase(), bio: form.bio.trim(), city: form.city.trim(), website: website && !/^https?:\/\//i.test(website) ? `https://${website}` : website };
       const saved = profileValue(await apiPut<any>('/api/profiles/me', payload, token));
@@ -152,8 +181,8 @@ export default function EditProfilePage() {
         <button
           type="submit"
           form="edit-profile-form"
-          disabled={!dirty || saving}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#F2C75C] px-3 text-xs font-semibold text-black transition hover:bg-[#d6a83f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 disabled:opacity-40"
+          disabled={!dirty || saving || editingMedia}
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-theme-accent-light px-3 text-xs font-semibold text-black transition hover:bg-theme-accent-classic focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 disabled:opacity-40"
         >
           {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
           {saving ? 'Saving…' : 'Save'}
@@ -162,10 +191,12 @@ export default function EditProfilePage() {
     />
     <form id="edit-profile-form" className="edit-profile-form" onSubmit={submit} noValidate>
       <section className="edit-media">
-        <div className={`edit-cover ${cover.preview ? 'has-photo' : ''}`} style={cover.preview ? { backgroundImage: `url("${cover.preview.replace(/"/g, '%22')}")` } : undefined}><button type="button" aria-label="Change cover photo" disabled={saving} onClick={() => coverInput.current?.click()}><ImagePlus size={19} />Change cover</button></div>
-        <div className="edit-avatar" style={avatar.preview ? { backgroundImage: `url("${avatar.preview.replace(/"/g, '%22')}")` } : undefined}>{!avatar.preview && <UserRound size={34} />}<button type="button" onClick={() => avatarInput.current?.click()} disabled={saving} aria-label="Change profile photo"><Camera size={17} /></button></div>
-        <div className="media-copy"><b>Profile photo and cover</b><span>Tap either photo to choose and adjust your image.</span></div>
-        <input ref={avatarInput} hidden type="file" accept={types.join(',')} onChange={event => selectImage('avatar', event)} /><input ref={coverInput} hidden type="file" accept={types.join(',')} onChange={event => selectImage('cover', event)} />
+        <div className={`edit-cover ${cover.preview ? 'has-photo' : ''}`} style={cover.preview && !isClip(cover.file) ? { backgroundImage: `url("${cover.preview.replace(/"/g, '%22')}")` } : undefined}>{isClip(cover.file) && <ProfileClipPreview key={cover.preview} src={cover.preview} range={cover.range!} className="absolute inset-0 h-full w-full object-cover" />}<button type="button" aria-label="Change cover photo" disabled={saving || editingMedia} onClick={() => openMediaPicker('cover')}><ImagePlus size={19} />Change cover</button></div>
+        <div className="edit-avatar" style={avatar.preview && !isClip(avatar.file) ? { backgroundImage: `url("${avatar.preview.replace(/"/g, '%22')}")` } : undefined}>{isClip(avatar.file) && <ProfileClipPreview key={avatar.preview} src={avatar.preview} range={avatar.range!} className="absolute inset-0 h-full w-full rounded-full object-cover" />}{!avatar.preview && <UserRound size={34} />}<button type="button" onClick={() => openMediaPicker('avatar')} disabled={saving || editingMedia} aria-label="Change profile photo"><Camera size={17} /></button></div>
+        <div className="media-copy"><b>Profile photo and cover</b><span>Choose a photo, GIF or video. Select three seconds of a longer video to loop without sound.</span></div>
+        <input ref={avatarInput} hidden type="file" accept={mediaTypes.join(',')} onChange={event => selectImage('avatar', event)} />
+        <input ref={coverInput} hidden type="file" accept={mediaTypes.join(',')} onChange={event => selectImage('cover', event)} />
+        {error && <div className="edit-feedback error" role="alert"><X size={15} />{error}</div>}
       </section>
       <section className="edit-fields" aria-label="Profile information">
         <Field label="Display name" count={`${form.fullName.length} / 50`}><input value={form.fullName} maxLength={50} autoComplete="name" onChange={event => setField('fullName', event.target.value)} /></Field>
@@ -175,8 +206,9 @@ export default function EditProfilePage() {
         <Field label="Website" optional><input value={form.website} inputMode="url" autoComplete="url" placeholder="https://example.com" onChange={event => setField('website', event.target.value)} /></Field>
         <Field label="Date of birth"><input type="date" value={form.dateOfBirth} readOnly disabled /><span className="text-xs text-white/50">Contact support to correct your date of birth.</span></Field>
       </section>
-      {progress && <div className="edit-feedback progress"><Loader2 className="spin" size={15} />{progress}</div>}{error && <div className="edit-feedback error" role="alert"><X size={15} />{error}</div>}{success && <div className="edit-feedback success" role="status"><Check size={15} />{success}</div>}
+      {progress && <div className="edit-feedback progress"><Loader2 className="spin" size={15} />{progress}</div>}{success && <div className="edit-feedback success" role="status"><Check size={15} />{success}</div>}
     </form>
+    {clipTarget && <ProfileClipEditor file={clipTarget.file} kind={clipTarget.kind} onCancel={() => setClipTarget(null)} onApply={applyClip} />}
     {cropTarget && <ImageCropEditor file={cropTarget.file} aspect={cropTarget.kind === 'cover' ? 3 : 1} circular={cropTarget.kind === 'avatar'} onCancel={() => setCropTarget(null)} onApply={applyCrop}/>}
   </main>;
 }

@@ -4,7 +4,6 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import androidx.browser.customtabs.CustomTabsIntent
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.usage.StorageStatsManager
 import android.os.storage.StorageManager
 import android.app.Dialog
@@ -43,6 +42,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.net.http.SslError
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -72,7 +72,12 @@ class MainActivity : Activity() {
     private var lastTrustedUrl: String = VANTA_ORIGIN
     private var lastRendererRecoveryMs: Long? = null
     private var recoveryPanel: View? = null
+    private var connectionLoadGeneration = 0L
+    private var connectionLoadUrl: String? = null
+    private val connectionHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var connectionDeadline: Runnable? = null
     private var pickerInFlight = false
+    private var cacheConfirmation: Dialog? = null
     private var destroying = false
     private var nativeBackInFlight = false
     private var nativeBackRequest = 0L
@@ -100,6 +105,11 @@ class MainActivity : Activity() {
             get() = BuildConfig.VANTA_ORIGIN
         private val VANTA_HOSTS = setOfNotNull(Uri.parse(BuildConfig.VANTA_ORIGIN).host)
         // Marker used only by the first-party Status media input to open the secure gallery.
+        private const val RAILWAY_ORIGIN = "https://vanta-frontend-production-26cc360d.up.railway.app"
+        private const val LEGACY_VERCEL_ORIGIN = "https://vanta-nu.vercel.app"
+        private val FALLBACK_ORIGIN: String
+            get() = if (VANTA_ORIGIN == RAILWAY_ORIGIN) LEGACY_VERCEL_ORIGIN else RAILWAY_ORIGIN
+        private const val CONNECTION_TIMEOUT_MS = 25_000L
         private const val STATUS_MEDIA_PICKER = "application/x-vanta-status-picker"
         private const val REEL_VIDEO_PICKER = "video/x-vanta-reel-picker"
         private const val REEL_CAMERA_PERMISSION_REQUEST = 4113
@@ -207,7 +217,7 @@ class MainActivity : Activity() {
             // A notification may cold-start the activity. Honor its validated
             // internal route instead of always opening the homepage.
             val initialNotificationRoute = notificationRoute(intent)
-            webView.loadUrl(VANTA_ORIGIN + (communityInviteRoute(intent) ?: initialNotificationRoute ?: ""))
+            webView.loadUrl(VANTA_ORIGIN + (publicLinkRoute(intent) ?: initialNotificationRoute ?: ""))
         } else {
             webView.restoreState(savedInstanceState) ?: webView.loadUrl(VANTA_ORIGIN)
         }
@@ -225,7 +235,10 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4111)
         }
-        FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+        if (!(BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA)) FirebaseMessaging.getInstance().setNotificationDelegationEnabled(false).addOnCompleteListener {
+            publishNativeFcmToken()
+        }
+        if (!(BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA)) FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
             getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE).edit()
                 .putString(VantaFirebaseMessagingService.KEY_FCM_TOKEN, token).apply()
             publishNativeFcmToken(token)
@@ -262,7 +275,7 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val route = communityInviteRoute(intent) ?: notificationRoute(intent)
+        val route = publicLinkRoute(intent) ?: notificationRoute(intent)
         if (!route.isNullOrBlank() && route.startsWith("/") && !route.startsWith("//")) {
             val target = webView
             target.post {
@@ -275,6 +288,14 @@ class MainActivity : Activity() {
     // FCM notification+data messages displayed by Android while the app is
     // backgrounded place their data keys directly in the launcher intent.
     private fun notificationRoute(intent: Intent?): String? {
+        val prefs = getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE)
+        if (prefs.getBoolean(VantaFirebaseMessagingService.KEY_OWNER_MODE, false)) {
+            val owner = prefs.getString(VantaFirebaseMessagingService.KEY_ACTIVE_OWNER, null)
+            val recipient = intent?.getStringExtra(VantaFirebaseMessagingService.EXTRA_NOTIFICATION_OWNER)
+                ?: intent?.getStringExtra("vantaRecipient")
+            // Legacy PendingIntents and ownerless call actions are rejected in owner mode.
+            if (owner.isNullOrBlank() || recipient != owner) return null
+        }
         val route = intent?.getStringExtra(VantaFirebaseMessagingService.EXTRA_NOTIFICATION_ROUTE)
             ?: when (intent?.getStringExtra("type")) {
                 "chat_request" -> "/chat/requests"
@@ -288,13 +309,114 @@ class MainActivity : Activity() {
         return route?.takeIf { it.startsWith("/") && !it.startsWith("//") && !it.contains('\\') && it.none { char -> char.isISOControl() } }
     }
 
-    // Only a narrow, trusted HTTPS community route can enter the WebView.
-    private fun communityInviteRoute(intent: Intent?): String? {
+    // Only an allow-listed HTTPS route can enter the WebView.
+    private fun publicLinkRoute(intent: Intent?): String? {
         if (intent?.action != Intent.ACTION_VIEW) return null
         val uri = intent.data ?: return null
-        if (!isTrustedPage(uri.toString())) return null
+        // Legacy public community links may contribute only an allow-listed path.
+        // The old origin must never gain access to native bridges or session data.
+        val legacyInvite = !BuildConfig.DEBUG && uri.scheme == "https" &&
+            uri.host == Uri.parse(LEGACY_VERCEL_ORIGIN).host && uri.userInfo == null &&
+            (uri.port == -1 || uri.port == 443)
+        if (!isTrustedPage(uri.toString()) && !legacyInvite) return null
         val path = uri.encodedPath ?: return null
+        if (path.startsWith("/intent/")) {
+            if (uri.scheme != "https" || uri.fragment != null) return null
+            val query = uri.encodedQuery ?: return null
+            val allowed = when (path) {
+                "/intent/follow" -> Regex("username=[A-Za-z0-9_-]{3,30}")
+                "/intent/join" -> Regex("communityId=(?!invite-)[A-Za-z0-9_-]{1,128}")
+                "/intent/like", "/intent/repost", "/intent/bookmark", "/intent/reply", "/intent/share" ->
+                    Regex("postId=[A-Za-z0-9_-]{1,128}")
+                else -> return null
+            }
+            return if (allowed.matches(query)) "$path?$query" else null
+        }
         return path.takeIf { Regex("^/communities/[A-Za-z0-9_-]{1,128}/?$").matches(it) }
+    }
+
+    private fun cancelConnectionDeadline() {
+        connectionDeadline?.let { connectionHandler.removeCallbacks(it) }
+        connectionDeadline = null
+        connectionLoadGeneration++
+        connectionLoadUrl = null
+    }
+
+    private fun startConnectionDeadline(view: WebView, url: String?) {
+        cancelConnectionDeadline()
+        if (!isTrustedPage(url) || recoveryPanel != null) return
+        connectionLoadUrl = url
+        val generation = connectionLoadGeneration
+        val deadline = Runnable {
+            if (!destroying && !isFinishing && view === webView &&
+                generation == connectionLoadGeneration && recoveryPanel == null) {
+                showConnectionRecovery(view, "VANTA is taking too long to connect.")
+            }
+        }
+        connectionDeadline = deadline
+        connectionHandler.postDelayed(deadline, CONNECTION_TIMEOUT_MS)
+    }
+
+    private fun showConnectionRecovery(view: WebView, message: String) {
+        if (destroying || isFinishing || view !== webView || recoveryPanel != null) return
+        val parent = view.parent as? ViewGroup ?: return
+        cancelConnectionDeadline()
+        galleryPageTrusted = false
+        pendingNativeLocationId = null
+        denyAllPendingWebPermissions()
+        // Stop loading and hide the failed document. Never inject remote error
+        // HTML or accept invalid TLS certificates into the privileged WebView.
+        view.visibility = View.INVISIBLE
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+            setBackgroundColor(Color.rgb(31, 38, 48))
+            addView(TextView(this@MainActivity).apply {
+                text = "Unable to connect to VANTA"
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                textSize = 21f
+                gravity = Gravity.CENTER
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = message + "\nCheck your connection and try again. An interrupted action may not have finished."
+                setTextColor(Color.WHITE)
+                textSize = 15f
+                gravity = Gravity.CENTER
+                setPadding(0, dp(12), 0, dp(16))
+            })
+            addView(android.widget.Button(this@MainActivity).apply {
+                text = "Try again"
+                setOnClickListener {
+                    if (destroying || isFinishing || view !== webView) return@setOnClickListener
+                    recoveryPanel?.let { parent.removeView(it) }
+                    recoveryPanel = null
+                    view.visibility = View.VISIBLE
+                    // Explicit GET navigation, never replay an interrupted POST.
+                    // Drop query and fragment (they may contain auth/reset tokens).
+                    val retry = Uri.parse(lastTrustedUrl).buildUpon().clearQuery().fragment(null).build().toString()
+                    val destination = if (isTrustedPage(retry)) retry else VANTA_ORIGIN
+                    startConnectionDeadline(view, destination)
+                    view.loadUrl(destination)
+                }
+            })
+            if (!(BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA)) {
+                addView(android.widget.Button(this@MainActivity).apply {
+                    text = "Open backup website"
+                    setOnClickListener {
+                        // Separate browser origin and login. Never add this
+                        // origin to the native JS bridge allow list or pass tokens.
+                        openExternalWebsite(Uri.parse(FALLBACK_ORIGIN))
+                    }
+                })
+            }
+        }
+        recoveryPanel = panel
+        parent.addView(panel, ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        view.stopLoading()
     }
 
     private fun createWebView(): WebView {
@@ -336,17 +458,21 @@ class MainActivity : Activity() {
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                     if (destroying || view !== webView) return
                     galleryPageTrusted = false
+                    cacheConfirmation?.cancel()
                     applyChatSystemBars(false, false)
                     applyReelsSystemBars(false)
                     applyGlobalSystemBars(false, false)
                     applyShopSystemBars(false)
                     pendingNativeLocationId = null
+                    if (recoveryPanel != null) return
                     if (isTrustedPage(url)) lastTrustedUrl = url!!
+                    startConnectionDeadline(view, url)
                     super.onPageStarted(view, url, favicon)
                 }
 
                 override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                     super.doUpdateVisitedHistory(view, url, isReload)
+                    if (view === webView && (!isTrustedPage(url) || Uri.parse(url ?: "").path != "/settings/device")) cacheConfirmation?.cancel()
                     if (view === webView && chatEdgeToEdge && !isChatPage(url)) {
                         applyChatSystemBars(false, false)
                     }
@@ -356,6 +482,17 @@ class MainActivity : Activity() {
                 }
 
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                    if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA) {
+                        val uri = request.url
+                        val allowed = if (BuildConfig.AGE_REVIEW_HOSTED_QA) {
+                            uri.scheme == "https" && uri.host in VANTA_HOSTS && (uri.port == -1 || uri.port == 443) && uri.userInfo == null
+                        } else {
+                            uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port in setOf(3000, 5000) && uri.userInfo == null
+                        }
+                        if (uri.scheme in setOf("http", "https") && !allowed) {
+                            return WebResourceResponse("text/plain", "utf-8", 403, "Blocked QA request", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+                        }
+                    }
                     // Ordinary assets and API calls never need MediaStore permission
                     // checks or initialization of the native gallery.
                     if (!NativeStatusGallery.isGalleryPath(request.url.path)) return null
@@ -370,10 +507,34 @@ class MainActivity : Activity() {
                     val uri = request.url
                     if (isTrustedPage(uri.toString())) return false
 
+                    if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA) return true
                     if (uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null) {
                         openExternalWebsite(uri)
                     }
                     return true
+                }
+
+                override fun onPageCommitVisible(view: WebView, url: String?) {
+                    super.onPageCommitVisible(view, url)
+                    if (view === webView && recoveryPanel == null && isTrustedPage(url) &&
+                        url == connectionLoadUrl) cancelConnectionDeadline()
+                }
+
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                    super.onReceivedError(view, request, error)
+                    if (request.isForMainFrame && isTrustedPage(request.url.toString()) &&
+                        request.url.toString() == connectionLoadUrl) {
+                        showConnectionRecovery(view, "The website could not be reached.")
+                    }
+                }
+
+                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+                    super.onReceivedHttpError(view, request, errorResponse)
+                    if (request.isForMainFrame && isTrustedPage(request.url.toString()) &&
+                        (errorResponse.statusCode >= 500 || errorResponse.statusCode in setOf(408, 429)) &&
+                        (request.url.toString() == connectionLoadUrl || request.url.toString() == view.url)) {
+                        showConnectionRecovery(view, "The website is temporarily unavailable.")
+                    }
                 }
 
                 override fun onPageFinished(view: WebView, url: String?) {
@@ -402,6 +563,9 @@ class MainActivity : Activity() {
                     error: SslError
                 ) {
                     handler.cancel()
+                    if (isTrustedPage(error.url) && error.url == connectionLoadUrl) {
+                        showConnectionRecovery(view, "A secure connection could not be established.")
+                    }
                 }
 
                 override fun onRenderProcessGone(
@@ -414,10 +578,14 @@ class MainActivity : Activity() {
                         runCatching { view.destroy() }
                         return true
                     }
+                    cancelConnectionDeadline()
+                    recoveryPanel?.let { (it.parent as? ViewGroup)?.removeView(it) }
+                    recoveryPanel = null
                     val parent = view.parent as? ViewGroup
                     val childIndex = parent?.indexOfChild(view) ?: -1
                     val layoutParams = view.layoutParams
                     galleryPageTrusted = false
+                    cacheConfirmation?.cancel()
                     applyChatSystemBars(false, false)
                     applyReelsSystemBars(false)
                     applyGlobalSystemBars(false, false)
@@ -554,6 +722,12 @@ class MainActivity : Activity() {
                     val accepted = acceptedFileTypes
                     val mediaOnly = accepted.isNotEmpty() && accepted.all { it.startsWith("image/") || it.startsWith("video/") }
                     when {
+                        // The synthetic fixture validates exact PNG bytes. Use the system
+                        // document picker (including Downloads), never camera capture or
+                        // a media picker that could transform the synthetic image.
+                        BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA &&
+                            Uri.parse(view.url).path == "/account/age-eligibility" && mediaOnly -> launchAgeQaImageFile()
+                        Uri.parse(view.url).path == "/profile/editprofile" && mediaOnly -> launchProfileMediaFile(accepted)
                         statusMediaPicker -> launchPhotos(maxItems = 7)
                         reelVideoPicker -> openReelVideoChooser()
                         mediaOnly && fileChooserParams.isCaptureEnabled -> launchCamera()
@@ -567,6 +741,7 @@ class MainActivity : Activity() {
     }
 
     private fun publishNativeFcmToken(tokenOverride: String? = null) {
+        if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA) return
         if (isDestroyed || isFinishing || !::webView.isInitialized || webView.url.isNullOrBlank() || !isTrustedPage(webView.url)) return
         val token = tokenOverride ?: getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE)
             .getString(VantaFirebaseMessagingService.KEY_FCM_TOKEN, null)
@@ -579,6 +754,11 @@ class MainActivity : Activity() {
                 put("token", token ?: JSONObject.NULL)
                 put("permission", if (allowed) "granted" else "denied")
                 put("nativeCalls", true)
+                put("ownerAwarePush", true)
+                // Older APKs do not advertise this stronger receive-path guarantee.
+                put("ownerSafeDelivery", !FirebaseMessaging.getInstance().isNotificationDelegationEnabled())
+                val prefs = getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE)
+                put("managedOwnerMode", prefs.getBoolean(VantaFirebaseMessagingService.KEY_OWNER_MODE, false))
             }
             target.evaluateJavascript("window.__VANTA_NATIVE_PUSH_STATE__ = " + payload.toString() +
                 ";window.__VANTA_NATIVE_FCM_TOKEN__ = window.__VANTA_NATIVE_PUSH_STATE__.token;" +
@@ -963,6 +1143,7 @@ class MainActivity : Activity() {
     private fun isTrustedPage(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
         val uri = Uri.parse(url)
+        if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA && !BuildConfig.AGE_REVIEW_HOSTED_QA) return uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port == 3000 && uri.userInfo == null
         return uri.scheme == "https" && uri.host in VANTA_HOSTS && uri.userInfo == null && (uri.port == -1 || uri.port == 443)
     }
 
@@ -1144,6 +1325,67 @@ class MainActivity : Activity() {
     }
 
     inner class VantaNativeSettingsBridge {
+        // Reserved for the account transition coordinator. No account IDs are
+        // trusted for server authentication; this is only a local display fence.
+        @JavascriptInterface
+        fun setPushOwnerFence(nonce: String?, owner: String?, requestId: String?) {
+            if (nonce != nativeSettingsNonce || !galleryPageTrusted ||
+                requestId.isNullOrBlank() || !requestId.matches(Regex("[A-Za-z0-9_-]{1,80}")) ||
+                (owner != null && !owner.matches(Regex("[A-Za-z0-9_-]{1,128}")))) return
+            runOnUiThread {
+                if (destroying || isFinishing || !galleryPageTrusted || !::webView.isInitialized || !isTrustedPage(webView.url)) return@runOnUiThread
+                val prefs = getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE)
+                val saved = synchronized(VantaFirebaseMessagingService.OWNER_DISPLAY_LOCK) {
+                    if (FirebaseMessaging.getInstance().isNotificationDelegationEnabled()) return@synchronized false
+                    val wasOwnerMode = prefs.getBoolean(VantaFirebaseMessagingService.KEY_OWNER_MODE, false)
+                    val previous = prefs.getString(VantaFirebaseMessagingService.KEY_ACTIVE_OWNER, null)
+                    val committed = prefs.edit().putBoolean(VantaFirebaseMessagingService.KEY_OWNER_MODE, true)
+                        .putString(VantaFirebaseMessagingService.KEY_ACTIVE_OWNER, owner).commit()
+                    if (committed && (!wasOwnerMode || previous != owner || owner == null)) {
+                        getSystemService(android.app.NotificationManager::class.java).cancelAll()
+                    }
+                    committed
+                }
+                webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('vanta-native-push-owner-result',{detail:{requestId:'$requestId',ok:$saved}}));", null)
+            }
+        }
+
+        // A token must never be reassigned across accounts. Delete the old FCM
+        // registration after the coordinator has confirmed server unregistration.
+        // A failed rotation leaves the local display fence closed.
+        @JavascriptInterface
+        fun rotateFencedPushToken(nonce: String?, requestId: String?) {
+            if (nonce != nativeSettingsNonce || !galleryPageTrusted ||
+                requestId.isNullOrBlank() || !requestId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) return
+            runOnUiThread {
+                if (destroying || isFinishing || !::webView.isInitialized || !galleryPageTrusted || !isTrustedPage(webView.url)) return@runOnUiThread
+                val prefs = getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE)
+                if (!prefs.getBoolean(VantaFirebaseMessagingService.KEY_OWNER_MODE, false) ||
+                    prefs.getString(VantaFirebaseMessagingService.KEY_ACTIVE_OWNER, null) != null) return@runOnUiThread
+                val oldToken = prefs.getString(VantaFirebaseMessagingService.KEY_FCM_TOKEN, null)
+                val target = webView
+                val report: (Boolean) -> Unit = { ok ->
+                    if (!destroying && !isFinishing && target === webView && galleryPageTrusted && isTrustedPage(target.url)) {
+                        target.evaluateJavascript("window.dispatchEvent(new CustomEvent('vanta-native-push-rotation-result',{detail:{requestId:'$requestId',ok:$ok}}));", null)
+                    }
+                }
+                FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener { deleted ->
+                    if (!deleted.isSuccessful) { report(false); return@addOnCompleteListener }
+                    prefs.edit().remove(VantaFirebaseMessagingService.KEY_FCM_TOKEN).commit()
+                    FirebaseMessaging.getInstance().token.addOnCompleteListener { fresh ->
+                        val newToken = if (fresh.isSuccessful) fresh.result else null
+                        if (newToken.isNullOrBlank() || newToken == oldToken ||
+                            !prefs.edit().putString(VantaFirebaseMessagingService.KEY_FCM_TOKEN, newToken).commit()) {
+                            report(false)
+                        } else {
+                            publishNativeFcmToken(newToken)
+                            // publishNativeFcmToken queues the token event on the same WebView.
+                            target.post { report(true) }
+                        }
+                    }
+                }
+            }
+        }
         // Read-only connection hint; no network identifiers or location are returned.
         @JavascriptInterface
         fun isWifiConnected(nonce: String?): Boolean {
@@ -1184,29 +1426,34 @@ class MainActivity : Activity() {
         // WebView's documented resource-cache API does not clear cookies,
         // localStorage, IndexedDB, files, accounts, or the native app's data.
         @JavascriptInterface
-        fun clearHttpCache(nonce: String?, requestId: String?) {
+        fun clearHttpCache(nonce: String?, requestId: String?) =
+            clearHttpCacheWithScope(nonce, requestId, false, globalBarsLight)
+
+        @JavascriptInterface
+        fun clearHttpCacheWithScope(nonce: String?, requestId: String?, all: Boolean, light: Boolean) {
             if (nonce != nativeSettingsNonce || !galleryPageTrusted || requestId.isNullOrBlank() ||
                 !requestId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) return
             runOnUiThread {
                 if (destroying || isFinishing || !galleryPageTrusted || !::webView.isInitialized || !isTrustedPage(webView.url)) return@runOnUiThread
                 if (Uri.parse(webView.url).path != "/settings/device") return@runOnUiThread
                 val original = webView
+                fun stillTrusted() = !destroying && !isFinishing && original === webView &&
+                    galleryPageTrusted && isTrustedPage(original.url) && Uri.parse(original.url).path == "/settings/device"
                 fun reply(ok: Boolean) {
-                    if (destroying || isFinishing || original !== webView || !galleryPageTrusted || !isTrustedPage(original.url) ||
-                        Uri.parse(original.url).path != "/settings/device") return
+                    if (!stillTrusted()) return
                     val detail = JSONObject().put("requestId", requestId).put("ok", ok)
                     original.evaluateJavascript("window.dispatchEvent(new CustomEvent('vanta-http-cache-result',{detail:" + detail.toString() + "}));", null)
                 }
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Clear VANTA network cache?")
-                    .setMessage("Cached web resources may be downloaded again. Your account, messages, drafts and downloads are kept.")
-                    .setNegativeButton("Cancel") { _, _ -> reply(false) }
-                    .setOnCancelListener { reply(false) }
-                    .setPositiveButton("Clear") { _, _ ->
-                        if (destroying || isFinishing || original !== webView || !galleryPageTrusted || !isTrustedPage(original.url) ||
-                            Uri.parse(original.url).path != "/settings/device") return@setPositiveButton
-                        reply(runCatching { original.clearCache(true) }.isSuccess)
-                    }.show()
+                // Keep consent in native code; JavaScript can request a prompt, never clear
+                // the native cache itself or supply the title, body or confirmation action.
+                if (cacheConfirmation != null) {
+                    reply(false)
+                    return@runOnUiThread
+                }
+                showCacheConfirmation(all, light) { confirmed ->
+                    if (confirmed && stillTrusted()) reply(runCatching { original.clearCache(true) }.isSuccess)
+                    else reply(false)
+                }
             }
         }
 
@@ -1437,6 +1684,77 @@ class MainActivity : Activity() {
         marginEnd = dp(4)
     }
 
+    /** A native, VANTA-styled confirmation using the same semantic surface colors
+     * as the web app. Destructive actions use red in every accent theme. */
+    private fun showCacheConfirmation(all: Boolean, light: Boolean, onResult: (Boolean) -> Unit) {
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        cacheConfirmation = dialog
+        val surface = Color.parseColor(if (light) "#F4F4F6" else "#27303B")
+        val secondary = Color.parseColor(if (light) "#ECECEF" else "#2B3541")
+        val textColor = Color.parseColor(if (light) "#1D1E22" else "#F5F5F7")
+        val muted = Color.parseColor(if (light) "#606167" else "#C1C5CB")
+        val danger = Color.parseColor("#DC2626")
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+            background = roundedBackground(surface, 20).apply {
+                setStroke(dp(1), Color.parseColor(if (light) "#D4D4D9" else "#46505D"))
+            }
+        }
+        panel.addView(TextView(this).apply {
+            text = if (all) "Clear all cached storage?" else "Clear VANTA network cache?"
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(textColor)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isAccessibilityHeading = true
+        })
+        panel.addView(TextView(this).apply {
+            text = if (all) "This clears VANTA’s cached web resources and Android network cache. Resources may be downloaded again. Your account, messages, drafts and downloads are kept."
+                else "Cached web resources may be downloaded again. Your account, messages, drafts and downloads are kept."
+            textSize = 14f
+            setTextColor(muted)
+            setPadding(0, dp(12), 0, dp(20))
+            setLineSpacing(dp(2).toFloat(), 1f)
+        })
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun action(label: String, color: Int, foreground: Int, confirmed: Boolean): Button = Button(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(foreground)
+            minHeight = dp(48)
+            minimumHeight = dp(48)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Color.argb(32, 128, 128, 128)),
+                roundedBackground(color, 14), null
+            )
+            setOnClickListener {
+                dialog.dismiss()
+                onResult(confirmed)
+            }
+        }
+        actions.addView(action("Cancel", secondary, textColor, false), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+        actions.addView(action("Clear cache", danger, Color.WHITE, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        panel.addView(actions)
+        val scroll = android.widget.ScrollView(this).apply { addView(panel); isFillViewport = true }
+        dialog.setContentView(scroll)
+        dialog.setCancelable(true)
+        dialog.setCanceledOnTouchOutside(true)
+        dialog.setOnCancelListener { onResult(false) }
+        dialog.setOnDismissListener { if (cacheConfirmation === dialog) cacheConfirmation = null }
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(0.65f)
+            setGravity(Gravity.CENTER)
+        }
+        dialog.show()
+        dialog.window?.setLayout(minOf(dp(380), resources.displayMetrics.widthPixels - dp(32)), ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
     private fun roundedBackground(color: Int, radiusDp: Int) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(radiusDp).toFloat()
@@ -1534,6 +1852,29 @@ class MainActivity : Activity() {
         launchIntent(intent, FILE_CHOOSER_REQUEST)
     }
 
+    // Keep the profile's explicit photo/GIF/video choice instead of opening
+    // the generic multi-select gallery. OpenDocument returns the original URI.
+    private fun launchProfileMediaFile(types: Array<String>) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = if (types.size == 1) types[0] else if (types.all { it.startsWith("image/") }) "image/*" else if (types.all { it.startsWith("video/") }) "video/*" else "*/*"
+            if (types.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, types)
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        launchIntent(intent, FILE_CHOOSER_REQUEST)
+    }
+
+    private fun launchAgeQaImageFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/png"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        launchIntent(intent, FILE_CHOOSER_REQUEST)
+    }
+
     private fun launchFiles() {
         val documentTypes = acceptedFileTypes.filterNot {
             it.startsWith("image/") || it.startsWith("video/")
@@ -1615,7 +1956,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated by Android; retained for compatibility.")
     override fun onBackPressed() {
-        if (!::webView.isInitialized || !isTrustedPage(webView.url)) {
+        if (recoveryPanel != null || !::webView.isInitialized || !isTrustedPage(webView.url)) {
             super.onBackPressed()
             return
         }
@@ -1649,6 +1990,9 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         destroying = true
+        cacheConfirmation?.dismiss()
+        cacheConfirmation = null
+        cancelConnectionDeadline()
         recoveryPanel?.let { (it.parent as? ViewGroup)?.removeView(it) }
         recoveryPanel = null
         galleryPageTrusted = false

@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import dynamic from 'next/dynamic';
+import { mapMediaWithLimit } from '@/lib/statusMediaPerformance';
 import {
   ArrowLeft,
   Camera,
@@ -17,11 +19,13 @@ import { useToast } from '@/components/ui/Toast';
 import { createStoryDraft, failStoryMedia, fetchStatusUsage, type StoryUsage } from '@/lib/storyApi';
 import { MentionSuggestions, useMentionSuggestions } from '@/components/social/MentionSuggestions';
 import { MentionTextarea } from '@/components/social/MentionTextarea';
+import { useStatusTextInput } from '@/lib/useStatusTextInput';
+import { statusTextFits } from '@/lib/composerTextEditing';
 import {
   requestWithUploadAuth,
   startUpload,
 } from '@/lib/uploads/store';
-import StatusVideoPreview from '@/components/story/StatusVideoPreview';
+const StatusVideoPreview = dynamic(() => import('@/components/story/StatusVideoPreview'), { ssr: false, loading: () => <div role="status" className="text-sm text-white/65">Loading video preview…</div> });
 import { prepareStatusVideo, statusRangeNeedsTrim, type StatusTrimRange } from '@/lib/statusVideoTrim';
 import StatusGallerySheet from '@/components/story/StatusGallerySheet';
 import { nativeGalleryConnection, parseNativeGallery, type NativeRecentMedia, type NativeGalleryStatus } from '@/lib/nativeStatusGallery';
@@ -83,16 +87,19 @@ const makeMediaId = () => {
 /** Downscale an image blob to a small JPEG data-URL thumbnail. */
 async function imageThumbnailDataUrl(src: string, maxWidth = 420): Promise<string | null> {
   const image = new Image();
-  image.src = src;
   try {
     await new Promise<void>((resolve) => {
-      image.onload = () => resolve();
-      image.onerror = () => resolve();
+      const done = () => { window.clearTimeout(timer); image.onload = null; image.onerror = null; resolve(); };
+      const timer = window.setTimeout(done, 5000);
+      image.onload = done;
+      image.onerror = done;
+      image.src = src;
+      if (image.complete) done();
     });
     const naturalWidth = image.naturalWidth || image.width;
     const naturalHeight = image.naturalHeight || image.height;
     if (!naturalWidth || !naturalHeight) return null;
-    const scale = Math.min(1, maxWidth / naturalWidth);
+    const scale = Math.min(1, maxWidth / Math.max(naturalWidth, naturalHeight));
     const width = Math.max(1, Math.round(naturalWidth * scale));
     const height = Math.max(1, Math.round(naturalHeight * scale));
     const canvas = document.createElement('canvas');
@@ -106,6 +113,8 @@ async function imageThumbnailDataUrl(src: string, maxWidth = 420): Promise<strin
     return canvas.toDataURL('image/jpeg', 0.8);
   } catch {
     return null;
+  } finally {
+    image.removeAttribute('src');
   }
 }
 
@@ -123,22 +132,35 @@ async function videoPosterDataUrl(src: string, maxWidth = 300): Promise<string |
         resolve();
         return;
       }
-      const onLoaded = () => resolve();
-      const onError = () => resolve();
-      video.addEventListener('loadedmetadata', onLoaded, { once: true });
-      video.addEventListener('error', onError, { once: true });
-      window.setTimeout(() => resolve(), 6000);
+      const done = () => {
+        window.clearTimeout(timer);
+        video.removeEventListener('loadedmetadata', done);
+        video.removeEventListener('error', done);
+        resolve();
+      };
+      const timer = window.setTimeout(done, 6000);
+      video.addEventListener('loadedmetadata', done);
+      video.addEventListener('error', done);
     });
     if (!(video.duration > 0)) return null;
     await new Promise<void>((resolve) => {
-      video.currentTime = Math.min(video.duration * 0.05, 0.05);
-      video.addEventListener('seeked', () => resolve(), { once: true });
-      window.setTimeout(() => resolve(), 2500);
+      const done = () => {
+        window.clearTimeout(timer);
+        video.removeEventListener('seeked', done);
+        video.removeEventListener('error', done);
+        resolve();
+      };
+      const timer = window.setTimeout(done, 2500);
+      video.addEventListener('seeked', done);
+      video.addEventListener('error', done);
+      try { video.currentTime = Math.min(video.duration * 0.05, 0.05); }
+      catch { done(); }
     });
     const videoWidth = video.videoWidth || video.width || 240;
     const videoHeight = video.videoHeight || video.height || 16;
-    const width = Math.max(1, Math.min(maxWidth, videoWidth));
-    const height = Math.max(1, Math.round(width * videoHeight / Math.max(1, videoWidth)));
+    const scale = Math.min(1, maxWidth / Math.max(videoWidth, videoHeight));
+    const width = Math.max(1, Math.round(videoWidth * scale));
+    const height = Math.max(1, Math.round(videoHeight * scale));
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -156,26 +178,26 @@ async function videoPosterDataUrl(src: string, maxWidth = 300): Promise<string |
   }
 }
 
-async function buildDraftItems(files: File[]): Promise<DraftMedia[]> {
-  return Promise.all(
-    files.map(async (file): Promise<DraftMedia> => {
+async function buildDraftItems(files: File[], nativeThumbnail?: string): Promise<DraftMedia[]> {
+  return mapMediaWithLimit(files, 2, async (file): Promise<DraftMedia> => {
       const kind = storyMediaKindOf(file) || 'image';
       const objectUrl = URL.createObjectURL(file);
       let duration: number | null = null;
       let thumbUrl: string | null = null;
       try {
         if (kind === 'image') {
-          thumbUrl = await imageThumbnailDataUrl(objectUrl);
+          thumbUrl = nativeThumbnail || await imageThumbnailDataUrl(objectUrl);
         } else {
           duration = await probeDuration(objectUrl);
-          thumbUrl = await videoPosterDataUrl(objectUrl);
+          if (duration > 0 && duration <= STORY_MAX_VIDEO_SECONDS) {
+            thumbUrl = nativeThumbnail || await videoPosterDataUrl(objectUrl);
+          }
         }
       } catch {
         thumbUrl = null;
       }
       return { id: makeMediaId(), file, kind, objectUrl, thumbUrl, duration, name: file.name, size: file.size };
-    })
-  );
+    });
 }
 /**
  * Photo & Video Status composer — full multi-file creation.
@@ -204,6 +226,9 @@ export default function StoryMediaEditor({ source, initialFiles, onBack, onText,
   const nativeAccessAskedRef = useRef(false);
   const recentPickLockedRef = useRef(false);
   const itemsRef = useRef<DraftMedia[]>([]);
+  const sessionRef = useRef(0);
+  const addingRef = useRef(false);
+  const [adding, setAdding] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [caption, setCaption] = useState('');
   const [trimRanges, setTrimRanges] = useState<Record<string, StatusTrimRange>>({});
@@ -219,7 +244,8 @@ export default function StoryMediaEditor({ source, initialFiles, onBack, onText,
   const appliedInitialFilesRef = useRef(false);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const captionRef = useRef<HTMLTextAreaElement | null>(null);
-  const captionMentions = useMentionSuggestions({ value: caption, onChange: value => setCaption(normalizeStatusEditorValue(value)), token, inputRef: captionRef });
+  const captionInput = useStatusTextInput(caption, setCaption);
+  const captionMentions = useMentionSuggestions({ value: caption, onChange: setCaption, token, inputRef: captionRef, composing: captionInput.composing, canApply: statusTextFits });
   const cameraPhotoRef = useRef<HTMLInputElement | null>(null);
   const cameraVideoRef = useRef<HTMLInputElement | null>(null);
 useEffect(() => {
@@ -227,6 +253,8 @@ useEffect(() => {
   }, [items]);
 
   useEffect(() => () => {
+    sessionRef.current++;
+    addingRef.current = false;
     for (const item of itemsRef.current) {
       try {
         URL.revokeObjectURL(item.objectUrl);
@@ -251,20 +279,22 @@ useEffect(() => {
 
   useEffect(() => {
     if (!token) return;
+    let live = true;
     void fetchStatusUsage(token)
       .then((data) => {
-        if (typeof data?.used === 'number' && typeof data?.limit === 'number') setUsage(data);
+        if (live && typeof data?.used === 'number' && typeof data?.limit === 'number') setUsage(data);
       })
       .catch(() => undefined);
+    return () => { live = false; };
   }, [token]);
 
   /** Validate + append files, generating lightweight thumbnails. */
   const addFiles = useCallback(
-    async (files: ReadonlyArray<File | null | undefined>, nativeMediaId?: string) => {
-      if (publishingRef.current) return;
+    async (files: ReadonlyArray<File | null | undefined>, nativeMediaId?: string, nativeThumbnail?: string) => {
+      if (publishingRef.current || addingRef.current) return;
       setMediaError('');
       setError('');
-      const room = Math.max(0, capacity - items.length);
+      const room = Math.max(0, capacity - itemsRef.current.length);
       const issues: string[] = [];
       const valid: File[] = [];
       for (const file of files) {
@@ -285,7 +315,15 @@ useEffect(() => {
         if (issues.length > 0) setMediaError(issues.join(' '));
         return;
       }
-      const created = await buildDraftItems(valid);
+      addingRef.current = true;
+      setAdding(true);
+      const session = sessionRef.current;
+      try {
+      const created = await buildDraftItems(valid, nativeThumbnail);
+      if (session !== sessionRef.current) {
+        created.forEach(item => URL.revokeObjectURL(item.objectUrl));
+        return;
+      }
       const accepted = created.filter(item => {
         if (item.kind !== 'video' || (item.duration != null && Number.isFinite(item.duration) && item.duration > 0 && item.duration <= STORY_MAX_VIDEO_SECONDS)) return true;
         URL.revokeObjectURL(item.objectUrl);
@@ -294,17 +332,28 @@ useEffect(() => {
       });
       if (!accepted.length) { setMediaError(issues.join(' ')); return; }
       if (nativeMediaId && accepted.length === 1) accepted[0].nativeMediaId = nativeMediaId;
-      setItems((previous) => [...previous, ...accepted]);
+      const next = [...itemsRef.current, ...accepted];
+      itemsRef.current = next;
+      setItems(next);
       setActiveId(accepted[accepted.length - 1].id);
       if (issues.length > 0) setMediaError(issues.join(' '));
+      } catch {
+        if (session === sessionRef.current) setMediaError('Unable to prepare the selected media. Please try again.');
+      } finally {
+        if (session === sessionRef.current) { addingRef.current = false; setAdding(false); }
+      }
     },
-    [capacity, items.length]
+    [capacity]
   );
 
   // Android's scoped MediaStore bridge supplies thumbnails from the device
   // only after permission. Older APKs and ordinary browsers use the picker.
   useEffect(() => {
+    let frame = 0;
+    let timer = 0;
+    let live = true;
     const refresh = () => {
+      if (!live) return;
       const connection = nativeGalleryConnection();
       if (!connection) {
         setNativeGalleryStatus('unavailable');
@@ -327,12 +376,24 @@ useEffect(() => {
         setNativeGalleryStatus('error');
       }
     };
-    window.addEventListener('vanta-native-gallery-ready', refresh);
-    window.addEventListener('vanta-native-gallery-changed', refresh);
-    refresh();
+    // Paint the editor before a synchronous native bridge call; coalesce
+    // ready/changed events instead of listing the same library repeatedly.
+    const scheduleRefresh = () => {
+      if (!live || frame || timer) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        timer = window.setTimeout(() => { timer = 0; refresh(); }, 0);
+      });
+    };
+    window.addEventListener('vanta-native-gallery-ready', scheduleRefresh);
+    window.addEventListener('vanta-native-gallery-changed', scheduleRefresh);
+    scheduleRefresh();
     return () => {
-      window.removeEventListener('vanta-native-gallery-ready', refresh);
-      window.removeEventListener('vanta-native-gallery-changed', refresh);
+      live = false;
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      window.removeEventListener('vanta-native-gallery-ready', scheduleRefresh);
+      window.removeEventListener('vanta-native-gallery-changed', scheduleRefresh);
     };
   }, []);
 
@@ -347,7 +408,7 @@ useEffect(() => {
   }, []);
 
   const pickNativeRecentMedia = useCallback(async (media: NativeRecentMedia) => {
-    if (publishingRef.current || recentPickLockedRef.current) return;
+    if (publishingRef.current || recentPickLockedRef.current || addingRef.current) return;
     if (items.some(item => item.nativeMediaId === media.id)) return;
     const maxBytes = media.mimeType.startsWith('video/') ? STORY_MAX_VIDEO_BYTES : STORY_MAX_IMAGE_BYTES;
     if (media.size > maxBytes) {
@@ -357,6 +418,7 @@ useEffect(() => {
       return;
     }
     recentPickLockedRef.current = true;
+    const session = sessionRef.current;
     setPickingRecentId(media.id);
     setMediaError('');
     try {
@@ -366,12 +428,15 @@ useEffect(() => {
       if (!response.ok) throw new Error('Cannot open this device photo. Use Recents to choose it instead.');
       const blob = await response.blob();
       if (blob.size === 0) throw new Error('This device photo could not be read. Choose a different photo.');
-      await addFiles([new File([blob], media.name, { type: media.mimeType })], media.id);
+      if (session !== sessionRef.current) return;
+      await addFiles([new File([blob], media.name, { type: media.mimeType })], media.id, media.thumbnailUrl);
     } catch (reason) {
-      setMediaError(reason instanceof Error ? reason.message : 'Unable to read the selected photo.');
+      if (session === sessionRef.current) setMediaError(reason instanceof Error ? reason.message : 'Unable to read the selected photo.');
     } finally {
-      recentPickLockedRef.current = false;
-      setPickingRecentId(null);
+      if (session === sessionRef.current) {
+        recentPickLockedRef.current = false;
+        setPickingRecentId(null);
+      }
     }
   }, [addFiles, items]);
 
@@ -383,6 +448,7 @@ useEffect(() => {
   }, [addFiles, initialFiles]);
 
   const openGalleryPicker = useCallback(() => {
+    if (addingRef.current || recentPickLockedRef.current) return;
     galleryInputRef.current?.click();
   }, []);
   const openCameraPhoto = useCallback(() => {
@@ -415,7 +481,8 @@ useEffect(() => {
       if (publishingRef.current) return;
       const index = items.findIndex((item) => item.id === id);
       const target = index >= 0 ? items[index] : undefined;
-      const next = items.filter((item) => item.id !== id);
+      const next = itemsRef.current.filter((item) => item.id !== id);
+      itemsRef.current = next;
       setItems(next);
       if (next.length === 0) setShowMediaPreview(false);
       if (target) {
@@ -437,6 +504,11 @@ useEffect(() => {
   );
 
   const discardAll = useCallback(() => {
+    sessionRef.current++;
+    addingRef.current = false;
+    recentPickLockedRef.current = false;
+    setAdding(false);
+    setPickingRecentId(null);
     for (const item of itemsRef.current) {
       try {
         URL.revokeObjectURL(item.objectUrl);
@@ -456,7 +528,7 @@ useEffect(() => {
   }, [onBack]);
 
   const publish = useCallback(() => {
-    if (!token || publishingRef.current || items.length === 0 || atQuota) return;
+    if (!token || publishingRef.current || addingRef.current || recentPickLockedRef.current || items.length === 0 || atQuota || captionInput.composing || !statusTextFits(caption)) return;
     publishingRef.current = true;
     // Stop the visible player synchronously, before the exit animation or routing.
     editorRef.current?.querySelectorAll('video').forEach(video => { video.pause(); video.muted = true; });
@@ -509,12 +581,12 @@ useEffect(() => {
         for (const item of selected) URL.revokeObjectURL(item.objectUrl);
       }
     })();
-  }, [token, items, caption, trimRanges, atQuota, toast, getAccessToken, renewAccessToken, onClose, router]);
+  }, [token, items, caption, trimRanges, atQuota, toast, getAccessToken, renewAccessToken, onClose, router, captionInput.composing]);
 
   const active = useMemo(() => items.find((item) => item.id === activeId) || items[0] || null, [items, activeId]);
 
   return (
-    <div ref={editorRef} className={cn('flex h-full flex-col', items.length === 0 ? 'bg-[#121719]' : 'bg-[#1F2630]')}>
+    <div ref={editorRef} className={cn('flex h-full min-h-0 flex-col overflow-hidden pt-[var(--vanta-creation-safe-top)]', items.length === 0 ? 'bg-[#121719]' : 'bg-[#1F2630]')}>
       {/* Hidden inputs */}
       <input
         ref={galleryInputRef}
@@ -577,13 +649,14 @@ useEffect(() => {
           recentMedia={nativeRecentMedia}
           nativeGalleryStatus={nativeGalleryStatus}
           pickingRecentId={pickingRecentId}
+          preparing={adding}
           onPickRecent={media => void pickNativeRecentMedia(media)}
           onGrantGallery={grantNativeGallery}
           onGallery={openGalleryPicker}
           onCameraPhoto={openCameraPhoto}
           onCameraVideo={openCameraVideo}
           onRemove={removeItem}
-          onNext={() => setShowMediaPreview(true)}
+          onNext={() => { if (!addingRef.current && !recentPickLockedRef.current) setShowMediaPreview(true); }}
           onText={onText}
         />
       ) : (
@@ -616,7 +689,7 @@ useEffect(() => {
                 className={cn(
                   'relative block h-12 w-12 overflow-hidden rounded-lg',
                   item.id === activeId
-                    ? 'border-2 border-[#dfbd55] shadow-[0_0_12px_rgba(201,162,39,0.35)]'
+                    ? 'border-2 border-theme-accent-bright shadow-[0_0_12px_rgb(var(--theme-accent-base-rgb)/0.35)]'
                     : 'border border-white/[0.12] opacity-85 transition hover:border-white/25 hover:opacity-100'
                 )}
               >
@@ -632,7 +705,7 @@ useEffect(() => {
                   {index + 1}
                 </span>
                 {item.kind === 'video' && item.duration && item.duration > 0 && (
-                  <span className="absolute bottom-4 right-0.5 rounded bg-black/70 px-1 text-[8.5px] font-semibold tabular-nums text-[#dfbd55]">
+                  <span className="absolute bottom-4 right-0.5 rounded bg-black/70 px-1 text-[8.5px] font-semibold tabular-nums text-theme-accent-bright">
                     {formatVideoTime(item.duration)}
                   </span>
                 )}
@@ -651,13 +724,13 @@ useEffect(() => {
           <button
             type="button"
             onClick={openGalleryPicker}
-            disabled={items.length >= capacity}
+            disabled={adding || items.length >= capacity}
             aria-label="Add more photos or videos"
             className={cn(
               'flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-dashed',
               items.length >= capacity
                 ? 'border-white/[0.07] bg-white/[0.01] text-white/25'
-                : 'border-[#c9a227]/45 bg-black/30 text-[#dfbd55] transition hover:border-[#c9a227] hover:bg-[#c9a227]/10 active:scale-95'
+                : 'border-theme-accent-base/45 bg-black/30 text-theme-accent-bright transition hover:border-theme-accent-base hover:bg-theme-accent-base/10 active:scale-95'
             )}
           >
             <Plus size={20} />
@@ -670,25 +743,26 @@ useEffect(() => {
           <div className="shrink-0 px-3 pb-1">
             <MentionSuggestions mention={captionMentions} className="mb-2 rounded-xl" />
             <div className="flex min-h-9 items-center gap-1.5 rounded-full border border-white/[0.06] bg-[var(--surface)] px-2.5 py-0.5">
-              <button type="button"  onClick={openGalleryPicker} aria-label="Add more media" className="shrink-0 text-[#dfbd55]"><ImageIcon size={18} /></button>
+              <button type="button"  onClick={openGalleryPicker} aria-label="Add more media" className="shrink-0 text-theme-accent-bright"><ImageIcon size={18} /></button>
               <MentionTextarea
+                nativeText
                 ref={captionRef}
                 value={caption}
-                onChange={(event) => { setCaption(normalizeStatusEditorValue(event.target.value)); captionMentions.syncCaret(event.currentTarget); }}
+                onChange={event => { if (captionInput.onChange(event)) captionMentions.syncCaret(event.currentTarget); }}
+                onCompositionStart={captionInput.onCompositionStart}
+                onCompositionEnd={event => { captionInput.onCompositionEnd(event); captionMentions.syncCaret(event.currentTarget); }}
+                autoCapitalize="sentences"
+                autoCorrect="on"
+                spellCheck
                 onClick={event => captionMentions.syncCaret(event.currentTarget)}
                 onKeyUp={event => captionMentions.syncCaret(event.currentTarget)}
                 onKeyDown={event => { captionMentions.onKeyDown(event); }}
-                onPaste={(event) => {
-                  event.preventDefault();
-                  const pasted = event.clipboardData?.getData('text/plain') || '';
-                  setCaption((previous) => normalizeStatusEditorValue(previous + pasted));
-                }}
                 placeholder="Add a caption…"
                 aria-label="Status caption"
                 rows={1}
                 
                 surfaceClassName="flex items-center"
-                className="block h-8 min-h-0 max-h-8 flex-1 resize-none overflow-y-auto border-0 bg-transparent p-0 py-1.5 text-[14px] leading-5 text-white outline-none placeholder:text-white/45"
+                className="block h-8 min-h-0 max-h-8 flex-1 resize-none overflow-y-auto border-0 bg-transparent p-0 py-1.5 text-[15px] leading-5 text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)] placeholder:opacity-100"
               />
 
             </div>
@@ -698,7 +772,7 @@ useEffect(() => {
       )}
 
       {atQuota && (
-        <p role="alert" className="shrink-0 px-4 pb-1 text-center text-[11px] leading-4 text-[#dfbd55]">
+        <p role="alert" className="shrink-0 px-4 pb-1 text-center text-[11px] leading-4 text-theme-accent-bright">
           You&apos;ve reached today&apos;s Status publishing limit — verified creators go unlimited.
         </p>
       )}
@@ -708,13 +782,13 @@ useEffect(() => {
       )}
 
       {showMediaPreview && items.length > 0 && (
-        <footer className="vanta-status-action-footer mt-auto flex shrink-0 items-center justify-end bg-[var(--background)] px-3 pt-1"
-          style={{ paddingBottom: 'max(6px, env(safe-area-inset-bottom, 0px))' }}>
+        <footer className="mt-auto flex shrink-0 items-center justify-end bg-[var(--background)] px-3 pt-1"
+          style={{ paddingBottom: 'max(6px, var(--vanta-creation-safe-bottom))' }}>
 
           <button type="button" onClick={publish}
-            disabled={items.length === 0 || atQuota}
+            disabled={adding || Boolean(pickingRecentId) || items.length === 0 || atQuota || captionInput.composing || !statusTextFits(caption)}
             aria-label="Post Status"
-            className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#c9a227] text-black transition hover:bg-[#dfbd55] active:scale-95 disabled:opacity-35">
+            className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-theme-accent-base text-black transition hover:bg-theme-accent-bright active:scale-95 disabled:opacity-35">
             <Send size={21} fill="currentColor" />
           </button>
         </footer>

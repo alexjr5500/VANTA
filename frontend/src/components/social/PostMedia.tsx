@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Video } from 'lucide-react';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
+import { isVideoMediaSource, videoPosterCandidates } from '@/lib/postVideoPoster';
 import { useConstrainedNetwork,useConfirmedWifi } from '@/lib/useConstrainedNetwork';
 import {useContentPrefs} from '@/lib/useContentPrefs';
 import {networkPolicyAllows,reducedPublicMedia} from '@/lib/mediaNetworkPolicy';
@@ -65,8 +66,7 @@ type PostMediaProps = {
 };
 
 /** Regex used to tell video sources apart from plain images. */
-export const isVideoSource = (src: string) =>
-  /\.(mp4|webm|mov|m4v|ogg)(\?|$)/i.test(src);
+export const isVideoSource = isVideoMediaSource;
 
 export default function PostMedia({
   src,
@@ -96,6 +96,14 @@ export default function PostMedia({
   const variant=low?reducedPublicMedia(original,video?'video':'image'):original;
   const [failedVariant,setFailedVariant]=useState('');
   const resolved=failedVariant===variant?original:variant;
+  const [decodedSource, setDecodedSource] = useState('');
+  const [failedPosters, setFailedPosters] = useState<string[]>([]);
+  const posterCandidate = video ? videoPosterCandidates(original, resolveMediaUrl(poster)).find(url => !failedPosters.includes(url)) : undefined;
+  const frameReady = decodedSource === resolved;
+  // Hide the native Android WebView's default giant play-poster until a
+  // video frame has actually decoded. The explicit poster remains a real img
+  // with error handling and a bounded fallback to the CDNs first frame.
+
 
   // Feed videos must stop as soon as the user starts scrolling, even when
   // autoplay is disabled and the video was started manually. Autoplay remains
@@ -147,6 +155,16 @@ export default function PostMedia({
     if (progressRef.current) progressRef.current.style.width = '0%';
   }, [resolved]);
 
+  useEffect(() => {
+    const element = videoRef.current;
+    // A failed legacy poster can become unavailable *after* loadedmetadata.
+    // Seek for a real frame in that case as well, without starting playback.
+    if (!video || conserveFeedData || posterCandidate || frameReady || !element ||
+        element.readyState < 1 || element.currentTime !== 0 ||
+        !Number.isFinite(element.duration) || element.duration <= 0) return;
+    try { element.currentTime = Math.min(0.1, element.duration / 2); } catch { /* keep the neutral placeholder */ }
+  }, [video, conserveFeedData, posterCandidate, frameReady, resolved]);
+
   const togglePlay = () => {
     const element = videoRef.current;
     if (!element) return;
@@ -164,12 +182,11 @@ export default function PostMedia({
     return (
       <div
         ref={frameRef}
-        className={`relative mx-auto w-full bg-black ${feedCompact ? 'aspect-[3/2] overflow-hidden' : 'pt-14'}`}
+        className={`relative mx-auto w-full bg-black ${feedCompact ? 'aspect-[3/2] overflow-hidden' : 'min-h-48 pt-14'}`}
       >
         <video
           ref={videoRef}
           src={resolved}
-          poster={poster ? resolveMediaUrl(poster) : undefined}
           muted={muted}
           loop
           playsInline
@@ -177,13 +194,16 @@ export default function PostMedia({
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           onEnded={() => setPlaying(false)}
-          onError={() => {setPlaying(false);if(resolved!==original)setFailedVariant(variant);}}
+          onError={() => {setPlaying(false);setDecodedSource('');if(resolved!==original)setFailedVariant(variant);}}
+          onLoadedData={() => setDecodedSource(resolved)}
+          onSeeked={event => { if (event.currentTarget.readyState >= 2) setDecodedSource(resolved); }}
+
           onLoadedMetadata={(event) => {
             const element = event.currentTarget;
             // When older uploads have no generated poster, seek a tiny amount
             // into the clip so WebView/Chromium decodes a visible preview frame
             // without downloading the whole video or autoplaying it.
-            if (!conserveFeedData && !poster && element.currentTime === 0 && Number.isFinite(element.duration) && element.duration > 0) {
+            if (!conserveFeedData && !posterCandidate && element.currentTime === 0 && Number.isFinite(element.duration) && element.duration > 0) {
               try { element.currentTime = Math.min(0.1, element.duration / 2); } catch { /* metadata-only preview */ }
             }
           }}
@@ -198,9 +218,18 @@ export default function PostMedia({
             const percent = Number.isFinite(element.duration) && element.duration > 0 ? Math.min(100, Math.max(0, element.currentTime / element.duration * 100)) : 0;
             if (progressRef.current) progressRef.current.style.width = `${percent}%`;
           }}
+          style={{ opacity: frameReady ? 1 : 0 }}
           className={`${feedCompact ? 'absolute inset-0 h-full w-full object-cover' : 'block h-auto max-h-[min(76dvh,820px)] w-full object-contain'} ${className ?? ''}`}
           aria-label={`${playing ? 'Pause' : 'Play'} video: ${alt}`}
         />
+        {posterCandidate && !playing && !frameReady && <img
+          src={posterCandidate}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailedPosters(previous => [...previous, posterCandidate])}
+          className={`pointer-events-none absolute inset-0 h-full w-full ${feedCompact ? 'object-cover' : 'object-contain'}`}
+        />}
         {showPlay && !playing && (
           <button
             type="button"

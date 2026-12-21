@@ -64,6 +64,10 @@ export async function authenticate(req: AuthenticatedRequest, res: Response, nex
     }
 
     // Check session expiry
+    if (session.deviceAccountParked) {
+      res.status(401).json({ error: 'Session inactive', code: 'SESSION_INACTIVE' });
+      return;
+    }
     if (session.expiresAt < new Date()) {
       // Access expiry is recoverable using the independently expiring refresh token.
       // Do not delete the session here or race a concurrent rotation.

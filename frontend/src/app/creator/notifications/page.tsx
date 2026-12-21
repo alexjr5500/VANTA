@@ -18,8 +18,8 @@ const iconByType: Record<string, any> = {
   follow: { icon: UserPlus, cls: 'bg-emerald-500/15 text-emerald-300' },
   live: { icon: Radio, cls: 'bg-red-500/15 text-red-300' },
   stream: { icon: Radio, cls: 'bg-red-500/15 text-red-300' },
-  gift: { icon: Gift, cls: 'bg-[#c9a227]/15 text-[#d9a83f]' },
-  wallet: { icon: Gift, cls: 'bg-[#c9a227]/15 text-[#d9a83f]' },
+  gift: { icon: Gift, cls: 'bg-theme-accent-base/15 text-theme-accent-classic' },
+  wallet: { icon: Gift, cls: 'bg-theme-accent-base/15 text-theme-accent-classic' },
   message: { icon: MessageCircle, cls: 'bg-sky-500/15 text-sky-300' },
   system: { icon: Bell, cls: 'bg-white/[0.06] text-white/60' },
   milestone: { icon: Bell, cls: 'bg-white/[0.06] text-white/60' },
@@ -81,26 +81,26 @@ export default function CreatorNotificationsPage() {
           <AlertCircle size={22} className="text-red-400" />
         </div>
         <h2 className="text-base font-semibold text-white/80">Couldn&apos;t load notifications</h2>
-        <p className="mt-1 mb-5 max-w-sm text-sm text-white/40">{error}</p>
-        <button onClick={() => void fetchData()} className="btn-primary text-sm"><RefreshCw size={14} className="mr-1.5 inline" /> Try again</button>
+        <p className="mt-1 mb-5 max-w-sm text-sm text-console-text-2">{error}</p>
+        <button onClick={() => void fetchData()} className="vc-button"><RefreshCw size={14} className="mr-1.5 inline" /> Try again</button>
       </div>
     );
   }
 
   const unreadCount = items.filter((n) => !n.read).length;
 return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="w-full space-y-4 pb-8">
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="vc-page w-full pb-8">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 rounded-full border border-white/[0.06] bg-white/[0.03] p-1">
           <button
             onClick={() => setUnreadOnly(false)}
-            className={cn('rounded-full px-3 py-1.5 text-xs font-medium transition-colors', !unreadOnly ? 'bg-[#c9a227] text-black' : 'text-white/40 hover:text-white')}
+            className={cn('rounded-full px-3 py-1.5 text-xs font-medium transition-colors', !unreadOnly ? 'bg-theme-accent-base text-black' : 'text-console-text-2 hover:text-white')}
           >
             All
           </button>
           <button
             onClick={() => setUnreadOnly(true)}
-            className={cn('rounded-full px-3 py-1.5 text-xs font-medium transition-colors', unreadOnly ? 'bg-[#c9a227] text-black' : 'text-white/40 hover:text-white')}
+            className={cn('rounded-full px-3 py-1.5 text-xs font-medium transition-colors', unreadOnly ? 'bg-theme-accent-base text-black' : 'text-console-text-2 hover:text-white')}
           >
             Unread{unreadCount > 0 ? ` (${unreadCount})` : ''}
           </button>
@@ -113,10 +113,10 @@ return (
       </div>
 
       {items.length === 0 ? (
-        <section className="rounded-3xl border border-white/[0.06] bg-white/[0.02] p-10 text-center">
+        <section className="vc-panel p-8 text-center">
           <Bell size={28} className="mx-auto mb-3 text-white/15" />
           <p className="text-sm text-white/50">{unreadOnly ? 'No unread notifications' : 'No notifications yet'}</p>
-          <p className="mx-auto mt-1 max-w-xs text-xs text-white/30">Likes, follows, gifts and live activity will show up here.</p>
+          <p className="mx-auto mt-1 max-w-xs text-xs text-console-text-3">Likes, follows, gifts and live activity will show up here.</p>
         </section>
       ) : (
         <div className="space-y-2">
@@ -134,10 +134,10 @@ return (
                 <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-xl', iconMeta.cls)}><Icon size={15} /></span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm text-white/85">{n.message || n.title || 'Notification'}</p>
-                  <p className="mt-0.5 text-[10px] text-white/35">{new Date(n.createdAt).toLocaleString()}</p>
+                  <p className="mt-0.5 text-[10px] text-console-text-3">{new Date(n.createdAt).toLocaleString()}</p>
                 </div>
                 {!n.read && (
-                  <button onClick={() => markRead(n.id)} aria-label="Mark as read" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white/30 transition-colors hover:bg-white/[0.05] hover:text-white">
+                  <button onClick={() => markRead(n.id)} aria-label="Mark as read" className="vc-focus grid h-11 w-11 shrink-0 place-items-center rounded-lg text-console-text-3 transition-colors hover:bg-white/[0.05] hover:text-white">
                     <Check size={14} />
                   </button>
                 )}

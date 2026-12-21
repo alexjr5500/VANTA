@@ -8,6 +8,7 @@ datasource db {
 }
 
 model User {
+  savedChatPosts SavedChatPost[]
   postPublicationReceipts PostPublicationReceipt[]
   issuedCommunityInvitations CommunityInvitation[] @relation("CommunityInviteIssuer")
   receivedCommunityInvitations CommunityInvitation[] @relation("CommunityInviteRecipient")
@@ -980,6 +981,8 @@ model Participant {
 }
 
 model Message {
+  savedChatPosts SavedChatPost[]
+  channelLinkPreview String?
   id             String       @id @default(cuid())
   conversationId String
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
@@ -987,6 +990,7 @@ model Message {
   sender         User         @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
   content        String
   type           String       @default("TEXT")
+  forwarded      Boolean      @default(false)
   replyToId      String?
   replyTo        Message?     @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
   replies        Message[]    @relation("MessageReplies")
@@ -1244,7 +1248,7 @@ model UserSettings {
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   theme             String   @default("dark")
   themeMode         String   @default("dark")
-  accent            String   @default("monochrome")
+  accent            String   @default("gold")
   density           String   @default("comfortable")
   language          String   @default("en")
   contentLanguages  String[] @default([])
@@ -1438,6 +1442,9 @@ model Session {
   // additionally cannot outlive oauthExchangeExpiresAt.
   oauthExchangeCode      String?   @unique
   oauthExchangeExpiresAt DateTime?
+
+  deviceAccountParked Boolean @default(false)
+  deviceAccountMembership DeviceAccountMembership?
 
   @@index([userId])
   @@index([refreshToken])
@@ -3522,6 +3529,8 @@ model SubscriptionPlan {
   isActive              Boolean                @default(true)
   sortOrder             Int                    @default(0)
   badgeType             String                 @default("GOLD")
+  catalogManaged        Boolean                @default(false)
+  archivedAt            DateTime?
   memberships           CreatorMembership[]
   cryptoPayments        CryptoPayment[]
   verificationPurchases VerificationPurchase[]
@@ -4175,6 +4184,7 @@ model AgeEligibilityReview {
   viewedBy         String?
   reviewedBy       String?
   reviewedAt       DateTime?
+  closedAt         DateTime?
   createdAt        DateTime  @default(now())
   expiresAt        DateTime
   // Restricted preservation copy; never returned by the ordinary review API.
@@ -4199,4 +4209,51 @@ model AgeEligibilityReview {
   copyApprovedBy   String?
 
   @@index([status, expiresAt])
+  @@index([status, closedAt])
+}
+
+ 
+// Device roster credentials are separate from normal login and stored as hashes.
+// Memberships cascade when the underlying independently authenticated session is revoked.
+model DeviceAccountRoster {
+  id              String   @id @default(cuid())
+  secretHash      String   @unique
+  activeSessionId String
+  recoveryHash String?
+  recoverySourceSessionId String?
+  recoveryTargetTokenHash String?
+  recoveryExpiresAt DateTime?
+  createdAt       DateTime @default(now())
+  expiresAt       DateTime
+  memberships     DeviceAccountMembership[]
+
+  @@index([expiresAt])
+}
+
+model DeviceAccountMembership {
+  rosterId  String
+  userId    String
+  sessionId String @unique
+  createdAt DateTime @default(now())
+  roster    DeviceAccountRoster @relation(fields: [rosterId], references: [id], onDelete: Cascade)
+  session   Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@id([rosterId, userId])
+}
+
+
+// Private, server-persisted references: access to the source is rechecked
+// whenever a saved item is read. Neither collection duplicates private media.
+model SavedChatPost {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messageId String
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  kind      String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, messageId, kind])
+  @@index([userId, kind, createdAt])
+  @@index([messageId])
 }

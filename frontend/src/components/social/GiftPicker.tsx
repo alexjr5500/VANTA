@@ -76,7 +76,7 @@ function GiftPickerContent({ gifts, balance, recipient, token, streamId, videoId
             to {recipient.fullName || recipient.username} <span className="text-[var(--text-muted)]">· @{recipient.username}</span>
           </p>
         </div>
-        <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-[#e5c35a]/25 bg-[#d8b44b]/[0.09] px-3 py-1.5 text-sm font-bold tabular-nums text-[var(--text-primary)]">
+        <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-theme-accent-soft/25 bg-theme-accent-warm/[0.09] px-3 py-1.5 text-sm font-bold tabular-nums text-[var(--text-primary)]">
           <VantaCoinIcon size={14} className="text-[var(--vanta-gold)]" />{number(balance)}
         </span>
         <button aria-label="Close gift picker" disabled={sending} onClick={onClose} className="-mr-1 grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"><X size={19} /></button>
@@ -94,10 +94,10 @@ function GiftPickerContent({ gifts, balance, recipient, token, streamId, videoId
         <div className="shrink-0 space-y-3 border-b border-[var(--border)] bg-[var(--background-secondary)] px-3.5 py-3.5 sm:px-4">
           <div className="relative">
             <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-            <input value={query} onChange={event => { setQuery(event.target.value); setLimit(24); }} disabled={sending} aria-label="Search gifts" placeholder="Search gifts..." className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-[13px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] transition focus:border-[#d6b34f]/50 focus:bg-[var(--surface-hover)]" />
+            <input value={query} onChange={event => { setQuery(event.target.value); setLimit(24); }} disabled={sending} aria-label="Search gifts" placeholder="Search gifts..." className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-[13px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] transition focus:border-theme-accent-warm/50 focus:bg-[var(--surface-hover)]" />
           </div>
           <div className="-mx-0.5 flex items-center gap-1.5 overflow-x-auto px-0.5 scrollbar-hide">
-            {categories.map(tab => <button key={tab.id} aria-pressed={category === tab.id} disabled={sending} onClick={() => { setCategory(tab.id); setLimit(24); }} className={`shrink-0 rounded-full border px-3.5 py-2 text-[11px] font-semibold transition-all ${category === tab.id ? 'border-[#e8c85f]/70 bg-gradient-to-b from-[#f2d777] to-[#c49a2f] text-[#17130a] shadow-[0_3px_14px_rgba(201,162,39,.16)]' : 'border-white/[0.06] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-white/15 hover:bg-white/[0.07] hover:text-[var(--text-primary)]'}`}>{tab.label}</button>)}
+            {categories.map(tab => <button key={tab.id} aria-pressed={category === tab.id} disabled={sending} onClick={() => { setCategory(tab.id); setLimit(24); }} className={`shrink-0 rounded-full border px-3.5 py-2 text-[11px] font-semibold transition-all ${category === tab.id ? 'border-theme-accent-light/70 bg-gradient-to-b from-theme-accent-light to-theme-accent-dark text-[#17130a] shadow-[0_3px_14px_rgb(var(--theme-accent-base-rgb)/.16)]' : 'border-white/[0.06] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-white/15 hover:bg-white/[0.07] hover:text-[var(--text-primary)]'}`}>{tab.label}</button>)}
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3 pt-3 sm:px-4">
@@ -111,7 +111,7 @@ function GiftPickerContent({ gifts, balance, recipient, token, streamId, videoId
                   </span>
                 </span>
                 <b className="flex min-h-[2.2em] w-full items-center justify-center break-words text-[11px] font-medium leading-tight text-[var(--text-primary)]">{gift.name}</b>
-                <span className={`mt-1 flex max-w-full items-center justify-center gap-1 text-[11px] font-medium tabular-nums ${active ? 'text-[#f0d36d]' : 'text-[var(--text-secondary)]'}`}>
+                <span className={`mt-1 flex max-w-full items-center justify-center gap-1 text-[11px] font-medium tabular-nums ${active ? 'text-theme-accent-light' : 'text-[var(--text-secondary)]'}`}>
                   <VantaCoinIcon size={12} decorative />{number(gift.price)}
                 </span>
               </button>;
@@ -126,18 +126,18 @@ function GiftPickerContent({ gifts, balance, recipient, token, streamId, videoId
             <input value={message} disabled={sending} maxLength={160} onChange={event => setMessage(event.target.value)} placeholder="Add a message (optional)" className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--gold-border-strong)]" />
           </label>
           <div className="mb-3 flex items-center gap-1.5" aria-label="Gift quantity">
-            {[1, 5, 10].map(amount => <button key={amount} type="button" disabled={sending} onClick={() => setQuantity(amount)} aria-pressed={quantity === amount} className={`min-w-10 rounded-full px-3 py-1.5 text-[11px] font-bold transition ${quantity === amount ? 'bg-[#e7c65b] text-[#17130a]' : 'bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}>×{amount}</button>)}
+            {[1, 5, 10].map(amount => <button key={amount} type="button" disabled={sending} onClick={() => setQuantity(amount)} aria-pressed={quantity === amount} className={`min-w-10 rounded-full px-3 py-1.5 text-[11px] font-bold transition ${quantity === amount ? 'bg-theme-accent-warm text-[#17130a]' : 'bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}>×{amount}</button>)}
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5">
             <div className="min-w-0">
               {selected ? <>
                 <p className={`truncate text-[13px] font-semibold ${insufficient ? 'text-rose-300' : 'text-[var(--text-primary)]'}`}>{selected.name}</p>
-                <p className={`flex items-center gap-1 truncate text-[12px] font-bold tabular-nums ${insufficient ? 'text-rose-300/90' : 'text-[#f0d36d]'}`}><VantaCoinIcon size={12} />{number(totalCost)}</p>
+                <p className={`flex items-center gap-1 truncate text-[12px] font-bold tabular-nums ${insufficient ? 'text-rose-300/90' : 'text-theme-accent-light'}`}><VantaCoinIcon size={12} />{number(totalCost)}</p>
               </> : <>
                 <p className="truncate text-[13px] text-[var(--text-secondary)]">Select a gift</p>
               </>}
             </div>
-            <button disabled={!selected || insufficient || sending || loading || !!loadError || !validRecipient} onClick={() => void send()} className="h-11 min-w-[116px] max-w-[45vw] rounded-xl border border-[#f0d879]/50 bg-[#e7c65b] px-4 text-xs font-extrabold text-[#1a1507] transition hover:brightness-105 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-45 sm:min-w-[132px] sm:px-5">
+            <button disabled={!selected || insufficient || sending || loading || !!loadError || !validRecipient} onClick={() => void send()} className="h-11 min-w-[116px] max-w-[45vw] rounded-xl border border-theme-accent-light/50 bg-theme-accent-warm px-4 text-xs font-extrabold text-theme-accent-tint-deep transition hover:brightness-105 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-45 sm:min-w-[132px] sm:px-5">
               <span className="flex min-w-0 items-center justify-center gap-1.5">{sending ? <><Loader2 size={16} className="shrink-0 animate-spin" /><span>Sending</span></> : <><Send size={15} className="shrink-0" /><span className="truncate">{selected ? `Send${quantity > 1 ? ` ×${quantity}` : ''}` : 'Send Gift'}</span></>}</span>
             </button>
           </div>

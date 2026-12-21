@@ -6,6 +6,7 @@ jest.mock('../prisma', () => ({
   prisma: {
     postSave: { findUnique: jest.fn(), create: jest.fn(), delete: jest.fn(), deleteMany: jest.fn(), findMany: jest.fn() },
     post: { update: jest.fn(), findUnique: jest.fn() },
+    uploadedFile: { findMany: jest.fn() },
     interactionEvent: { create: jest.fn() },
     $transaction: jest.fn(),
   },
@@ -22,6 +23,7 @@ describe('PostService social interactions', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (prisma.post.findUnique as jest.Mock).mockResolvedValue({ id: 'post-1' });
+    (prisma.uploadedFile.findMany as jest.Mock).mockResolvedValue([]);
   });
 
   test('savePost creates one bookmark and emits a user-scoped update', async () => {
@@ -42,15 +44,17 @@ describe('PostService social interactions', () => {
   });
 
   test('getSavedPosts returns original post data with counts and a cursor', async () => {
-    const post = { id: 'post-1', content: 'Saved post', _count: { likes: 4, comments: 2, saves: 1 } };
+    const post = { id: 'post-1', content: 'Saved post', createdAt: new Date('2026-07-17'), _count: { likes: 4, comments: 2, saves: 1 } };
     (prisma.postSave.findMany as jest.Mock).mockResolvedValue([
       { id: 'save-1', createdAt: new Date('2026-08-06'), post },
       { id: 'save-2', createdAt: new Date('2026-08-05'), post: { ...post, id: 'post-2' } },
     ]);
 
+    (prisma.uploadedFile.findMany as jest.Mock).mockResolvedValue([{ id: 'video1', recordId: 'post-1', url: '/uploads/video.mp4', thumbnailUrl: '/uploads/frame.jpg', fileType: 'VIDEO' }]);
     const result = await service.getSavedPosts('user-1', undefined, 1);
     expect(result.items).toHaveLength(1);
     expect(result.items[0]).toMatchObject({ id: 'post-1', likesCount: 4, commentsCount: 2, savesCount: 1, isSaved: true });
+    expect(result.items[0]).toMatchObject({ createdAt: post.createdAt, savedAt: new Date('2026-08-06'), attachments: [{ id: 'video1', thumbnailUrl: '/uploads/frame.jpg' }] });
     expect(result.nextCursor).toBe('save-2');
   });
 

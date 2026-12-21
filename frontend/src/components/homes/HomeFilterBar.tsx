@@ -61,7 +61,7 @@ export function HomeFilterBar({ propertyTypes, rentPeriods, current }: HomeFilte
           onClick={() => setOpen(!open)}
           className="flex min-h-9 items-center gap-2 rounded-lg border border-white/[.09] bg-white/[.035] px-3 py-2 text-xs font-medium text-white/75 transition hover:bg-white/[.07] sm:text-sm"
         >
-          Filters <span className="text-[#c9a227]">{hasFilters ? '· active' : ''}</span>
+          Filters <span className="text-theme-accent-base">{hasFilters ? '· active' : ''}</span>
         </button>
         <Button variant="outline" size="sm" onClick={() => { window.location.search = ''; }} disabled={!hasFilters}>
           Reset
@@ -98,7 +98,7 @@ function FilterSelect({ label, name, options, current, buildUrl }: { label: stri
   return (
     <div className="flex flex-col gap-1">
       <span className="text-xs text-white/50">{label}</span>
-      <select value={current} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => buildUrl({ [name]: e.target.value })} className="w-full rounded-lg border border-white/[.09] bg-[#10151c] px-3 py-2.5 text-sm text-white outline-none focus:border-[#c9a227]/60 focus:ring-2 focus:ring-[#c9a227]/10">
+      <select value={current} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => buildUrl({ [name]: e.target.value })} className="w-full rounded-lg border border-white/[.09] bg-[#10151c] px-3 py-2.5 text-sm text-white outline-none focus:border-theme-accent-base/60 focus:ring-2 focus:ring-theme-accent-base/10">
         <option value="">Any</option>
         {options.map((o) => (<option key={o.value} value={o.value}>{o.label}</option>))}
       </select>
@@ -110,7 +110,7 @@ function FilterInput({ label, value, onChange }: { label: string; value: string;
   return (
     <div className="flex flex-col gap-1">
       <span className="text-xs text-white/50">{label}</span>
-      <input type="number" min="0" value={value} onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.value)} className="w-full rounded-lg border border-white/[.09] bg-[#10151c] px-3 py-2.5 text-sm text-white outline-none focus:border-[#c9a227]/60 focus:ring-2 focus:ring-[#c9a227]/10" />
+      <input type="number" min="0" value={value} onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.value)} className="w-full rounded-lg border border-white/[.09] bg-[#10151c] px-3 py-2.5 text-sm text-white outline-none focus:border-theme-accent-base/60 focus:ring-2 focus:ring-theme-accent-base/10" />
     </div>
   );
 }

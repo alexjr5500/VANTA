@@ -41,6 +41,10 @@ router.get("/followers", getFollowers);
 router.get("/following", getFollowing);
 router.post("/", createPost);
 router.delete("/:id", deletePost);
+// PUT ensures the relationship exists, while legacy POST toggles it.
+router.put("/:id/like", likePost);
+router.put("/:id/save", savePost);
+router.put("/:id/repost", repostPost);
 router.post("/:id/like", likePost);
 router.post("/:id/share", sharePost);
 router.post("/:id/repost", repostPost);

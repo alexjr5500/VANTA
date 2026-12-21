@@ -14,10 +14,10 @@ const CATEGORIES: Record<string, any> = {
   sports: Trophy, tech: Monitor, lifestyle: Heart, chatting: MessageCircle,
 };
 const COLORS: Record<string, string> = {
-  gaming: 'text-violet-300 bg-violet-500/10', music: 'text-pink-300 bg-pink-500/10',
-  creative: 'text-[#d6a83f] bg-[#d6a83f]/10', education: 'text-emerald-300 bg-emerald-500/10',
+  gaming: 'text-theme-accent-light bg-theme-accent-base/10', music: 'text-pink-300 bg-pink-500/10',
+  creative: 'text-theme-accent-classic bg-theme-accent-classic/10', education: 'text-emerald-300 bg-emerald-500/10',
   sports: 'text-amber-300 bg-amber-500/10', tech: 'text-blue-300 bg-blue-500/10',
-  lifestyle: 'text-[#d6a83f] bg-[#d6a83f]/10', chatting: 'text-white/60 bg-white/5',
+  lifestyle: 'text-theme-accent-classic bg-theme-accent-classic/10', chatting: 'text-white/60 bg-white/5',
 };
 type ScheduledStream = {
   id: string; title: string; description?: string | null; categoryName: string | null;
@@ -118,7 +118,7 @@ export default function SchedulePage() {
     <div className="w-full pb-24">
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="mb-6">
         <PageHeader title="Schedule" back="/profile" actions={
-          <button onClick={openCreate} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#F2C75C] px-3 text-xs font-semibold text-black hover:bg-[#d6a83f]"><Plus size={15}/> Schedule Stream</button>
+          <button onClick={openCreate} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-theme-accent-light px-3 text-xs font-semibold text-black hover:bg-theme-accent-classic"><Plus size={15}/> Schedule Stream</button>
         }/>
       </motion.div>
       {error && !showModal && <div role="alert" className="mb-4 flex items-center gap-2 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-xs text-red-300"><AlertCircle size={15}/>{error}<button className="ml-auto" onClick={()=>setError('')}><X size={14}/></button></div>}
@@ -140,7 +140,7 @@ export default function SchedulePage() {
           {Array.from({length:daysInMonth},(_,i)=>{
             const day=i+1, key=localDateKey(new Date(year,month,day)), today=key===localDateKey(new Date()), selected=key===selectedDate;
             const hasStream=streams.some(s=>localDateKey(new Date(s.scheduledAt))===key);
-            return <button key={key} onClick={()=>setSelectedDate(key)} aria-pressed={selected} className={cn('relative aspect-square rounded-lg text-xs font-medium',selected?'bg-[#c9a227] text-[#17130a]':today?'border border-white/20 text-white':'text-white/55 hover:bg-white/5')}>{day}{hasStream&&!selected&&<span className="absolute bottom-1 left-1/2 -translate-x-1/2 h-1 w-1 rounded-full bg-[#d6a83f]"/>}</button>;
+            return <button key={key} onClick={()=>setSelectedDate(key)} aria-pressed={selected} className={cn('relative aspect-square rounded-lg text-xs font-medium',selected?'bg-theme-accent-base text-[#17130a]':today?'border border-white/20 text-white':'text-white/55 hover:bg-white/5')}>{day}{hasStream&&!selected&&<span className="absolute bottom-1 left-1/2 -translate-x-1/2 h-1 w-1 rounded-full bg-theme-accent-classic"/>}</button>;
           })}
         </div>
       </div>
@@ -155,7 +155,7 @@ export default function SchedulePage() {
               <button aria-label="Edit scheduled stream" onClick={()=>openEdit(stream)} className="p-2 text-white/40 hover:text-white"><Edit3 size={14}/></button>
               <button aria-label="Delete scheduled stream" disabled={busyId===stream.id} onClick={()=>void deleteStream(stream)} className="p-2 text-white/40 hover:text-red-400 disabled:opacity-40">{busyId===stream.id?<Loader2 size={14} className="animate-spin"/>:<Trash2 size={14}/>}</button>
             </div>;
-          })}</div> : <div className="py-9 text-center"><Calendar size={28} className="mx-auto mb-2 text-white/15"/><p className="text-sm text-white/40">No streams scheduled for this day</p><button onClick={openCreate} className="mt-3 text-xs text-[#d6a83f] hover:underline">Schedule a stream</button></div>}
+          })}</div> : <div className="py-9 text-center"><Calendar size={28} className="mx-auto mb-2 text-white/15"/><p className="text-sm text-white/40">No streams scheduled for this day</p><button onClick={openCreate} className="mt-3 text-xs text-theme-accent-classic hover:underline">Schedule a stream</button></div>}
       </div>
       <div className="rounded-lg bg-[#27303b] border border-white/[0.06] p-3.5 mt-4">
         <h3 className="text-sm font-semibold text-white mb-3">Upcoming Streams</h3>
@@ -168,16 +168,16 @@ export default function SchedulePage() {
             <div className="mb-5 flex items-center justify-between"><h2 id="schedule-dialog-title" className="text-lg font-semibold text-white">{editing?'Edit Scheduled Stream':'Schedule Stream'}</h2><button onClick={()=>setShowModal(false)} className="p-2 text-white/50 hover:text-white"><X size={18}/></button></div>
             {error && <p role="alert" className="mb-3 text-xs text-red-300">{error}</p>}
             <div className="space-y-4">
-              <label className="block text-xs text-white/60">Stream title<input maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Enter stream title" className="mt-1.5 w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 py-3 text-sm text-white outline-none focus:border-[#d6a83f]/50"/></label>
-              <label className="block text-xs text-white/60">Description (optional)<textarea maxLength={2000} value={description} onChange={e=>setDescription(e.target.value)} rows={3} placeholder="What will this stream be about?" className="mt-1.5 w-full resize-none rounded-lg border border-white/10 bg-white/[0.04] px-3 py-3 text-sm text-white outline-none focus:border-[#d6a83f]/50"/></label>
+              <label className="block text-xs text-white/60">Stream title<input maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Enter stream title" className="mt-1.5 w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 py-3 text-sm text-white outline-none focus:border-theme-accent-classic/50"/></label>
+              <label className="block text-xs text-white/60">Description (optional)<textarea maxLength={2000} value={description} onChange={e=>setDescription(e.target.value)} rows={3} placeholder="What will this stream be about?" className="mt-1.5 w-full resize-none rounded-lg border border-white/10 bg-white/[0.04] px-3 py-3 text-sm text-white outline-none focus:border-theme-accent-classic/50"/></label>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block text-xs text-white/60">Date<input type="date" min={localDateKey(new Date())} value={date} onChange={e=>setDate(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 py-3 text-sm text-white [color-scheme:dark]"/></label>
                 <label className="block text-xs text-white/60">Time<input type="time" value={time} onChange={e=>setTime(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 py-3 text-sm text-white [color-scheme:dark]"/></label>
               </div>
               <label className="block text-xs text-white/60">Duration<select value={duration} onChange={e=>setDuration(Number(e.target.value))} className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#27303b] px-3 py-3 text-sm text-white">{durationOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
-              <div><p className="mb-2 text-xs text-white/60">Category</p><div className="grid grid-cols-4 gap-2">{Object.entries(CATEGORIES).map(([key,Icon])=><button type="button" key={key} aria-pressed={category===key} onClick={()=>setCategory(key)} className={cn('flex flex-col items-center gap-1 rounded-lg border p-2 text-[10px] capitalize',category===key?'border-[#d6a83f]/50 bg-[#d6a83f]/10 text-[#e7c56c]':'border-white/[0.06] bg-white/[0.02] text-white/45')}><Icon size={15}/>{key}</button>)}</div></div>
+              <div><p className="mb-2 text-xs text-white/60">Category</p><div className="grid grid-cols-4 gap-2">{Object.entries(CATEGORIES).map(([key,Icon])=><button type="button" key={key} aria-pressed={category===key} onClick={()=>setCategory(key)} className={cn('flex flex-col items-center gap-1 rounded-lg border p-2 text-[10px] capitalize',category===key?'border-theme-accent-classic/50 bg-theme-accent-classic/10 text-theme-accent-light':'border-white/[0.06] bg-white/[0.02] text-white/45')}><Icon size={15}/>{key}</button>)}</div></div>
             </div>
-            <div className="mt-6 flex justify-end gap-2 border-t border-white/[0.06] pt-4"><button onClick={()=>setShowModal(false)} className="rounded-lg border border-white/10 px-4 py-2.5 text-sm text-white/65">Cancel</button><button disabled={saving} onClick={()=>void saveStream()} className="inline-flex items-center gap-2 rounded-lg bg-[#c9a227] px-4 py-2.5 text-sm font-semibold text-[#17130a] disabled:opacity-50">{saving&&<Loader2 size={14} className="animate-spin"/>}{editing?'Save Changes':'Schedule'}</button></div>
+            <div className="mt-6 flex justify-end gap-2 border-t border-white/[0.06] pt-4"><button onClick={()=>setShowModal(false)} className="rounded-lg border border-white/10 px-4 py-2.5 text-sm text-white/65">Cancel</button><button disabled={saving} onClick={()=>void saveStream()} className="inline-flex items-center gap-2 rounded-lg bg-theme-accent-base px-4 py-2.5 text-sm font-semibold text-[#17130a] disabled:opacity-50">{saving&&<Loader2 size={14} className="animate-spin"/>}{editing?'Save Changes':'Schedule'}</button></div>
           </motion.div>
         </>}
       </AnimatePresence>

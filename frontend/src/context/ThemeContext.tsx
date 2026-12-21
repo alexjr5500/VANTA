@@ -4,7 +4,8 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { storage } from '@/lib/platformStorage';
 
 type Theme = 'dark';
-export type Accent = 'gold' | 'monochrome';
+import { applyAccentToRoot, normalizeAccent, type Accent } from '@/lib/appearanceAccent';
+export type { Accent } from '@/lib/appearanceAccent';
 export type Density = 'comfortable' | 'compact';
 
 interface ThemeContextType {
@@ -29,27 +30,27 @@ function applyThemeAttributes(accent: Accent, density: Density) {
   root.classList.add('dark');
   root.dataset.theme = 'dark';
   delete root.dataset.themeMode;
-  root.dataset.accent = accent;
+  applyAccentToRoot(root, accent);
   root.dataset.density = density;
 }
 
 export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
-  const [accent, setAccentState] = useState<Accent>('monochrome');
+  const [accent, setAccentState] = useState<Accent>('gold');
   const [density, setDensityState] = useState<Density>('comfortable');
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
     const hydrate = async () => {
       const [accentValue, densityValue] = await Promise.all([
         storage.getItem(ACCENT_KEY),
         storage.getItem(DENSITY_KEY),
       ]);
-      const nextAccent: Accent = accentValue === 'monochrome' ? 'monochrome' : 'gold';
+      const nextAccent: Accent = normalizeAccent(accentValue) ?? 'gold';
       const nextDensity: Density = densityValue === 'compact' ? 'compact' : 'comfortable';
       setAccentState(nextAccent);
       setDensityState(nextDensity);
       applyThemeAttributes(nextAccent, nextDensity);
+      setMounted(true);
     };
     void hydrate();
   }, []);
@@ -67,6 +68,7 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
   }, []);
 
   const setAccent = useCallback((nextAccent: Accent) => {
+    if (typeof document !== 'undefined') applyAccentToRoot(document.documentElement, nextAccent);
     setAccentState(nextAccent);
     void storage.setItem(ACCENT_KEY, nextAccent);
   }, []);

@@ -8,7 +8,7 @@ import {
   TrendingUp, Star, Crown, Clock, Eye, MessageCircle, Activity,
   MoreHorizontal, Music, Gamepad2, Palette, Monitor, Camera, RefreshCw
 } from 'lucide-react';
-import GlassCard from '@/components/ui/GlassCard';
+
 import Button from '@/components/ui/Button';
 import { getCreators, verifyCreator, toggleMonetization, approveSubscription } from '@/lib/adminApi';
 import type { CreatorRecord } from '@/types/admin';
@@ -99,36 +99,36 @@ export default function CreatorsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="vc-page">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Users size={14} className="text-[#d6a83f]" />
+            <Users size={14} className="text-theme-accent-classic" />
             <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Creators</span>
           </div>
-          <h1 className="text-2xl font-bold text-white">Creator Management</h1>
+          <h1 className="vc-page-heading text-console-text">Creator Management</h1>
           <p className="text-sm text-gray-400 mt-1">Manage creators, verify accounts, and review monetization requests.</p>
         </div>
         <button type="button" onClick={() => void fetchData()} disabled={loading} className="vc-focus inline-flex min-h-9 items-center gap-2 rounded-xl border border-white/10 px-3 text-xs font-semibold text-gray-300 hover:bg-white/[.04] disabled:opacity-50"><RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Refresh</button>
       </div>
 
       {/* Search */}
-      <GlassCard>
-        <div className="flex items-center gap-2 bg-white/5 rounded-2xl px-3 py-1.5 border border-white/[0.06] flex-1 min-w-[200px]">
+      <section className="vc-panel p-4">
+        <div className="vc-toolbar">
           <Search size={14} className="text-gray-500" />
-          <input type="text" placeholder="Search creators..." value={search} onChange={e => setSearch(e.target.value)}
-            className="bg-transparent border-none outline-none text-sm text-white placeholder-gray-500 w-full" />
+          <input type="text" aria-label="Search creators" placeholder="Search creators..." value={search} onChange={e => setSearch(e.target.value)}
+            className="vc-input flex-1" />
         </div>
-      </GlassCard>
+      </section>
 
       {/* Creators List */}
       {loading ? <ConsoleLoading label="Loading creators…" /> : error ? <ConsoleErrorState title="Creators unavailable" message={error} onRetry={() => void fetchData()} /> : filtered.length === 0 ? <ConsoleEmptyState title={search ? 'No matching creators' : 'No creators yet'} description={search ? 'Try a different username or display name.' : 'Creator accounts will appear here when available.'} /> : (
       <div className="space-y-2">
         {filtered.map((creator, i) => (
           <motion.div key={creator.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}
-            className="glass rounded-[20px] p-4 border border-white/[0.06] hover:border-white/[0.12] transition-all">
-            <div className="flex items-center gap-4">
-              <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#151517]0 to-[#151517]0 flex items-center justify-center text-white font-bold shrink-0">
+            className="vc-panel p-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="w-11 h-11 rounded-xl bg-console-bg2 flex items-center justify-center text-white font-bold shrink-0">
                 {creator.username.charAt(0).toUpperCase()}
               </div>
               <div className="flex-1 min-w-0">
@@ -138,7 +138,7 @@ export default function CreatorsPage() {
                 </div>
                 <p className="text-xs text-gray-500">@{creator.username} • {creator.category}</p>
               </div>
-              <div className="grid grid-cols-3 gap-4 text-center text-xs">
+              <div className="grid w-full grid-cols-3 gap-3 text-xs sm:w-auto">
                 <div><p className="font-bold text-white">{fmt(creator.followers)}</p><p className="text-gray-500">Followers</p></div>
                 <div><p className="font-bold text-white">{fmt(creator.totalViews)}</p><p className="text-gray-500">Views</p></div>
                 <div><p className="font-bold text-green-400">${fmt(creator.totalEarnings)}</p><p className="text-gray-500">Earnings</p></div>
@@ -147,7 +147,7 @@ export default function CreatorsPage() {
                 <button
                   onClick={() => void runVerify(creator)}
                   disabled={busyId === creator.id}
-                  className={`p-2 rounded-xl hover:bg-[#c8c8cc]/10 transition-colors ${creator.isVerified ? (creator.verificationType === 'BLUE' ? 'text-[#3b82f6]' : 'text-[#f2c75c]') : 'text-[#c8c8cc]'}`}
+                  className={`p-2 rounded-xl hover:bg-[#c8c8cc]/10 transition-colors ${creator.isVerified ? (creator.verificationType === 'BLUE' ? 'text-[#3b82f6]' : 'text-theme-accent-light') : 'text-[#c8c8cc]'}`}
                   title={creator.isVerified ? 'Unverify Creator' : 'Verify Creator (Gold)'}
                   aria-label={creator.isVerified ? 'Unverify Creator' : 'Verify Creator'}
                 ><Shield size={14} /></button>
@@ -163,10 +163,10 @@ export default function CreatorsPage() {
                   disabled={busyId === creator.id}
                   className="p-2 rounded-xl hover:bg-white/10 text-gray-400 transition-colors"
                   title="More actions"
-                  aria-label="More actions"
+                  aria-label="More actions" aria-expanded={menuFor === creator.id}
                 ><MoreHorizontal size={14} /></button>
                 {menuFor === creator.id && !busyId && (
-                  <div className="absolute right-0 top-full mt-1 z-20 w-56 rounded-xl border border-white/10 bg-[#101010] p-1.5 shadow-xl">
+                  <div className="absolute right-0 top-full mt-1 z-20 w-56 rounded-[var(--vc-radius)] border border-console-border bg-console-surface p-1.5">
                     {!creator.isVerified && (
                       <button
                         type="button"

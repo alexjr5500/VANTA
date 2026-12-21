@@ -178,7 +178,7 @@ function VerificationCell({ user }: { user: UserRecord }) {
     >
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
         <VerificationBadge type={user.verificationType} size="xs" />
-        <span className={cn('font-semibold', isBlue ? 'text-[#7db8f5]' : 'text-console-gold')}>
+        <span className={cn('font-semibold', isBlue ? 'text-[#7db8f5]' : 'text-[var(--badge-gold-bright)]')}>
           {isBlue ? 'Blue Verified' : 'Gold Verified'}
         </span>
       </span>
@@ -263,7 +263,7 @@ function ActionMenu({ actions, label }: { actions: MenuAction[]; label: string }
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKeyDown}
-          className="absolute right-0 z-30 mt-1 w-56 origin-top-right overflow-hidden rounded-[var(--vc-radius)] border border-console-border bg-console-bg2 py-1 shadow-[0_18px_48px_rgba(0,0,0,0.55)]"
+          className="absolute right-0 z-30 mt-1 w-56 origin-top-right overflow-hidden rounded-[var(--vc-radius)] border border-console-border bg-console-bg2 py-1"
         >
           {actions.map((a) => (
             <button
@@ -545,7 +545,7 @@ function VerificationManagerModal({
             {badgeActive && badge ? (
               <span className="inline-flex items-center gap-1.5">
                 <VerificationBadge type={badge.badgeType} size="xs" />
-                <span className={cn('text-xs font-semibold', badge.badgeType === 'BLUE' ? 'text-[#7db8f5]' : 'text-console-gold')}>
+                <span className={cn('text-xs font-semibold', badge.badgeType === 'BLUE' ? 'text-[#7db8f5]' : 'text-[var(--badge-gold-bright)]')}>
                   {badge.badgeType === 'BLUE' ? 'Blue Verified' : 'Gold Verified'}
                 </span>
               </span>
@@ -601,7 +601,7 @@ function VerificationManagerModal({
                         value={plan.key}
                         checked={selectedPlan === plan.key}
                         onChange={() => setSelectedPlan(plan.key)}
-                        className="accent-[#d6a83f]"
+                        className="accent-theme-accent-classic"
                       />
                       <VerificationBadge type={plan.badgeType} size="xs" />
                       <span className="text-xs font-semibold text-console-text">
@@ -876,7 +876,7 @@ function AppealsReviewModal({
                   type="checkbox"
                   checked={restoreAccount}
                   onChange={(e) => setRestoreAccount(e.target.checked)}
-                  className="mt-0.5 h-3.5 w-3.5 accent-[#d6a83f]"
+                  className="mt-0.5 h-3.5 w-3.5 accent-theme-accent-classic"
                 />
                 <span>
                   Restore account to active status
@@ -1115,7 +1115,7 @@ function UsersContent() {
           <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-console-gold">
             VANTA / Management
           </p>
-          <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-console-text">Users</h1>
+          <h1 className="vc-page-heading text-console-text mt-1">Users</h1>
           <p className="mt-1 max-w-2xl text-sm text-console-text-2">
             Manage users, verification badges, account restrictions, and appeals.
           </p>
@@ -1254,8 +1254,8 @@ function UsersContent() {
         ) : (
           <>
             {/* Desktop table */}
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full text-left text-xs">
+            <div className="vc-table-scroll hidden md:block" role="region" aria-label="User records" tabIndex={0}>
+              <table className="vc-table w-full text-left">
                 <thead>
                   <tr className="border-b border-console-border text-[10px] uppercase tracking-wider text-console-text-3">
                     <th scope="col" className="px-3 py-2.5 font-semibold">User</th>

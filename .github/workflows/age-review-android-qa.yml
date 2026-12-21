@@ -1,0 +1,150 @@
+name: Isolated Android age-review QA
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/scripts/age-review-android-qa.ts'
+      - '.github/workflows/age-review-android-qa.yml'
+      - 'android/**'
+      - 'frontend/src/app/account/age-eligibility/page.tsx'
+      - 'Dockerfile.age-qa'
+      - 'scripts/start-hosted-age-qa.sh'
+      - 'scripts/age-review-android-fixture-smoke.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-fixture:
+    if: github.head_ref == 'qa/isolated-android-age-review' || github.ref == 'refs/heads/qa/isolated-android-age-review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [local, hosted]
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: qa
+          POSTGRES_PASSWORD: qa-local-only
+          POSTGRES_DB: vanta_age_android_test
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U qa -d vanta_age_android_test" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      NEXT_PUBLIC_VANTA_SYNTHETIC_AGE_QA: 'true'
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:5000
+      NEXT_PUBLIC_SOCKET_URL: http://127.0.0.1:5000
+      VANTA_LOCAL_AGE_QA: 'true'
+      VANTA_AGE_QA_DATABASE_URL: postgresql://qa:qa-local-only@127.0.0.1:5432/vanta_age_android_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install backend dependencies (separate from frontend workspace)
+        run: npm --prefix backend install
+      - name: Generate backend Prisma client
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://qa:qa-local-only@127.0.0.1:5432/vanta_age_android_test
+        run: npx --no-install prisma generate
+      - run: npm --prefix frontend run build
+      - name: Exercise local synthetic server
+        if: matrix.mode == 'local'
+        run: |
+          set -euo pipefail
+          ./backend/node_modules/.bin/ts-node --project backend/tsconfig.json --transpile-only backend/scripts/age-review-android-qa.ts > /tmp/age-qa.log 2>&1 &
+          fixture=$!
+          trap 'kill -TERM "$fixture" 2>/dev/null || true; wait "$fixture" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:3000/account/age-eligibility >/dev/null; then break; fi
+            if ! kill -0 "$fixture" 2>/dev/null; then grep -E "QA startup failed at|QA .* bind failed" /tmp/age-qa.log || true; echo "Local QA server exited"; exit 1; fi
+            sleep 2
+          done
+          node scripts/age-review-android-fixture-smoke.mjs
+      - name: Exercise hosted gate and synthetic-only upload restrictions
+        if: matrix.mode == 'hosted'
+        env:
+          VANTA_HOSTED_AGE_QA: 'true'
+        run: |
+          set -euo pipefail
+          export VANTA_AGE_QA_ACCESS_CODE="$(openssl rand -hex 32)"
+          ./backend/node_modules/.bin/ts-node --project backend/tsconfig.json --transpile-only backend/scripts/age-review-android-qa.ts > /tmp/age-qa-hosted.log 2>&1 &
+          fixture=$!
+          trap 'kill -TERM "$fixture" 2>/dev/null || true; wait "$fixture" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:3000/__health >/dev/null; then break; fi
+            if ! kill -0 "$fixture" 2>/dev/null; then grep -E "QA startup failed at|QA .* bind failed" /tmp/age-qa-hosted.log || true; echo "Hosted QA server exited"; exit 1; fi
+            sleep 2
+          done
+          curl --fail --silent http://127.0.0.1:3000/__health >/dev/null || { echo 'Hosted QA readiness timed out'; exit 1; }
+          node scripts/age-review-android-fixture-smoke.mjs
+      - name: Verify live HTTPS and anonymous tester restrictions
+        if: matrix.mode == 'hosted'
+        run: |
+          set -euo pipefail
+          origin=https://age-qa-https-qa.up.railway.app
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl --proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 20 --retry 3 --fail --silent --show-error "$origin/__health" -o "$tmp/health"
+          test "$(cat "$tmp/health")" = ok
+          curl --proto '=https' --tlsv1.2 --max-time 20 --fail --silent --show-error "$origin/" -D "$tmp/headers" -o "$tmp/login"
+          grep -Fq 'Private VANTA Age QA' "$tmp/login"
+          ! grep -Fq 'const accounts=' "$tmp/login" || exit 1
+          grep -iq '^cache-control:.*no-store' "$tmp/headers"
+          code="$(curl --proto '=https' --tlsv1.2 --max-time 20 --silent --show-error -o /dev/null -w '%{http_code}' "$origin/api/auth/age-review")"
+          test "$code" = 401
+          code="$(curl --proto '=https' --tlsv1.2 --max-time 20 --silent --show-error -o /dev/null -w '%{http_code}' -H 'Origin: https://example.invalid' -d 'code=invalid' "$origin/__qa_login")"
+          test "$code" = 403
+          # Allow the pinned Railway revision to finish rolling out.
+          for attempt in $(seq 1 24); do
+            if curl --proto '=https' --tlsv1.2 --max-time 15 --fail --silent --show-error "$origin/" -D "$tmp/headers" -o "$tmp/login" && grep -iq '^referrer-policy: same-origin' "$tmp/headers"; then break; fi
+            sleep 10
+          done
+          grep -iq '^referrer-policy: same-origin' "$tmp/headers"
+          code="$(curl --proto '=https' --tlsv1.2 --max-time 20 --silent --show-error -o "$tmp/denial" -w '%{http_code}' -H "Origin: $origin" -d 'code=invalid' "$origin/__qa_login")"
+          test "$code" = 403
+          test "$(cat "$tmp/denial")" = 'Invalid QA access code'
+          echo 'LIVE_AGE_QA_HTTPS_GATE: TLS, health, anonymous denial, same-origin login and wrong-origin rejection passed'
+      - uses: actions/upload-artifact@v4
+        if: matrix.mode == 'local'
+        with:
+          name: age-review-synthetic-images
+          path: qa-age-android-images/*.png
+          retention-days: 7
+          if-no-files-found: error
+  qa-apk:
+    needs: isolated-fixture
+    if: github.head_ref == 'qa/isolated-android-age-review' || github.ref == 'refs/heads/qa/isolated-android-age-review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Build separately installed HTTPS QA APK
+        working-directory: android
+        run: gradle --no-daemon -PvantaAgeReviewHostedQa=true assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: age-review-https-qa-apk-NOT-FOR-PRODUCTION
+          path: android/app/build/outputs/apk/debug/*.apk
+          retention-days: 7
+          if-no-files-found: error

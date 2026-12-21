@@ -2,6 +2,9 @@
 
 import { blockSuspendedAction } from '@/lib/suspensionActions';
 
+import HomeChristmasSnow from '@/components/celebrations/HomeChristmasSnow';
+import { useCelebrations } from '@/components/celebrations/CelebrationProvider';
+import { useAccessibility } from '@/context/AccessibilityContext';
 import ScreenFeedback from '@/components/ui/ScreenFeedback';
 
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
@@ -23,6 +26,7 @@ import { apiDelete, apiGet, apiPost } from '@/lib/apiClient';
 import { startVisiblePolling } from '@/lib/visiblePolling';
 import { createSocket } from '@/lib/socketClient';
 import { useToast } from '@/components/ui/Toast';
+import { openHomeProfilePostShare } from '@/lib/homeProfilePostShare';
 import { canDownloadPostVideo, downloadPostVideo } from '@/lib/postVideoDownload';
 import Avatar from '@/components/ui/Avatar';
 import StoryTray from '@/components/story/StoryTray';
@@ -32,6 +36,10 @@ import VerificationBadge from '@/components/ui/VerificationBadge';
 import GlobalSearch from '@/components/search/GlobalSearch';
 import PostMedia from '@/components/social/PostMedia';
 import FeedPostCard from '@/components/social/FeedPostCard';
+import { FeedHome, useFeedHomes } from '@/components/homes/FeedHomes';
+import { listingSlots } from '@/lib/homeFeedListings';
+import { insertHomeSuggestions, peoplePosition } from '@/lib/homePeoplePlacement';
+import PeopleSuggestions from '@/components/social/PeopleSuggestions';
 import CommentPanel from '@/components/social/CommentPanel';
 import FeedPostMoreSheet from '@/components/social/FeedPostMoreSheet';
 import FeedPostRepostSheet from '@/components/social/FeedPostRepostSheet';
@@ -89,13 +97,20 @@ function buildStoryGroups(raw: Item[]): Array<{ user: Item; stories: Item[]; has
   return groups;
 }
 
-const HOME_FEED_OPTIONS: ReadonlyArray<readonly [FeedTab, string]> = [
+const HOME_FEED_TABS: ReadonlyArray<readonly [FeedTab, string]> = [
+  ['latest', 'Latest'],
   ['forYou', 'For you'],
   ['following', 'Following'],
-  ['latest', 'Latest'],
 ];
 
-function HomeFeedNavigation({ tab, onChange }: { tab: FeedTab; onChange: (tab: FeedTab) => void }) {
+type HomeFeedOption = 'latest' | 'vai' | 'homes';
+const HOME_FEED_OPTIONS: ReadonlyArray<readonly [HomeFeedOption, string]> = [
+  ['latest', 'Latest'],
+  ['vai', 'V-ai'],
+  ['homes', 'Homes'],
+];
+
+function HomeFeedNavigation({ tab, onChange, onOption }: { tab: FeedTab; onChange: (tab: FeedTab) => void; onOption: (option: HomeFeedOption) => void }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -127,7 +142,7 @@ function HomeFeedNavigation({ tab, onChange }: { tab: FeedTab; onChange: (tab: F
 
   return (
     <nav aria-label="Feed filters" className="relative z-10 mb-1 flex items-stretch border-b border-[var(--border)] bg-[var(--background)]">
-      {HOME_FEED_OPTIONS.slice(0, 2).map(([id, label]) => (
+      {HOME_FEED_TABS.map(([id, label]) => (
         <button key={id} type="button" aria-pressed={tab === id} className={cn(tabStyle(tab === id), 'flex-1')} onClick={() => { setOpen(false); onChange(id); }}>
           {label}{tab === id && indicator}
         </button>
@@ -135,15 +150,13 @@ function HomeFeedNavigation({ tab, onChange }: { tab: FeedTab; onChange: (tab: F
       <div ref={rootRef} className="relative flex shrink-0" onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
       }}>
-        <button ref={triggerRef} type="button" aria-label={tab === 'latest' ? 'Feed options, Latest selected' : 'Feed options'} aria-expanded={open} aria-controls="home-feed-options" className={cn(tabStyle(tab === 'latest'), 'gap-1 min-w-11 px-3')} onClick={() => setOpen(value => !value)}>
-          {tab === 'latest' ? <span>Latest</span> : null}
+        <button ref={triggerRef} type="button" aria-label="Feed options" aria-expanded={open} aria-controls="home-feed-options" className={cn(tabStyle(false), 'gap-1 min-w-11 px-3')} onClick={() => setOpen(value => !value)}>
           <SlidersHorizontal size={17} aria-hidden="true" />
-          {tab === 'latest' && indicator}
         </button>
         <div id="home-feed-options" hidden={!open} className="absolute right-0 top-full mt-1 w-44 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1 text-[var(--text-primary)] shadow-none">
           <p className="px-3 py-2 text-xs font-semibold text-[var(--text-secondary)]">Feed options</p>
           {HOME_FEED_OPTIONS.map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={tab === id} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm hover:bg-[var(--background)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]" onClick={() => { onChange(id); setOpen(false); triggerRef.current?.focus(); }}>
+            <button key={id} type="button" aria-pressed={tab === id} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm hover:bg-[var(--background)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]" onClick={() => { onOption(id); setOpen(false); triggerRef.current?.focus(); }}>
               <span>{label}</span>
               <span aria-hidden="true" className={cn('h-4 w-4 shrink-0 rounded-full border', tab === id ? 'border-[var(--vanta-gold)] bg-[var(--vanta-gold)] ring-2 ring-inset ring-[var(--surface)]' : 'border-[var(--text-secondary)]')} />
             </button>
@@ -155,11 +168,40 @@ function HomeFeedNavigation({ tab, onChange }: { tab: FeedTab; onChange: (tab: F
 }
 
 function FeedSkeleton() {
-  return <div className="divide-y divide-white/[.06]" role="status" aria-label="Loading feed" aria-busy="true">{[1, 2, 3].map(index => <div key={index} className="px-1 py-4"><div className="flex items-center gap-3"><div className="h-11 w-11 animate-pulse rounded-full bg-white/[.06]"/><div className="space-y-2"><div className="h-3 w-32 animate-pulse rounded bg-white/[.06]"/><div className="h-2.5 w-20 animate-pulse rounded bg-white/[.04]"/></div></div><div className="mt-4 aspect-[3/2] animate-pulse rounded-lg bg-white/[.035]"/></div>)}</div>;
+  return (
+    <div className="divide-y divide-[var(--border)]" role="status" aria-label="Loading feed" aria-busy="true">
+      {[1, 2, 3].map(index => (
+        <div key={index} className="px-1 py-4" aria-hidden="true">
+          <div className="flex items-center gap-3">
+            <div className="vanta-skeleton h-11 w-11 rounded-full" />
+            <div className="space-y-2">
+              <div className="vanta-skeleton h-3 w-32 rounded" />
+              <div className="vanta-skeleton h-2.5 w-20 rounded" />
+            </div>
+          </div>
+          <div className="mt-3 space-y-2">
+            <div className="vanta-skeleton h-3 w-4/5 rounded" />
+            <div className="vanta-skeleton h-3 w-3/5 rounded" />
+          </div>
+          <div className="vanta-skeleton mt-3 aspect-[3/2] rounded-lg" />
+          <div className="mt-3 flex gap-5">
+            {[0, 1, 2, 3].map(action => <div key={action} className="vanta-skeleton h-4 w-10 rounded" />)}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export default function HomePage() {
   const { token, user } = useAuth();
+  const { events, key: celebrationAccountKey } = useCelebrations();
+  const { reducedMotion, highContrast } = useAccessibility();
+  const christmas = events.find(event => event.kind === 'christmas');
+  const christmasScope = christmas && celebrationAccountKey
+    ? celebrationAccountKey + ':' + christmas.id
+    : null;
+  const showChristmas = !!christmasScope && !highContrast;
   const router = useRouter();
   const toast = useToast();
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -186,7 +228,10 @@ export default function HomePage() {
   const [giftFor, setGiftFor] = useState<Item>();
   const [reelCommentsFor, setReelCommentsFor] = useState<Item>();
   const [repostFor, setRepostFor] = useState<Item>();
+  const [repostBusy, setRepostBusy] = useState(false);
+  const repostLock = useRef(false);
   const [moreFor, setMoreFor] = useState<Item>();
+  const shareHandledRef = useRef(false);
   const [deletePostFor, setDeletePostFor] = useState<Item>();
   const [deletePostSending, setDeletePostSending] = useState(false);
   const [gifts, setGifts] = useState<GiftCatalogItem[]>([]);
@@ -398,8 +443,8 @@ export default function HomePage() {
     ));
     updateFollowing(!was);
     try {
-      if (was) await apiDelete(`/api/profiles/${encodeURIComponent(creator.username)}/follow`, token);
-      else await apiPost(`/api/profiles/${encodeURIComponent(creator.username)}/follow`, {}, token);
+      const result = was ? await apiDelete(`/api/profiles/${encodeURIComponent(creator.username)}/follow`, token) : await apiPost(`/api/profiles/${encodeURIComponent(creator.username)}/follow`, {}, token);
+      window.dispatchEvent(new CustomEvent('vanta:follow-updated', { detail: result }));
     } catch (reason: any) {
       updateFollowing(was);
       toast.error('Follow failed', reason?.message);
@@ -407,27 +452,7 @@ export default function HomePage() {
       pendingActionsRef.current.delete(actionKey);
     }
   };
-  const followSuggested = async (profile: Item) => {
-    if (blockSuspendedAction()) return;
-    if (!token || !profile.id || !profile.username) return;
-    const actionKey = `follow:${profile.id}`;
-    if (pendingActionsRef.current.has(actionKey)) return;
-    pendingActionsRef.current.add(actionKey);
-    const was = Boolean(profile.following || profile.isFollowing);
-    const updateFollowing = (value: boolean) => {
-      setItems(previous => previous.map(entry => getAuthor(entry).id === profile.id ? { ...entry, following: value, isFollowing: value } : entry));
-    };
-    updateFollowing(!was);
-    try {
-      if (was) await apiDelete(`/api/profiles/${encodeURIComponent(profile.username)}/follow`, token);
-      else await apiPost(`/api/profiles/${encodeURIComponent(profile.username)}/follow`, {}, token);
-    } catch (reason: any) {
-      updateFollowing(was);
-      toast.error('Follow failed', reason?.message);
-    } finally {
-      pendingActionsRef.current.delete(actionKey);
-    }
-  };
+
   const loadGiftData = async () => {
     if (!token) return; setGiftLoading(true); setGiftError('');
     try { const [catalog, wallet] = await Promise.all([apiGet<any>('/api/monetization/gifts', token, { skipCache: true }), apiGet<any>('/api/monetization/wallet', token, { skipCache: true })]); setGifts(normalizeGiftCatalog(unwrap(catalog))); const coinBalance = Number(wallet?.coinBalance); if (!Number.isSafeInteger(coinBalance) || coinBalance < 0) throw new Error('Wallet returned an invalid VANTA balance.'); setBalance(coinBalance); }
@@ -438,50 +463,78 @@ export default function HomePage() {
     if (blockSuspendedAction()) return; if (!token) return; setGiftFor(item); setGifts([]); setGiftError(''); void loadGiftData(); };
   const share = async (destination: string, target?: Item) => {
     if (blockSuspendedAction()) return;
-    if (!target || !token) return;
+    if (!target || !token || shareHandledRef.current) return;
+    shareHandledRef.current = true;
+    setMoreFor(undefined);
     const id = cleanId(target);
     const isReel = isVideoItem(target);
-    // Reels have their own detail route and (like the Reels page) no backend
-    // share endpoint, so we just share the /reels/:id link. Posts use the feed
-    // share endpoint.
     const url = `${location.origin}${detailPathFor(target)}`;
     try {
-      if (destination === 'NATIVE' && !navigator.share) {
-        toast.error('Device sharing is unavailable', 'Use Copy link instead.');
-        return;
-      }
       if (destination === 'NATIVE') {
-        // The device share sheet can be cancelled; do not report success first.
-        await navigator.share({ title: 'VANTA', text: target.content, url });
+        await openHomeProfilePostShare(url, typeof target.content === 'string' ? target.content : undefined);
       } else if (destination === 'COPY_LINK') {
         await navigator.clipboard.writeText(url);
+        toast.success('Link copied');
       } else if (destination === 'MESSAGE') {
         router.push(`/chat?share=${encodeURIComponent(url)}`);
+      } else {
+        return;
       }
-      if (!isReel) await apiPost(`/api/feed/${id}/share`, { destination }, token);
-      if (destination === 'COPY_LINK') toast.success('Link copied');
-      else if (destination === 'NATIVE') toast.success('Shared successfully');
-      setMoreFor(undefined);
+      // A tracking failure must not undo a local copy or report it as failed.
+      if (!isReel) void apiPost(`/api/feed/${id}/share`, { destination }, token).catch(() => {});
+    } catch (reason: any) {
+      if (reason?.name !== 'AbortError') toast.error('Share failed', reason?.message);
     }
-    catch (reason: any) { toast.error('Share failed', reason?.message); }
   };
   const repost = async (target: Item) => {
     if (blockSuspendedAction()) return;
-    if (!token) return;
+    if (!token || repostLock.current) return;
+    repostLock.current = true;
+    setRepostBusy(true);
     try {
-      let patch: any;
-      if (isVideoItem(target)) { const result: any = await apiPost(`/api/reels/${cleanId(target)}/repost`, {}, token); patch = { isReposted: Boolean(result?.reposted), reposts: Number(result?.reposts ?? 0) }; }
-      else { const result: any = await apiPost(`/api/feed/${cleanId(target)}/repost`, {}, token); patch = { isReposted: Boolean(result?.reposted), reposts: Number(result?.reposts ?? 0) }; }
-      setItems(previous => previous.map(entry => entry.id === target.id ? { ...entry, ...patch } : entry));
+      const result = await apiPost<{ reposted: boolean; reposts: number }>(`/api/${isVideoItem(target) ? 'reels' : 'feed'}/${encodeURIComponent(cleanId(target))}/repost`, {}, token);
+      if (typeof result?.reposted !== 'boolean' || !Number.isFinite(result.reposts)) throw new Error('Invalid repost response');
+      const patch = { isReposted: result.reposted, reposts: result.reposts };
+      setItems(previous => previous.map(entry => cleanId(entry) === cleanId(target) && isVideoItem(entry) === isVideoItem(target) ? { ...entry, ...patch } : entry));
       setRepostFor(undefined);
     } catch (reason: any) { toast.error('Repost failed', reason?.message); }
+    finally { repostLock.current = false; setRepostBusy(false); }
   };
   const quote = (target: Item) => {
     if (blockSuspendedAction()) return; setRepostFor(undefined); openQuotePost({ kind: isVideoItem(target) ? 'reel' : 'post', id: cleanId(target), url: `${location.origin}${detailPathFor(target)}`, path: detailPathFor(target) }); };
   const visible = useMemo(() => { const base = items.filter(item => item.type !== 'suggested_creator'); if (tab === 'latest') return [...base].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()); return base; }, [items, tab]);
+  const discovery = sectionReady && tab !== 'following' && user?.status !== 'SUSPENDED';
+  const seed = feedSeedRef.current;
+  const homes = useFeedHomes(discovery ? user?.id : undefined, token || undefined, seed);
+  const suggestions = discovery && token && user?.id ? (
+    <PeopleSuggestions
+      key={`people-suggestions:${user.id}`}
+      viewerId={user.id}
+      token={token}
+      refreshKey={storyRefreshKey}
+      onFollowed={id => setItems(previous => previous.map(entry =>
+        getAuthor(entry).id === id ? { ...entry, following: true, isFollowing: true } : entry
+      ))}
+    />
+  ) : null;
+  const feedCards = insertHomeSuggestions(
+    visible.map(item => <div key={item.id} data-vanta-home-feed-card="" className="vanta-content-reveal flow-root"><div data-vanta-home-feed-paint="" className="[content-visibility:auto] [contain-intrinsic-size:auto_400px]"><FeedPostCard item={item} currentUserId={user?.id} onLike={() => optimistic(item, 'like')} onSave={() => optimistic(item, 'save')} onComment={item => { if (isVideoItem(item)) { if (token) setReelCommentsFor(item); else router.push('/login'); } else router.push(`/post/${encodeURIComponent(cleanId(item))}/reply`); }} onShare={target => { if (!blockSuspendedAction()) setRepostFor(target); }} onGift={openGift} onFollow={follow} onMore={target => { shareHandledRef.current = false; setMoreFor(target); }} compactCaption feedCompactMedia hideFollowButton/></div></div>),
+    suggestions,
+    seed,
+    hasMore,
+  );
+  const peopleAfter = hasMore ? peoplePosition(seed) : Math.min(visible.length, peoplePosition(seed));
+  const slots = listingSlots(visible.length, peopleAfter, seed, hasMore);
+  // Insert backwards to retain original feed indices. The people component can
+  // render null, but still occupies a React array position when mounted.
+  for (let i = Math.min(slots.length, homes.length) - 1; i >= 0; i--) {
+    const after = slots[i];
+    const index = after + (suggestions && after > peopleAfter ? 1 : 0);
+    feedCards.splice(index, 0, <FeedHome key={`home:${homes[i].id}`} listing={homes[i]}/>);
+  }
 
 
-  return <div data-vanta-page="home" className="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-[var(--background)] text-white">
+  return <div data-vanta-page="home" data-vanta-home-christmas={showChristmas ? 'on' : undefined} className="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-[var(--background)] text-white">
     <PullToRefresh scrollRef={pageScrollRef} onRefresh={refreshFeed}>
     <div className="w-full min-w-0 px-0 pb-28 pt-1">
       <main className="mx-auto w-full max-w-[670px] min-w-0 px-3 sm:px-2 lg:px-0">
@@ -493,16 +546,21 @@ export default function HomePage() {
           else openStoryModal();
         }} refreshKey={storyRefreshKey} compact className="mb-2" />
         <LiveStrip streams={live} openStream={stream => router.push(`/live/${cleanId(stream)}`)} openAll={() => router.push('/live')}/>
-        <HomeFeedNavigation tab={tab} onChange={setTab} />
+        <HomeFeedNavigation tab={tab} onChange={setTab} onOption={option => {
+          if (option === 'latest') setTab('latest');
+          else if (option === 'vai') router.push('/creator/v-ai');
+          else if (option === 'homes') router.push('/homes');
+        }} />
         {user?.status === 'SUSPENDED' && <SuspensionFeedNotice />}
         <button type="button" onClick={openPostModal} className="mb-4 hidden w-full items-center gap-3 rounded-lg border border-white/[.08] bg-[#0d0d0f] px-4 py-3 text-left text-sm text-[#666] transition hover:border-white/[.14] hover:bg-[#151517] hover:text-[#b8b8b8] "><Avatar src={user?.avatar || user?.avatarUrl || (user?.profile as any)?.avatar || (user?.profile as any)?.avatarUrl} alt={user?.username || 'You'} size="md"/><span className="flex-1">Share something with VANTA...</span><span className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[.08] text-[#b8b8b8]"><ImageIcon size={17}/></span></button>
         {!online && <div className="mb-4 flex items-center gap-2 rounded-lg border border-white/[.08] bg-[var(--surface)] px-3 py-2.5 text-xs text-[#b8b8b8]"><WifiOff size={14}/>You are offline. Some actions are unavailable.</div>}
-        {loading && !items.length ? <FeedSkeleton/> : error && !items.length ? <ErrorState retry={() => fetchFeed(true)}/> : !visible.length ? <EmptyFeed discover={() => router.push('/discover')}/> : <div className="space-y-2">{visible.map(item => <div key={item.id} className="[content-visibility:auto] [contain-intrinsic-size:auto_400px]"><FeedPostCard item={item} currentUserId={user?.id} onLike={() => optimistic(item, 'like')} onSave={() => optimistic(item, 'save')} onComment={item => { if (isVideoItem(item)) { if (token) setReelCommentsFor(item); else router.push('/login'); } else router.push(`/post/${encodeURIComponent(cleanId(item))}/reply`); }} onShare={target => { if (!blockSuspendedAction()) setRepostFor(target); }} onGift={openGift} onFollow={follow} onMore={setMoreFor} compactCaption feedCompactMedia hideFollowButton/></div>)}<div ref={sentinel} className="flex justify-center py-6">{loadingMore && <Loader2 className="animate-spin text-[#666]"/>}{loadMoreError && <button type="button" onClick={() => void fetchFeed(false, cursor)} className="rounded-lg px-4 py-2 text-xs text-[#c9a227] hover:bg-white/[.05]">Couldn't load more posts. Retry</button>}{!hasMore && <span className="text-xs text-[#666]">You&apos;re all caught up.</span>}</div></div>}
+        {loading && !items.length ? <FeedSkeleton/> : error && !items.length ? <ErrorState retry={() => fetchFeed(true)}/> : !visible.length ? <EmptyFeed discover={() => router.push('/discover')}/> : <div className="space-y-2">{feedCards}<div ref={sentinel} className="flex justify-center py-6">{loadingMore && <Loader2 className="animate-spin text-[#666]"/>}{loadMoreError && <button type="button" onClick={() => void fetchFeed(false, cursor)} className="rounded-lg px-4 py-2 text-xs text-theme-accent-base hover:bg-white/[.05]">Couldn&apos;t load more posts. Retry</button>}{!hasMore && <span className="text-xs text-[#666]">You&apos;re all caught up.</span>}</div></div>}
       </main>
       </div>
     </PullToRefresh>
+    <HomeChristmasSnow scope={showChristmas && !reducedMotion ? christmasScope : null} />
     {reelCommentsFor && token && typeof document !== 'undefined' && createPortal(<CommentPanel key={cleanId(reelCommentsFor)} kind="reel" postId={cleanId(reelCommentsFor)} postAuthor={getAuthor(reelCommentsFor).id ? { ...getAuthor(reelCommentsFor), id: getAuthor(reelCommentsFor).id, username: getAuthor(reelCommentsFor).username || '' } : undefined} initialCount={Number(reelCommentsFor.comments || 0)} token={token} currentUser={user} onClose={() => setReelCommentsFor(undefined)} onCountChange={count => setItems(previous => previous.map(item => item.id === reelCommentsFor.id ? { ...item, comments: count, commentsCount: count } : item))} />, document.body)}
-    <AnimatePresence>{giftFor && token && <GiftPickerBoundary onClose={() => setGiftFor(undefined)}><GiftPicker gifts={gifts} balance={balance} recipient={getAuthor(giftFor)} token={token} videoId={isVideoItem(giftFor) ? cleanId(giftFor) : undefined} streamId={giftFor.type === 'live' ? cleanId(giftFor) : undefined} loading={giftLoading} loadError={giftError} onRetry={() => void loadGiftData()} onClose={() => setGiftFor(undefined)} onSent={(remaining, _amount, gift, quantity = 1) => { setBalance(remaining); const sentTo = giftFor; setItems(previous => previous.map(entry => entry.id === sentTo.id ? { ...entry, isGifted: true, tips: Number(entry.tips ?? entry.tipCount ?? entry.giftsReceived ?? entry.gifts ?? 0) + quantity, gifts: Number(entry.gifts ?? 0) + quantity } : entry)); toast.success('Gift sent', `You sent ${gift.name} to ${getAuthor(giftFor).fullName || getAuthor(giftFor).username}`); }}/></GiftPickerBoundary>} {repostFor && <FeedPostRepostSheet close={() => setRepostFor(undefined)} repost={() => void repost(repostFor)} quote={() => quote(repostFor)}/>} {moreFor && <FeedPostMoreSheet item={moreFor} download={canDownloadPostVideo(moreFor) ? () => void downloadPost(moreFor) : undefined} downloading={downloadingId === moreFor.id} share={destination => void share(destination, moreFor)} isOwn={getAuthor(moreFor).id === user?.id} close={() => setMoreFor(undefined)} openProfile={() => { const creator = getAuthor(moreFor); setMoreFor(undefined); router.push(creator.username ? `/profile/${creator.username}` : '/profile'); }} save={() => { void optimistic(moreFor, 'save'); setMoreFor(undefined); }} remove={() => requestDelete(moreFor)} />}{deletePostFor && <DeleteConfirmDialog title={`Delete this ${isVideoItem(deletePostFor) ? 'Reel' : 'Post'}?`} description={`This cannot be undone. The ${isVideoItem(deletePostFor) ? 'Reel' : 'post'} will be removed from VANTA immediately.`} confirmLabel={`Delete ${isVideoItem(deletePostFor) ? 'Reel' : 'post'}`} busy={deletePostSending} onCancel={() => { if (!deletePostSending) setDeletePostFor(undefined); }} onConfirm={() => void confirmDeletePost()} />}</AnimatePresence>
+    <AnimatePresence>{giftFor && token && <GiftPickerBoundary onClose={() => setGiftFor(undefined)}><GiftPicker gifts={gifts} balance={balance} recipient={getAuthor(giftFor)} token={token} videoId={isVideoItem(giftFor) ? cleanId(giftFor) : undefined} streamId={giftFor.type === 'live' ? cleanId(giftFor) : undefined} loading={giftLoading} loadError={giftError} onRetry={() => void loadGiftData()} onClose={() => setGiftFor(undefined)} onSent={(remaining, _amount, gift, quantity = 1) => { setBalance(remaining); const sentTo = giftFor; setItems(previous => previous.map(entry => entry.id === sentTo.id ? { ...entry, isGifted: true, tips: Number(entry.tips ?? entry.tipCount ?? entry.giftsReceived ?? entry.gifts ?? 0) + quantity, gifts: Number(entry.gifts ?? 0) + quantity } : entry)); toast.success('Gift sent', `You sent ${gift.name} to ${getAuthor(giftFor).fullName || getAuthor(giftFor).username}`); }}/></GiftPickerBoundary>} {repostFor && <FeedPostRepostSheet isReposted={Boolean(repostFor.isReposted)} busy={repostBusy} close={() => { if (!repostBusy) setRepostFor(undefined); }} repost={() => void repost(repostFor)} quote={() => quote(repostFor)}/>} {moreFor && <FeedPostMoreSheet item={moreFor} download={canDownloadPostVideo(moreFor) ? () => void downloadPost(moreFor) : undefined} downloading={downloadingId === moreFor.id} share={destination => void share(destination, moreFor)} isOwn={getAuthor(moreFor).id === user?.id} close={() => setMoreFor(undefined)} openProfile={() => { const creator = getAuthor(moreFor); setMoreFor(undefined); router.push(creator.username ? `/profile/${creator.username}` : '/profile'); }} save={() => { void optimistic(moreFor, 'save'); setMoreFor(undefined); }} remove={() => requestDelete(moreFor)} />}{deletePostFor && <DeleteConfirmDialog title={`Delete this ${isVideoItem(deletePostFor) ? 'Reel' : 'Post'}?`} description={`This cannot be undone. The ${isVideoItem(deletePostFor) ? 'Reel' : 'post'} will be removed from VANTA immediately.`} confirmLabel={`Delete ${isVideoItem(deletePostFor) ? 'Reel' : 'post'}`} busy={deletePostSending} onCancel={() => { if (!deletePostSending) setDeletePostFor(undefined); }} onConfirm={() => void confirmDeletePost()} />}</AnimatePresence>
   </div>;
 }
 
@@ -513,7 +571,7 @@ function LiveStrip({ streams, openStream, openAll }: { streams: Item[]; openStre
 
 function Panel({ title, action, onAction, children }: any) { return <section className="border-b border-white/[.08] pb-4"><div className="mb-2 flex items-center justify-between"><h2 className="text-[11px] font-semibold tracking-[.16em] text-[#8a8a8a]">{title}</h2>{action && <button type="button" onClick={onAction} className="text-[11px] text-[#666] hover:text-white">{action}</button>}</div>{children}</section>; }
 function LiveRow({ stream, open }: { stream: Item; open: () => void }) { const creator = getAuthor(stream); return <button type="button" onClick={open} className="flex w-full items-center gap-3 rounded-lg px-1 py-2.5 text-left transition hover:bg-white/[.035]"><span className="relative"><span aria-hidden="true" className="absolute -inset-1 rounded-full border-2 border-[#e43d4b] animate-pulse"/><Avatar src={creator.avatar} alt={creator.username || 'Creator'} size="md" verified={Boolean(creator.verified && creator.verificationType)} verificationType={creator.verificationType} className="relative z-10 ring-2 ring-[#e43d4b]"/><i className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[#b4232f] ring-2 ring-[#050505] animate-pulse"/></span><span className="min-w-0"><b className="block truncate text-sm font-medium text-[#d8d8d8]">{creator.fullName || creator.username}</b><small className="flex items-center gap-1 text-[#666]"><span className="font-bold tracking-[.1em] text-[#ef5660]">LIVE</span><span>·</span><Eye size={11}/>{formatCount(stream.viewerCount || stream.viewers)} watching</small></span></button>; }
-function SuggestedRow({ profile, follow, open }: { profile: Item; follow: () => void; open: () => void }) { const active = Boolean(profile.following || profile.isFollowing); return <div className="flex items-center gap-3 px-1 py-2.5"><button type="button" onClick={open}><Avatar src={profile.avatar} alt={profile.username || 'Creator'} size="md" verified={Boolean(profile.verified && profile.verificationType)} verificationType={profile.verificationType} /></button><button type="button" onClick={open} className="min-w-0 flex-1 text-left"><b className="flex items-center gap-1 truncate text-sm font-medium text-[#d8d8d8]">{profile.fullName || profile.username}{profile.verified && profile.verificationType && <VerificationBadge verified type={profile.verificationType} size="xs" />}</b><small className="block truncate text-[#666]">@{profile.username}</small></button><button type="button" onClick={follow} className={cn('min-h-9 rounded-lg px-3 text-xs font-semibold transition', active ? 'border border-white/[.1] text-[#8a8a8a]' : 'bg-[#f5f5f5] text-black hover:bg-white')}>{active ? 'Following' : 'Follow'}</button></div>; }
+
 function SmallEmpty({ text }: { text: string }) { return <p className="px-1 py-4 text-xs leading-5 text-[#666]">{text}</p>; }
 function ErrorState({ retry }: { retry: () => void }) { return <ScreenFeedback kind="error" title="Couldn’t load your feed." description="VANTA could not reach the feed service." actionLabel="Try again" onAction={retry} />; }
 function EmptyFeed({ discover }: { discover: () => void }) { return <ScreenFeedback kind="empty" icon={<Sparkles size={24}/>} title="Nothing here yet." description="Discover creators and communities to start building your VANTA feed." actionLabel="Discover" onAction={discover} />; }

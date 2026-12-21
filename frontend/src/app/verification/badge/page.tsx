@@ -4,5 +4,5 @@ import PageHeader from '@/components/ui/PageHeader';
 import VerificationCenter from '@/components/verification/VerificationCenter';
 
 export default function VerifiedBadgePage() {
-  return <main className="min-h-full bg-[var(--background)] pb-20"><div className="mx-auto w-full max-w-2xl px-4"><PageHeader title="Verified Badge" back="/verification"/><VerificationCenter/></div></main>;
+  return <main className="min-h-full bg-[var(--background)] pb-20"><div className="mx-auto w-full max-w-2xl px-4 sm:px-8"><PageHeader back="/verification" className="!border-0 !bg-transparent !backdrop-blur-none -ml-2"/><VerificationCenter/></div></main>;
 }

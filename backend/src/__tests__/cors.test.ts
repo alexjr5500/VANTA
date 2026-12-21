@@ -8,6 +8,7 @@ import {
   isAllowedLocalOrigin,
   normalizeOrigin,
   PRODUCTION_FRONTEND_ORIGIN,
+  RAILWAY_FALLBACK_ORIGIN,
 } from '../security/cors';
 
 // See TESTING_GUIDE.md -> "Test CORS". These tests guard the production
@@ -33,6 +34,12 @@ describe('buildAllowedOrigins', () => {
     expect(origins).toContain('http://localhost:3000');
   });
 
+  test('allows only the exact Railway fallback origin', () => {
+    const origins = buildAllowedOrigins({});
+    expect(isOriginAllowed(RAILWAY_FALLBACK_ORIGIN, origins, true)).toBe(true);
+    expect(isOriginAllowed(RAILWAY_FALLBACK_ORIGIN + '.evil.example', origins, true)).toBe(false);
+    expect(isOriginAllowed('https://other.up.railway.app', origins, true)).toBe(false);
+  });
   test('never emits a wildcard', () => {
     const origins = buildAllowedOrigins({ CORS_ALLOWED_ORIGINS: '*' });
     expect(origins).not.toContain('*');
@@ -165,6 +172,16 @@ describe('CORS middleware preflight (integration)', () => {
     expect(res.headers.get('access-control-allow-origin')).toBe(PRODUCTION_FRONTEND_ORIGIN);
   });
 
+  test('Railway fallback has credentialed exact-origin preflight', async () => {
+    const res = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'OPTIONS',
+      headers: { Origin: RAILWAY_FALLBACK_ORIGIN, 'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'authorization,content-type' },
+    });
+    expect(res.status).toBe(204);
+    expect(res.headers.get('access-control-allow-origin')).toBe(RAILWAY_FALLBACK_ORIGIN);
+    expect(res.headers.get('access-control-allow-credentials')).toBe('true');
+  });
   test('unknown origins get no ACAO header (deny)', async () => {
     const res = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'OPTIONS',

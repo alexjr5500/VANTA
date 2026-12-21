@@ -1,0 +1,30 @@
+.vanta-account-editor {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0 auto;
+  width: min(100%, 36rem);
+  max-width: none;
+  max-height: calc(100dvh - 1rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 24px 24px 0 0;
+  padding: 0 0 env(safe-area-inset-bottom, 0px);
+  color: var(--text-primary);
+  background: var(--surface);
+}
+.vanta-account-editor::backdrop {
+  background: rgb(0 0 0 / 48%);
+}
+.vanta-account-editor[open] {
+  animation: vanta-account-sheet-enter 180ms ease-out both;
+}
+@keyframes vanta-account-sheet-enter {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vanta-account-editor[open] { animation: none; }
+}
+html.reduced-motion .vanta-account-editor[open] { animation: none; }

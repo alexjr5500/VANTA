@@ -70,7 +70,7 @@ export default function PermissionBanner({
           <button
             type="button"
             onClick={onRetry}
-            className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[#D6A83F] px-3 py-1.5 text-xs font-bold text-black transition hover:bg-[#E4B64C]"
+            className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-theme-accent-classic px-3 py-1.5 text-xs font-bold text-black transition hover:bg-theme-accent-soft"
           >
             <RefreshCw size={13} className="inline" />
             {retryLabel}

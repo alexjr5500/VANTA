@@ -1,3 +1,4 @@
+import { isPublicCloudinaryDerivative } from './cloudinary-media-categories';
 import multer from "multer";
 import path from "path";
 import fs from "fs";
@@ -7,6 +8,7 @@ import { promisify } from "util";
 import { v2 as cloudinary } from "cloudinary";
 import { prisma } from "../prisma";
 import { imageOptimizer } from "./image-optimizer.service";
+import { convertProfileClip, type ProfileClipRange } from "./profile-motion.service";
 import { createPrivateMediaUrl } from "./private-media.service";
 import { assertVerificationUploadAvailable, isCloudinaryStorageConfigured } from "./cloudinary-storage-config";
 import { DurableQueueRepository } from "./durable-queue.repository";
@@ -424,9 +426,9 @@ const ALL_ALLOWED = [
 // CATEGORY-SPECIFIC MULTER INSTANCES
 // ============================================================================
 
-const createStorage = (destination: string) =>
+const createStorage = (destination: string | ((file: Express.Multer.File) => string)) =>
   multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, destination),
+    destination: (_req, file, cb) => cb(null, typeof destination === "function" ? destination(file) : destination),
     filename: (_req, file, cb) => {
       const safeName = sanitizeFilename(file.originalname);
       const ext = path.extname(safeName).toLowerCase() || "";
@@ -483,6 +485,54 @@ export const uploadBannerMulter = multer({
   limits: { fileSize: UPLOAD_LIMITS.BANNER },
   fileFilter: createFileFilter(ALLOWED_IMAGE_TYPES),
 });
+
+// Only personal profile routes accept clips. Group/channel/community upload
+// contracts continue to use the existing image-only multer instances.
+// Original clips may contain audio. Stage all personal uploads under a
+// dot-directory that Express static does not serve; publish only validated
+// photos/GIFs or the selected converted animation.
+const profileClipStage = path.join(uploadDir, ".profile-motion");
+fs.mkdirSync(profileClipStage, { recursive: true, mode: 0o700 });
+const personalProfileStorage = createStorage(profileClipStage);
+export const uploadPersonalAvatar = multer({
+  storage: personalProfileStorage,
+  limits: { fileSize: UPLOAD_LIMITS.VIDEO, files: 1, fields: 4 },
+  fileFilter: createFileFilter([...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES]),
+});
+export const uploadPersonalBanner = multer({
+  storage: personalProfileStorage,
+  limits: { fileSize: UPLOAD_LIMITS.VIDEO, files: 1, fields: 4 },
+  fileFilter: createFileFilter([...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES]),
+});
+
+export async function preparePersonalProfileMedia(file: Express.Multer.File, kind: "avatar" | "banner", selection?: ProfileClipRange): Promise<Express.Multer.File> {
+  const mime = normalizeMimeType(file.mimetype);
+  const maxBytes = kind === "avatar" ? UPLOAD_LIMITS.AVATAR : UPLOAD_LIMITS.BANNER;
+  if (!ALLOWED_VIDEO_TYPES.includes(mime)) {
+    try {
+      if (file.size > maxBytes) throw new Error(`Photo or GIF exceeds the ${maxBytes / 1024 / 1024} MB limit.`);
+      verifyFileContent(file);
+      const finalPath = path.join(uploadDir, file.filename);
+      fs.renameSync(file.path, finalPath);
+      return { ...file, path: finalPath, destination: uploadDir };
+    } catch (error) {
+      removeLocalFile(file.path);
+      throw error;
+    }
+  }
+  const filename = `${Date.now()}-${crypto.randomBytes(16).toString("hex")}.gif`;
+  const finalPath = path.join(uploadDir, filename);
+  const temp = path.join(profileClipStage, `${crypto.randomUUID()}.gif`);
+  try {
+    verifyFileContent(file);
+    const size = await convertProfileClip(file.path, temp, mime, kind, maxBytes, selection);
+    fs.renameSync(temp, finalPath);
+    return { ...file, filename, path: finalPath, destination: uploadDir, originalname: filename, mimetype: "image/gif", size };
+  } finally {
+    removeLocalFile(file.path);
+    removeLocalFile(temp);
+  }
+}
 
 export const uploadThumbnail = multer({
   storage: createStorage(uploadDir),
@@ -648,9 +698,9 @@ export class UploadService {
         }
         finalUrl = cloudResult.secure_url;
         storagePath = `cloudinary:${resourceType}:${cloudResult.public_id}`;
-        if (fileType === "VIDEO") {
+        if (fileType === "VIDEO" && isPublicCloudinaryDerivative(fileType, category)) {
           thumbnailUrl = cloudinary.url(cloudResult.public_id, {
-            resource_type: "video", secure: true, format: "jpg", transformation: [{ start_offset: "1" }, { width: 640, crop: "limit" }],
+            resource_type: "video", secure: true, format: "jpg", transformation: [{ start_offset: "0" }, { width: 640, crop: "limit" }],
           });
         }
       } catch (error) {
@@ -667,6 +717,7 @@ export class UploadService {
       filename: file.filename,
       originalName: file.originalname,
       url: finalUrl,
+      thumbnailUrl: thumbnailUrl || null,
       path: storagePath,
       mimeType: normalizeMimeType(file.mimetype),
       fileType,

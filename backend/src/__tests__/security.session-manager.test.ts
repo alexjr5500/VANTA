@@ -56,6 +56,17 @@ beforeEach(() => {
 });
 
 describe('SessionManager.refreshTokens', () => {
+  test('rejects a parked device account refresh without rotating or deleting its session', async () => {
+    (jwt.verify as jest.Mock).mockReturnValue({ userId: 'user1', sessionId: 'sess1', type: 'refresh' });
+    (prisma.session.findFirst as jest.Mock).mockResolvedValue({
+      id: 'sess1', userId: 'user1', deviceAccountParked: true,
+      refreshToken: 'old-refresh-token', refreshExpiresAt: new Date(Date.now() + 60_000),
+      user: { role: 'USER', status: 'ACTIVE' },
+    });
+    await expect(sessionManager.refreshTokens('old-refresh-token')).rejects.toThrow('Session inactive');
+    expect(prisma.session.updateMany).not.toHaveBeenCalled();
+    expect(prisma.session.deleteMany).not.toHaveBeenCalled();
+  });
   test('every issued JWT has a unique identifier, including same-second rotation', () => {
     sessionManager.generateAccessToken('user1', 'USER', 'sess1');
     sessionManager.generateAccessToken('user1', 'USER', 'sess1');
@@ -94,7 +105,7 @@ describe('SessionManager.refreshTokens', () => {
     // Rotation is an atomic compare-and-swap on the old refresh token.
     const updateCall = (prisma.session.updateMany as jest.Mock).mock.calls[0];
     expect(updateCall[0]).toEqual(expect.objectContaining({
-      where: { id: 'sess1', userId: 'user1', refreshToken: 'old-refresh-token' },
+      where: { id: 'sess1', userId: 'user1', refreshToken: 'old-refresh-token', deviceAccountParked: false },
     }));
     expect(updateCall[0].data.token).toBe('rotated-jwt-token');
     expect(updateCall[0].data.refreshToken).toBe('rotated-jwt-token');
@@ -118,9 +129,9 @@ describe('SessionManager.refreshTokens', () => {
 
     await expect(sessionManager.refreshTokens('old-refresh-token')).rejects.toThrow('Invalid refresh token');
     expect(prisma.session.updateMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { id: 'sess1', userId: 'user1', refreshToken: 'old-refresh-token' },
+      where: { id: 'sess1', userId: 'user1', refreshToken: 'old-refresh-token', deviceAccountParked: false },
     }));
-    expect(prisma.session.deleteMany).toHaveBeenCalledWith({ where: { id: 'sess1', userId: 'user1' } });
+    expect(prisma.session.deleteMany).toHaveBeenCalledWith({ where: { id: 'sess1', userId: 'user1', deviceAccountParked: false } });
   });
 
   test('detects reuse of a rotated-out refresh token and severs the session', async () => {

@@ -183,7 +183,7 @@ export default function ResetPasswordPage() {
                       <button
                         type="button"
                         onClick={clearTokenError}
-                        className="ml-2 text-[#d6a83f]/60 hover:text-[#d6a83f] transition-colors"
+                        className="ml-2 text-theme-accent-classic/60 hover:text-theme-accent-classic transition-colors"
                         style={{ marginLeft: 8 }}
                       >
                         Request a new link

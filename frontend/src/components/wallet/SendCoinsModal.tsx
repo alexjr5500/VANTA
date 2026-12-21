@@ -566,8 +566,8 @@ function SendCoinsModalContent({ open, balance, hideBalance = false, transferBud
               {step === 'otp' && selectedUser && (
                 <div className="space-y-5">
                   <div className="text-center">
-                    <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#c9a45c]/25 bg-[var(--vanta-gold)]/10">
-                      <AlertCircle size={23} className="text-[#c9a45c]" />
+                    <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-theme-accent-warm/25 bg-[var(--vanta-gold)]/10">
+                      <AlertCircle size={23} className="text-theme-accent-warm" />
                     </div>
                     <h3 className="text-base font-bold text-[var(--text-primary)]">Verify your transfer</h3>
                     <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">We sent a six-digit verification code to your verified email address. Enter it to send {amount.toLocaleString()} VANTA Coins to @{selectedUser.username}.</p>
@@ -580,7 +580,7 @@ function SendCoinsModalContent({ open, balance, hideBalance = false, transferBud
                   </div>
                   <div>
                     <label htmlFor="vanta-transfer-otp" className="mb-2 block text-xs font-medium text-[var(--text-secondary)]">6-digit email code</label>
-                    <input id="vanta-transfer-otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={6} value={otpCode} onChange={e => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} onKeyDown={e => { if (e.key === 'Enter' && otpCode.length === 6) void handleVerifyOtp(); }} placeholder="000000" aria-describedby="vanta-transfer-otp-help" className="w-full rounded-2xl border border-[#c9a45c]/30 bg-white/[0.04] px-4 py-4 text-center text-2xl font-semibold tracking-[0.5em] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] outline-none focus:border-[#c9a45c]" />
+                    <input id="vanta-transfer-otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={6} value={otpCode} onChange={e => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} onKeyDown={e => { if (e.key === 'Enter' && otpCode.length === 6) void handleVerifyOtp(); }} placeholder="000000" aria-describedby="vanta-transfer-otp-help" className="w-full rounded-2xl border border-theme-accent-warm/30 bg-white/[0.04] px-4 py-4 text-center text-2xl font-semibold tracking-[0.5em] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] outline-none focus:border-theme-accent-warm" />
                     <p id="vanta-transfer-otp-help" className="mt-2 text-[11px] text-[var(--text-primary)]/35">The code expires after 10 minutes and can only be used once.</p>
                   </div>
                   {requiresTwoFactor && (

@@ -45,7 +45,7 @@ export default function ReplyAudienceSheet({ audience, onSelect, onClose }: Prop
             className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface)]"
           ><X size={20} /></button>
         </div>
-        <div role="radiogroup" aria-label="Who can reply" className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div role="radiogroup" aria-label="Who can reply" className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(1.5rem,var(--vanta-creation-safe-bottom,env(safe-area-inset-bottom,0px)))]">
           {choices.map(({ value, label, Icon }) => {
             const selected = audience === value;
             return (
@@ -59,7 +59,7 @@ export default function ReplyAudienceSheet({ audience, onSelect, onClose }: Prop
               >
                 <Icon size={24} className="shrink-0 text-[var(--text-primary)]" />
                 <span className="min-w-0 flex-1 text-[15px]">{label}</span>
-                <span className={selected ? 'grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 border-[#c9a227] bg-[#c9a227] text-[#1f2630]' : 'h-6 w-6 shrink-0 rounded-full border-2 border-[var(--text-muted)]'} aria-hidden="true">
+                <span className={selected ? 'grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 border-theme-accent-base bg-theme-accent-base text-[#1f2630]' : 'h-6 w-6 shrink-0 rounded-full border-2 border-[var(--text-muted)]'} aria-hidden="true">
                   {selected && <Check size={15} strokeWidth={3} />}
                 </span>
               </button>

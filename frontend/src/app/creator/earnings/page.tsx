@@ -104,7 +104,7 @@ export default function CreatorEarningsPage() {
   const hasActivity = transactions.length > 0 || giftHistory.length > 0;
 
   return (
-    <div className="space-y-8 pb-10">
+    <div className="vc-page pb-10">
       {/* ── Balance summary: one emphasised figure, clearly labelled ───────── */}
       <section className="vc-panel p-5" aria-label="Earnings summary">
         <div className="flex flex-wrap items-end justify-between gap-4">

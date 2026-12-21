@@ -95,7 +95,7 @@ export default function ComposerSuggestions({ suggestions }: { suggestions: Retu
   const trending = hashtag && !suggestions.current?.query;
   return <section className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--background)]">
     <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2 text-xs font-semibold text-[var(--text-muted)]">
-      {trending && <TrendingUp size={16} className="text-[#c9a227]" />}
+      {trending && <TrendingUp size={16} className="text-theme-accent-base" />}
       {hashtag ? trending ? 'Trending hashtags' : 'Matching hashtags' : 'Mention accounts'}
     </div>
     <div id={suggestions.id} role="listbox" aria-label={hashtag ? 'Hashtag suggestions' : 'Account suggestions'} className="max-h-[min(32dvh,280px)] overflow-y-auto overscroll-contain">
@@ -105,8 +105,8 @@ export default function ComposerSuggestions({ suggestions }: { suggestions: Retu
       {suggestions.matches.map((item, index) => <button key={item.kind === 'hashtag' ? item.tag : item.id} id={suggestions.id + '-option-' + index} type="button" role="option" aria-selected={index === suggestions.activeIndex}
         onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()} onMouseEnter={() => suggestions.setIndex(index)} onClick={() => suggestions.pick(item)}
         className={'flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left ' + (index === suggestions.activeIndex ? 'bg-[var(--surface)]' : '')}>
-        {item.kind === 'hashtag' ? <><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#c9a227]/10 text-[#c9a227]"><Hash size={22} /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-[#c9a227]">#{item.tag}</span><span className="block text-xs text-[var(--text-muted)]">{item.count} recent {item.count === 1 ? 'post or reel' : 'posts and reels'}</span></span></> :
-          <><Avatar src={item.avatar} alt={item.username} size="md" /><span className="min-w-0 flex-1"><span className="flex items-center gap-1 text-sm font-semibold"><span className="truncate">{item.fullName || item.username}</span>{item.verified && item.verificationType && <VerificationBadge type={item.verificationType} size="xs" />}</span><span className="block truncate text-xs text-[#c9a227]">@{item.username}{item.following ? ' · Following' : ''}</span></span></>}
+        {item.kind === 'hashtag' ? <><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-theme-accent-base/10 text-theme-accent-base"><Hash size={22} /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-theme-accent-base">#{item.tag}</span><span className="block text-xs text-[var(--text-muted)]">{item.count} recent {item.count === 1 ? 'post or reel' : 'posts and reels'}</span></span></> :
+          <><Avatar src={item.avatar} alt={item.username} size="md" /><span className="min-w-0 flex-1"><span className="flex items-center gap-1 text-sm font-semibold"><span className="truncate">{item.fullName || item.username}</span>{item.verified && item.verificationType && <VerificationBadge type={item.verificationType} size="xs" />}</span><span className="block truncate text-xs text-theme-accent-base">@{item.username}{item.following ? ' · Following' : ''}</span></span></>}
       </button>)}
     </div>
   </section>;

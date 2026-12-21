@@ -1,4 +1,5 @@
 import { prisma } from "../prisma";
+import { AppError } from "../utils/api-error";
 import { chatService } from "./chat.service";
 import { auditLog } from "../security/auditLog";
 import { mergeCommunitySettings } from "./community-settings";
@@ -146,34 +147,9 @@ export class GroupService {
     const requester = group.members.find((m: any) => m.userId === requesterId);
     if (!requester) throw new Error("Not a member of this group");
     const isPrivileged = requester.role === "ADMIN" || group.ownerId === requesterId;
-    if (!isPrivileged) {
-      // A regular member can only touch the group when the matching server-side
-      // permission is explicitly enabled. This is the backend enforcement of the
-      // "Members" permission toggles shown in Group settings: hiding the button
-      // in the UI is never enough on its own.
-      const permissions = group.conversationId
-        ? parsePermissions((await prisma.conversation.findUnique({
-            where: { id: group.conversationId },
-            select: { permissions: true },
-          }))?.permissions)
-        : {};
-      const canEditInfo = permissions.changeGroupInfo === true;
-      const canAddMembers = permissions.addMembers === true;
-
-      if (data.memberRoles || data.permissions) {
-        throw new Error("Only group administrators can manage roles or permissions");
-      }
-      if (data.memberIds) {
-        if (!canAddMembers) throw new Error("You do not have permission to add members to this group");
-        // Members may add, but never remove, other members.
-        const currentIds = group.members.map((m: any) => m.userId);
-        const anyRemoval = currentIds.some((id: string) => !data.memberIds.includes(id));
-        if (anyRemoval) throw new Error("Members can add people but cannot remove them");
-      }
-      if ((data.name !== undefined || data.description !== undefined || data.avatar !== undefined) && !canEditInfo) {
-        throw new Error("You do not have permission to edit this group's information");
-      }
-    }
+    // Group administration is role-gated even if a legacy permission blob
+    // grants changeGroupInfo or addMembers. Invitations have a separate endpoint.
+    if (!isPrivileged) throw new AppError(403, "FORBIDDEN", "Only group administrators can edit this group");
 
     if (data.name !== undefined && (!data.name.trim() || data.name.trim().length > 60)) {
       throw new Error("Group name must be between 1 and 60 characters");
@@ -270,7 +246,7 @@ export class GroupService {
     }
 
     if (data.permissions !== undefined) {
-      const allowedPermissionKeys = ["sendMessages", "sendMedia", "sendLinks", "addMembers", "pinMessages", "changeGroupInfo"];
+      const allowedPermissionKeys = ["sendMessages", "sendMedia", "sendLinks", "addMembers", "pinMessages"];
       if (group.conversationId) {
         const current = await prisma.conversation.findUnique({ where: { id: group.conversationId }, select: { permissions: true } });
         await prisma.conversation.update({ where: { id: group.conversationId }, data: { permissions: mergeCommunitySettings(current?.permissions, data.permissions, allowedPermissionKeys) } });

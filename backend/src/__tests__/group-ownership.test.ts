@@ -143,21 +143,26 @@ describe('GroupService member permissions', () => {
     expect(db.groupMember.create).toHaveBeenCalled();
   });
 
-  it('blocks members from editing group info without changeGroupInfo', async () => {
+  it.each([
+    { name: 'Hacked Name' },
+    { description: 'Changed' },
+    { avatar: null },
+    { memberIds: ['owner-1', 'member-1', 'newbie'] },
+    { memberRoles: { 'member-1': 'ADMIN' } },
+    { permissions: { changeGroupInfo: true } },
+  ])('denies member management updates even with legacy grants: %j', async (data) => {
     (db.group.findUnique as jest.Mock).mockResolvedValue(makeGroup());
-    (db.conversation.findUnique as jest.Mock).mockResolvedValue({ permissions: '{}' });
-    await expect(
-      service.updateGroup('group-1', 'member-1', { name: 'Hacked Name' })
-    ).rejects.toThrow("You do not have permission to edit this group's information");
+    (db.conversation.findUnique as jest.Mock).mockResolvedValue({ permissions: '{"changeGroupInfo":true,"addMembers":true}' });
+    await expect(service.updateGroup('group-1', 'member-1', data))
+      .rejects.toMatchObject({ statusCode: 403, message: 'Only group administrators can edit this group' });
+    expect(db.group.update).not.toHaveBeenCalled();
+    expect(db.conversation.update).not.toHaveBeenCalled();
   });
 
-  it('allows a member with changeGroupInfo to edit the name', async () => {
-    (db.group.findUnique as jest.Mock).mockResolvedValue(makeGroup());
-    (db.conversation.findUnique as jest.Mock)
-      .mockResolvedValueOnce({ permissions: '{"changeGroupInfo":true}' })
-      .mockResolvedValue({ permissions: null });
+  it('allows an administrator to edit group information', async () => {
+    (db.group.findUnique as jest.Mock).mockResolvedValue(makeGroup({members: [{userId:'owner-1',role:'ADMIN'},{userId:'admin-1',role:'ADMIN'}]}));
     (db.group.update as jest.Mock).mockResolvedValue({ id: 'group-1', name: 'Edited' });
-    const result = await service.updateGroup('group-1', 'member-1', { name: 'Edited' });
+    const result = await service.updateGroup('group-1', 'admin-1', { name: 'Edited' });
     expect(result.name).toBe('Edited');
   });
 });

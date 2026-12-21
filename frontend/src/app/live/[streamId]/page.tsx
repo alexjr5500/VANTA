@@ -1068,7 +1068,7 @@ const sendComment = useCallback(async () => {
   if (!token) {
     return (
       <main className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-[#050505] px-6 text-center text-white">
-        <AlertTriangle className="text-[#D6A83F]" size={26} />
+        <AlertTriangle className="text-theme-accent-classic" size={26} />
         <h2 className="mt-3 text-base font-semibold text-white">Sign in to watch live</h2>
         <p className="mt-1 max-w-xs text-sm text-white/50">Create an account or sign in to join this live stream.</p>
         <button type="button" onClick={() => router.push('/login')} className="mt-5 rounded-full bg-[#F5F5F5] px-6 py-3 text-sm font-bold text-black transition hover:bg-white">
@@ -1082,12 +1082,12 @@ const sendComment = useCallback(async () => {
     return (
       <main className="fixed inset-0 z-40 flex flex-col items-center justify-center gap-5 overflow-hidden bg-[#050505] px-6 text-center text-white">
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="live-ambient-orb animate-live-aurora -left-24 top-1/3 h-96 w-96 bg-[#7C5CFF]/[0.09]" />
+          <div className="live-ambient-orb animate-live-aurora -left-24 top-1/3 h-96 w-96 bg-theme-accent-base/[0.09]" />
           <div className="live-ambient-orb animate-live-aurora right-[-6rem] top-1/4 h-80 w-80 bg-[#FF5CA8]/[0.06]" />
           <div className="live-ambient-orb animate-live-aurora left-1/3 -top-20 h-72 w-72 bg-[#3BA9FF]/[0.07]" />
         </div>
-        <div className="relative grid h-16 w-16 place-items-center rounded-full border border-[#F2C75C]/25 bg-white/[0.03] shadow-xl">
-          <Loader2 size={26} className="animate-spin text-[#F2C75C]" />
+        <div className="relative grid h-16 w-16 place-items-center rounded-full border border-theme-accent-light/25 bg-white/[0.03] shadow-xl">
+          <Loader2 size={26} className="animate-spin text-theme-accent-light" />
         </div>
         <div>
           <p className="text-base font-semibold text-white">Connecting to VANTA Live&hellip;</p>
@@ -1101,7 +1101,7 @@ const sendComment = useCallback(async () => {
     return (
       <main className="fixed inset-0 z-40 flex flex-col items-center justify-center overflow-hidden bg-[#050505] px-6 text-center text-white">
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="live-ambient-orb -left-24 top-1/3 h-96 w-96 bg-[#7C5CFF]/[0.08]" />
+          <div className="live-ambient-orb -left-24 top-1/3 h-96 w-96 bg-theme-accent-base/[0.08]" />
           <div className="live-ambient-orb right-[-6rem] top-1/4 h-80 w-80 bg-[#FF5CA8]/[0.05]" />
         </div>
         <div className="relative grid h-14 w-14 place-items-center rounded-full bg-rose-500/15">
@@ -1125,16 +1125,16 @@ const sendComment = useCallback(async () => {
     return (
       <main className="fixed inset-0 z-40 flex flex-col items-center justify-center overflow-hidden bg-[#050505] px-6 text-center text-white">
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="live-ambient-orb animate-live-aurora -left-24 top-1/3 h-96 w-96 bg-[#7C5CFF]/[0.08]" />
+          <div className="live-ambient-orb animate-live-aurora -left-24 top-1/3 h-96 w-96 bg-theme-accent-base/[0.08]" />
           <div className="live-ambient-orb animate-live-aurora right-[-6rem] top-1/4 h-80 w-80 bg-[#3BA9FF]/[0.06]" />
-          <div className="live-ambient-orb animate-live-aurora left-1/3 -top-20 h-72 w-72 bg-[#C9A227]/[0.05]" />
+          <div className="live-ambient-orb animate-live-aurora left-1/3 -top-20 h-72 w-72 bg-theme-accent-base/[0.05]" />
         </div>
         <div className="relative grid h-14 w-14 place-items-center rounded-full bg-emerald-500/15">
           <Check size={26} className="text-emerald-400" />
         </div>
         <h2 className="relative mt-4 text-lg font-semibold text-white">VANTA Live has ended</h2>
         <p className="relative mt-1 max-w-xs text-sm text-white/50">{stream?.title || 'The stream you were watching has ended.'}</p>
-        <button type="button" onClick={() => router.replace('/live')} className="relative mt-6 rounded-full bg-gradient-to-r from-[#F2C75C] to-[#C9A227] px-7 py-3 text-sm font-bold text-black shadow-[0_8px_28px_rgba(201,162,39,0.25)] transition hover:brightness-110">
+        <button type="button" onClick={() => router.replace('/live')} className="relative mt-6 rounded-full bg-gradient-to-r from-theme-accent-light to-theme-accent-base px-7 py-3 text-sm font-bold text-black shadow-[0_8px_28px_rgb(var(--theme-accent-base-rgb)/0.25)] transition hover:brightness-110">
           Return to VANTA
         </button>
       </main>
@@ -1161,8 +1161,8 @@ const sendComment = useCallback(async () => {
         ) : (
           <div className="relative flex h-full w-full items-center justify-center bg-[#050505]">
             <span className="pointer-events-none flex flex-col items-center gap-3">
-              <span className="grid h-16 w-16 place-items-center rounded-full border border-[#F2C75C]/25 bg-black/45 shadow-xl">
-                <Loader2 size={24} className="animate-spin text-[#F2C75C]" />
+              <span className="grid h-16 w-16 place-items-center rounded-full border border-theme-accent-light/25 bg-black/45 shadow-xl">
+                <Loader2 size={24} className="animate-spin text-theme-accent-light" />
               </span>
               <span className="rounded-full border border-white/10 bg-black/45 px-3.5 py-1.5 text-[11px] font-semibold text-white/80 shadow">
                 Connecting to {stream.host.username}&apos;s live&hellip;
@@ -1231,12 +1231,12 @@ const sendComment = useCallback(async () => {
       {guestInvitation && (
         <div className={chrome.dialog}>
         <div className="absolute inset-0 bg-black/60" aria-hidden="true" />
-        <div role="dialog" aria-modal="true" aria-label="Guest invitation" className={cn(chrome.dialogPanel, "relative w-full max-w-[360px] rounded-2xl border border-[#D6A83F]/30 bg-black/95 p-4 text-white")}>
+        <div role="dialog" aria-modal="true" aria-label="Guest invitation" className={cn(chrome.dialogPanel, "relative w-full max-w-[360px] rounded-2xl border border-theme-accent-classic/30 bg-black/95 p-4 text-white")}>
           <p className="text-base font-semibold">Join the live stage?</p>
           <p className="mt-2 text-sm text-white/70">@{guestInvitation.host?.username || 'Host'} invited you to share your camera and microphone. You can decline and keep watching.</p>
           <div className="mt-4 flex gap-2">
             <button type="button" disabled={inviteBusy} onClick={() => void answerGuestInvitation(false)} className="flex-1 rounded-xl border border-white/20 py-2 text-sm">Decline</button>
-            <button type="button" disabled={inviteBusy} onClick={() => void answerGuestInvitation(true)} className="flex-1 rounded-xl bg-[#D6A83F] py-2 text-sm font-bold text-black">Accept</button>
+            <button type="button" disabled={inviteBusy} onClick={() => void answerGuestInvitation(true)} className="flex-1 rounded-xl bg-theme-accent-classic py-2 text-sm font-bold text-black">Accept</button>
           </div>
         </div>
         </div>
@@ -1248,21 +1248,21 @@ const sendComment = useCallback(async () => {
       <div className={chrome.chrome} aria-label="Live room controls">
       <header className={chrome.header}>
         <div className="flex min-w-0 items-center gap-2">
-          <button type="button" onClick={() => router.push(`/profile/${stream.host.username}`)} aria-label={`View ${stream.host.username}'s profile`} className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-white/10 bg-black/65 p-1.5 text-left focus-visible:outline focus-visible:outline-[#D6A83F]">
+          <button type="button" onClick={() => router.push(`/profile/${stream.host.username}`)} aria-label={`View ${stream.host.username}'s profile`} className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-white/10 bg-black/65 p-1.5 text-left focus-visible:outline focus-visible:outline-theme-accent-classic">
             <span className="shrink-0"><Avatar userId={stream.host.id} src={stream.host.avatar} alt={stream.host.username} size="sm" /></span>
             <span className="min-w-0 flex-1 pr-1">
               <span className="flex min-w-0 items-center gap-1"><span className="truncate text-sm font-bold text-white">@{stream.host.username}</span>{stream.host.verified && stream.host.verificationType && <VerificationBadge type={stream.host.verificationType} size="xs" />}</span>
-              <span className="flex items-center gap-1.5 text-[10px] font-semibold tabular-nums text-white/70"><span className="rounded bg-[#D6A83F] px-1.5 py-0.5 text-[9px] font-extrabold text-black">LIVE</span>{streamClock || '0:00'}</span>
+              <span className="flex items-center gap-1.5 text-[10px] font-semibold tabular-nums text-white/70"><span className="rounded bg-theme-accent-classic px-1.5 py-0.5 text-[9px] font-extrabold text-black">LIVE</span>{streamClock || '0:00'}</span>
             </span>
           </button>
-          <button type="button" onClick={() => setSheet('viewers')} aria-label={`${formatNumber(viewerCount)} viewers`} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-black/65 px-3 text-xs font-bold tabular-nums text-white focus-visible:outline focus-visible:outline-[#D6A83F]"><Eye size={15} className="text-[#F2C75C]" /> {formatNumber(viewerCount)}</button>
-          <button type="button" onClick={handleLeave} aria-label="Leave live" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/15 bg-black/65 text-white focus-visible:outline focus-visible:outline-[#D6A83F]"><X size={20} strokeWidth={2.5} /></button>
+          <button type="button" onClick={() => setSheet('viewers')} aria-label={`${formatNumber(viewerCount)} viewers`} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-black/65 px-3 text-xs font-bold tabular-nums text-white focus-visible:outline focus-visible:outline-theme-accent-classic"><Eye size={15} className="text-theme-accent-light" /> {formatNumber(viewerCount)}</button>
+          <button type="button" onClick={handleLeave} aria-label="Leave live" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/15 bg-black/65 text-white focus-visible:outline focus-visible:outline-theme-accent-classic"><X size={20} strokeWidth={2.5} /></button>
         </div>
         <div className="mt-2 flex min-w-0 items-start justify-between gap-2">
           <span className="min-w-0 max-w-[70%] truncate rounded-full bg-black/60 px-3 py-1.5 text-xs font-medium text-white/90">{stream.title}</span>
-          <button type="button" onClick={() => setSheet('more')} aria-label="More options" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/15 bg-black/65 text-white focus-visible:outline focus-visible:outline-[#D6A83F]"><Ellipsis size={20} /></button>
+          <button type="button" onClick={() => setSheet('more')} aria-label="More options" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/15 bg-black/65 text-white focus-visible:outline focus-visible:outline-theme-accent-classic"><Ellipsis size={20} /></button>
         </div>
-        {isConnecting && <div role="status" aria-live="polite" className="mt-2 flex justify-center"><span className="inline-flex items-center gap-2 rounded-full border border-[#D6A83F]/30 bg-black/80 px-3 py-1.5 text-xs font-semibold text-[#F2C75C]"><Loader2 size={13} className="motion-safe:animate-spin" /> Reconnecting…</span></div>}
+        {isConnecting && <div role="status" aria-live="polite" className="mt-2 flex justify-center"><span className="inline-flex items-center gap-2 rounded-full border border-theme-accent-classic/30 bg-black/80 px-3 py-1.5 text-xs font-semibold text-theme-accent-light"><Loader2 size={13} className="motion-safe:animate-spin" /> Reconnecting…</span></div>}
       </header>
 
       <div className={chrome.dock}>
@@ -1275,11 +1275,11 @@ const sendComment = useCallback(async () => {
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            className="pointer-events-none shrink-0 min-w-0 rounded-xl border border-[#D6A83F]/25 bg-black/75 px-3 py-1.5 [overflow-wrap:anywhere]"
+            className="pointer-events-none shrink-0 min-w-0 rounded-xl border border-theme-accent-classic/25 bg-black/75 px-3 py-1.5 [overflow-wrap:anywhere]"
           >
             <span className="flex items-start gap-1.5 text-[11px] leading-snug">
-              <Pin size={11} className="mt-0.5 shrink-0 text-[#D6A83F]" />
-              <span className="min-w-0 line-clamp-2"><b className="text-[#F2C75C]">{pinnedMessage.username || 'host'}</b> <span className="text-white/90">{renderTextWithLinks(pinnedMessage.message, 'linkify', { mentions: true, hashtags: true })}</span></span>
+              <Pin size={11} className="mt-0.5 shrink-0 text-theme-accent-classic" />
+              <span className="min-w-0 line-clamp-2"><b className="text-theme-accent-light">{pinnedMessage.username || 'host'}</b> <span className="text-white/90">{renderTextWithLinks(pinnedMessage.message, 'linkify', { mentions: true, hashtags: true })}</span></span>
             </span>
           </motion.div>
         )}
@@ -1365,7 +1365,7 @@ const sendComment = useCallback(async () => {
               onClick={sendComment}
               disabled={!comment.trim() || chatPaused || sendingComment}
               aria-label="Send comment"
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#F2C75C] to-[#C9A227] text-black shadow-[0_4px_18px_rgba(201,162,39,0.35)] transition active:scale-95 disabled:opacity-40"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-theme-accent-light to-theme-accent-base text-black shadow-[0_4px_18px_rgb(var(--theme-accent-base-rgb)/0.35)] transition active:scale-95 disabled:opacity-40"
             >
               <Send size={17} />
             </button>
@@ -1399,7 +1399,7 @@ const sendComment = useCallback(async () => {
                     <div key={`${v.id}-${v.username}`} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-white/[0.04]">
                       <Avatar src={v.avatar} alt={v.username} size="sm" />
                       <span className="truncate text-sm text-white/90">{v.username}</span>
-                      {v.id === stream.host.id && <span className="ml-auto rounded-full bg-[#D6A83F]/15 px-2 py-0.5 text-[10px] font-semibold text-[#F2C75C]">Host</span>}
+                      {v.id === stream.host.id && <span className="ml-auto rounded-full bg-theme-accent-classic/15 px-2 py-0.5 text-[10px] font-semibold text-theme-accent-light">Host</span>}
                     </div>
                   ))
                 )}
@@ -1432,10 +1432,10 @@ const sendComment = useCallback(async () => {
 
               <AnimatePresence>
                 {pinnedMessage && (
-                  <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="mx-3 mb-2 flex items-start gap-2 rounded-xl border border-[#D6A83F]/25 bg-black/55 px-3 py-2">
-                    <Pin size={13} className="mt-0.5 shrink-0 text-[#D6A83F]" />
+                  <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="mx-3 mb-2 flex items-start gap-2 rounded-xl border border-theme-accent-classic/25 bg-black/55 px-3 py-2">
+                    <Pin size={13} className="mt-0.5 shrink-0 text-theme-accent-classic" />
                     <div className="min-w-0 flex-1 text-[11px] leading-snug">
-                      <span className="font-semibold text-[#F2C75C]">{pinnedMessage.username || 'host'}</span>
+                      <span className="font-semibold text-theme-accent-light">{pinnedMessage.username || 'host'}</span>
                       <span className="text-white/90"> {renderTextWithLinks(pinnedMessage.message, 'linkify', { mentions: true, hashtags: true })}</span>
                     </div>
                     <button type="button" onClick={() => setPinnedMessage(null)} aria-label="Dismiss pinned message" className="shrink-0 text-white/50 hover:text-white"><X size={13} /></button>
@@ -1456,9 +1456,9 @@ const sendComment = useCallback(async () => {
                       <div key={m.id} className="group mb-1.5 flex items-start gap-2 text-[12px] leading-snug">
                         <Avatar userId={m.user?.id} src={m.user?.avatar} alt={m.user?.username || 'u'} size="xs" />
                         <div className="min-w-0 flex-1">
-                          <span className="inline-flex items-center gap-1 font-semibold text-[#D6A83F]">
+                          <span className="inline-flex items-center gap-1 font-semibold text-theme-accent-classic">
                             {m.user?.username || 'user'}
-                            {m.user?.id === stream.host.id && <span className="rounded bg-[#D6A83F]/20 px-1 text-[8px] font-bold uppercase tracking-wide text-[#F2C75C]">Streamer</span>}
+                            {m.user?.id === stream.host.id && <span className="rounded bg-theme-accent-classic/20 px-1 text-[8px] font-bold uppercase tracking-wide text-theme-accent-light">Streamer</span>}
                             {m.user?.verified && m.user?.verificationType && <VerificationBadge type={m.user.verificationType} size="xs" />}
                           </span>
                           <span className="ml-1 break-words text-white/90">{renderTextWithLinks(m.message, 'linkify', { mentions: true, hashtags: true })}</span>
@@ -1499,9 +1499,9 @@ const sendComment = useCallback(async () => {
                   disabled={chatPaused}
                   placeholder={chatPaused ? 'Chat is paused' : 'Say something…'}
                   aria-label="Comment"
-                  className="min-w-0 flex-1 rounded-full border border-white/12 bg-white/[0.05] px-4 py-2.5 text-base text-white outline-none placeholder:text-white/50 focus:border-[#D6A83F]/50"
+                  className="min-w-0 flex-1 rounded-full border border-white/12 bg-white/[0.05] px-4 py-2.5 text-base text-white outline-none placeholder:text-white/50 focus:border-theme-accent-classic/50"
                 />
-                <button type="button" onPointerDown={(e) => e.preventDefault()} onClick={sendComment} disabled={!comment.trim() || chatPaused || sendingComment} aria-label="Send comment" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#D6A83F] text-black shadow-md transition active:scale-95 disabled:opacity-40">
+                <button type="button" onPointerDown={(e) => e.preventDefault()} onClick={sendComment} disabled={!comment.trim() || chatPaused || sendingComment} aria-label="Send comment" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-theme-accent-classic text-black shadow-md transition active:scale-95 disabled:opacity-40">
                   <Send size={17} />
                 </button>
               </div>
@@ -1557,7 +1557,7 @@ const sendComment = useCallback(async () => {
               <div className="mt-3 space-y-1.5">
                 {!isOwn && guestStatus === 'idle' && (
                   <button type="button" onClick={requestToJoin} disabled={guestCapacity.count >= guestCapacity.limit || stream.allowGuests === false} className="flex w-full items-center gap-3 rounded-2xl bg-white/[0.04] px-3 py-2.5 text-sm text-white/90 transition active:scale-[0.99] disabled:opacity-50">
-                    <span className="grid h-9 w-9 place-items-center rounded-full border border-[#D6A83F]/40 bg-[#D6A83F]/10 text-[#F2C75C]"><Mic size={16} /></span>
+                    <span className="grid h-9 w-9 place-items-center rounded-full border border-theme-accent-classic/40 bg-theme-accent-classic/10 text-theme-accent-light"><Mic size={16} /></span>
                     <span className="flex-1 text-left">
                       <span className="block text-sm font-semibold">{stream.allowGuests === false ? 'Guests are off' : 'Join the live stage'}</span>
                       <span className="block text-[11px] text-white/50">{stream.allowGuests === false ? 'The host has guests turned off for this live' : guestCapacity.count >= guestCapacity.limit ? 'Guest stage is full' : 'Request to speak on camera with the host'}</span>
@@ -1700,9 +1700,9 @@ function LiveChatFeed({ messages, hostId, hidden }: { messages: ChatMessage[]; h
               <p className="text-[11px] font-medium leading-snug text-white/60">{m.message}</p>
             ) : (
               <p className="text-[12.5px] leading-snug">
-                <span className="font-bold text-[#F2C75C]">{m.user?.username || 'Viewer'}</span>
+                <span className="font-bold text-theme-accent-light">{m.user?.username || 'Viewer'}</span>
                 {m.user?.id === hostId && (
-                  <span className="ml-1 rounded bg-[#D6A83F]/25 px-1 py-px text-[8px] font-bold uppercase tracking-wide text-[#F2C75C]">Streamer</span>
+                  <span className="ml-1 rounded bg-theme-accent-classic/25 px-1 py-px text-[8px] font-bold uppercase tracking-wide text-theme-accent-light">Streamer</span>
                 )}
                 {m.user?.verified && m.user?.verificationType && (
                   <span className="ml-1 inline-flex align-middle"><VerificationBadge type={m.user.verificationType} size="xs" /></span>
@@ -1726,13 +1726,13 @@ function RailButton({ onPress, label, badge, active, children }: { onPress: () =
         aria-label={label}
         data-active={active ? 'true' : undefined}
         className={cn(
-          'relative grid h-11 w-11 place-items-center rounded-full border bg-black/65 transition-colors focus-visible:outline focus-visible:outline-[#D6A83F]',
-          active ? 'border-[#D6A83F]/60 bg-black/80 text-[#F2C75C]' : 'border-white/15 text-white',
+          'relative grid h-11 w-11 place-items-center rounded-full border bg-black/65 transition-colors focus-visible:outline focus-visible:outline-theme-accent-classic',
+          active ? 'border-theme-accent-classic/60 bg-black/80 text-theme-accent-light' : 'border-white/15 text-white',
         )}
       >
         {children}
         {!!badge && badge > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 grid h-5 min-w-[18px] place-items-center rounded-full bg-gradient-to-r from-[#C9A227] to-[#F2C75C] px-1 text-[9px] font-extrabold text-black tabular-nums shadow-md">
+          <span className="absolute -right-0.5 -top-0.5 grid h-5 min-w-[18px] place-items-center rounded-full bg-gradient-to-r from-theme-accent-base to-theme-accent-light px-1 text-[9px] font-extrabold text-black tabular-nums shadow-md">
             {badge > 99 ? '99+' : badge}
           </span>
         )}

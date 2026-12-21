@@ -3,7 +3,7 @@ import { Server } from 'http';
 import { AddressInfo } from 'net';
 import { Pool } from 'pg';
 import { PrismaClient } from '@prisma/client';
-import { randomBytes, randomUUID } from 'crypto';
+import { randomBytes, randomUUID, createHash } from 'crypto';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import jwt from 'jsonwebtoken';
@@ -21,7 +21,7 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
   let admin: Pool, pool: Pool, schema: string, server: Server, base: string;
   const key = randomBytes(32).toString('hex');
   const secret = randomBytes(32).toString('hex');
-  const envNames = ['JWT_SECRET', 'VANTA_AGE_REVIEW_KEY', 'VANTA_AGE_REVIEW_ENABLED', 'VANTA_AGE_EVIDENCE_COPY_ENABLED', 'VANTA_AGE_HELD_ACCESS_ENABLED'] as const;
+  const envNames = ['JWT_SECRET', 'VANTA_AGE_REVIEW_KEY', 'VANTA_AGE_REVIEW_ENABLED', 'VANTA_AGE_EVIDENCE_COPY_ENABLED', 'VANTA_AGE_HELD_ACCESS_ENABLED', 'VANTA_AGE_REVIEW_PILOT_USER_ID', 'VANTA_AGE_REVIEW_PILOT_SELFIE_SHA256', 'VANTA_AGE_REVIEW_PILOT_ID_SHA256'] as const;
   const originalEnv = envNames.map(name => process.env[name]);
   const tokens: Record<string,string> = {};
   const child = new Date();
@@ -71,6 +71,10 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261206130000_age_review_evidence_copy/migration.sql'),'utf8'));
     await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261206140000_age_review_hold_monitor/migration.sql'),'utf8'));
     await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261206150000_age_review_held_access/migration.sql'),'utf8'));
+    await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261208193000_age_review_metadata_retention/migration.sql'),'utf8'));
+    await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261215013000_device_account_roster/migration.sql'),'utf8'));
+    await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261215013500_device_account_session_parking/migration.sql'),'utf8'));
+    await pool.query(readFileSync(resolve(__dirname,'../../prisma/migrations/20261215015000_device_account_recovery_receipt/migration.sql'),'utf8'));
     for (const [name,role,dob,mfa] of [
       ['owner','USER',child,false], ['other','USER',child,false], ['reviewer','ADMIN',new Date(adult),true], ['reviewer2','ADMIN',new Date(adult),true], ['nomfa','ADMIN',new Date(adult),false], ['moderator','MODERATOR',new Date(adult),true], ['custodian','CEO',new Date(adult),true], ['custodian2','SUPER_ADMIN',new Date(adult),true],
     ] as const) {
@@ -109,6 +113,7 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     base='http://127.0.0.1:'+(server.address() as AddressInfo).port;
   });
   beforeEach(async()=>{
+    for (const name of envNames.filter(n=>n.includes('_PILOT_'))) delete process.env[name];
     process.env.VANTA_AGE_REVIEW_ENABLED='true';
     process.env.VANTA_AGE_EVIDENCE_COPY_ENABLED='true';
     process.env.VANTA_AGE_HELD_ACCESS_ENABLED='true';
@@ -123,6 +128,37 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     envNames.forEach((name,i)=>{if(originalEnv[i]===undefined)delete process.env[name];else process.env[name]=originalEnv[i];});
   });
 
+  test('synthetic pilot is account-scoped, byte-scoped, fail-closed and never approves adult correction',async()=>{
+    process.env.VANTA_AGE_REVIEW_ENABLED='false';
+    process.env.VANTA_AGE_REVIEW_PILOT_USER_ID='owner';
+    process.env.VANTA_AGE_REVIEW_PILOT_SELFIE_SHA256=createHash('sha256').update(selfie).digest('hex');
+    expect((await call('/api/auth/age-review','owner')).body.enabled).toBe(false);
+    process.env.VANTA_AGE_REVIEW_PILOT_ID_SHA256=createHash('sha256').update(idImage).digest('hex');
+    expect((await call('/api/auth/age-review','owner')).body).toMatchObject({enabled:true,syntheticPilot:true,evidenceCopyEnabled:false});
+    expect((await call('/api/auth/age-review','other')).body.enabled).toBe(false);
+    expect((await submit('other')).code).toBe(503);
+    const wrong=form();wrong.set('selfie',new Blob([new Uint8Array(idImage)],{type:'image/png'}),'wrong.png');
+    expect((await call('/api/auth/age-review','owner',wrong)).code).toBe(400);
+    expect(await mockDb.ageEligibilityReview.count()).toBe(0);
+    const result=await submit();expect(result.code).toBe(201);
+    const id=result.body.review.id;
+    expect(id).toMatch(/^synthetic-pilot-/);
+    expect((await call('/api/admin/age-reviews','reviewer')).body.reviews).toEqual(expect.arrayContaining([expect.objectContaining({id,syntheticPilot:true})]));
+    expect((await evidence(id,'nomfa')).code).toBe(403);
+    expect((await evidence(id)).code).toBe(200);
+    const blocked=await decide(id);
+    expect(blocked.code).toBe(400);
+    expect(blocked.body.code).toBe('AGE_REVIEW_SYNTHETIC_REJECT_ONLY');
+    process.env.VANTA_AGE_REVIEW_ENABLED='true';
+    expect((await call('/api/auth/age-review','other')).body.enabled).toBe(false);
+    expect((await call('/api/auth/age-review','owner')).body.enabled).toBe(false);
+    delete process.env.VANTA_AGE_REVIEW_PILOT_USER_ID;
+    expect((await call('/api/admin/age-reviews','reviewer')).body.reviews).toEqual(expect.arrayContaining([expect.objectContaining({id,syntheticPilot:true})]));
+    expect((await decide(id)).code).toBe(400);
+    expect(await eligible('owner')).toBe('underage');
+    expect((await decide(id,'reviewer','REJECTED')).code).toBe(200);
+    expect(await mockDb.ageEligibilityReview.findUnique({where:{id}})).toMatchObject({status:'REJECTED',selfie:null,identityDocument:null});
+  });
   test('submit, isolate, inspect, verify and restore only after adult approval',async()=>{
     expect((await call('/api/test/protected','owner')).code).toBe(403);
     expect((await call('/api/auth/age-review',undefined,form())).code).toBe(401);
@@ -132,6 +168,7 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     expect(result.code).toBe(201);expect(result.cache).toBe('no-store');
     const id=result.body.review.id;
     expect((await submit()).body.review.id).toBe(id);
+    expect((await call('/api/admin/age-reviews','reviewer')).body.reviews).toEqual(expect.arrayContaining([expect.objectContaining({id,syntheticPilot:false})]));
     expect(await mockDb.ageEligibilityReview.count()).toBe(1);
     const stored=await mockDb.ageEligibilityReview.findUniqueOrThrow({where:{id}});
     expect(stored.selfie).not.toBeNull();
@@ -355,11 +392,62 @@ suite('Age review HTTP lifecycle with isolated PostgreSQL and synthetic images',
     expect(await mockDb.ageEligibilityReview.findUnique({where:{id}})).toMatchObject({status:'REJECTED',selfie:null,identityDocument:null});
     const other=await submit('other');expect(other.code).toBe(201);
     const otherId=other.body.review.id;
-    await mockDb.ageEligibilityReview.update({where:{id:otherId},data:{expiresAt:new Date(0)}});
+    // A recently expired case must erase evidence but keep its metadata until the 90-day deadline.
+    await mockDb.ageEligibilityReview.update({where:{id:otherId},data:{expiresAt:new Date(Date.now()-60_000)}});
     expect((await evidence(otherId)).code).toBe(404);
     expect((await call('/api/auth/age-review','other')).body.review.status).toBe('EXPIRED');
     await sweepAgeReviews();
     expect(await mockDb.ageEligibilityReview.findUnique({where:{id:otherId}})).toMatchObject({status:'EXPIRED',selfie:null,identityDocument:null});
     expect(await eligible('other')).toBe('underage');
   });
+
+  test('90-day metadata cleanup purges old decisions, keeps recent cases, DOB and audit',async()=>{
+    const first=await submit();expect(first.code).toBe(201);
+    const id=first.body.review.id;
+    expect((await evidence(id)).code).toBe(200);
+    expect((await decide(id)).code).toBe(200);
+    const recent=await submit('other');expect(recent.code).toBe(201);
+    const recentId=recent.body.review.id;
+    expect((await evidence(recentId)).code).toBe(200);
+    expect((await decide(recentId,'reviewer','REJECTED')).code).toBe(200);
+    const old=new Date(Date.now()-91*86400_000);
+    await mockDb.ageEligibilityReview.update({where:{id},data:{closedAt:old,reviewedAt:old}});
+    process.env.VANTA_AGE_REVIEW_ENABLED='false';
+    await Promise.all([sweepAgeReviews(),sweepAgeReviews()]);
+    expect(await mockDb.ageEligibilityReview.findUnique({where:{id}})).toBeNull();
+    expect(await eligible('owner')).toBe('adult');
+    expect(await mockDb.ageEligibilityReview.findUnique({where:{id:recentId}})).toMatchObject({status:'REJECTED',selfie:null,identityDocument:null});
+    expect(await mockDb.securityLog.count({where:{action:'AGE_REVIEW_APPROVED'}})).toBe(1);
+    await mockDb.ageEligibilityReview.update({where:{id:recentId},data:{closedAt:old,reviewedAt:old}});
+    await sweepAgeReviews();
+    expect(await mockDb.ageEligibilityReview.count()).toBe(0);
+    expect(await eligible('other')).toBe('underage');
+  });
+  test('expiry ages from the deadline and legal hold overrides purge until independent release',async()=>{
+    const first=await submit();expect(first.code).toBe(201);
+    const id=first.body.review.id;
+    const second=await submit('other');expect(second.code).toBe(201);
+    const held=second.body.review.id;
+    const h=await call('/api/admin/age-reviews/'+held+'/hold','custodian',{reason:'LEGAL_CLAIM',confirmed:true});
+    expect(h.code).toBe(201);
+    const old=new Date(Date.now()-91*86400_000);
+    await mockDb.ageEligibilityReview.updateMany({where:{id:{in:[id,held]}},data:{expiresAt:old}});
+    await Promise.all([sweepAgeReviews(),sweepAgeReviews()]);
+    expect(await mockDb.ageEligibilityReview.findUnique({where:{id}})).toBeNull();
+    expect(await mockDb.ageEligibilityReview.findUnique({where:{id:held}})).toMatchObject({status:'EXPIRED',closedAt:old,selfie:null,identityDocument:null,holdReference:h.body.reference});
+    expect((await call('/api/admin/age-reviews/'+held+'/hold/release','custodian',{reference:h.body.reference,confirmed:true})).code).toBe(409);
+    expect((await call('/api/admin/age-reviews/'+held+'/hold/release','custodian2',{reference:h.body.reference,confirmed:true})).code).toBe(200);
+    await sweepAgeReviews();
+    expect(await mockDb.ageEligibilityReview.count()).toBe(0);
+  });
+  test('purge preserves pending reviews and fails closed on anomalous evidence-bearing closed rows',async()=>{
+    const first=await submit();expect(first.code).toBe(201);
+    const second=await submit('other');expect(second.code).toBe(201);
+    const old=new Date(Date.now()-91*86400_000);
+    await mockDb.ageEligibilityReview.update({where:{id:second.body.review.id},data:{status:'REJECTED',closedAt:old,reviewedAt:old}});
+    await sweepAgeReviews();
+    expect(await mockDb.ageEligibilityReview.findUnique({where:{id:first.body.review.id}})).toMatchObject({status:'PENDING'});
+    expect((await mockDb.ageEligibilityReview.findUniqueOrThrow({where:{id:second.body.review.id}})).selfie).not.toBeNull();
+  });
+
 });

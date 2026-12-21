@@ -408,7 +408,8 @@ export class UserService {
         },
         likes: viewerId ? { where: { userId: viewerId }, select: { id: true } } : false,
         saves: viewerId ? { where: { userId: viewerId }, select: { id: true } } : false,
-        _count: { select: { likes: true, comments: true } },
+        reposts: viewerId ? { where: { userId: viewerId }, select: { id: true } } : false,
+        _count: { select: { likes: true, comments: true, reposts: true } },
       },
     });
 
@@ -448,7 +449,7 @@ export class UserService {
     followsAuthor?: boolean;
     liked?: boolean;
     saved?: boolean;
-    attachments?: Array<{ id: string; url: string; type: string; mimeType: string | null }>;
+    attachments?: Array<{ id: string; url: string; type: string; mimeType: string | null; thumbnailUrl?: string }>;
   } = {}) {
     return {
       id: post.id,
@@ -468,6 +469,8 @@ export class UserService {
       likes: post._count?.likes || 0,
       comments: post._count?.comments || 0,
       shares: post.shareCount || 0,
+      reposts: post._count?.reposts ?? 0,
+      isReposted: Boolean(ctx.viewerId && post.reposts?.length),
       views: post.views ?? 0,
       createdAt: post.createdAt,
       liked: Boolean(ctx.liked),
@@ -479,14 +482,14 @@ export class UserService {
   private async profilePostAttachments(ids: string[]) {
     const rows = ids.length ? await prisma.uploadedFile.findMany({
       where: { recordType: 'Post', recordId: { in: ids }, deletedAt: null },
-      select: { id: true, recordId: true, url: true, fileType: true, mimeType: true },
+      select: { id: true, recordId: true, url: true, fileType: true, mimeType: true, thumbnailUrl: true },
       orderBy: { createdAt: 'asc' },
     }) : [];
-    const byPost = new Map<string, Array<{ id: string; url: string; type: string; mimeType: string | null }>>();
+    const byPost = new Map<string, Array<{ id: string; url: string; type: string; mimeType: string | null; thumbnailUrl?: string }>>();
     for (const file of rows) {
       if (!file.recordId || !file.url) continue;
       const list = byPost.get(file.recordId) ?? [];
-      list.push({ id: file.id, url: file.url, type: file.fileType, mimeType: file.mimeType });
+      list.push({ id: file.id, url: file.url, type: file.fileType, mimeType: file.mimeType, ...(file.thumbnailUrl ? { thumbnailUrl: file.thumbnailUrl } : {}) });
       byPost.set(file.recordId, list);
     }
     return byPost;
@@ -587,7 +590,8 @@ export class UserService {
             },
             likes: { where: { userId }, select: { id: true } },
             saves: { where: { userId }, select: { id: true } },
-            _count: { select: { likes: true, comments: true } },
+            reposts: { where: { userId }, select: { id: true } },
+            _count: { select: { likes: true, comments: true, reposts: true } },
           },
         },
       },
@@ -799,11 +803,12 @@ export class UserService {
     }
 
     if (data.accent !== undefined) {
-      const accent = data.accent.trim().toLowerCase();
-      if (!['gold', 'monochrome'].includes(accent)) {
-        throw new Error('Accent must be gold or monochrome');
+      const accent = typeof data.accent === 'string' ? data.accent.trim().toLowerCase() : '';
+      if (!['gold', 'violet', 'sapphire', 'emerald', 'ruby', 'rose', 'platinum', 'monochrome'].includes(accent)) {
+        throw new Error('Accent must be gold, violet, sapphire, emerald, ruby, rose, or platinum');
       }
-      settings.accent = accent;
+      // Older clients may still submit the retired accent identifier.
+      settings.accent = accent === 'monochrome' ? 'violet' : accent;
     }
 
     if (data.density !== undefined) {
@@ -1820,14 +1825,14 @@ export class UserService {
     const files = postIds.length
       ? await prisma.uploadedFile.findMany({
           where: { recordType: 'Post', recordId: { in: postIds }, deletedAt: null },
-          select: { id: true, recordId: true, url: true, mimeType: true, fileType: true, createdAt: true },
+          select: { id: true, recordId: true, url: true, mimeType: true, fileType: true, thumbnailUrl: true, createdAt: true },
           orderBy: { createdAt: 'asc' },
         })
       : [];
     const filesByPost = new Map<string, any[]>();
     for (const file of files) {
       const list = filesByPost.get(file.recordId) ?? [];
-      list.push({ id: file.id, url: file.url, type: file.fileType, mimeType: file.mimeType });
+      list.push({ id: file.id, url: file.url, type: file.fileType, mimeType: file.mimeType, ...(file.thumbnailUrl ? { thumbnailUrl: file.thumbnailUrl } : {}) });
       filesByPost.set(file.recordId, list);
     }
     const reposterInfo = reposter ? enrichPublicUser(reposter as any) : null;

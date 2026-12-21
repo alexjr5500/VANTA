@@ -379,7 +379,7 @@ async sendToToken(
       const prior = await prisma.pushDelivery.findUnique({
         where: { eventId_deviceId: { eventId: payload.eventId, deviceId: device.id } },
       });
-      if (prior && TERMINAL_STATUSES.has(prior.status)) {
+      if (prior && (prior.userId !== device.userId || TERMINAL_STATUSES.has(prior.status))) {
         return { deviceId: device.id, platform: device.platform, provider: device.provider, status: "SKIPPED" };
       }
 
@@ -420,6 +420,14 @@ async sendToToken(
         eventId: payload.eventId,
       }));
 
+      // Re-check the exact owner and token immediately before dispatch. A
+      // queued snapshot must not send to a deactivated or re-bound device.
+      const current = await prisma.pushDevice.findFirst({
+        where: { id: device.id, userId: device.userId, token: device.token, isActive: true },
+      });
+      if (!current || !current.isActive || current.id !== device.id || current.userId !== device.userId || current.token !== device.token) {
+        return { deviceId: device.id, platform: device.platform, provider: device.provider, status: "SKIPPED" };
+      }
       const result = await provider.send(device, payload);
 
       if (result.ok) {
@@ -431,7 +439,7 @@ async sendToToken(
 
       if (result.invalid) {
         // Dead token — never try again. Deactivate the device row.
-        await prisma.pushDevice.updateMany({ where: { id: device.id }, data: { isActive: false } });
+        await prisma.pushDevice.updateMany({ where: { id: device.id, userId: device.userId, token: device.token }, data: { isActive: false } });
         await this.recordDelivery(device, payload, "INVALID_TOKEN", result.error);
         metricsCollector.increment("push.invalid_tokens", 1, { type: payload.type, platform: device.platform, provider: provider.name });
         console.log(JSON.stringify({ event: "push_token_invalidated", userId: device.userId, deviceId: device.id, reason: result.error, provider: provider.name }));
@@ -442,7 +450,7 @@ async sendToToken(
       await this.recordDelivery(device, payload, "FAILED", result.error);
       metricsCollector.increment("push.failed", 1, { type: payload.type, platform: device.platform, provider: provider.name });
       console.log(JSON.stringify({ event: "push_send_failure", userId: device.userId, deviceId: device.id, type: payload.type, provider: provider.name, error: result.error }));
-      if (scheduleRetry) await this.enqueuePushRetry(device.id, payload);
+      if (scheduleRetry) await this.enqueuePushRetry(device.id, device.userId, payload);
       return { deviceId: device.id, platform: device.platform, provider: device.provider, status: "FAILED", error: result.error };
     } catch (error: any) {
       await this.recordDelivery(device, payload, "FAILED", String(error?.message || error).slice(0, 300));
@@ -455,10 +463,10 @@ async sendToToken(
   async deliverByDeviceId(
     deviceId: string,
     payload: PushNotificationPayload,
-    options: { scheduleRetry?: boolean } = {},
+    options: { scheduleRetry?: boolean; recipientUserId?: string } = {},
   ): Promise<PushSendResult | null> {
     const device = await prisma.pushDevice.findUnique({ where: { id: deviceId } });
-    if (!device || !device.isActive) return null;
+    if (!device || !device.isActive || (options.recipientUserId && options.recipientUserId !== device.userId)) return null;
     // Dismissal events are allowed to clear stale ringing notifications even
     // if the user has disabled pushes. Other queued alerts respect the pause.
     if (!["call_cancelled", "call_answered", "call_declined", "call_ended"].includes(payload.type)
@@ -466,17 +474,17 @@ async sendToToken(
     const prior = await prisma.pushDelivery.findUnique({
       where: { eventId_deviceId: { eventId: payload.eventId, deviceId } },
     });
-    if (prior && TERMINAL_STATUSES.has(prior.status)) return null;
+    if (prior && (prior.userId !== device.userId || TERMINAL_STATUSES.has(prior.status))) return null;
     return this.deliver(device, payload, options.scheduleRetry !== false);
   }
 
-  private async enqueuePushRetry(deviceId: string, payload: PushNotificationPayload): Promise<void> {
+  private async enqueuePushRetry(deviceId: string, recipientUserId: string, payload: PushNotificationPayload): Promise<void> {
     if (process.env.VANTA_DURABLE_QUEUE_PUSH_RETRIES === "true") {
       const idempotencyKey = createHash("sha256")
         .update(`${payload.eventId}:${deviceId}`)
         .digest("hex");
       const repository = new DurableQueueRepository(prisma as unknown as DurableQueueClient);
-      await repository.enqueue(PUSH_DELIVER_JOB, { deviceId, payload }, {
+      await repository.enqueue(PUSH_DELIVER_JOB, { deviceId, recipientUserId, payload }, {
         id: `push-retry-${idempotencyKey}`,
         priority: JOB_PRIORITY.HIGH,
         maxAttempts: 3,
@@ -485,7 +493,7 @@ async sendToToken(
       return;
     }
 
-    await jobQueue.add(PUSH_DELIVER_JOB, { deviceId, payload }, JOB_PRIORITY.HIGH, {
+    await jobQueue.add(PUSH_DELIVER_JOB, { deviceId, recipientUserId, payload }, JOB_PRIORITY.HIGH, {
       groupId: `push:${payload.eventId}:${deviceId}`,
       delay: 2_000,
       timeout: 15_000,
@@ -545,9 +553,9 @@ async sendToToken(
 
   private registerQueueHandlers(): void {
     jobQueue.registerHandler(PUSH_DELIVER_JOB, async (job: any) => {
-      const { deviceId, payload } = job.data || {};
+      const { deviceId, recipientUserId, payload } = job.data || {};
       if (!deviceId || !payload?.eventId) return;
-      await this.deliverByDeviceId(deviceId, payload);
+      await this.deliverByDeviceId(deviceId, payload, { recipientUserId });
     });
     jobQueue.registerHandler(CALL_EXPIRE_JOB, async () => {
       await this.expireStaleCalls();

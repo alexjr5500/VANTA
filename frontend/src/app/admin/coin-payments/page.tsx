@@ -6,7 +6,7 @@ import { motion } from 'framer-motion';
 import {
   Coins, Shield, RefreshCcw, AlertCircle, RotateCcw, MoreHorizontal
 } from 'lucide-react';
-import GlassCard from '@/components/ui/GlassCard';
+
 import Button from '@/components/ui/Button';
 import { getCoinPaymentsDashboard, listCoinPurchases, refundCoinPurchase } from '@/lib/adminApi';
 import type { CoinPaymentsDashboard, CoinPurchaseRecord } from '@/types/admin';
@@ -25,7 +25,7 @@ const statusConfig: Record<string, { label: string; color: string }> = {
   FAILED: { label: 'Failed', color: 'bg-red-500/15 text-red-400' },
   EXPIRED: { label: 'Expired', color: 'bg-orange-500/15 text-orange-400' },
   CANCELLED: { label: 'Cancelled', color: 'bg-gray-500/15 text-gray-400' },
-  REFUNDED: { label: 'Refunded', color: 'bg-[#c8c8cc]/15 text-[#f2c75c]' },
+  REFUNDED: { label: 'Refunded', color: 'bg-[#c8c8cc]/15 text-theme-accent-light' },
 };
 
 export default function CoinPaymentsPage() {
@@ -99,10 +99,10 @@ export default function CoinPaymentsPage() {
       <div className="flex flex-col justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Coins size={14} className="text-[#d6a83f]" />
+            <Coins size={14} className="text-theme-accent-classic" />
             <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Finance</span>
           </div>
-          <h1 className="text-2xl font-bold text-white">Coin Payments</h1>
+          <h1 className="vc-page-heading text-console-text">Coin Payments</h1>
           <p className="text-sm text-gray-400 mt-1">VANTA Coin purchases, payment mode, and auditable refunds.</p>
         </div>
         <div className="flex items-center gap-2">
@@ -137,7 +137,7 @@ export default function CoinPaymentsPage() {
 
       {loading && (
         <div className="flex items-center justify-center py-12">
-          <RefreshCcw size={24} className="animate-spin text-[#d6a83f]" />
+          <RefreshCcw size={24} className="animate-spin text-theme-accent-classic" />
         </div>
       )}
 
@@ -150,7 +150,7 @@ export default function CoinPaymentsPage() {
               { label: 'Successful', value: String(stats.successful), color: 'from-green-500 to-emerald-600' },
               { label: 'Pending', value: String(stats.pending), color: 'from-yellow-500 to-amber-600' },
               { label: 'Failed', value: String(stats.failed), color: 'from-red-500 to-rose-600' },
-              { label: 'VANTA Coins Sold', value: stats.totalCoinsSold.toLocaleString(), color: 'from-[#151517]0 to-[#b78929]' },
+              { label: 'VANTA Coins Sold', value: stats.totalCoinsSold.toLocaleString(), color: 'from-[#151517]0 to-theme-accent-dark' },
               { label: 'Revenue (USD)', value: fmt(stats.totalRevenueUSD), color: 'from-emerald-500 to-green-600' },
             ].map((card, i) => (
               <motion.div
@@ -158,7 +158,7 @@ export default function CoinPaymentsPage() {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.05 }}
-                className="glass rounded-[20px] p-5 border border-white/[0.06]"
+                className="vc-panel p-5"
               >
                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center bg-gradient-to-br ${card.color}`}>
                   <Coins size={18} className="text-white" />
@@ -170,24 +170,24 @@ export default function CoinPaymentsPage() {
           </div>
 
           {/* Filters */}
-          <GlassCard>
+          <section className="vc-panel p-4">
             <div className="flex flex-wrap items-center gap-3">
               <select value={statusFilter} aria-label="Purchase status" disabled={refunding} onChange={e => { setStatusFilter(e.target.value); setPage(1); setSelected(null); setRefundReason(''); }}
-                className="glass rounded-2xl px-3 py-1.5 text-sm text-white border border-white/[0.06] outline-none bg-transparent">
+                className="vc-select">
                 <option value="all">All Statuses</option>
                 {Object.keys(statusConfig).map(s => <option key={s} value={s}>{statusConfig[s].label}</option>)}
               </select>
             </div>
-          </GlassCard>
+          </section>
 
           {/* Purchases Table */}
-          <GlassCard>
+          <section className="vc-panel p-4">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-bold text-white">Purchases ({purchases.length}{totalPurchases > purchases.length ? ` of ${totalPurchases}` : ''})</h3>
             </div>
 
             <div role="region" aria-label="Coin purchase records (scroll horizontally for more columns)" tabIndex={0} className="vc-focus max-w-full min-w-0 overflow-x-auto overscroll-x-contain">
-              <table className="w-full text-sm">
+              <table className="vc-table w-full">
                 <thead>
                   <tr className="text-gray-500 text-[11px] uppercase tracking-wider border-b border-white/[0.06]">
                     <th className="text-left py-3 px-2 font-medium">User</th>
@@ -258,7 +258,7 @@ export default function CoinPaymentsPage() {
               <motion.div
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
-                className="mt-4 p-4 glass rounded-2xl border border-[#151517]0/20"
+                className="vc-panel mt-4 p-4"
               >
                 <div className="grid grid-cols-2 gap-4">
                   <div>
@@ -324,7 +324,7 @@ export default function CoinPaymentsPage() {
                 )}
               </motion.div>
             )}
-          </GlassCard>
+          </section>
         </>
       )}
     </div>

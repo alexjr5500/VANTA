@@ -6,7 +6,8 @@ import { createHmac } from 'node:crypto';
 jest.mock('../prisma', () => ({
   prisma: {
     verificationPurchase: { findFirst: jest.fn(), findUnique: jest.fn(), create: jest.fn(), updateMany: jest.fn(), count: jest.fn(), aggregate: jest.fn(), findMany: jest.fn() },
-    subscriptionPlan: { findUnique: jest.fn() },
+    subscriptionPlan: { findUnique: jest.fn(), findMany: jest.fn() },
+    $queryRaw: jest.fn(),
     verificationBadge: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), updateMany: jest.fn(), findMany: jest.fn(), count: jest.fn() },
     creatorMembership: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
     verificationHistory: { create: jest.fn() },
@@ -72,8 +73,8 @@ const ON_CHAIN_VERIFIED: Record<string, unknown> = {
   verifiedAt: '2026-09-29T00:00:00.000Z',
 };
 
-const BLUE_1M_PLAN: any = { id: 'plan_blue_1month', name: 'Blue Verified - 1 Month', badgeType: 'BLUE', durationMonths: 1, price: 1.99, currency: 'USD', isActive: true };
-const GOLD_1Y_PLAN: any = { id: 'plan_gold_1year', name: 'Gold Verified - 1 Year', badgeType: 'GOLD', durationMonths: 12, price: 14.99, currency: 'USD', isActive: true };
+const BLUE_1M_PLAN: any = { id: 'plan_blue_1month', name: 'Blue Verified - 1 Month', badgeType: 'BLUE', durationMonths: 1, price: 1.99, currency: 'USD', isActive: true, catalogManaged: true, archivedAt: null };
+const GOLD_1Y_PLAN: any = { id: 'plan_gold_1year', name: 'Gold Verified - 1 Year', badgeType: 'GOLD', durationMonths: 12, price: 14.99, currency: 'USD', isActive: true, catalogManaged: true, archivedAt: null };
 const PENDING_ORDER: any = { id: 'order_1', userId: 'user1', planId: BLUE_1M_PLAN.id, amount: 1.99, currency: 'USD', network: 'usdt-bep20', status: 'PENDING', paymentMode: 'test', providerReference: null, providerOrderId: null, createdAt: new Date(), expiresAt: new Date(Date.now() + 60000) };
 const SECRET = 'dev-webhook-secret-do-not-use-in-production';
 
@@ -112,6 +113,7 @@ describe('initializeVerificationPurchase', () => {
   });
 
   test('rejects an invalid plan id', async () => {
+    (prisma.subscriptionPlan.findUnique as jest.Mock).mockResolvedValue(null);
     await expect(verificationPaymentService.initializeVerificationPurchase('user1', 'plan_does_not_exist', 'usdt-bep20'))
       .rejects.toThrow('Invalid verification plan');
   });
@@ -121,8 +123,8 @@ describe('initializeVerificationPurchase', () => {
       .rejects.toThrow('Unsupported payment network');
   });
 
-  test('blocks purchases when the server-side plan price is tampered', async () => {
-    (prisma.subscriptionPlan.findUnique as jest.Mock).mockResolvedValue({ ...BLUE_1M_PLAN, price: 0.01 });
+  test('blocks purchases when the server-side plan price is invalid', async () => {
+    (prisma.subscriptionPlan.findUnique as jest.Mock).mockResolvedValue({ ...BLUE_1M_PLAN, price: -0.01 });
     await expect(verificationPaymentService.initializeVerificationPurchase('user1', 'plan_blue_1month', 'usdt-bep20'))
       .rejects.toThrow('temporarily unavailable');
     expect(prisma.verificationPurchase.create).not.toHaveBeenCalled();
@@ -132,6 +134,19 @@ describe('initializeVerificationPurchase', () => {
     (prisma.subscriptionPlan.findUnique as jest.Mock).mockResolvedValue({ ...BLUE_1M_PLAN, isActive: false });
     await expect(verificationPaymentService.initializeVerificationPurchase('user1', 'plan_blue_1month', 'usdt-bep20'))
       .rejects.toThrow('temporarily unavailable');
+    expect(prisma.verificationPurchase.create).not.toHaveBeenCalled();
+  });
+
+  test('uses the admin-approved database price and duration for a new order', async () => {
+    (prisma.subscriptionPlan.findUnique as jest.Mock).mockResolvedValue({ ...BLUE_1M_PLAN, id: 'managed-custom', price: 7.00, durationMonths: 2 });
+    const payload = await verificationPaymentService.initializeVerificationPurchase('user1', 'managed-custom', 'usdt-bep20');
+    expect(payload).toMatchObject({ planId: 'managed-custom', amount: 7, durationMonths: 2, badgeType: 'BLUE' });
+  });
+  test('unreviewed or archived plans cannot start orders', async () => {
+    for (const row of [{ ...BLUE_1M_PLAN, catalogManaged: false }, { ...BLUE_1M_PLAN, archivedAt: new Date() }]) {
+      (prisma.subscriptionPlan.findUnique as jest.Mock).mockResolvedValue(row);
+      await expect(verificationPaymentService.initializeVerificationPurchase('user1', row.id, 'usdt-bep20')).rejects.toThrow('temporarily unavailable');
+    }
     expect(prisma.verificationPurchase.create).not.toHaveBeenCalled();
   });
 
@@ -165,6 +180,13 @@ describe('completeTestPurchase (test mode)', () => {
     expect(badgeData.badgeType).toBe('BLUE');
     expect(badgeData.sourcePurchaseId).toBe('order_1');
     expect(prisma.creatorMembership.create).not.toHaveBeenCalled();
+  });
+
+  test('an already-issued order still activates when its plan was disabled and archived', async () => {
+    (prisma.subscriptionPlan.findUnique as jest.Mock).mockResolvedValue({ ...BLUE_1M_PLAN, isActive: false, archivedAt: new Date() });
+    const result = await verificationPaymentService.completeTestPurchase('user1', 'order_1', { simulateToken: createCoinPaymentSimulateToken(PENDING_ORDER) });
+    expect(result.alreadyCompleted).toBe(false);
+    expect(prisma.verificationBadge.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ badgeType: 'BLUE' }) }));
   });
 
   test('an invalid (forged) simulate token never activates anything', async () => {

@@ -59,7 +59,7 @@ export default function StreamCard({ stream, variant = 'default', className, onC
         <div className="relative shrink-0 w-16 h-16 rounded-xl overflow-hidden">
           <img src={resolveMediaUrl(stream.thumbnail)} alt={stream.title} className="h-full w-full object-cover" />
           <div className="absolute bottom-1 left-1">
-            <span className="text-[8px] font-bold text-white bg-[#d6a83f] text-[#17130a] px-1 py-0.5 rounded">{formatNumber(stream.viewers)}</span>
+            <span className="text-[8px] font-bold text-white bg-theme-accent-classic text-[#17130a] px-1 py-0.5 rounded">{formatNumber(stream.viewers)}</span>
           </div>
         </div>
         <div className="min-w-0 flex-1">

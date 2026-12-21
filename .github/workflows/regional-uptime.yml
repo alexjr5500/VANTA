@@ -1,0 +1,28 @@
+name: Regional public HTTPS uptime
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/regional-uptime*'
+      - '.github/workflows/regional-uptime.yml'
+permissions:
+  contents: read
+concurrency:
+  group: regional-public-uptime-${{ github.event_name }}
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test result classification
+        run: node --test scripts/regional-uptime.test.mjs
+      - name: Probe public HTTPS endpoints from five countries
+        if: github.event_name != 'pull_request'
+        run: node scripts/regional-uptime.mjs

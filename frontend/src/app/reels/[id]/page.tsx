@@ -1,5 +1,7 @@
 'use client';
 
+import PostTimestamp from '@/components/social/PostTimestamp';
+
 
 import { blockSuspendedAction } from '@/lib/suspensionActions';
 import BookmarkIcon from '@/components/ui/BookmarkIcon';
@@ -59,11 +61,6 @@ type Reel = {
 
 const formatCount = (value: number) => value >= 1_000_000 ? `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M` : value >= 1_000 ? `${(value / 1_000).toFixed(1).replace(/\.0$/, '')}K` : String(value);
 
-const timeAgo = (value?: string) => {
-  if (!value) return '';
-  const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
-  return minutes < 1 ? 'now' : minutes < 60 ? `${minutes}m` : minutes < 1440 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`;
-};
 
 /**
  * ReelDetailPage
@@ -476,7 +473,7 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
         )}
         <div className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-white/60">
           {typeof reel.views === 'number' && <span className="inline-flex items-center gap-1"><Eye size={12} /><span className="tabular-nums">{formatCount(reel.views)} views</span></span>}
-          {timeAgo(reel.createdAt) && <span>· {timeAgo(reel.createdAt)}</span>}
+          <PostTimestamp value={reel.createdAt} prefix="· " />
         </div>
       </div>
       {/* Right action rail — lightweight icon actions, gold active states. */}
@@ -610,7 +607,7 @@ function ReelRailAction({ icon, label, ariaLabel, onClick, active }: { icon: Rea
       onClick={onClick}
       aria-label={ariaLabel}
       aria-pressed={active}
-      className={cn('flex min-h-10 min-w-10 flex-col items-center gap-0.5 text-[10px] leading-3 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 active:scale-95', active ? 'text-[#c9a227]' : 'text-[#8a8a8a] hover:text-white')}
+      className={cn('flex min-h-10 min-w-10 flex-col items-center gap-0.5 text-[10px] leading-3 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 active:scale-95', active ? 'text-theme-accent-base' : 'text-[#8a8a8a] hover:text-white')}
     >
       <span className="grid h-7 w-10 place-items-center">{icon}</span>
       <span className="tabular-nums">{label}</span>

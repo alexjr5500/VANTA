@@ -83,8 +83,9 @@ export default function GiftAnimationOverlay({ events, live = false }: { events:
     const heroSize = live ? Math.min(cfg.size, cinematic && active.length === 1 ? 248 : 184) : cfg.size;
     const particles = live ? Math.min(cfg.particles, cinematic ? 8 : 4) : cfg.particles;
     const durationS = giftAnimationDurationMs(event) / 1000;
-    const glow = event.glowColor || '#d6a83f';
-    const particle = event.particleColor || '#f2c75c';
+    const glow = event.glowColor || 'rgb(var(--theme-accent-classic-rgb))';
+    const glowTint = event.glowColor ? `${event.glowColor}55` : 'rgb(var(--theme-accent-classic-rgb)/.33)';
+    const particle = event.particleColor || 'rgb(var(--theme-accent-light-rgb))';
     const combo = event.comboCount || 1;
     // Prefer a real cinematic asset (WebM/Lottie/animated image) when the gift
     // ships one; GiftArtwork gracefully falls back to WebGL/SVG on failure.
@@ -97,7 +98,7 @@ export default function GiftAnimationOverlay({ events, live = false }: { events:
       transition={{ duration: durationS, times: [0, 0.18, 0.66, 1], ease: 'easeInOut' }}
       className={`absolute top-1/2 ${live ? (active.length === 1 ? 'left-1/2' : i === 0 ? 'left-[30%]' : 'left-[70%]') : lanes[i % lanes.length]} flex flex-col items-center`}
     >
-      {!live && !reducedMotion && cinematic && <motion.div className="pointer-events-none fixed inset-0 -z-10" initial={{ opacity: 0 }} animate={{ opacity: [0, 0.55, 0.4, 0] }} transition={{ duration: durationS, times: [0, 0.2, 0.7, 1] }} style={{ background: `radial-gradient(circle at 50% 44%, ${glow}55, transparent 62%)` }} />}
+      {!live && !reducedMotion && cinematic && <motion.div className="pointer-events-none fixed inset-0 -z-10" initial={{ opacity: 0 }} animate={{ opacity: [0, 0.55, 0.4, 0] }} transition={{ duration: durationS, times: [0, 0.2, 0.7, 1] }} style={{ background: `radial-gradient(circle at 50% 44%, ${glowTint}, transparent 62%)` }} />}
       <div className="relative">
         {!live && !reducedMotion && <div className="absolute inset-0 scale-150 rounded-full blur-3xl" style={{ background: glow, opacity: cfg.glow }} />}
         {!reducedMotion && Array.from({ length: particles }, (_, n) => {

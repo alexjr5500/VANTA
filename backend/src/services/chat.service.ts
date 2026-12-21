@@ -437,7 +437,7 @@ export class ChatService {
     };
   }
 
-  async sendMessage(conversationId: string, senderId: string, content: string, type = "TEXT", attachments: AttachmentInput[] = [], replyToId?: string, storyReply?: { storyId?: string; mediaUrl?: string; caption?: string; author?: string }) {
+  async sendMessage(conversationId: string, senderId: string, content: string, type = "TEXT", attachments: AttachmentInput[] = [], replyToId?: string, storyReply?: { storyId?: string; mediaUrl?: string; caption?: string; author?: string }, channelLinkPreview?: unknown, forwarded = false) {
     const conversation = await prisma.conversation.findUnique({
       where: { id: conversationId },
       include: { participants: { select: { userId: true, role: true } } },
@@ -518,6 +518,8 @@ export class ChatService {
         conversationId,
         senderId,
         content: safeContent,
+        ...(forwarded ? { forwarded: true } : {}),
+        ...(conversation.type === "CHANNEL" ? { channelLinkPreview: validatedChannelPreview(channelLinkPreview, safeAttachments.length) } : {}),
         type: storyReplyRef ? "STORY_REPLY" : (allowedTypes.has(type) ? type : "TEXT"),
         replyToId,
         ...(storyReplyRef || {}),
@@ -602,8 +604,8 @@ export class ChatService {
     throw new Error("Poll vote could not be saved. Please try again.");
   }
 
-  async editMessage(messageId: string, userId: string, content: string) {
-    const message: any = await prisma.message.findUnique({ where: { id: messageId, moderationRemovedAt: null }, include: { hiddenBy: { where: { userId }, select: { userId: true } }, conversation: { include: { participants: true } } } });
+  async editMessage(messageId: string, userId: string, content: string, channelLinkPreview?: unknown) {
+    const message: any = await prisma.message.findUnique({ where: { id: messageId, moderationRemovedAt: null }, include: { attachments: { select: { id: true } }, hiddenBy: { where: { userId }, select: { userId: true } }, conversation: { include: { participants: true } } } });
     if (!message || !messageIsVisible(message, userId, retentionCutoff(message.conversation.permissions))) throw new Error("Message not found or unauthorized");
     const participant = message.conversation.participants.find((p: any) => p.userId === userId);
     // A sender who has been removed from the conversation no longer has
@@ -622,7 +624,7 @@ export class ChatService {
       if (permissions.sendMessages === false) throw new Error("Members cannot send messages in this group");
       if (/\b(?:https?:\/\/|www\.)\S+/i.test(safeContent) && permissions.sendLinks === false) throw new Error("Members cannot send links in this group");
     }
-    return protectPersistedMessage(await prisma.message.update({ where: { id: messageId, moderationRemovedAt: null }, data: { content: safeContent, editedAt: new Date() }, include: { sender: { select: userSelect }, reads: true, attachments: true, reactions: { include: { user: { select: { id: true, username: true } } } }, replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true, hiddenBy: { where: { userId: userId }, select: { userId: true } } } } } }), userId, retentionCutoff(message.conversation?.permissions));
+    return protectPersistedMessage(await prisma.message.update({ where: { id: messageId, moderationRemovedAt: null }, data: { content: safeContent, editedAt: new Date(), ...(message.conversation.type === "CHANNEL" && (channelLinkPreview !== undefined || message.attachments?.length) ? { channelLinkPreview: validatedChannelPreview(channelLinkPreview, message.attachments?.length ?? 0) } : {}) }, include: { sender: { select: userSelect }, reads: true, attachments: true, reactions: { include: { user: { select: { id: true, username: true } } } }, replyTo: { include: { sender: { select: { id: true, username: true } }, attachments: true, hiddenBy: { where: { userId: userId }, select: { userId: true } } } } } }), userId, retentionCutoff(message.conversation?.permissions));
   }
 
   async deleteMessage(messageId: string, userId: string, everyone = false) {
@@ -1044,3 +1046,9 @@ export class ChatService {
 }
 
 export const chatService = new ChatService();
+
+/** Only channel display preferences are persisted; never accept arbitrary metadata. */
+export function validatedChannelPreview(value: unknown, attachmentCount = 0): string | null {
+  if (attachmentCount > 0) return "off";
+  return typeof value === 'string' && ['above-large', 'above-small', 'below-large', 'below-small', 'off'].includes(value) ? value : null;
+}

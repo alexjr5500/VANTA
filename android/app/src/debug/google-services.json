@@ -8,20 +8,59 @@
     {
       "client_info": {
         "mobilesdk_app_id": "1:803082279066:android:4b9c52aa02fc7838bf6723",
-        "android_client_info": { "package_name": "com.vanta.app" }
+        "android_client_info": {
+          "package_name": "com.vanta.app"
+        }
       },
       "oauth_client": [],
-      "api_key": [{ "current_key": "AIzaSyAqwbhWduo20ebL_duCWme5s5-PfTtWH30" }],
-      "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+      "api_key": [
+        {
+          "current_key": "AIzaSyAqwbhWduo20ebL_duCWme5s5-PfTtWH30"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
     },
     {
       "client_info": {
         "mobilesdk_app_id": "1:803082279066:android:c1e0d49a43c89afbbf6723",
-        "android_client_info": { "package_name": "com.vanta.app.debug" }
+        "android_client_info": {
+          "package_name": "com.vanta.app.debug"
+        }
       },
       "oauth_client": [],
-      "api_key": [{ "current_key": "AIzaSyAqwbhWduo20ebL_duCWme5s5-PfTtWH30" }],
-      "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+      "api_key": [
+        {
+          "current_key": "AIzaSyAqwbhWduo20ebL_duCWme5s5-PfTtWH30"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:123456789012:android:0000000000000000000000",
+        "android_client_info": {
+          "package_name": "com.vanta.app.ageqa"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "SYNTHETIC_QA_NO_PROVIDER_KEY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
     }
   ],
   "configuration_version": "1"

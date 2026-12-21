@@ -156,13 +156,13 @@ export default function PostImageEditor({ file, onCancel, onSave }: {
         <button ref={focus} type="button" onClick={onCancel} disabled={busy} aria-label="Cancel image editing" className="grid h-12 w-12 place-items-center"><X size={25} /></button>
         <h2 className="flex-1 text-base font-semibold">Edit photo</h2>
         <button type="button" onClick={undo} disabled={busy || !history.length} aria-label="Undo edit" className="grid h-11 w-11 place-items-center disabled:opacity-35"><Undo2 size={22} /></button>
-        <button type="button" onClick={save} disabled={busy || !image || !!renderError} className="min-h-10 rounded-full bg-[#c9a227] px-5 font-bold text-black disabled:opacity-40">{busy ? 'Saving…' : 'Save'}</button>
+        <button type="button" onClick={save} disabled={busy || !image || !!renderError} className="min-h-10 rounded-full bg-theme-accent-base px-5 font-bold text-black disabled:opacity-40">{busy ? 'Saving…' : 'Save'}</button>
       </header>
       <div ref={stage} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black p-2">
         {image ? <div className="relative shrink-0 overflow-hidden" style={{ width: displayWidth, height: displayWidth / ratio }}>
           <canvas ref={canvas} aria-label="Image preview. Drag to crop or draw; tap to place text." className="block h-full w-full touch-none object-fill"
             onPointerDown={start} onPointerMove={move} onPointerUp={event => end(event)} onPointerCancel={event => end(event, true)} onLostPointerCapture={event => end(event, true)} />
-          {tool === 'Crop' && <div className="pointer-events-none absolute border-2 border-[#c9a227] shadow-[0_0_0_999px_rgba(0,0,0,0.48)]" style={{ left: edit.crop.x * 100 + '%', top: edit.crop.y * 100 + '%', width: edit.crop.width * 100 + '%', height: edit.crop.height * 100 + '%' }}>
+          {tool === 'Crop' && <div className="pointer-events-none absolute border-2 border-theme-accent-base shadow-[0_0_0_999px_rgba(0,0,0,0.48)]" style={{ left: edit.crop.x * 100 + '%', top: edit.crop.y * 100 + '%', width: edit.crop.width * 100 + '%', height: edit.crop.height * 100 + '%' }}>
             <div className="absolute inset-0 grid grid-cols-3 grid-rows-3">{Array.from({ length: 9 }, (_, i) => <span key={i} className="border border-white/25" />)}</div>
           </div>}
         </div> : <p className="text-sm text-white/70">{error ? 'Preview unavailable' : 'Opening photo…'}</p>}
@@ -181,20 +181,20 @@ export default function PostImageEditor({ file, onCancel, onSave }: {
           <label key={key} className="flex items-center gap-3 text-sm"><span className="w-20 capitalize">{key}</span>
             <input aria-label={key} type="range" min="50" max="150" value={edit[key]} disabled={busy}
               onPointerDown={() => remember(edit)} onKeyDown={event => { if (event.key.startsWith('Arrow')) remember(edit); }}
-              onChange={event => setEdit(previous => ({ ...previous, [key]: Number(event.target.value) }))} className="min-w-0 flex-1 accent-[#c9a227]" />
+              onChange={event => setEdit(previous => ({ ...previous, [key]: Number(event.target.value) }))} className="min-w-0 flex-1 accent-theme-accent-base" />
             <span className="w-10 tabular-nums">{edit[key]}%</span></label>)}
-        {tool === 'Filters' && <div className="flex flex-wrap gap-2">{(Object.keys(FILTERS) as Array<keyof typeof FILTERS>).map(filter => <button type="button" key={filter} disabled={busy} aria-pressed={edit.filter === filter} onClick={() => change({ filter })} className={control + (edit.filter === filter ? ' bg-[#c9a227] text-black' : '')}>{filter}</button>)}</div>}
+        {tool === 'Filters' && <div className="flex flex-wrap gap-2">{(Object.keys(FILTERS) as Array<keyof typeof FILTERS>).map(filter => <button type="button" key={filter} disabled={busy} aria-pressed={edit.filter === filter} onClick={() => change({ filter })} className={control + (edit.filter === filter ? ' bg-theme-accent-base text-black' : '')}>{filter}</button>)}</div>}
         {(tool === 'Draw' || tool === 'Text') && <>
-          <div className="flex flex-wrap items-center gap-2">{colors.map(value => <button key={value} type="button" disabled={busy} aria-label={'Colour ' + value} aria-pressed={value === color} onClick={() => setColor(value)} className="h-9 w-9 rounded-full border-2" style={{ background: value, borderColor: value === color ? '#c9a227' : '#777' }} />)}</div>
-          {tool === 'Draw' ? <><label className="flex items-center gap-3 text-sm">Brush size <input type="range" min="1" max="6" value={brush} onChange={event => setBrush(Number(event.target.value))} className="flex-1 accent-[#c9a227]" /></label><p className="text-xs opacity-75">Draw on the photo. Undo removes the last stroke.</p></> :
+          <div className="flex flex-wrap items-center gap-2">{colors.map(value => <button key={value} type="button" disabled={busy} aria-label={'Colour ' + value} aria-pressed={value === color} onClick={() => setColor(value)} className="h-9 w-9 rounded-full border-2" style={{ background: value, borderColor: value === color ? 'rgb(var(--theme-accent-base-rgb))' : '#777' }} />)}</div>
+          {tool === 'Draw' ? <><label className="flex items-center gap-3 text-sm">Brush size <input type="range" min="1" max="6" value={brush} onChange={event => setBrush(Number(event.target.value))} className="flex-1 accent-theme-accent-base" /></label><p className="text-xs opacity-75">Draw on the photo. Undo removes the last stroke.</p></> :
             <><textarea aria-label="Overlay text" maxLength={180} rows={2} value={text} onChange={event => setText(event.target.value)} placeholder="Type text, then tap the photo to place it" className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-sm" />
-              <label className="flex items-center gap-3 text-sm">Text size <input type="range" min="3" max="15" value={textSize} onChange={event => setTextSize(Number(event.target.value))} className="flex-1 accent-[#c9a227]" /></label>
+              <label className="flex items-center gap-3 text-sm">Text size <input type="range" min="3" max="15" value={textSize} onChange={event => setTextSize(Number(event.target.value))} className="flex-1 accent-theme-accent-base" /></label>
               <button type="button" disabled={busy || !text.trim() || edit.texts.length >= 20} onClick={() => { change({ texts: [...edit.texts, { x: .5, y: .5, text: text.trim(), color, size: textSize / 100 }] }); setText(''); }} className={control}>Add centered text</button></>}
         </>}
       </div>
       <footer className="flex shrink-0 justify-around gap-1 border-t border-[var(--border)] px-2 pt-2 pb-[max(8px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))]">
-        {tools.map(({ name, icon: Icon }) => <button type="button" key={name} disabled={busy} aria-pressed={tool === name} onClick={() => setTool(name)} className={'flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-xs ' + (tool === name ? 'text-[#c9a227]' : 'text-[var(--text-primary)]')}><Icon size={22} />{name}</button>)}
-        <button type="button" disabled={busy} onClick={() => change(initialImageEdit())} className="px-1 text-xs font-semibold text-[#c9a227]">Reset</button>
+        {tools.map(({ name, icon: Icon }) => <button type="button" key={name} disabled={busy} aria-pressed={tool === name} onClick={() => setTool(name)} className={'flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-xs ' + (tool === name ? 'text-theme-accent-base' : 'text-[var(--text-primary)]')}><Icon size={22} />{name}</button>)}
+        <button type="button" disabled={busy} onClick={() => change(initialImageEdit())} className="px-1 text-xs font-semibold text-theme-accent-base">Reset</button>
       </footer>
     </div>, document.body);
 }

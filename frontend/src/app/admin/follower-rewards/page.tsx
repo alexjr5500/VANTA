@@ -103,8 +103,8 @@ const statsCards = [
     { label: 'Active campaigns', value: stats ? `${stats.activeCampaigns}` : '—', icon: TrendingUp, tone: 'text-emerald-300' },
     { label: 'Paused', value: stats ? `${stats.pausedCampaigns}` : '—', icon: PauseCircle, tone: 'text-amber-300' },
     { label: 'Reserved (coins)', value: stats ? coin(stats.coinsReserved) : '—', icon: Wallet, tone: 'text-sky-300' },
-    { label: 'Distributed', value: stats ? coin(stats.coinsDistributed) : '—', icon: Coins, tone: 'text-[#e6c34a]' },
-    { label: 'Claims', value: stats ? `${stats.totalClaims}` : '—', icon: Users, tone: 'text-violet-300' },
+    { label: 'Distributed', value: stats ? coin(stats.coinsDistributed) : '—', icon: Coins, tone: 'text-theme-accent-soft' },
+    { label: 'Claims', value: stats ? `${stats.totalClaims}` : '—', icon: Users, tone: 'text-theme-accent-light' },
     { label: 'Gifts sent', value: stats ? `${stats.giftsDistributed}` : '—', icon: Gift, tone: 'text-pink-300' },
   ];
 
@@ -112,7 +112,7 @@ const statsCards = [
     <div className="lg:pl-0">
       <div className="mb-4 flex items-start justify-between gap-3 px-1">
         <div>
-          <h1 className="text-lg font-semibold text-white">Follower Rewards</h1>
+          <h1 className="vc-page-heading text-console-text">Follower Rewards</h1>
           <p className="text-sm text-gray-400">Gold creator reward campaigns · immutable claim ledger · audit transactions.</p>
         </div>
         {stats && (
@@ -140,11 +140,11 @@ const statsCards = [
             value={search}
             onChange={(event) => { setSearch(event.target.value); setPage(1); }}
             placeholder="Search campaign or creator…"
-            className="w-full rounded-xl border border-white/[0.08] bg-[#0d0d0f] py-2 pl-9 pr-3 text-sm text-white outline-none focus:border-[#c9a227]/40"
+            className="w-full rounded-xl border border-white/[0.08] bg-[#0d0d0f] py-2 pl-9 pr-3 text-sm text-white outline-none focus:border-theme-accent-base/40"
           />
         </label>
         <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}
-          className="rounded-xl border border-white/[0.08] bg-[#0d0d0f] px-3 py-2 text-sm text-gray-300 outline-none focus:border-[#c9a227]/40">
+          className="rounded-xl border border-white/[0.08] bg-[#0d0d0f] px-3 py-2 text-sm text-gray-300 outline-none focus:border-theme-accent-base/40">
           <option value="">All statuses</option>
           <option value="ACTIVE">Active</option>
           <option value="PAUSED">Paused</option>
@@ -153,7 +153,7 @@ const statsCards = [
           <option value="ENDED">Ended</option>
         </select>
         <select value={typeFilter} onChange={(event) => { setTypeFilter(event.target.value); setPage(1); }}
-          className="rounded-xl border border-white/[0.08] bg-[#0d0d0f] px-3 py-2 text-sm text-gray-300 outline-none focus:border-[#c9a227]/40">
+          className="rounded-xl border border-white/[0.08] bg-[#0d0d0f] px-3 py-2 text-sm text-gray-300 outline-none focus:border-theme-accent-base/40">
           <option value="">All rewards</option>
           <option value="COINS">Coins</option>
           <option value="GIFT">Gift</option>
@@ -167,8 +167,8 @@ const statsCards = [
         <div className="rounded-xl border border-white/[0.08] bg-[#0d0d0f] px-4 py-10 text-center text-sm text-gray-500">No follower reward campaigns found.</div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#0d0d0f]">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
+          <div className="vc-table-scroll" role="region" aria-label="Financial records" tabIndex={0}>
+            <table className="vc-table w-full min-w-[720px]">
               <thead className="border-b border-white/[0.08] text-[11px] uppercase tracking-wide text-gray-500">
                 <tr>
                   <th className="px-3 py-2.5 font-medium">Creator</th>
@@ -262,7 +262,7 @@ const statsCards = [
                   {transactions.map((tx) => (
                     <li key={tx.id} className="flex items-center justify-between gap-3 rounded-lg bg-white/[0.03] px-2.5 py-2">
                       <span className="truncate text-xs text-gray-200">
-                        <span className="mr-1.5 rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-[#e6c34a]">{tx.type.replace(/^FOLLOWER_REWARD_/, '')}</span>
+                        <span className="mr-1.5 rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-theme-accent-soft">{tx.type.replace(/^FOLLOWER_REWARD_/, '')}</span>
                         {tx.description}
                       </span>
                       <span className="shrink-0 font-mono text-[11px] text-gray-400">

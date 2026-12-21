@@ -54,7 +54,7 @@
   height: 96px;
   margin: -48px 0 0 0;
   padding: 3px;
-  border: 1px solid rgba(214, 168, 63, 0.34);
+  border: 1px solid rgb(var(--theme-accent-classic-rgb)/0.34);
   border-radius: 50%;
   background: var(--profile-surface);
   box-shadow: none;
@@ -134,11 +134,11 @@
 .profile-pill:hover,
 .profile-icon:hover { border-color: rgba(245, 245, 245, 0.36); background: rgba(24, 24, 27, 0.92); color: var(--profile-text); }
 .profile-pill.primary {
-  border-color: rgba(214, 168, 63, 0.55);
-  background: rgba(201, 162, 39, 0.16);
-  color: #f2c75c;
+  border-color: rgb(var(--theme-accent-classic-rgb)/0.55);
+  background: rgb(var(--theme-accent-base-rgb)/0.16);
+  color: rgb(var(--theme-accent-light-rgb));
 }
-.profile-pill.primary:hover { border-color: rgba(242, 199, 92, 0.78); background: rgba(201, 162, 39, 0.24); color: #f2c75c; }
+.profile-pill.primary:hover { border-color: rgb(var(--theme-accent-light-rgb)/0.78); background: rgb(var(--theme-accent-base-rgb)/0.24); color: rgb(var(--theme-accent-light-rgb)); }
 .profile-pill:disabled { cursor: wait; opacity: 0.6; }
 .profile-icon { width: 34px; flex: none; padding: 0; border-radius: 50%; }
 .profile-actions .share-action:hover,
@@ -179,12 +179,12 @@
 .profile-button:hover { border-color: rgba(245, 245, 245, 0.26); background: #1b1b1e; }
 .profile-icon:hover { border-color: rgba(245, 245, 245, 0.36); background: rgba(24, 24, 27, 0.92); }
 .profile-button.primary {
-  border-color: rgba(214, 168, 63, 0.52);
+  border-color: rgb(var(--theme-accent-classic-rgb)/0.52);
   background: #18181a;
-  color: #f2c75c;
-  box-shadow: inset 2px 0 0 #d6a83f;
+  color: rgb(var(--theme-accent-light-rgb));
+  box-shadow: inset 2px 0 0 rgb(var(--theme-accent-classic-rgb));
 }
-.profile-button.primary:hover { border-color: rgba(242, 199, 92, 0.72); background: #202023; }
+.profile-button.primary:hover { border-color: rgb(var(--theme-accent-light-rgb)/0.72); background: #202023; }
 .profile-button:disabled { cursor: wait; opacity: 0.58; }
 .profile-menu-wrap { position: relative; }
 .profile-menu {
@@ -194,7 +194,7 @@
   max-height: min(240px, calc(100dvh - 24px));
   overflow-y: auto;
   padding: 6px;
-  border: 1px solid rgba(201, 162, 39, 0.22);
+  border: 1px solid rgb(var(--theme-accent-base-rgb)/0.22);
   border-radius: 8px;
   background: var(--profile-surface);
   box-shadow: 0 22px 56px rgba(0, 0, 0, 0.28);
@@ -749,7 +749,7 @@
 html.light .profile-pill,
 html.light .profile-icon { color: #f5f5f5; }
 html.light .profile-pill.primary,
-html.light .profile-icon.primary { color: #f2c75c; }
+html.light .profile-icon.primary { color: rgb(var(--theme-accent-light-rgb)); }
 
 html.light .tile-metrics,
 html.light .tile-actions button,
@@ -1263,3 +1263,51 @@ html.vanta-native-global-edge .profile-page .profile-sticky-nav .profile-tabs {
 .profile-page .profile-post-feed article { padding-top: 10px; padding-bottom: 6px; }
 .profile-page .profile-empty { padding-inline: 22px; }
 .profile-page .profile-empty p { max-width: 280px; }
+
+
+/* Full-width cover artwork extends through the last profile metadata row.
+   Keep the original banner button and avatar geometry; fade only the artwork,
+   never the profile text, controls, or statistics. */
+.profile-page .profile-cover-region {
+  position: relative;
+  padding-bottom: 8px;
+  margin-bottom: -8px;
+}
+.profile-page .profile-cover-art {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-color: var(--profile-raised);
+  background-size: cover;
+  background-position: center 45%;
+  background-repeat: no-repeat;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 28%, rgba(0,0,0,.70) 48%, rgba(0,0,0,.25) 70%, rgba(0,0,0,.10) 88%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 28%, rgba(0,0,0,.70) 48%, rgba(0,0,0,.25) 70%, rgba(0,0,0,.10) 88%, transparent 100%);
+}
+.profile-page .profile-header .profile-cover-region > .profile-cover {
+  position: relative;
+  background: transparent;
+  border-radius: 0;
+  border: 0;
+}
+.profile-page .profile-header .profile-cover-region > .profile-cover::after {
+  content: none;
+}
+.profile-page .profile-cover-region > .profile-cover:focus-visible {
+  outline: 2px solid var(--profile-text);
+  outline-offset: -2px;
+}
+
+
+/* Approved profile spacing: start the statistics under the metadata text,
+   not its calendar icon (14px icon + 6px gap). Keep four equal columns. */
+.profile-page .profile-header .profile-overview .profile-stats {
+  box-sizing: border-box;
+  padding-inline-start: 20px;
+}
+
+/* Inset the profile feed's leading avatar column without changing Home.
+   The shared post's caption, media and actions retain their alignment. */
+.profile-page .profile-post-feed > article {
+  padding-inline-start: 16px;
+}

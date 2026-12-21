@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   BadgeCheck,
   Camera,
@@ -20,11 +20,12 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import type { MediaStorySource } from '@/components/story/StoryMediaEditor';
 import { fetchStatusUsage, type StoryUsage } from '@/lib/storyApi';
+import { dismissComposerKeyboard } from '@/lib/composerFocus';
 
 // Keep global open-command registration in the eager shell. Only editor
 // code is deferred; the native picker remains a deliberate in-editor tap.
 function EditorLoading() {
-  return <div className="flex h-full items-center justify-center bg-[#050506] text-[#dfbd55]" role="status" aria-live="polite">Loading Status editor…</div>;
+  return <div className="flex h-full items-center justify-center bg-[#050506] text-theme-accent-bright" role="status" aria-live="polite">Loading Status editor…</div>;
 }
 const StoryComposerTextStory = dynamic(() => import('@/components/story/TextStoryEditor'), { ssr: false, loading: EditorLoading });
 const StatusComposer = dynamic(() => import('@/components/story/StatusComposer'), { ssr: false, loading: EditorLoading });
@@ -112,7 +113,7 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
   const [mode, setMode] = useState<StoryComposerMode>('media');
   const [mediaSource, setMediaSource] = useState<MediaStorySource>('gallery-mixed');
   const [usage, setUsage] = useState<StoryUsage | null>(null);
-  const wasOpenRef = useRef(false);
+  const reducedMotion = useReducedMotion();
   const [mediaSession, setMediaSession] = useState(0);
 
   // Enter the in-app Status gallery first. The secure Android photo picker
@@ -141,27 +142,36 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
     return () => setStoryComposerOpener(null);
   }, []);
 
-  // Fresh landing page every time the composer opens.
+  // Reset the closed session, not the first open frame. This preserves an
+  // explicit open command and avoids mounting the wrong editor first.
   useEffect(() => {
     if (!open) {
-      wasOpenRef.current = false;
-      return;
+      setMode('media');
+      setMediaSource('gallery-mixed');
+      setUsage(null);
     }
-    if (wasOpenRef.current) return;
-    wasOpenRef.current = true;
-    // Open the device media picker on the very first frame of the Story flow.
-    // Text remains available as a direct shortcut inside the media surface.
-    setMode('media');
-    setMediaSource('gallery-mixed');
-    setUsage(null);
-    if (token) {
-      void fetchStatusUsage(token)
-        .then((data) => {
-          if (typeof data?.used === 'number' && typeof data?.limit === 'number') setUsage(data);
-        })
-        .catch(() => undefined);
-    }
-  }, [open, token]);
+  }, [open]);
+
+  // Only the optional menu needs its own quota badge. The media editor
+  // independently reads quota for its selection and publishing controls.
+  useEffect(() => {
+    if (!open || mode !== 'menu' || !token || user?.verified) return;
+    let live = true;
+    void fetchStatusUsage(token).then(data => {
+      if (live && typeof data?.used === 'number' && typeof data?.limit === 'number') setUsage(data);
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [open, mode, token, user?.verified]);
+
+  // Warm only the text chunk after the user has opened Status. No device
+  // gallery access, permission prompts or network API calls are prefetched.
+  useEffect(() => {
+    if (!open || mode !== 'media') return;
+    const timer = window.setTimeout(() => {
+      void import('@/components/story/TextStoryEditor').catch(() => undefined);
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [open, mode]);
 
   // Lock scroll while the composer is open.
   useEffect(() => {
@@ -169,21 +179,26 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      if (!dismissComposerKeyboard()) onClose();
+    };
+    const onNativeBack = (event: Event) => {
+      if (!event.defaultPrevented && dismissComposerKeyboard()) event.preventDefault();
     };
     window.addEventListener('keydown', onKey);
+    window.addEventListener('vanta-native-back', onNativeBack, true);
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('vanta-native-back', onNativeBack, true);
     };
   }, [open, onClose]);
 
   const handleClose = () => {
-    setMode('menu');
     onClose();
   };
 
-  const closed = !open;
   return (
     <>
     <AnimatePresence>
@@ -192,11 +207,11 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
           role="dialog"
           aria-modal="true"
           aria-label="Create a Story or Status"
-          className="fixed inset-0 z-[55] bg-[#050506] text-white"
+          className="vanta-creation-viewport fixed inset-x-0 z-[55] overflow-hidden bg-[#050506] text-white"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
+          transition={{ duration: reducedMotion ? 0 : 0.12 }}
         >
           {mode === 'menu' && (
             <Menu
@@ -212,15 +227,14 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
             />
           )}
 
-          <AnimatePresence mode="wait">
+          <>
             {mode === 'text' && (
               <motion.div
                 key="text"
-                className="fixed inset-0"
-                initial={{ opacity: 0, y: 24 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 24 }}
-                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                className="absolute inset-0 min-h-0"
+                initial={false}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0 }}
               >
                 <StoryComposerTextStory
                   onBack={() => setMode('media')}
@@ -234,11 +248,10 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
             {mode === 'status' && (
               <motion.div
                 key="status"
-                className="fixed inset-0"
-                initial={{ opacity: 0, y: 24 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 24 }}
-                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                className="absolute inset-0 min-h-0"
+                initial={false}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0 }}
               >
                 <StatusComposer onBack={() => setMode('menu')} onClose={handleClose} />
               </motion.div>
@@ -247,11 +260,10 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
             {mode === 'media' && (
               <motion.div
                 key="media"
-                className="fixed inset-0"
-                initial={{ opacity: 0, y: 24 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 24 }}
-                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                className="absolute inset-0 min-h-0"
+                initial={false}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0 }}
               >
                 <StoryMediaEditor
                   key={mediaSession}
@@ -262,9 +274,7 @@ export default function StoryComposer({ open, onClose, onRequestOpen }: StoryCom
                 />
               </motion.div>
             )}
-          </AnimatePresence>
-
-          {closed && null}
+          </>
         </motion.div>
       )}
     </AnimatePresence>
@@ -294,7 +304,7 @@ function Menu({
   return (
     <div className="flex h-full flex-col overflow-y-auto scrollbar-hide bg-[#050506]">
       {/* Header — compact: close, title, verified/quota pill */}
-      <header className="flex shrink-0 items-center justify-between px-4 pb-1 pt-[max(var(--vanta-edge-safe-top,env(safe-area-inset-top,0px)),10px)]">
+      <header className="flex shrink-0 items-center justify-between px-4 pb-1 pt-[max(var(--vanta-creation-safe-top),10px)]">
         <button
           type="button"
           onClick={onClose}
@@ -308,13 +318,13 @@ function Menu({
           <p className="text-[10.5px] leading-tight text-white/40">Share your moment with the VANTA community</p>
         </div>
         {isVerified ? (
-          <span className="flex shrink-0 items-center gap-1 rounded-full border border-[#c9a227]/40 bg-[#c9a227]/12 px-2.5 py-1 text-[10px] font-bold text-[#dfbd55]">
+          <span className="flex shrink-0 items-center gap-1 rounded-full border border-theme-accent-base/40 bg-theme-accent-base/12 px-2.5 py-1 text-[10px] font-bold text-theme-accent-bright">
             <BadgeCheck size={11} />
             Unlimited
           </span>
         ) : usage ? (
           <span className="flex shrink-0 items-center gap-1 rounded-full border border-white/[0.12] bg-white/[0.05] px-2.5 py-1 text-[10px] font-semibold tabular-nums text-white/70">
-            <Check size={11} className="text-[#dfbd55]" />
+            <Check size={11} className="text-theme-accent-bright" />
             {usage.used}/{usage.limit} today
           </span>
         ) : (
@@ -328,17 +338,17 @@ function Menu({
 
         <div className="mt-4 text-center">
           <h2 className="text-[22px] font-extrabold tracking-tight text-white">Share Your Story</h2>
-          <p className="mt-1 text-[10.5px] font-semibold uppercase tracking-[0.28em] text-[#dfbd55]">Moments · Thoughts · Vibes</p>
+          <p className="mt-1 text-[10.5px] font-semibold uppercase tracking-[0.28em] text-theme-accent-bright">Moments · Thoughts · Vibes</p>
           <p className="mt-1.5 flex items-center justify-center gap-1.5 text-[11.5px] text-white/45">
-            <Clock size={12} className="text-[#dfbd55]/80" aria-hidden="true" />
+            <Clock size={12} className="text-theme-accent-bright/80" aria-hidden="true" />
             It all disappears in 24 hours.
           </p>
         </div>
       </section>
 {/* Choose Your Media */}
-      <section className="min-h-0 flex-1 px-5 pt-3" aria-label="Choose your media">
+      <section className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-3" aria-label="Choose your media">
         <div className="mb-1 flex items-center gap-2">
-          <span className="grid h-6 w-6 place-items-center rounded-lg bg-[#c9a227]/14 text-[#dfbd55]">
+          <span className="grid h-6 w-6 place-items-center rounded-lg bg-theme-accent-base/14 text-theme-accent-bright">
             <Sparkles size={13} />
           </span>
           <h3 className="text-[15px] font-bold text-white">Choose Your Media</h3>
@@ -360,7 +370,7 @@ function Menu({
                 className={cn(
                   'group flex min-h-[74px] w-full items-center gap-3 overflow-hidden rounded-2xl p-3 text-left transition active:scale-[0.99]',
                   selected
-                    ? 'border-2 border-[#dfbd55] bg-white/[0.03] shadow-[0_0_22px_rgba(201,162,39,0.28)]'
+                    ? 'border-2 border-theme-accent-bright bg-white/[0.03] shadow-[0_0_22px_rgb(var(--theme-accent-base-rgb)/0.28)]'
                     : 'border border-white/[0.07] bg-white/[0.02] hover:border-white/[0.16] hover:bg-white/[0.05]'
                 )}
               >
@@ -368,7 +378,7 @@ function Menu({
                 <span className="min-w-0 flex-1">
                   <span className={cn('block text-[15px] font-semibold', selected ? 'text-white' : 'text-[#e8e8e8]')}>
                     {card.id === 'media' && (
-                      <span className="mr-1.5 rounded-full bg-[#c9a227]/15 px-1.5 py-px text-[8.5px] font-bold uppercase tracking-wide text-[#dfbd55]">
+                      <span className="mr-1.5 rounded-full bg-theme-accent-base/15 px-1.5 py-px text-[8.5px] font-bold uppercase tracking-wide text-theme-accent-bright">
                         Multiple
                       </span>
                     )}
@@ -380,7 +390,7 @@ function Menu({
                   aria-hidden="true"
                   className={cn(
                     'grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full border transition',
-                    selected ? 'border-[#dfbd55] bg-[#c9a227] text-black' : 'border-white/[0.16] bg-transparent text-transparent'
+                    selected ? 'border-theme-accent-bright bg-theme-accent-base text-black' : 'border-white/[0.16] bg-transparent text-transparent'
                   )}
                 >
                   <Check size={13} />
@@ -394,7 +404,7 @@ function Menu({
       {/* Next CTA — gold only when a choice is active */}
       <footer
         className="shrink-0 border-t border-white/[0.07] bg-[#0b0b0e]/95 px-4 pt-3"
-        style={{ paddingBottom: 'calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom,0px)) + var(--vanta-kb, 0px) + 16px)' }}
+        style={{ paddingBottom: 'calc(var(--vanta-creation-safe-bottom) + 16px)' }}
       >
         <button
           type="button"
@@ -403,7 +413,7 @@ function Menu({
           aria-label="Continue with selected media type"
           className={cn(
             'flex h-[52px] w-full items-center justify-center gap-2 rounded-xl text-[15px] font-bold transition active:scale-[0.99]',
-            choice ? 'bg-[#c9a227] text-black hover:bg-[#dfbd55]' : 'bg-white/[0.05] text-white/35 cursor-not-allowed'
+            choice ? 'bg-theme-accent-base text-black hover:bg-theme-accent-bright' : 'bg-white/[0.05] text-white/35 cursor-not-allowed'
           )}
         >
           {choice ? 'Next' : 'Pick how to share'}
@@ -423,16 +433,16 @@ function HeroVisual() {
       {/* Back card — video-style story */}
       <div className="absolute -left-7 top-3 h-[168px] w-[104px] -rotate-[11deg] rounded-2xl border border-white/[0.07] bg-gradient-to-b from-[#171318] to-[#0a0a0c] shadow-[0_14px_40px_rgba(0,0,0,0.55)]">
         <div className="absolute inset-x-0 top-0 h-[58%] bg-gradient-to-b from-[#6b4a2b]/70 via-[#3a2a18]/60 to-transparent" />
-        <span className="absolute bottom-2.5 left-2 grid h-6 w-6 place-items-center rounded-full bg-black/55 text-[#dfbd55]">
+        <span className="absolute bottom-2.5 left-2 grid h-6 w-6 place-items-center rounded-full bg-black/55 text-theme-accent-bright">
           <Video size={11} />
         </span>
-        <span className="absolute right-2 top-2 h-4 w-4 rounded-full border-2 border-[#dfbd55]/50" />
+        <span className="absolute right-2 top-2 h-4 w-4 rounded-full border-2 border-theme-accent-bright/50" />
       </div>
 
       {/* Back card — photo-style story */}
       <div className="absolute -right-7 top-4 h-[160px] w-[96px] rotate-[11deg] rounded-2xl border border-white/[0.07] bg-gradient-to-b from-[#15202b] to-[#0a0a0c] shadow-[0_14px_40px_rgba(0,0,0,0.55)]">
         <div className="absolute inset-x-0 top-0 h-[54%] bg-gradient-to-b from-[#2b4a6b]/60 to-transparent" />
-        <span className="absolute bottom-2.5 left-2 grid h-6 w-6 place-items-center rounded-full bg-black/55 text-[#dfbd55]">
+        <span className="absolute bottom-2.5 left-2 grid h-6 w-6 place-items-center rounded-full bg-black/55 text-theme-accent-bright">
           <ImageIcon size={11} />
         </span>
       </div>
@@ -440,18 +450,18 @@ function HeroVisual() {
       {/* Center — your Story card */}
       <div className="relative mx-auto flex h-[176px] w-[116px] flex-col items-center justify-center rounded-[20px] border border-white/[0.1] bg-gradient-to-b from-[#241a0a] via-[#140f07] to-[#080806] shadow-[0_16px_44px_rgba(0,0,0,0.65)]">
         <span className="absolute inset-x-3 top-2 h-px rounded-full bg-white/[0.14]" />
-        <div className="absolute left-2.5 top-3 grid h-[26px] w-[26px] place-items-center rounded-full border-[2.5px] border-[#dfbd55]/70 bg-[#161210]">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#dfbd55]" />
+        <div className="absolute left-2.5 top-3 grid h-[26px] w-[26px] place-items-center rounded-full border-[2.5px] border-theme-accent-bright/70 bg-[#161210]">
+          <span className="h-2.5 w-2.5 rounded-full bg-theme-accent-bright" />
         </div>
-        <span className="grid h-11 w-11 place-items-center rounded-2xl bg-[#c9a227]/18 text-[#dfbd55]">
-          <Sparkles size={22} className="drop-shadow-[0_0_8px_rgba(201,162,39,0.55)]" />
+        <span className="grid h-11 w-11 place-items-center rounded-2xl bg-theme-accent-base/18 text-theme-accent-bright">
+          <Sparkles size={22} className="drop-shadow-[0_0_8px_rgb(var(--theme-accent-base-rgb)/0.55)]" />
         </span>
         <span className="mt-2 text-[10px] font-bold tracking-[0.08em] text-[#e8e0c8]">YOUR STATUS</span>
         <span className="flex items-center gap-1 text-[8.5px] font-semibold text-white/40">
-          <span className="h-1 w-1 rounded-full bg-[#dfbd55]/80" />
+          <span className="h-1 w-1 rounded-full bg-theme-accent-bright/80" />
           stories · moments
         </span>
-        <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-full border border-[#c9a227]/45 bg-[#201a08]/90 px-1.5 py-0.5 text-[8px] font-bold text-[#dfbd55]">
+        <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-full border border-theme-accent-base/45 bg-theme-accent-tint-deep/90 px-1.5 py-0.5 text-[8px] font-bold text-theme-accent-bright">
           <Clock size={7.5} />
           24h
         </span>
@@ -468,7 +478,7 @@ function ChoiceTile({ card, selected }: { card: MenuChoiceCard; selected: boolea
       <span
         className={cn(
           'grid h-12 w-12 shrink-0 place-items-center rounded-xl border transition',
-          selected ? 'border-[#dfbd55]/70 bg-[#c9a227]/14' : 'border-white/[0.1] bg-white/[0.03]'
+          selected ? 'border-theme-accent-bright/70 bg-theme-accent-base/14' : 'border-white/[0.1] bg-white/[0.03]'
         )}
       >
         <span className="relative flex -space-x-2">
@@ -476,7 +486,7 @@ function ChoiceTile({ card, selected }: { card: MenuChoiceCard; selected: boolea
           <span className="h-7 w-5 rounded-[4px] bg-gradient-to-b from-[#3f5a7a] to-[#15202b]">
             <Video size={10} className="m-auto text-[#e8d9a8]" />
           </span>
-          <span className="grid h-7 w-5 place-items-center rounded-[4px] border border-dashed border-[#dfbd55]/60 bg-black/30 text-[#dfbd55]">
+          <span className="grid h-7 w-5 place-items-center rounded-[4px] border border-dashed border-theme-accent-bright/60 bg-black/30 text-theme-accent-bright">
             <Plus size={12} />
           </span>
         </span>
@@ -488,7 +498,7 @@ function ChoiceTile({ card, selected }: { card: MenuChoiceCard; selected: boolea
       <span
         className={cn(
           'grid h-12 w-12 shrink-0 place-items-center rounded-xl border transition',
-          selected ? 'border-[#dfbd55]/70 bg-[#c9a227]/14 text-[#dfbd55]' : 'border-white/[0.1] bg-white/[0.03] text-white/70'
+          selected ? 'border-theme-accent-bright/70 bg-theme-accent-base/14 text-theme-accent-bright' : 'border-white/[0.1] bg-white/[0.03] text-white/70'
         )}
       >
         <Camera size={24} />
@@ -499,7 +509,7 @@ function ChoiceTile({ card, selected }: { card: MenuChoiceCard; selected: boolea
     <span
       className={cn(
         'grid h-12 w-12 shrink-0 place-items-center rounded-xl border transition',
-        selected ? 'border-[#dfbd55]/70 bg-[#c9a227]/14 text-[#dfbd55]' : 'border-white/[0.1] bg-white/[0.03] text-white/70'
+        selected ? 'border-theme-accent-bright/70 bg-theme-accent-base/14 text-theme-accent-bright' : 'border-white/[0.1] bg-white/[0.03] text-white/70'
       )}
     >
       <MessagesSquare size={23} />

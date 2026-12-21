@@ -2,6 +2,11 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { useAuth } from '@/context/AuthContext';
+import { useCelebrations } from '@/components/celebrations/CelebrationProvider';
+import { useAccessibility } from '@/context/AccessibilityContext';
+import { deviceAccountsEligible, openDeviceAccounts } from '@/lib/deviceAccountApi';
+import { ChevronDown } from 'lucide-react';
 import { CalendarDays, Gift, Link2, MapPin, MessageCircle, Pencil, Share2, UserCheck, UserPlus } from 'lucide-react';
 import VerificationBadge from '@/components/ui/VerificationBadge';
 import Avatar from '@/components/ui/Avatar';
@@ -16,12 +21,16 @@ type Props = {
   onFollow: () => void;
   onMessage: () => void;
   onGift: () => void;
-  onCopy: () => void;
+  onShare: () => void;
   onPeople: (_kind: 'followers' | 'following') => void;
   followPending?: boolean;
 };
 
-export default function ProfileHeader({ profile, own, onFollow, onMessage, onGift, onCopy, onPeople, followPending = false }: Props) {
+export default function ProfileHeader({ profile, own, onFollow, onMessage, onGift, onShare, onPeople, followPending = false }: Props) {
+  const { user } = useAuth();
+  const { events } = useCelebrations();
+  const { highContrast } = useAccessibility();
+  const festiveFrame = own && !highContrast && events.some(event => event.kind === 'christmas');
   const avatar = resolveMediaUrl(profile.profile?.avatarUrl || profile.avatarUrl || profile.avatar || '');
   const cover = resolveMediaUrl(profile.bannerUrl || profile.profile?.bannerUrl || '' ) || '';
   const stats = {
@@ -37,48 +46,57 @@ export default function ProfileHeader({ profile, own, onFollow, onMessage, onGif
   const [viewer, setViewer] = useState<{ src: string; alt: string } | null>(null);
 
   return <header className="profile-header">
-    {/* Cover photo — clicking opens it in the shared image viewer. The viewer
-        is a plain button so it never navigates or opens the profile editor. */}
-    <button
-      type="button"
-      onClick={() => cover && setViewer({ src: cover, alt: `${displayName}'s cover photo` })}
-      aria-label={cover ? `View ${displayName}'s cover photo` : undefined}
-      disabled={!cover}
-      className={`profile-cover ${cover ? 'has-image cursor-zoom-in' : 'cover-fallback'}`}
-      style={cover ? { backgroundImage: `url("${cover.replace(/"/g, '%22')}")` } : undefined}
-    >
-    </button>
+    <div className="profile-cover-region">
+      <div
+        aria-hidden="true"
+        className="profile-cover-art"
+        style={cover ? { backgroundImage: `url("${cover.replace(/"/g, '%22')}")` } : undefined}
+      />
+      {/* Cover photo — clicking opens it in the shared image viewer. The viewer
+          is a plain button so it never navigates or opens the profile editor. */}
+      <button
+        type="button"
+        onClick={() => cover && setViewer({ src: cover, alt: `${displayName}'s cover photo` })}
+        aria-label={cover ? `View ${displayName}'s cover photo` : undefined}
+        disabled={!cover}
+        className={`profile-cover ${cover ? 'has-image cursor-zoom-in' : 'cover-fallback'}`}
+      >
+      </button>
+
+      <div className="profile-overview">
+        {/* The avatar keeps its existing overlap while the artwork fades behind the identity. */}
+        <div className="profile-avatar" data-festive-avatar-frame={festiveFrame ? "christmas" : undefined}>
+          <button
+            type="button"
+            onClick={(event) => { event.stopPropagation(); if (avatar) setViewer({ src: avatar, alt: `${displayName}'s profile picture` }); }}
+            aria-label={avatar ? `View ${displayName}'s profile picture` : undefined}
+            disabled={!avatar}
+            className="block cursor-zoom-in rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-default"
+          >
+            <Avatar userId={profile.id} src={avatar} alt={`${displayName}'s profile photo`} size="xl" fallback={displayName} verified={Boolean(profile.verified && profile.verificationType)} verificationType={profile.verificationType} />
+          </button>
+        </div>
+
+
+
+        <div className="profile-identity">
+          <div className="name-line">
+            <h1>{displayName}</h1>
+            {profile.verified && <VerificationBadge type={profile.verificationType || 'GOLD'} size="md" />}
+          </div>
+          {own && user?.id === profile.id && deviceAccountsEligible(user) ? <button type="button" aria-label="Switch account" onClick={openDeviceAccounts} className="profile-handle inline-flex items-center gap-1">@{profile.username}<ChevronDown size={15} aria-hidden="true" /></button> : <p className="profile-handle">@{profile.username}</p>}
+          {profile.bio && <p className="profile-bio">{profile.bio}</p>}
+          <div className="profile-meta">
+            {(profile.location || profile.city || profile.country) && <span><MapPin size={14} />{profile.location || [profile.city, profile.country].filter(Boolean).join(', ')}</span>}
+            {safeWebsite(profile.website) && <a href={safeWebsite(profile.website)} target="_blank" rel="noreferrer"><Link2 size={14} />{profile.website!.replace(/^https?:\/\//, '').replace(/\/$/, '')}</a>}
+            {joinedDate(profile) && <span><CalendarDays size={14} />Joined {joinedDate(profile)}</span>}
+          </div>
+        </div>
+
+      </div>
+    </div>
 
     <div className="profile-overview">
-      {/* The avatar overlaps the cover; existing actions sit below the profile information. */}
-      <div className="profile-avatar">
-        <button
-          type="button"
-          onClick={(event) => { event.stopPropagation(); if (avatar) setViewer({ src: avatar, alt: `${displayName}'s profile picture` }); }}
-          aria-label={avatar ? `View ${displayName}'s profile picture` : undefined}
-          disabled={!avatar}
-          className="block cursor-zoom-in rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-default"
-        >
-          <Avatar userId={profile.id} src={avatar} alt={`${displayName}'s profile photo`} size="xl" fallback={displayName} verified={Boolean(profile.verified && profile.verificationType)} verificationType={profile.verificationType} />
-        </button>
-      </div>
-
-
-
-      <div className="profile-identity">
-        <div className="name-line">
-          <h1>{displayName}</h1>
-          {profile.verified && <VerificationBadge type={profile.verificationType || 'GOLD'} size="md" />}
-        </div>
-        <p className="profile-handle">@{profile.username}</p>
-        {profile.bio && <p className="profile-bio">{profile.bio}</p>}
-        <div className="profile-meta">
-          {(profile.location || profile.city || profile.country) && <span><MapPin size={14} />{profile.location || [profile.city, profile.country].filter(Boolean).join(', ')}</span>}
-          {safeWebsite(profile.website) && <a href={safeWebsite(profile.website)} target="_blank" rel="noreferrer"><Link2 size={14} />{profile.website!.replace(/^https?:\/\//, '').replace(/\/$/, '')}</a>}
-          {joinedDate(profile) && <span><CalendarDays size={14} />Joined {joinedDate(profile)}</span>}
-        </div>
-      </div>
-
       <div className="profile-stats" aria-label="Profile statistics">
         {/* One clean horizontal row: count above its label, four equal columns.
             1.2K   Followers / 532   Following / 87   Posts / 4.8K Likes. */}
@@ -92,7 +110,7 @@ export default function ProfileHeader({ profile, own, onFollow, onMessage, onGif
         {own ? (
           <>
             <Link className="profile-pill edit-action" href="/profile/editprofile" aria-label="Edit profile"><Pencil size={14} /><span>Edit Profile</span></Link>
-            <button className="profile-pill share-action" onClick={onCopy} aria-label="Share profile"><Share2 size={16} /><span>Share</span></button>
+            <button className="profile-pill share-action" onClick={onShare} aria-label="Share profile"><Share2 size={16} /><span>Share</span></button>
           </>
         ) : (
           <>
@@ -100,7 +118,7 @@ export default function ProfileHeader({ profile, own, onFollow, onMessage, onGif
               {profile.isFollowing ? <><UserCheck size={14} /><span>{followPending ? 'Updating' : 'Following'}</span></> : <><UserPlus size={14} /><span>{followPending ? 'Updating' : 'Follow'}</span></>}
             </button>
             <button className="profile-icon message" onClick={onMessage} aria-label="Message"><MessageCircle size={16} /></button>
-            <button className="profile-icon share-action" onClick={onCopy} aria-label="Share profile"><Share2 size={16} /></button>
+            <button className="profile-icon share-action" onClick={onShare} aria-label="Share profile"><Share2 size={16} /></button>
             <button className="profile-icon gift-action" onClick={onGift} aria-label="Send gift"><Gift size={16} /></button>
           </>
         )}

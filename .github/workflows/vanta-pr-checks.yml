@@ -34,8 +34,24 @@ jobs:
           NEXT_PUBLIC_API_URL: http://127.0.0.1:5000
           NEXT_PUBLIC_SOCKET_URL: http://127.0.0.1:5000
         run: npm --prefix frontend run build
+      - name: Exercise two-account switch coordinator in isolated Chromium
+        run: node scripts/device-switch-browser-ci.mjs
+      - name: Exercise Android switch coordinator with simulated native bridge in Chromium
+        env:
+          VANTA_SWITCH_ANDROID_BRIDGE_CI: 'true'
+        run: node scripts/device-switch-browser-ci.mjs
       - name: Render actual suspended appeal page in isolated Chromium
         run: node scripts/suspended-appeal-browser-ci.mjs
+      - name: Test actual celebrations admin and seasonal user UI in isolated Chromium
+        run: node scripts/celebrations-browser-ci.mjs
+      - name: Upload synthetic celebration screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: celebrations-browser-screenshots
+          path: qa-celebrations-screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload synthetic appeal screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -86,19 +102,23 @@ jobs:
           src/__tests__/security.session-manager.test.ts
           src/__tests__/security.encryption.test.ts
           src/__tests__/security.startup-config.test.ts
+          src/__tests__/klipy.test.ts
           src/__tests__/private-media.service.test.ts
           src/__tests__/private-media.controller.test.ts
           src/__tests__/chat.service.test.ts
           src/__tests__/chat-permissions.test.ts
           src/__tests__/channel-engagement.test.ts
+          src/__tests__/message-share.test.ts
           src/__tests__/security.message-creation.test.ts
           src/__tests__/chat-contact.service.test.ts
           src/__tests__/chat-contact.routes.test.ts
           src/__tests__/upload.service.test.ts
           src/__tests__/chunk-upload.service.test.ts
           src/__tests__/reel-media-finalization.test.ts
+          src/__tests__/post-attachment-metadata.test.ts
           src/__tests__/fcm-provider-modular.test.ts
           src/__tests__/push-notification.service.test.ts
+          src/__tests__/celebrations.test.ts
           src/__tests__/milestone-calendar.test.ts
           src/__tests__/milestone-delivery.test.ts
           src/__tests__/security.auth-middleware.test.ts
@@ -141,6 +161,8 @@ jobs:
           src/__tests__/shop-treasury.config.test.ts
           src/__tests__/shop-tron.service.test.ts
           src/__tests__/tron-refund-address.test.ts
+          src/__tests__/badge-plan-admin.service.test.ts
+          src/__tests__/purchase-catalog.service.test.ts
           src/__tests__/verification-payment.service.test.ts
           src/__tests__/verification-plans.test.ts
           src/__tests__/coin-purchase-no-bonus.test.ts
@@ -233,6 +255,9 @@ jobs:
     services:
       postgres:
         image: postgres:16
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           POSTGRES_USER: test
           POSTGRES_PASSWORD: test
@@ -265,7 +290,19 @@ jobs:
           VANTA_CI_SHARDING_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
           VAI_CI_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
           VANTA_AGE_REVIEW_CI_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
-        run: npm --prefix backend run test -- --runInBand src/__tests__/durable-queue.postgres.integration.test.ts src/__tests__/database-replica.postgres.integration.test.ts src/__tests__/distributed-maintenance.postgres.integration.test.ts src/__tests__/sharding-assessment.postgres.integration.test.ts src/__tests__/chat-media-expiry.postgres.integration.test.ts src/__tests__/v-ai-history.postgres.integration.test.ts src/__tests__/age-review.postgres.integration.test.ts
+        run: npm --prefix backend run test -- --runInBand src/__tests__/durable-queue.postgres.integration.test.ts src/__tests__/database-replica.postgres.integration.test.ts src/__tests__/distributed-maintenance.postgres.integration.test.ts src/__tests__/sharding-assessment.postgres.integration.test.ts src/__tests__/chat-media-expiry.postgres.integration.test.ts src/__tests__/v-ai-history.postgres.integration.test.ts src/__tests__/age-review.postgres.integration.test.ts src/__tests__/device-account.postgres.integration.test.ts
+      - name: Verify people recommendations and follow-graph privacy
+        env:
+          VANTA_PEOPLE_SUGGESTIONS_CI_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
+        run: npm --prefix backend run test -- --runInBand src/__tests__/people-suggestions.postgres.integration.test.ts
+      - name: Verify celebrations admin permissions, CRUD, conflict and transactional audit
+        env:
+          VANTA_CELEBRATION_CI_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
+        run: npm --prefix backend run test -- --runInBand src/__tests__/celebrations.postgres.integration.test.ts
+      - name: Verify Phase 2 sharing migration and actual local media forwarding
+        env:
+          VANTA_MESSAGE_SHARE_CI_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
+        run: npm --prefix backend run test -- --runInBand src/__tests__/message-share.postgres.integration.test.ts
       - name: Verify withdrawal replay registry migration
         env:
           DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
@@ -299,6 +336,7 @@ jobs:
         run: >
           npm --prefix backend run test -- --runInBand
           src/__tests__/media-hls.ffmpeg.integration.test.ts
+          src/__tests__/profile-motion.test.ts
           src/__tests__/media-operations.test.ts
           src/__tests__/media-thumbnail-job.test.ts
           src/__tests__/media-storage-readiness.test.ts
@@ -332,6 +370,9 @@ jobs:
     services:
       postgres:
         image: postgres:16
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           POSTGRES_USER: test
           POSTGRES_PASSWORD: test
@@ -345,6 +386,9 @@ jobs:
           --health-retries 10
       redis:
         image: redis:7-alpine
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         ports:
           - 6379:6379
         options: >-
@@ -411,6 +455,21 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Authenticate Docker Hub pulls when CI credentials are configured
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        shell: bash
+        run: |
+          if [[ -z "$DOCKERHUB_USERNAME" && -z "$DOCKERHUB_TOKEN" ]]; then
+            echo 'Docker Hub CI credentials not configured; using the hosted runner public-image access.'
+            exit 0
+          fi
+          if [[ -z "$DOCKERHUB_USERNAME" || -z "$DOCKERHUB_TOKEN" ]]; then
+            echo 'Both Docker Hub CI credential secrets must be configured.' >&2
+            exit 1
+          fi
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io --username "$DOCKERHUB_USERNAME" --password-stdin
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -426,6 +485,21 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Authenticate Docker Hub pulls when CI credentials are configured
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        shell: bash
+        run: |
+          if [[ -z "$DOCKERHUB_USERNAME" && -z "$DOCKERHUB_TOKEN" ]]; then
+            echo 'Docker Hub CI credentials not configured; using the hosted runner public-image access.'
+            exit 0
+          fi
+          if [[ -z "$DOCKERHUB_USERNAME" || -z "$DOCKERHUB_TOKEN" ]]; then
+            echo 'Both Docker Hub CI credential secrets must be configured.' >&2
+            exit 1
+          fi
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io --username "$DOCKERHUB_USERNAME" --password-stdin
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -451,6 +525,21 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Authenticate Docker Hub pulls when CI credentials are configured
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        shell: bash
+        run: |
+          if [[ -z "$DOCKERHUB_USERNAME" && -z "$DOCKERHUB_TOKEN" ]]; then
+            echo 'Docker Hub CI credentials not configured; using the hosted runner public-image access.'
+            exit 0
+          fi
+          if [[ -z "$DOCKERHUB_USERNAME" || -z "$DOCKERHUB_TOKEN" ]]; then
+            echo 'Both Docker Hub CI credential secrets must be configured.' >&2
+            exit 1
+          fi
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io --username "$DOCKERHUB_USERNAME" --password-stdin
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -474,6 +563,21 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Authenticate Docker Hub pulls when CI credentials are configured
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        shell: bash
+        run: |
+          if [[ -z "$DOCKERHUB_USERNAME" && -z "$DOCKERHUB_TOKEN" ]]; then
+            echo 'Docker Hub CI credentials not configured; using the hosted runner public-image access.'
+            exit 0
+          fi
+          if [[ -z "$DOCKERHUB_USERNAME" || -z "$DOCKERHUB_TOKEN" ]]; then
+            echo 'Both Docker Hub CI credential secrets must be configured.' >&2
+            exit 1
+          fi
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io --username "$DOCKERHUB_USERNAME" --password-stdin
       - name: Build isolated maintenance image
         run: docker build -f backend/Dockerfile.backup -t vanta-maintenance-ci .
       - name: Rehearse volume continuity and refusal without approval
@@ -488,6 +592,21 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Authenticate Docker Hub pulls when CI credentials are configured
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        shell: bash
+        run: |
+          if [[ -z "$DOCKERHUB_USERNAME" && -z "$DOCKERHUB_TOKEN" ]]; then
+            echo 'Docker Hub CI credentials not configured; using the hosted runner public-image access.'
+            exit 0
+          fi
+          if [[ -z "$DOCKERHUB_USERNAME" || -z "$DOCKERHUB_TOKEN" ]]; then
+            echo 'Both Docker Hub CI credential secrets must be configured.' >&2
+            exit 1
+          fi
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io --username "$DOCKERHUB_USERNAME" --password-stdin
       - name: Build dedicated HTTP API image
         run: docker build -f backend/Dockerfile.api -t vanta-api-ci .
       - name: Verify encrypted media recovery in the actual API image

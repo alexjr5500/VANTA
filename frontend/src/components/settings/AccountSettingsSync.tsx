@@ -4,6 +4,7 @@ import {useAuth} from '@/context/AuthContext';
 import {useTheme} from '@/context/ThemeContext';
 import {useI18n} from '@/lib/i18n/context';
 import {locales} from '@/lib/i18n/config';
+import {normalizeAccent} from '@/lib/appearanceAccent';
 import {apiGet} from '@/lib/apiClient';
 
 // Non-blocking account preference hydration on sign-in, not only when a
@@ -17,7 +18,8 @@ export default function AccountSettingsSync(){
    let active=true;
    apiGet<{accent?:string;density?:string;language?:string}>('/api/settings/privacy',token,{skipCache:true}).then(data=>{
      if(!active||!data)return;
-     if(data.accent==='gold'||data.accent==='monochrome')setAccent(data.accent);
+     const savedAccent=normalizeAccent(data.accent);
+     if(savedAccent)setAccent(savedAccent);
      if(data.density==='compact'||data.density==='comfortable')setDensity(data.density);
      const locale=locales.find(value=>value.toLowerCase()===data.language?.toLowerCase());
      if(data.language==='system')void setLocale('system');

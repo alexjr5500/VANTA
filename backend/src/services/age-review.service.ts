@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { randomBytes, randomUUID, createCipheriv, createDecipheriv } from 'crypto';
+import { randomBytes, randomUUID, createCipheriv, createDecipheriv, createHash } from 'crypto';
 import multer from 'multer';
 import sharp from 'sharp';
 import { prisma } from '../prisma';
@@ -10,6 +10,8 @@ import { adultBirthDateCutoff, ageEligibility, parseBirthDate } from '../securit
 const MAX_BYTES = 5 * 1024 * 1024;
 const RETENTION_MS = 7 * 86400_000;
 const RETRY_MS = 86400_000;
+const METADATA_RETENTION_MS = 90 * 86400_000;
+const METADATA_PURGE_BATCH = 100;
 const clearHeldAccess = { heldAccessId: null, heldAccessBy: null, heldAccessSession: null, heldAccessPurpose: null, heldAccessExpiresAt: null, heldAccessApprovedBy: null } as const;
 const clearCopy = { copyRequestId: null, copySessionId: null, copyExpiresAt: null, copyApprovedBy: null } as const;
 const metadata = { id: true, status: true, createdAt: true, expiresAt: true, reviewedAt: true } as const;
@@ -26,8 +28,27 @@ export function evidenceKey(): Buffer | null {
   const key = process.env.VANTA_AGE_REVIEW_KEY;
   return key && /^[a-fA-F0-9]{64}$/.test(key) ? Buffer.from(key, 'hex') : null;
 }
+const PILOT_PREFIX = 'synthetic-pilot-';
+function pilotRequested(): boolean {
+  return process.env.VANTA_AGE_REVIEW_PILOT_USER_ID !== undefined;
+}
+function pilotId(): string | null {
+  const id = process.env.VANTA_AGE_REVIEW_PILOT_USER_ID;
+  const a = process.env.VANTA_AGE_REVIEW_PILOT_SELFIE_SHA256;
+  const b = process.env.VANTA_AGE_REVIEW_PILOT_ID_SHA256;
+  return id && /^[a-zA-Z0-9_-]{1,128}$/.test(id) &&
+    a && b && /^[a-f0-9]{64}$/.test(a) && /^[a-f0-9]{64}$/.test(b) && a !== b ? id : null;
+}
 export function ageReviewEnabled(): boolean {
-  return process.env.VANTA_AGE_REVIEW_ENABLED === 'true' && !!evidenceKey();
+  return !!evidenceKey() && (pilotRequested() ? !!pilotId() && process.env.VANTA_AGE_REVIEW_ENABLED === 'false' : process.env.VANTA_AGE_REVIEW_ENABLED === 'true');
+}
+function reviewAllowedFor(userId: string | undefined): boolean {
+  return ageReviewEnabled() && !!userId && (!pilotRequested() || pilotId() === userId);
+}
+function pilotEvidenceMatches(selfie: Buffer, document: Buffer): boolean {
+  if (!pilotRequested()) return true;
+  return createHash('sha256').update(selfie).digest('hex') === process.env.VANTA_AGE_REVIEW_PILOT_SELFIE_SHA256 &&
+    createHash('sha256').update(document).digest('hex') === process.env.VANTA_AGE_REVIEW_PILOT_ID_SHA256;
 }
 export function encryptAgeEvidence(bytes: Buffer, key: Buffer, context: string): Buffer {
   const iv = randomBytes(12);
@@ -59,7 +80,7 @@ export function verifiedAdultDob(claimed: Date, value: unknown): Date | null {
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BYTES, files: 2, fields: 2, parts: 5, fieldSize: 100 } }).fields([{ name: 'selfie', maxCount: 1 }, { name: 'identityDocument', maxCount: 1 }]);
 export function reviewUpload(req: Request, res: Response, next: NextFunction): void {
   res.setHeader('Cache-Control', 'no-store');
-  if (!ageReviewEnabled()) { res.status(503).json({ error: 'Secure age review is temporarily unavailable.' }); return; }
+  if (!reviewAllowedFor((req as AuthenticatedRequest).user?.userId)) { res.status(503).json({ error: 'Secure age review is temporarily unavailable.' }); return; }
   if (!req.is('multipart/form-data')) { res.status(415).json({ error: 'Submit two image files.' }); return; }
   upload(req, res, err => {
     if (err) { res.status(400).json({ error: 'Upload two JPEG, PNG or WebP images, each up to 5 MB.' }); return; }
@@ -73,7 +94,7 @@ export async function sweepAgeReviews(): Promise<void> {
   // application snapshot. Keep the cleanup active even when rollout is off.
   await prisma.$executeRaw`
     UPDATE "AgeEligibilityReview" AS r
-    SET "status" = 'EXPIRED', "selfie" = NULL,
+    SET "status" = 'EXPIRED', "closedAt" = LEAST(r."expiresAt", ${now}), "selfie" = NULL,
         "identityDocument" = NULL, "viewedBy" = NULL,
         "copyRequestId" = NULL, "copySessionId" = NULL, "copyExpiresAt" = NULL, "copyApprovedBy" = NULL
     FROM "User" AS u
@@ -81,6 +102,25 @@ export async function sweepAgeReviews(): Promise<void> {
       AND (r."expiresAt" <= ${now}
         OR u."dateOfBirth" < ${adultCutoffExclusive(now)}
         OR u."dateOfBirth" IS DISTINCT FROM r."originalDob")
+  `;
+  // Delete only closed, evidence-free, unheld rows. Bounded row locks serialize
+  // with other workers and hold/release. Do not modify account DOB or audit logs.
+  const cutoff = new Date(now.getTime() - METADATA_RETENTION_MS);
+  await prisma.$executeRaw`
+    WITH candidates AS (
+      SELECT r."id" FROM "AgeEligibilityReview" AS r
+      WHERE r."status" IN ('APPROVED', 'REJECTED', 'EXPIRED')
+        AND r."closedAt" <= ${cutoff}
+        AND r."holdReference" IS NULL
+        AND r."selfie" IS NULL AND r."identityDocument" IS NULL
+        AND r."heldSelfie" IS NULL AND r."heldIdentityDocument" IS NULL
+        AND r."copyRequestId" IS NULL AND r."heldAccessId" IS NULL
+      ORDER BY r."closedAt", r."id"
+      LIMIT ${METADATA_PURGE_BATCH}
+      FOR UPDATE SKIP LOCKED
+    )
+    DELETE FROM "AgeEligibilityReview" AS r
+    USING candidates AS c WHERE r."id" = c."id"
   `;
 }
 function safeStatus(row: { status: string; expiresAt: Date } | null) {
@@ -90,19 +130,20 @@ export async function ownAgeReview(req: AuthenticatedRequest, res: Response): Pr
   res.setHeader('Cache-Control', 'no-store');
   try {
     const row = await prisma.ageEligibilityReview.findUnique({ where: { userId: req.user!.userId }, select: metadata });
-    res.json({ enabled: ageReviewEnabled(), evidenceCopyEnabled: ageEvidenceCopyEnabled(), review: safeStatus(row) });
+    res.json({ enabled: reviewAllowedFor(req.user!.userId), syntheticPilot: pilotRequested() && reviewAllowedFor(req.user!.userId), evidenceCopyEnabled: ageEvidenceCopyEnabled(), review: safeStatus(row) });
   } catch { res.status(503).json({ error: 'Age review unavailable.' }); }
 }
 export async function submitAgeReview(req: AuthenticatedRequest, res: Response): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
   const key = evidenceKey();
-  if (!ageReviewEnabled() || !key) { res.status(503).json({ error: 'Secure age review unavailable.' }); return; }
+  if (!reviewAllowedFor(req.user!.userId) || !key) { res.status(503).json({ error: 'Secure age review unavailable.' }); return; }
   const userId = req.user!.userId;
   const dob = parseBirthDate(req.body?.dateOfBirth);
   const files = req.files as Record<string, Express.Multer.File[]> | undefined;
   if (!dob || ageEligibility(dob) !== 'adult' || req.body?.acknowledged !== 'true' || !files?.selfie?.[0] || !files?.identityDocument?.[0]) {
     res.status(400).json({ error: 'Provide your actual adult birth date, selfie, photo ID and acknowledgement.' }); return;
   }
+  if (!pilotEvidenceMatches(files.selfie[0].buffer, files.identityDocument[0].buffer)) { res.status(400).json({ error: 'Use only the exact synthetic pilot PNG files.' }); return; }
   let selfie: Buffer, document: Buffer;
   try {
     selfie = await normalizeAgeEvidence(files.selfie[0].buffer);
@@ -118,9 +159,11 @@ export async function submitAgeReview(req: AuthenticatedRequest, res: Response):
       const now = new Date();
       const existing = await tx.ageEligibilityReview.findUnique({ where: { userId }, select: { ...metadata, holdReference: true } });
       if (existing?.holdReference) return null;
+      if (pilotRequested() && existing && !existing.id.startsWith(PILOT_PREFIX)) return null;
       if (existing?.status === 'PENDING' && existing.expiresAt > now) return existing;
       if (existing?.status === 'APPROVED' || (existing?.reviewedAt && now.getTime() - existing.reviewedAt.getTime() < RETRY_MS)) return null;
-      const id = randomUUID();
+      // Server-generated persistent marker prevents future approval even after pilot removal.
+      const id = (pilotRequested() ? PILOT_PREFIX : '') + randomUUID();
       const data = { id, userId, claimedDob: dob, originalDob: user.dateOfBirth, status: 'PENDING', selfie: encryptAgeEvidence(selfie, key, id + ':selfie'), identityDocument: encryptAgeEvidence(document, key, id + ':id'), expiresAt: new Date(now.getTime() + RETENTION_MS), createdAt: now, viewedBy: null, reviewedBy: null, reviewedAt: null };
       if (existing) await tx.ageEligibilityReview.delete({ where: { id: existing.id } });
       const row = await tx.ageEligibilityReview.create({ data, select: metadata });
@@ -137,8 +180,8 @@ export async function adminAgeReviews(req: AuthenticatedRequest, res: Response):
     const holdMonitoringAllowed = ['CEO', 'SUPER_ADMIN'].includes(req.user?.role || '');
     if (!ageReviewEnabled()) { res.json({ enabled: false, evidenceCopyEnabled: ageEvidenceCopyEnabled(), heldAccessEnabled: holdMonitoringAllowed && heldEvidenceAccessEnabled(), holdMonitoringAllowed, reviews: [] }); return; }
     const now = new Date();
-    const rows = await prisma.ageEligibilityReview.findMany({ where: { ...pending(now), user: activeUnderage(now) }, orderBy: { createdAt: 'asc' }, take: 100, select: { ...metadata, claimedDob: true, user: { select: { id: true, username: true } } } });
-    res.json({ enabled: ageReviewEnabled(), evidenceCopyEnabled: ageEvidenceCopyEnabled(), holdMonitoringAllowed, reviews: rows });
+    const rows = await prisma.ageEligibilityReview.findMany({ where: { ...pending(now), ...(pilotRequested() ? { userId: pilotId()!, id: { startsWith: PILOT_PREFIX } } : {}), user: activeUnderage(now) }, orderBy: { createdAt: 'asc' }, take: 100, select: { ...metadata, claimedDob: true, user: { select: { id: true, username: true } } } });
+    res.json({ enabled: ageReviewEnabled(), evidenceCopyEnabled: ageEvidenceCopyEnabled(), holdMonitoringAllowed, reviews: rows.map(row => ({ ...row, syntheticPilot: row.id.startsWith(PILOT_PREFIX) })) });
   } catch { res.status(503).json({ error: 'Review queue unavailable.' }); }
 }
 export async function adminAgeEvidence(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -148,7 +191,7 @@ export async function adminAgeEvidence(req: AuthenticatedRequest, res: Response)
   try {
     const evidence = await prisma.$transaction(async tx => {
       const target = await tx.ageEligibilityReview.findUnique({ where: { id: req.params.id }, select: { userId: true } });
-      if (!target || target.userId === req.user!.userId) return null;
+      if (!target || !reviewAllowedFor(target.userId) || (pilotRequested() && !req.params.id.startsWith(PILOT_PREFIX)) || target.userId === req.user!.userId) return null;
       // Serialize with DOB correction and account erasure before releasing evidence.
       await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${target.userId} FOR UPDATE`;
       const now = new Date();
@@ -169,19 +212,20 @@ export async function decideAgeReview(req: AuthenticatedRequest, res: Response):
   res.setHeader('Cache-Control', 'no-store');
   if (!ageReviewEnabled()) { res.status(503).json({ error: 'Age review unavailable.' }); return; }
   const decision = req.body?.decision;
+  if ((pilotRequested() || req.params.id.startsWith(PILOT_PREFIX)) && decision !== 'REJECTED') { res.status(400).json({ error: 'Synthetic pilot cases can only be rejected.', code: 'AGE_REVIEW_SYNTHETIC_REJECT_ONLY' }); return; }
   const actor = req.user!.userId;
   if (!['APPROVED', 'REJECTED'].includes(decision) || req.body?.confirmed !== true) { res.status(400).json({ error: 'Confirm the evidence review.' }); return; }
   try {
     const result = await prisma.$transaction(async tx => {
       const target = await tx.ageEligibilityReview.findUnique({ where: { id: req.params.id }, select: { userId: true } });
-      if (!target) return false;
+      if (!target || !reviewAllowedFor(target.userId) || (pilotRequested() && !req.params.id.startsWith(PILOT_PREFIX))) return false;
       await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${target.userId} FOR UPDATE`;
       const row = await tx.ageEligibilityReview.findFirst({ where: { id: req.params.id, ...pending(new Date()), viewedBy: actor }, select: { id: true, userId: true, claimedDob: true, originalDob: true, user: { select: { status: true, dateOfBirth: true } } } });
       if (!row || row.userId === actor || row.user.status !== 'ACTIVE' || row.user.dateOfBirth?.getTime() !== row.originalDob.getTime() || ageEligibility(row.originalDob) !== 'underage') return false;
       const dob = decision === 'APPROVED' ? verifiedAdultDob(row.claimedDob, req.body?.verifiedDob) : null;
       if (decision === 'APPROVED' && !dob) return false;
       const now = new Date();
-      const updated = await tx.ageEligibilityReview.updateMany({ where: { id: row.id, ...pending(now), viewedBy: actor, selfie: { not: null }, identityDocument: { not: null } }, data: { status: decision, reviewedBy: actor, reviewedAt: now, selfie: null, identityDocument: null, viewedBy: null, ...clearCopy } });
+      const updated = await tx.ageEligibilityReview.updateMany({ where: { id: row.id, ...pending(now), viewedBy: actor, selfie: { not: null }, identityDocument: { not: null } }, data: { status: decision, reviewedBy: actor, reviewedAt: now, closedAt: now, selfie: null, identityDocument: null, viewedBy: null, ...clearCopy } });
       if (updated.count !== 1) return false;
       if (dob) {
         const birthday = dob.toISOString().slice(5, 10);
@@ -264,7 +308,7 @@ export async function releaseAgeEvidenceHold(req: AuthenticatedRequest, res: Res
  * No URL, bearer grant, saved plaintext, or held evidence is returned.
  */
 export function ageEvidenceCopyEnabled(): boolean {
-  return process.env.VANTA_AGE_EVIDENCE_COPY_ENABLED === 'true' && !!evidenceKey();
+  return !pilotRequested() && process.env.VANTA_AGE_EVIDENCE_COPY_ENABLED === 'true' && !!evidenceKey();
 }
 const copyWindowMs = 10 * 60_000;
 function privateCopyResponse(res: Response): void {
@@ -413,7 +457,7 @@ export async function adminAgeEvidenceHolds(_req: AuthenticatedRequest, res: Res
  * approve an appeal, or authorize onward disclosure.
  */
 export function heldEvidenceAccessEnabled(): boolean {
-  return process.env.VANTA_AGE_HELD_ACCESS_ENABLED === 'true' && !!evidenceKey();
+  return !pilotRequested() && process.env.VANTA_AGE_HELD_ACCESS_ENABLED === 'true' && !!evidenceKey();
 }
 export async function adminHeldEvidenceAccess(req: AuthenticatedRequest, res: Response): Promise<void> {
   privateCopyResponse(res);

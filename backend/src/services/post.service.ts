@@ -5,9 +5,14 @@ import { contentViewService } from "./content-view.service";
 import { BADGE_USER_SELECT, enrichItemAuthors } from "./public-verification";
 
 export class PostService {
-  async savePost(userId: string, postId: string) {
+  async savePost(userId: string, postId: string, ensure = false) {
     const post = await prisma.post.findUnique({ where: { id: postId, moderationRemovedAt: null }, select: { id: true } });
     if (!post) throw new Error("Post not found");
+    if (ensure) {
+      const added = await prisma.postSave.createMany({ data: [{ userId, postId }], skipDuplicates: true });
+      if (added.count) emitSocialEventToUser(userId, "social:bookmark-updated", { postId, saved: true });
+      return { saved: true };
+    }
     const existing = await prisma.postSave.findUnique({
       where: { userId_postId: { userId, postId } },
     });
@@ -61,9 +66,22 @@ export class PostService {
     });
 
     const nextCursor = saves.length > limit ? saves.pop()?.id : undefined;
+    const rows = saves.length ? await prisma.uploadedFile.findMany({
+      where: { recordType: 'Post', recordId: { in: saves.map(save => save.post.id) }, deletedAt: null },
+      select: { id: true, recordId: true, url: true, fileType: true, mimeType: true, thumbnailUrl: true },
+      orderBy: { createdAt: 'asc' },
+    }) : [];
+    const byPost = new Map<string, typeof rows>();
+    for (const row of rows) {
+      if (!row.recordId) continue;
+      const list = byPost.get(row.recordId) ?? [];
+      list.push(row);
+      byPost.set(row.recordId, list);
+    }
     return {
       items: saves.map((s) => enrichItemAuthors({
         ...s.post,
+        attachments: orderedPostAttachments(byPost.get(s.post.id) ?? [], s.post.attachmentMetadata),
         savedAt: s.createdAt,
         likesCount: (s.post as any)._count.likes,
         commentsCount: (s.post as any)._count.comments,
@@ -87,9 +105,15 @@ export class PostService {
   }
 
   // Toggle a repost of a normal post. Reposts show on the reposter's profile Reposts tab.
-  async repostPost(postId: string, userId: string) {
+  async repostPost(postId: string, userId: string, ensure = false) {
     const post = await prisma.post.findUnique({ where: { id: postId, moderationRemovedAt: null }, select: { id: true } });
     if (!post) throw new Error("Post not found");
+    if (ensure) {
+      const added = await prisma.postRepost.createMany({ data: [{ userId, postId }], skipDuplicates: true });
+      const reposts = await prisma.postRepost.count({ where: { postId } });
+      if (added.count) emitSocialEvent("social:post-updated", { postId, reposts });
+      return { reposted: true, reposts };
+    }
     const existing = await prisma.postRepost.findUnique({ where: { userId_postId: { userId, postId } } });
     if (existing) await prisma.postRepost.delete({ where: { id: existing.id } });
     else await prisma.postRepost.create({ data: { userId, postId } });
@@ -112,6 +136,7 @@ export class PostService {
             ...BADGE_USER_SELECT,
           },
         },
+        reposts: userId ? { where: { userId }, select: { id: true } } : false,
         likes: userId ? { where: { userId }, select: { id: true } } : false,
         saves: userId ? { where: { userId }, select: { id: true } } : false,
         _count: { select: { likes: true, comments: true, saves: true } },
@@ -124,7 +149,7 @@ export class PostService {
     // original selection order, while retaining mediaUrl for legacy clients.
     const files = await prisma.uploadedFile.findMany({
       where: { recordType: "Post", recordId: post.id, deletedAt: null },
-      select: { id: true, url: true, mimeType: true, fileType: true, createdAt: true },
+      select: { id: true, url: true, thumbnailUrl: true, mimeType: true, fileType: true, createdAt: true },
       orderBy: { createdAt: "asc" },
     });
     const attachments = orderedPostAttachments(files, post.attachmentMetadata);
@@ -137,6 +162,8 @@ export class PostService {
       ...metadata,
       mediaUrl,
       attachments: attachments.length > 0 ? attachments : mediaUrl ? [{ url: mediaUrl }] : [],
+      isReposted: Boolean(post.reposts?.length),
+      reposts: undefined,
       isLiked: userId ? (post as any).likes?.length > 0 : false,
       isSaved: userId ? (post as any).saves?.length > 0 : false,
       likes: undefined,

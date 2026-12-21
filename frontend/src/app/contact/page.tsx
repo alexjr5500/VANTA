@@ -20,7 +20,7 @@ export default function ContactPage() {
             <ArrowLeft size={14} /> Back to Home
           </Link>
           <div className="flex items-center gap-3 mb-4">
-            <div className="w-9 h-9 rounded-lg bg-[#d6a83f] flex items-center justify-center">
+            <div className="w-9 h-9 rounded-lg bg-theme-accent-classic flex items-center justify-center">
               <Sparkles size={18} className="text-[#17130a]" />
             </div>
             <span className="text-lg font-semibold tracking-[0.18em]">VANTA</span>
@@ -49,8 +49,8 @@ export default function ContactPage() {
                   </div>
                 </div>
                 <div className="flex items-start gap-4">
-                  <div className="w-9 h-9 rounded-lg bg-[#d6a83f]/10 border border-[#d6a83f]/20 flex items-center justify-center shrink-0">
-                    <Mail size={16} className="text-[#d6a83f]" />
+                  <div className="w-9 h-9 rounded-lg bg-theme-accent-classic/10 border border-theme-accent-classic/20 flex items-center justify-center shrink-0">
+                    <Mail size={16} className="text-theme-accent-classic" />
                   </div>
                   <div>
                     <h3 className="text-sm font-semibold text-white mb-1">General Inquiries</h3>
@@ -96,7 +96,7 @@ export default function ContactPage() {
               <div className="flex flex-col sm:flex-row gap-3">
                 <a
                   href={`mailto:${VANTA_SUPPORT_EMAIL}?subject=VANTA%20Support`}
-                  className="group relative w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-[#d6a83f] text-[#17130a] font-semibold text-sm px-5 h-10 transition-colors hover:bg-[#e0bb4f]"
+                  className="group relative w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-theme-accent-classic text-[#17130a] font-semibold text-sm px-5 h-10 transition-colors hover:bg-theme-accent-soft"
                 >
                   Email Support <Send size={14} className="transition-transform group-hover:translate-x-0.5" />
                 </a>

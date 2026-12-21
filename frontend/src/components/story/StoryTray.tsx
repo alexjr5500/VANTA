@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import StoryCard from '@/components/story/StoryCard';
+import StoryCircle from '@/components/ui/StoryCircle';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import StatusUploadProgress from '@/components/story/StatusUploadProgress';
 import {
   fetchStoryGroups,
@@ -59,6 +61,8 @@ export default function StoryTray({
   onStoriesChangeRef.current = onStoriesChange;
   const [loading, setLoading] = useState(true);
   const [statusCollapsed, setStatusCollapsed] = useState(false);
+  const [groupExpanded, setGroupExpanded] = useState(false);
+  const [groupHovered, setGroupHovered] = useState(false);
   const mountedRef = useRef(true);
 
   const load = useCallback(async () => {
@@ -85,7 +89,16 @@ export default function StoryTray({
   useEffect(() => {
     const scroller = scrollRef?.current;
     if (!scroller) return;
-    const onScroll = () => setStatusCollapsed(scroller.scrollTop > 84);
+    const onScroll = () => {
+      const top = scroller.scrollTop;
+      // Hysteresis avoids flicker when the sticky tray changes height.
+      if (top > 110) setStatusCollapsed(true);
+      else if (top < 40) {
+        setStatusCollapsed(false);
+        setGroupExpanded(false);
+        setGroupHovered(false);
+      }
+    };
     onScroll();
     scroller.addEventListener('scroll', onScroll, { passive: true });
     return () => scroller.removeEventListener('scroll', onScroll);
@@ -124,6 +137,9 @@ export default function StoryTray({
   );
 
 
+  const stacked = compact && statusCollapsed && otherGroups.length > 0;
+  const showGroup = !stacked || groupExpanded || groupHovered;
+
   return (
     <section
       aria-label="Stories and Status"
@@ -131,7 +147,7 @@ export default function StoryTray({
         // Keep the Home top strip fully opaque. On installed web apps, extend
         // that same slate surface through the iOS safe-area/status-bar inset.
         // Native Android already reserves the status bar in the WebView host.
-        'vanta-story-tray sticky top-0 z-30 bg-[var(--header-surface)] transition-[padding] duration-300',
+        'vanta-story-tray sticky top-0 z-30 bg-[var(--header-surface)] motion-safe:transition-[padding] duration-300',
         compact
           ? (statusCollapsed ? 'pt-[env(safe-area-inset-top)] pb-0.5 [html.vanta-native-android_&]:pt-0.5' : 'pt-[max(4px,env(safe-area-inset-top))] pb-1 [html.vanta-native-android_&]:pt-1')
           : 'px-0 py-2',
@@ -139,7 +155,7 @@ export default function StoryTray({
       )}
     >
 
-      <div className={cn('flex gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide', compact ? (statusCollapsed ? 'px-1 gap-1' : 'px-1 gap-1.5') : 'px-2')}>
+      <div data-vanta-story-scroll="" className={cn('flex gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide', compact ? (statusCollapsed ? 'px-1 gap-1' : 'px-1 gap-1.5') : 'px-2')}>
           {/* Own Status card — always present */}
           {<StoryCard
             user={{
@@ -166,13 +182,33 @@ export default function StoryTray({
 
           {loading && !groups.length ? (
             SKELETON.map(index => (
-              <div key={index} className={cn("flex shrink-0 flex-col items-center transition-all duration-300", statusCollapsed ? "w-14 gap-0.5" : "w-[74px] gap-1.5")}>
-                <span className={cn('block animate-pulse rounded-full bg-white/[0.05]', statusCollapsed ? 'h-11 w-11' : compact ? 'h-[55px] w-[55px]' : 'h-[66px] w-[66px]')} />
-                <span className="h-2.5 w-12 animate-pulse rounded bg-white/[0.04]" />
+              <div key={index} className={cn("flex shrink-0 flex-col items-center motion-safe:transition-all duration-300", statusCollapsed ? "w-14 gap-0.5" : "w-[74px] gap-1.5")}>
+                <span className={cn('block vanta-skeleton rounded-full', statusCollapsed ? 'h-11 w-11' : compact ? 'h-[55px] w-[55px]' : 'h-[66px] w-[66px]')} />
+                <span className="h-2.5 w-12 vanta-skeleton rounded" />
               </div>
             ))
           ) : (
-            otherGroups.map(group => {
+            <div className="flex min-w-0 flex-1 items-center gap-1"
+              onMouseEnter={() => { if (stacked && window.matchMedia('(hover: hover) and (pointer: fine)').matches) setGroupHovered(true); }}
+              onMouseLeave={() => setGroupHovered(false)}
+              onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setGroupHovered(false); }}>
+              {stacked && (
+                <button type="button" aria-label={groupExpanded ? 'Collapse status group' : groupHovered ? 'Keep status group expanded' : 'Expand status group'}
+                  aria-expanded={showGroup} onClick={() => { setGroupExpanded(value => !value); setGroupHovered(false); }}
+                  className="group flex min-h-11 shrink-0 items-center gap-2 rounded-full px-1 text-xs text-[var(--text-secondary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]">
+                  {!showGroup && <span aria-hidden="true" className="flex -space-x-3 motion-safe:transition-all">
+                    {otherGroups.slice(0, 3).map(group => (
+                      <span key={group.user.id} className="rounded-full ring-2 ring-[var(--header-surface)]">
+                        <StoryCircle userId={group.user.id} src={group.user.avatar} alt="" active={group.hasUnviewed} size="xs" />
+                      </span>
+                    ))}
+                  </span>}
+                  {!showGroup && <span>{otherGroups.length > 3 ? '+' + (otherGroups.length - 3) : 'Status'}</span>}
+                  {showGroup ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
+                </button>
+              )}
+              {showGroup && <div data-vanta-story-scroll="" className={cn('flex min-w-0 flex-1 gap-1.5 overflow-x-auto scrollbar-hide', stacked && 'vanta-content-reveal')} onFocusCapture={() => { if (stacked) setGroupExpanded(true); }}>
+              {otherGroups.map(group => {
               const opener = group.hasUnviewed
                 ? (group.stories.find(item => !item.viewed) || group.stories[0])
                 : group.stories[0];
@@ -187,7 +223,8 @@ export default function StoryTray({
                   collapsed={statusCollapsed}
                 />
               );
-            })
+            })}</div>}
+            </div>
           )}
 
         </div>

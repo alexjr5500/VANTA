@@ -271,12 +271,12 @@ if (safeDuration <= 0) {
 
         {/* Selected range */}
         <div
-          className={cn("pointer-events-none absolute inset-y-0", statusStyle ? "border-2 border-white" : "border-x border-[#dfbd55]/70 bg-[#c9a227]/20")}
+          className={cn("pointer-events-none absolute inset-y-0", statusStyle ? "border-2 border-white" : "border-x border-theme-accent-bright/70 bg-theme-accent-base/20")}
           style={{ left: `${startPct}%`, width: `${Math.max(0, endPct - startPct)}%` }}
         />
 
         {/* Duration chip */}
-        {!statusStyle && <span className="pointer-events-none absolute left-1/2 top-1 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/60 px-2 py-0.5 text-[9px] font-bold tabular-nums tracking-wider text-[#dfbd55] backdrop-blur">
+        {!statusStyle && <span className="pointer-events-none absolute left-1/2 top-1 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/60 px-2 py-0.5 text-[9px] font-bold tabular-nums tracking-wider text-theme-accent-bright backdrop-blur">
           {formatVideoTime(end - start)}
         </span>}
 
@@ -309,8 +309,8 @@ if (safeDuration <= 0) {
           )}
           style={{ left: `${startPct}%` }}
         >
-          <span className={cn("pointer-events-none h-full w-[5px] rounded-full", statusStyle ? "bg-white" : "bg-[#dfbd55] shadow-[0_0_10px_rgba(214,168,63,0.55)]")} />
-          <span className={cn("pointer-events-none absolute h-3 w-3 rounded-full", statusStyle ? "top-1/2 -translate-y-1/2 bg-white" : "top-[-3px] border-2 border-[#dfbd55] bg-[#0d0d0f] shadow-[0_0_8px_rgba(214,168,63,0.6)]")} />
+          <span className={cn("pointer-events-none h-full w-[5px] rounded-full", statusStyle ? "bg-white" : "bg-theme-accent-bright shadow-[0_0_10px_rgb(var(--theme-accent-classic-rgb)/0.55)]")} />
+          <span className={cn("pointer-events-none absolute h-3 w-3 rounded-full", statusStyle ? "top-1/2 -translate-y-1/2 bg-white" : "top-[-3px] border-2 border-theme-accent-bright bg-[#0d0d0f] shadow-[0_0_8px_rgb(var(--theme-accent-classic-rgb)/0.6)]")} />
         </button>
 
         {/* End handle */}
@@ -334,12 +334,12 @@ if (safeDuration <= 0) {
           )}
           style={{ left: `${endPct}%` }}
         >
-          <span className={cn("pointer-events-none h-full w-[5px] rounded-full", statusStyle ? "bg-white" : "bg-[#dfbd55] shadow-[0_0_10px_rgba(214,168,63,0.55)]")} />
-          <span className={cn("pointer-events-none absolute h-3 w-3 rounded-full", statusStyle ? "top-1/2 -translate-y-1/2 bg-white" : "bottom-[-3px] border-2 border-[#dfbd55] bg-[#0d0d0f] shadow-[0_0_8px_rgba(214,168,63,0.6)]")} />
+          <span className={cn("pointer-events-none h-full w-[5px] rounded-full", statusStyle ? "bg-white" : "bg-theme-accent-bright shadow-[0_0_10px_rgb(var(--theme-accent-classic-rgb)/0.55)]")} />
+          <span className={cn("pointer-events-none absolute h-3 w-3 rounded-full", statusStyle ? "top-1/2 -translate-y-1/2 bg-white" : "bottom-[-3px] border-2 border-theme-accent-bright bg-[#0d0d0f] shadow-[0_0_8px_rgb(var(--theme-accent-classic-rgb)/0.6)]")} />
         </button>
       </div>
 {/* Precision controls */}
-      {statusStyle ? null : compact ? <div className="mt-1 flex items-center justify-between text-[10px] tabular-nums text-white/60"><span>{formatVideoTime(start)} – {formatVideoTime(end)}</span><span className="text-[#dfbd55]">{formatVideoTime(end - start)} selected</span></div> : <div className="mt-2 flex items-start justify-between gap-2">
+      {statusStyle ? null : compact ? <div className="mt-1 flex items-center justify-between text-[10px] tabular-nums text-white/60"><span>{formatVideoTime(start)} – {formatVideoTime(end)}</span><span className="text-theme-accent-bright">{formatVideoTime(end - start)} selected</span></div> : <div className="mt-2 flex items-start justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <NudgeButton
             direction="minus"

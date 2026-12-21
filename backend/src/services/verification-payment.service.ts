@@ -7,6 +7,7 @@ import { shopCryptoNetworks, shopLiveCryptoEnabled } from '../config/shop-crypto
 import { shopCardEnabled } from '../config/shop-card.config';
 import { shopSandboxEnabled } from '../config/shop-sandbox.config';
 import { prisma } from '../prisma';
+import { listAvailableBadgePlans, requirePurchasableBadgePlan, toBadgePurchasePlan } from './badge-plan-catalog.service';
 import { resolveShopGiftRecipient } from './shop-gift.service';
 import { auditLog } from '../security/auditLog';
 import { verifyPaymentWebhookSignature, paymentWebhookFieldsMatch } from '../security/payment-webhook-signature';
@@ -28,8 +29,6 @@ import {
 } from './blockchain-verifier.service';
 import {
   getBadgePaymentDepositAddress,
-  VERIFIED_BADGE_PLANS,
-  BADGE_PLAN_BY_ID,
   VERIFICATION_PURCHASE_TTL_SECONDS,
   VERIFICATION_PURCHASE_STATUS,
   VERIFICATION_PURCHASE_ACTIVABLE_STATUSES,
@@ -122,8 +121,7 @@ export class VerificationPaymentService {
 
   /**
    * Create a PENDING purchase for a Verified Badge plan.
-   * Pricing/duration come from the server-side SubscriptionPlan row (checked
-   * against the canonical catalog); the client only sends planId + network.
+   * Pricing/duration come from the approved server-side SubscriptionPlan row; the client only sends planId + network.
    */
   async initializeVerificationPurchase(
     userId: string,
@@ -143,34 +141,6 @@ export class VerificationPaymentService {
     }
 
     const recipientUserId = await resolveShopGiftRecipient(userId, recipientId, dedicatedInvoice);
-    const catalogPlan = BADGE_PLAN_BY_ID.get(planId);
-    if (!catalogPlan) throw new Error('Invalid verification plan');
-
-    const dbPlan = await prisma.subscriptionPlan.findUnique({ where: { id: catalogPlan.id } });
-    if (!dbPlan || !dbPlan.isActive) {
-      throw new VerificationPaymentUnavailableError(
-        'This verification plan is temporarily unavailable. Please try again later.'
-      );
-    }
-    if (Math.abs(dbPlan.price - catalogPlan.priceUSD) > 0.001 || dbPlan.badgeType !== catalogPlan.badgeType) {
-      await auditLog.log({
-        userId,
-        action: 'VERIFICATION_PLAN_MISCONFIGURED',
-        ipAddress,
-        severity: 'CRITICAL',
-        metadata: {
-          planId: catalogPlan.id,
-          dbPrice: dbPlan.price,
-          catalogPrice: catalogPlan.priceUSD,
-          dbBadgeType: dbPlan.badgeType,
-          catalogBadgeType: catalogPlan.badgeType,
-        },
-      });
-      throw new VerificationPaymentUnavailableError(
-        'This verification plan is temporarily unavailable. Please try again later.'
-      );
-    }
-
     const mode = getCoinPaymentMode();
     const config = validateCoinPaymentConfig();
 
@@ -193,23 +163,31 @@ export class VerificationPaymentService {
       address = getBadgePaymentDepositAddress();
     }
 
-    const amount = catalogPlan.priceUSD;
     const createdAt = new Date();
     const expiresAt = new Date(createdAt.getTime() + VERIFICATION_PURCHASE_TTL_SECONDS * 1000);
-
-    const order = await prisma.verificationPurchase.create({
-      data: {
-        userId,
-        ...(recipientUserId ? { recipientUserId } : {}),
-        planId: catalogPlan.id,
-        amount,
-        currency: 'USD',
-        network,
-        status: VERIFICATION_PURCHASE_STATUS.PENDING,
-        paymentMode: mode,
-        expiresAt,
-      },
+    const { catalogPlan, order } = await prisma.$transaction(async tx => {
+      const catalogPlan = await requirePurchasableBadgePlan(tx, planId).catch(error => {
+        if (error instanceof Error && error.message.includes('temporarily unavailable')) {
+          throw new VerificationPaymentUnavailableError(error.message);
+        }
+        throw error;
+      });
+      const order = await tx.verificationPurchase.create({
+        data: {
+          userId,
+          ...(recipientUserId ? { recipientUserId } : {}),
+          planId: catalogPlan.id,
+          amount: catalogPlan.priceUSD,
+          currency: 'USD',
+          network,
+          status: VERIFICATION_PURCHASE_STATUS.PENDING,
+          paymentMode: mode,
+          expiresAt,
+        },
+      });
+      return { catalogPlan, order };
     });
+    const amount = catalogPlan.priceUSD;
 
     const payload: Record<string, unknown> = {
       address,
@@ -316,10 +294,11 @@ export class VerificationPaymentService {
       if (!shopCardEnabled() || options.mode !== 'test' || !paid || paid.amountCents !== Math.round(existingAttempt.amount * 100)) throw new Error('Card payment has not been verified.');
     }
     const plan = await prisma.subscriptionPlan.findUnique({ where: { id: existingAttempt.planId } });
-    if (!plan || !plan.isActive) {
-      throw new Error('The purchased verification plan is no longer available.');
+    // Disabled/archived plans must still fulfill already-issued valid orders.
+    if (!plan || (plan.badgeType !== 'BLUE' && plan.badgeType !== 'GOLD') || !Number.isInteger(plan.durationMonths) || plan.durationMonths < 1) {
+      throw new Error('The purchased verification plan has invalid terms.');
     }
-    const badgeType: 'BLUE' | 'GOLD' = plan.badgeType === 'BLUE' ? 'BLUE' : 'GOLD';
+    const badgeType: 'BLUE' | 'GOLD' = plan.badgeType;
 
     const mode = options.mode || existingAttempt.paymentMode || COIN_PAYMENT_MODE.LIVE;
     const recipientId = existingAttempt.recipientUserId || userId;
@@ -850,7 +829,8 @@ export class VerificationPaymentService {
 
   /** Catalog plans (server-authoritative display data for the purchase UI). */
   async getBadgePlans(): Promise<VerifiedBadgePlan[]> {
-    return VERIFIED_BADGE_PLANS.map((p) => ({ ...p }));
+    const rows = await listAvailableBadgePlans();
+    return rows.map(toBadgePurchasePlan).filter((plan): plan is VerifiedBadgePlan => plan !== null);
   }
 // ============================================================
   // ADMIN

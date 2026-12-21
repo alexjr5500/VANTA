@@ -91,7 +91,7 @@ function StudioNav({
     <>
       {sections.map((section) => (
         <section key={section.label} className="mb-4">
-          <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-console-text-3">
+          <p className="mb-1.5 px-3 text-xs font-medium text-console-text-2">
             {section.label}
           </p>
           {section.items.map((item) => {

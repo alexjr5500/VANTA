@@ -4,7 +4,7 @@ import {Mic,MicOff,PhoneOff,Volume2} from 'lucide-react';
 import {io,type Socket} from 'socket.io-client';
 import {SOCKET_BASE_URL} from '@/lib/api';
 import {mapMediaError} from '@/lib/mediaPermissions';
-const button='vc-focus inline-flex min-h-11 items-center gap-2 rounded-lg border border-console-border px-3 text-sm disabled:opacity-40';
+const button='vc-button vc-focus inline-flex min-h-11 max-w-full flex-wrap items-center gap-2 text-sm disabled:opacity-40';
 type Session={socket:Socket;stream:MediaStream;context:AudioContext;node:AudioWorkletNode;timer?:ReturnType<typeof setTimeout>;ready:boolean};
 type Playing={audio:HTMLAudioElement;url:string;item:string;ms:number;timer:ReturnType<typeof setInterval>};
 export default function VAiLiveWorkspace({token}:{token:string}){
@@ -65,7 +65,7 @@ export default function VAiLiveWorkspace({token}:{token:string}){
    <div className="flex h-16 justify-center items-center gap-1" aria-hidden="true">{[12,28,42,56,32,48,20,30,12].map((h,i)=><span key={i} style={{height:h,animationDelay:(i*70)+'ms'}} className={'w-1.5 rounded-full bg-console-gold '+(state==='listening'||state==='speaking'?'motion-safe:animate-pulse':'opacity-30')}/>)}</div>
    <p role="status" className="text-center text-sm">{state==='idle'?'Ready':muted?'Microphone muted':state==='connecting'?'Connecting…':state==='thinking'?'Checking and preparing reply…':state==='speaking'?'V-Ai speaking':'Listening — speak naturally'}</p>
    <div className="flex flex-wrap gap-2"><button className={button+' text-console-gold'} disabled={!confirmed||busy} onClick={()=>void start()}><Mic size={16}/> Start live voice</button><button className={button} disabled={!busy||state==='connecting'} onClick={()=>{const s=session.current;if(s){s.stream.getAudioTracks().forEach(t=>{t.enabled=muted;});setMuted(!muted);}}}><MicOff size={16}/>{muted?'Unmute':'Mute'}</button><button className={button} disabled={!busy} onClick={()=>stop('Voice ended.')}><PhoneOff size={16}/> End</button><button className={button} disabled={!playing.current} onClick={()=>{const p=playing.current;if(p)void p.audio.play().then(()=>setState('speaking')).catch(()=>setNotice('Playback unavailable.'));}}><Volume2 size={16}/> Play voice reply</button></div>
-   <div className="max-h-48 space-y-2 overflow-auto break-words text-sm">{turns.map((v,i)=><p key={i}><strong>{v.role==='user'?'You':'V-Ai'}:</strong> {v.text}</p>)}</div>{notice&&<p role="status" className="text-sm">{notice}</p>}
+   <div className="max-h-48 space-y-2 overflow-auto overscroll-contain break-words text-sm">{turns.map((v,i)=><p key={i}><strong>{v.role==='user'?'You':'V-Ai'}:</strong> {v.text}</p>)}</div>{notice&&<p role="status" className="text-sm">{notice}</p>}
   </div>}
  </section>;
 }

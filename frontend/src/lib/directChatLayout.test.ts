@@ -11,7 +11,7 @@ describe('Direct messaging in-flow layout contract', () => {
     expect(chat).toContain('vanta-direct-screen h-[var(--chat-viewport-height,100dvh)] bottom-auto');
     expect(chat).toMatch(/ref=\{messagesViewportRef\}[^\n]+min-h-0 flex-1[^\n]+overflow-y-auto/);
     expect(chat).toContain("activeConv.type === 'direct' ? 'vanta-direct-composer relative' : 'sticky bottom-0'");
-    expect(chat).toContain("selectedMessageIds.size > 0 ? (activeConv.type === 'direct' ? null : (");
+    expect(chat).toContain("selectedMessageIds.size > 0 ? (activeConv.type === 'direct' || activeConv.type === 'channel' ? null : (");
   });
 
   it('reserves search chrome and bounds results inside the visible conversation', () => {
@@ -111,13 +111,13 @@ describe('Direct messaging in-flow layout contract', () => {
     expect(chat).toContain('aria-label="More selection actions"');
     expect(chat).toContain('vanta-direct-selected');
     expect(chat).toContain('Select all shown');
-    expect(chat).toContain('if (messages.some(message => message.id === id && message.pending)) return;');
+    expect(chat).toContain('if (messages.some(message => message.id === id && (message.pending || message.deletedAt))) return;');
     expect(css).toContain('.vanta-direct-chat .vanta-direct-selected');
   });
   it('keeps the direct reaction picker outside the scroller and away from the selection footer', () => {
     expect(chat).toContain('<ChatReactionPicker key=');
     expect(chat).toContain('data-chat-reaction-anchor=""');
-    expect(chat).toContain("selectedMessageIds.size > 0 ? (activeConv.type === 'direct' ? null : (");
+    expect(chat).toContain("selectedMessageIds.size > 0 ? (activeConv.type === 'direct' || activeConv.type === 'channel' ? null : (");
     expect(chat).toContain("selectedReactionMessage && visibleReactions.length > 0 && <div");
     expect(css).toContain('.vanta-direct-chat .vanta-chat-reaction-picker');
   });

@@ -555,9 +555,9 @@ export const approveSubscription = async (req: AuthenticatedRequest, res: Respon
       return;
     }
 
-    // Approve against a real active plan so the membership FK is always valid.
+    // Do not select an unpublished or archived plan for a new manual membership.
     const plan = await prisma.subscriptionPlan.findFirst({
-      where: { isActive: true },
+      where: { isActive: true, catalogManaged: true, archivedAt: null },
       orderBy: { price: 'asc' },
     });
     if (!plan) {

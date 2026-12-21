@@ -66,7 +66,7 @@ export default function CommunityGuidelinesPage() {
             return (
               <article key={item.title} className="grid w-full gap-3 py-5 sm:grid-cols-[minmax(180px,0.34fr)_minmax(0,1fr)] sm:gap-8">
                 <div className="flex items-start gap-3">
-                  <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/[0.04] text-[#d6b45a]">
+                  <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/[0.04] text-theme-accent-warm">
                     <Icon size={17} strokeWidth={1.8} />
                   </span>
                   <h2 className="pt-1.5 text-sm font-semibold leading-6 text-white">{index + 1}. {item.title}</h2>
@@ -85,7 +85,7 @@ export default function CommunityGuidelinesPage() {
               <p className="mt-2 text-sm leading-7 text-white/60">
                 Content or behavior that violates these standards may be removed, limited, or reported for review. Serious or repeated violations can lead to account restrictions or suspension, consistent with VANTA’s Terms of Service and applicable law.
               </p>
-              <button type="button" onClick={() => setShowReporting((value) => !value)} aria-expanded={showReporting} className="mt-4 inline-flex min-h-10 items-center gap-2 text-sm font-medium text-[#d6b45a] transition hover:text-white">
+              <button type="button" onClick={() => setShowReporting((value) => !value)} aria-expanded={showReporting} className="mt-4 inline-flex min-h-10 items-center gap-2 text-sm font-medium text-theme-accent-warm transition hover:text-white">
                 <CheckCircle2 size={16} />
                 {showReporting ? 'Hide reporting guidance' : 'How to report a concern'}
               </button>

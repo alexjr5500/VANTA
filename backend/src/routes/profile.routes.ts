@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { getPeopleSuggestions } from '../services/people-suggestions.service';
+import type { AuthRequest } from '../middleware/auth.middleware';
 import {
   getProfile,
   updateProfile,
@@ -9,6 +11,7 @@ import {
   getProfileReplies,
   getProfileLikes,
   getPublicProfile,
+  getPublicProfileShare,
   getPublicProfilePosts,
   getPublicProfileMedia,
   getProfileFollowersByUsername,
@@ -37,12 +40,13 @@ import {
   uploadAvatar,
   uploadBanner,
 } from '../controllers/upload.controller';
-import { uploadAvatarMulter, uploadBannerMulter, upload } from '../services';
+import { uploadPersonalAvatar, uploadPersonalBanner, upload } from '../services';
 
 const router = Router();
 
 // Public routes (no auth required)
 router.get('/public/:username', optionallyAuthenticateJWT, getPublicProfile);
+router.get('/public/:username/share', optionallyAuthenticateJWT, getPublicProfileShare);
 router.get('/public/:username/posts', optionallyAuthenticateJWT, getPublicProfilePosts);
 router.get('/public/:username/media', optionallyAuthenticateJWT, getPublicProfileMedia);
 router.get('/public/:username/reels', optionallyAuthenticateJWT, getPublicProfileReels);
@@ -59,8 +63,8 @@ router.get('/me/media', getProfileMedia);
 router.get('/me/replies', getProfileReplies);
 router.get('/me/likes', getProfileLikes);
 router.put('/me', updateProfile);
-router.post('/me/avatar', uploadAvatarMulter.single('avatar'), uploadAvatar);
-router.post('/me/banner', uploadBannerMulter.single('banner'), uploadBanner);
+router.post('/me/avatar', uploadPersonalAvatar.single('avatar'), uploadAvatar);
+router.post('/me/banner', uploadPersonalBanner.single('banner'), uploadBanner);
 router.post('/me/media', upload.single('media'), uploadProfileMedia);
 
 // Creator Hub endpoints
@@ -82,6 +86,22 @@ router.get('/:username/followers', getProfileFollowersByUsername);
 router.get('/:username/following', getProfileFollowingByUsername);
 router.post('/:username/follow', followUser);
 router.delete('/:username/follow', unfollowUser);
+
+// Follow-graph suggestions are viewer-specific and must never be shared-cached.
+router.get('/suggestions', async (req: AuthRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const viewerId = req.user?.userId;
+  if (!viewerId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+  const from = req.query.from;
+  if (from !== undefined && (typeof from !== 'string' || !from.trim() || from.length > 100)) {
+    res.status(400).json({ error: 'Invalid profile username' }); return;
+  }
+  try {
+    res.json({ items: await getPeopleSuggestions(viewerId, from as string | undefined) });
+  } catch {
+    res.status(503).json({ error: 'People suggestions temporarily unavailable' });
+  }
+});
 
 // Discover
 router.get('/discover', getDiscoverProfiles);

@@ -29,6 +29,7 @@ import walletRoutes from './routes/wallet.routes';
 import paymentsRoutes from './routes/payments.routes';
 import welcomeRewardRoutes from './routes/welcome-reward.routes';
 import messageRoutes from './routes/message.routes';
+import klipyRoutes from './routes/klipy.routes';
 import notificationRoutes from './routes/notification.routes';
 import liveRoutes from './routes/live.routes';
 import giftRoutes from './routes/gift.routes';
@@ -490,6 +491,7 @@ app.use('/api/wallets', walletRoutes);
 app.use('/api/payments', paymentsRoutes);
 app.use('/api/welcome-reward', welcomeRewardRoutes);
 app.use('/api/messages', messageRoutes);
+app.use('/api/expressions', klipyRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/live', liveRoutes);
 app.use('/api/gifts', giftRoutes);
@@ -807,7 +809,12 @@ async function startServer() {
     };
     backgroundDrain.schedule(expireChatMedia, 5 * 60_000);
     backgroundDrain.schedule(async () => {
-      try { const { sweepAgeReviews } = await import('./services/age-review.service'); await sweepAgeReviews(); }
+      try {
+        const { sweepAgeReviews } = await import('./services/age-review.service');
+        await sweepAgeReviews();
+        // Only report successful completion; never log identities or evidence.
+        console.log('[AgeReviewRetention] Sweep completed');
+      }
       catch { console.warn('[AgeReviewRetention] Sweep failed; will retry'); }
       try {
         const { monitorAgeEvidenceHolds } = await import('./services/age-review.service');

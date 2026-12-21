@@ -1,5 +1,7 @@
 'use client';
 
+import PostTimestamp from '@/components/social/PostTimestamp';
+
 import { use, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -159,9 +161,6 @@ export default function DirectPostReplyPage({ params }: { params: Promise<{ id: 
   const originalMedia = originalAttachments[0]?.url || post?.mediaUrl;
   const originalIsVideo = Boolean(originalMedia && (/video/i.test(originalAttachments[0]?.type || originalAttachments[0]?.mimeType || post?.mediaType || '') || isVideoSource(originalMedia) || /\.m3u8(?:\?|$)/i.test(originalMedia)));
   const avatar = user?.avatar || user?.avatarUrl || (user?.profile as { avatar?: string; avatarUrl?: string } | undefined)?.avatar || (user?.profile as { avatarUrl?: string } | undefined)?.avatarUrl;
-  const date = post?.createdAt && !Number.isNaN(new Date(post.createdAt).getTime())
-    ? new Date(post.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-    : '';
 
   return (
     <main
@@ -177,7 +176,7 @@ export default function DirectPostReplyPage({ params }: { params: Promise<{ id: 
           type="button"
           onClick={() => void submit()}
           disabled={!canSubmit}
-          className="min-h-10 min-w-[94px] rounded-full bg-[#c9a227] px-5 text-sm font-semibold text-[#1f2630] transition hover:bg-[#dfbd55] disabled:cursor-not-allowed disabled:bg-[var(--surface)] disabled:text-[var(--text-muted)]"
+          className="min-h-10 min-w-[94px] rounded-full bg-theme-accent-base px-5 text-sm font-semibold text-[#1f2630] transition hover:bg-theme-accent-bright disabled:cursor-not-allowed disabled:bg-[var(--surface)] disabled:text-[var(--text-muted)]"
         >
           {submitting ? <span className="flex items-center justify-center gap-2"><Loader2 size={15} className="animate-spin" />Posting</span> : 'Reply'}
         </button>
@@ -203,7 +202,7 @@ export default function DirectPostReplyPage({ params }: { params: Promise<{ id: 
               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm">
                 <span className="max-w-full truncate font-semibold">{author.fullName || author.username}</span>
                 <span className="truncate text-[var(--text-muted)]">@{author.username}</span>
-                {date && <span className="text-[var(--text-muted)]">· {date}</span>}
+                <PostTimestamp value={post?.createdAt} prefix="· " className="text-[var(--text-muted)]" />
               </div>
               {originalText && (
                 <p className="mt-2 whitespace-pre-wrap break-words text-[15px] leading-6 text-[var(--text-primary)]">
@@ -217,7 +216,7 @@ export default function DirectPostReplyPage({ params }: { params: Promise<{ id: 
                 </div>
               )}
               <p className="mt-4 text-sm text-[var(--text-muted)]">
-                Replying to <span className="font-medium text-[#dfbd55]">@{author.username}</span>
+                Replying to <span className="font-medium text-theme-accent-bright">@{author.username}</span>
               </p>
             </div>
           </div>
@@ -282,7 +281,7 @@ export default function DirectPostReplyPage({ params }: { params: Promise<{ id: 
               ))}
             </div>
           )}
-          <div className="flex items-center justify-between gap-2 text-[#d6b45a]">
+          <div className="flex items-center justify-between gap-2 text-theme-accent-warm">
             <button type="button" aria-label="Add photo or video" title="Photo or video" disabled={submitting} onClick={() => photosRef.current?.click()} className="grid h-11 w-11 place-items-center rounded-xl transition hover:bg-white/[0.06] disabled:opacity-40"><ImageIcon size={22} /></button>
             <button type="button" aria-label="Take photo" title="Camera" disabled={submitting} onClick={() => cameraRef.current?.click()} className="grid h-11 w-11 place-items-center rounded-xl transition hover:bg-white/[0.06] disabled:opacity-40"><Camera size={22} /></button>
             <button type="button" aria-label="Add GIF" title="GIF" disabled={submitting} onClick={() => gifRef.current?.click()} className="flex h-11 w-11 items-center justify-center rounded-xl transition hover:bg-white/[0.06] disabled:opacity-40"><span className="rounded border border-current px-1 py-0.5 text-[10px] font-bold">GIF</span></button>

@@ -1,6 +1,6 @@
 # Age-review privacy operations — proposed release procedure
 
-Status: draft for accountable privacy/security owner approval. This document is not evidence that the procedures are implemented or tested. Keep production submissions disabled until the release gate is satisfied.
+Status: operating policy approved by owner on 2026-12-08; see [owner approval record](age-review-owner-policy-approval.md). Implementation and operational acceptance remain separate. Keep production submissions disabled until the release gate is satisfied.
 
 ## Evidence collection and notice
 

@@ -83,7 +83,7 @@ export default function DeleteConfirmDialog({
         <p id={descriptionId} className="mt-3 pl-12 text-[13px] leading-5 text-[var(--text-secondary)]">{description}</p>
         {checkboxLabel && onCheckboxChange && (
           <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-secondary)] px-3 py-3 text-[13px] text-[var(--text-primary)]">
-            <input type="checkbox" checked={checkboxChecked} onChange={event => onCheckboxChange(event.target.checked)} disabled={busy} className="h-4 w-4 accent-[#d6a83f]" />
+            <input type="checkbox" checked={checkboxChecked} onChange={event => onCheckboxChange(event.target.checked)} disabled={busy} className="h-4 w-4 accent-theme-accent-classic" />
             <span>{checkboxLabel}</span>
           </label>
         )}

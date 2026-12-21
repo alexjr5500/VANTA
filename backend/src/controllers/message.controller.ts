@@ -108,7 +108,7 @@ export const sendMessage = async (req: AuthRequest, res: Response): Promise<void
       return;
     }
 
-    const message = await chatService.sendMessage(conversationId, senderId, content, type, Array.isArray(attachments) ? attachments : [], typeof replyToId === 'string' ? replyToId : undefined, storyReply);
+    const message = await chatService.sendMessage(conversationId, senderId, content, type, Array.isArray(attachments) ? attachments : [], typeof replyToId === 'string' ? replyToId : undefined, storyReply, req.body.channelLinkPreview);
     await broadcastMessageEvent(conversationId, 'message:new', message);
     // One unread "New Message" notification per recipient → Notification badge.
     await chatService.dispatchRecipientNotifications(message);
@@ -195,7 +195,7 @@ export const setConversationMuted = async (req: AuthRequest, res: Response): Pro
 export const editMessage = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     if (!req.user?.userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
-    const message = await chatService.editMessage(getParamString(req.params.messageId), req.user.userId, req.body.content);
+    const message = await chatService.editMessage(getParamString(req.params.messageId), req.user.userId, req.body.content, req.body.channelLinkPreview);
     await broadcastMessageEvent(message.conversationId, 'message:updated', message);
     res.json({ data: message });
   } catch (error) { const message = error instanceof Error ? error.message : 'Request failed'; res.status(statusFor(message)).json({ error: message }); }

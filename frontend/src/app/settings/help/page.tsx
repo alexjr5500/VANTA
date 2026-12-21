@@ -45,13 +45,13 @@ export default function HelpCenterPage() {
       />
 
       <div className="-mt-2">
-        <p className="text-sm leading-relaxed text-white/45">
+        <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
           Answers to common questions. Need more help? We&apos;re here.
         </p>
       </div>
 
       <SettingsGroup icon={HelpCircle} title="Frequently Asked">
-        <div className="divide-y divide-white/[0.06]">
+        <div className="divide-y divide-[var(--border)]">
           {FAQS.map((faq, i) => {
             const open = openIndex === i;
             return (
@@ -60,13 +60,13 @@ export default function HelpCenterPage() {
                   type="button"
                   onClick={() => setOpenIndex(open ? null : i)}
                   aria-expanded={open}
-                  className="flex min-h-14 w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-white/[0.03]"
+                  className="flex min-h-14 w-full items-center justify-between gap-3 px-2 py-2.5 text-left transition-colors hover:bg-[var(--surface-hover)]"
                 >
-                  <span className="text-sm font-medium text-white">{faq.q}</span>
+                  <span className="text-sm font-medium text-[var(--text-primary)]">{faq.q}</span>
                   <ChevronDown
                     size={15}
                     className={cn(
-                      'shrink-0 text-white/25 transition-transform duration-200',
+                      'shrink-0 text-[var(--text-secondary)] transition-transform duration-200',
                       open && 'rotate-180'
                     )}
                     aria-hidden="true"
@@ -74,7 +74,7 @@ export default function HelpCenterPage() {
                 </button>
                 {open && (
                   <div className="px-4 pb-4">
-                    <p className="text-sm leading-relaxed text-white/50">
+                    <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
                       {faq.a}
                     </p>
                   </div>
@@ -87,13 +87,13 @@ export default function HelpCenterPage() {
 
       <SettingsGroup icon={Mail} title="Still stuck?">
         <div className="flex flex-col items-center gap-2 px-5 py-6 text-center">
-          <span className="grid h-10 w-10 place-items-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-white/30">
+          <span className="grid h-10 w-10 place-items-center  text-[var(--text-secondary)]">
             <Mail size={20} strokeWidth={1.8} />
           </span>
-          <p className="mt-1 text-sm font-medium text-white/70">
+          <p className="mt-1 text-sm font-medium text-[var(--text-primary)]">
             Contact support
           </p>
-          <p className="text-xs text-white/30">
+          <p className="text-xs text-[var(--text-secondary)]">
             Email our team at {VANTA_SUPPORT_EMAIL} — we reply within a day.
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-3">

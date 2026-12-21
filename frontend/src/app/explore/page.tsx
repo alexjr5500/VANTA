@@ -9,14 +9,14 @@ import PageHeader from '@/components/ui/PageHeader';
 
 const categories = [
   { name: 'Gaming', icon: '🎮', color: 'from-[#151517]0/20 to-[#8a8a8a]/20', count: 0, viewers: '', trending: true },
-  { name: 'Music', icon: '🎵', color: 'from-[#d6a83f]/20 to-[#d6a83f]/20', count: 0, viewers: '', trending: true },
+  { name: 'Music', icon: '🎵', color: 'from-theme-accent-classic/20 to-theme-accent-classic/20', count: 0, viewers: '', trending: true },
   { name: 'Education', icon: '📚', color: 'from-[#151517]0/20 to-[#151517]0/20', count: 0, viewers: '' },
   { name: 'Entertainment', icon: '🎬', color: 'from-amber-500/20 to-orange-500/20', count: 0, viewers: '', trending: true },
   { name: 'Sports', icon: '⚽', color: 'from-emerald-500/20 to-teal-500/20', count: 38, viewers: '4.1K' },
   { name: 'Technology', icon: '💻', color: 'from-[#8a8a8a]/20 to-[#151517]0/20', count: 0, viewers: '', trending: true },
   { name: 'Art & Creative', icon: '🎨', color: 'from-orange-500/20 to-yellow-500/20', count: 0, viewers: '' },
-  { name: 'Lifestyle', icon: '🌟', color: 'from-[#d6a83f]/20 to-[#151517]0/20', count: 0, viewers: '' },
-  { name: 'News & Politics', icon: '📰', color: 'from-red-500/20 to-[#d6a83f]/20', count: 0, viewers: '' },
+  { name: 'Lifestyle', icon: '🌟', color: 'from-theme-accent-classic/20 to-[#151517]0/20', count: 0, viewers: '' },
+  { name: 'News & Politics', icon: '📰', color: 'from-red-500/20 to-theme-accent-classic/20', count: 0, viewers: '' },
   { name: 'Science', icon: '🔬', color: 'from-[#151517]0/20 to-[#151517]0/20', count: 0, viewers: '' },
   { name: 'Travel', icon: '✈️', color: 'from-emerald-500/20 to-green-500/20', count: 0, viewers: '' },
   { name: 'Food & Drink', icon: '🍳', color: 'from-orange-500/20 to-amber-500/20', count: 0, viewers: '' },
@@ -51,7 +51,7 @@ export default function ExplorePage() {
         {/* Premium Search */}
         <div className="relative group">
           <div className="relative flex items-center rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] transition-colors focus-within:border-[var(--active)]">
-            <Search size={18} className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400 transition-colors duration-300 group-focus-within:text-[#d6a83f]" />
+            <Search size={18} className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400 transition-colors duration-300 group-focus-within:text-theme-accent-classic" />
             <input
               type="search"
               value={searchQuery}
@@ -100,16 +100,16 @@ export default function ExplorePage() {
       >
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
-            <Star size={16} className="text-amber-400" />
+            <Star size={16} className="text-theme-accent-award" />
             <h2 className="text-lg font-bold text-white">Featured Creators</h2>
           </div>
           <button className="text-xs text-white/30 hover:text-white transition-colors">View All</button>
         </div>
         <div className="flex overflow-x-auto scrollbar-hide gap-4 pb-2">
           {[
-            { name: 'DJ Electronica', handle: '@djelectronica', category: 'Music', viewers: '', live: true, banner: 'from-[#d6a83f]/20 via-[#c8c8cc]/20 to-[#c8c8cc]/10' },
+            { name: 'DJ Electronica', handle: '@djelectronica', category: 'Music', viewers: '', live: true, banner: 'from-theme-accent-classic/20 via-[#c8c8cc]/20 to-[#c8c8cc]/10' },
             { name: 'TechHub Live', handle: '@techhub', category: 'Tech', viewers: '', live: true, banner: 'from-[#c8c8cc]/20 via-[#c8c8cc]/20 to-[#c8c8cc]/10' },
-            { name: 'ProGamerX', handle: '@progamerx', category: 'Gaming', viewers: '', live: true, banner: 'from-[#c8c8cc]/20 via-[#d6a83f]/20 to-[#f2c75c]/10' },
+            { name: 'ProGamerX', handle: '@progamerx', category: 'Gaming', viewers: '', live: true, banner: 'from-[#c8c8cc]/20 via-theme-accent-classic/20 to-theme-accent-light/10' },
             { name: 'ArtisticMaya', handle: '@artisticmaya', category: 'Art', viewers: '', banner: 'from-emerald-500/20 via-[#c8c8cc]/20 to-[#c8c8cc]/10' },
           ].map((creator, i) => (
             <motion.div
@@ -138,7 +138,7 @@ export default function ExplorePage() {
                   </div>
                   <span className="text-[10px] text-white/30 px-2 py-0.5 rounded-full bg-white/[0.04]">{creator.category}</span>
                 </div>
-                <button className="w-full mt-3 py-2 rounded-lg bg-[#d6a83f] text-[10px] font-semibold text-[#151108] transition-colors hover:bg-[#e0bb4f]">
+                <button className="w-full mt-3 py-2 rounded-lg bg-theme-accent-classic text-[10px] font-semibold text-theme-accent-tint-deep transition-colors hover:bg-theme-accent-soft">
                   Follow
                 </button>
               </div>
@@ -220,7 +220,7 @@ export default function ExplorePage() {
         </div>
         <div className="grid grid-cols-1   gap-3">
           {[
-            { name: 'Music Lovers', members: '', online: '', icon: '🎵', gradient: 'from-[#d6a83f]/10 to-[#d6a83f]/10' },
+            { name: 'Music Lovers', members: '', online: '', icon: '🎵', gradient: 'from-theme-accent-classic/10 to-theme-accent-classic/10' },
             { name: 'Tech Innovators', members: '', online: '', icon: '💻', gradient: 'from-[#151517]0/10 to-[#151517]0/10' },
             { name: 'Gaming Hub', members: '', online: '', icon: '🎮', gradient: 'from-[#151517]0/10 to-[#8a8a8a]/10' },
           ].map((community, i) => (
@@ -257,7 +257,7 @@ export default function ExplorePage() {
         <div className="grid grid-cols-2 gap-4 text-center">
           {[
             { icon: Radio, label: 'Live Streams', value: '', color: 'text-red-400' },
-            { icon: Users, label: 'Active Creators', value: '', color: 'text-[#d6a83f]' },
+            { icon: Users, label: 'Active Creators', value: '', color: 'text-theme-accent-classic' },
             { icon: Eye, label: 'Total Views', value: '', color: 'text-[#c8c8cc]' },
             { icon: Zap, label: 'Avg. Watch Time', value: '', color: 'text-[#c8c8cc]' },
           ].map((stat, i) => (

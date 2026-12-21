@@ -6,6 +6,8 @@ import { FileText, Trash2, Calendar, Clock, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 import type { ReplyAudience } from '@/lib/replyAudience';
+import { postDraftStorageKey } from '@/lib/accountDraftStorage';
+import { DEVICE_ACCOUNT_PREVIEW } from '@/lib/deviceAccountApi';
 
 interface Draft {
   id: string;
@@ -21,38 +23,41 @@ const STORAGE_KEY = 'vanta_drafts';
 // not lost during the migration to the vanta_* storage key.
 const LEGACY_STORAGE_KEY = 'sparklive_drafts';
 
-function loadDrafts(): Draft[] {
+function loadDrafts(ownerId: string): Draft[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
+    const raw = DEVICE_ACCOUNT_PREVIEW ? localStorage.getItem(postDraftStorageKey(ownerId)) : localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
     return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
   }
 }
 
-function saveDrafts(drafts: Draft[]) {
-  if (typeof window === 'undefined') return;
+function saveDrafts(ownerId: string, drafts: Draft[]) {
+  if (typeof window === 'undefined') return false;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(drafts));
+    localStorage.setItem(DEVICE_ACCOUNT_PREVIEW ? postDraftStorageKey(ownerId) : STORAGE_KEY, JSON.stringify(drafts));
+    return true;
   } catch {
-    // Storage full or unavailable
+    return false;
   }
 }
 
 interface DraftManagerProps {
+  ownerId: string;
   onSelectDraft: (draft: Draft) => void;
   onClose: () => void;
   className?: string;
 }
 
-export default function DraftManager({ onSelectDraft, onClose, className }: DraftManagerProps) {
+export default function DraftManager({ ownerId, onSelectDraft, onClose, className }: DraftManagerProps) {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [deleteDraftFor, setDeleteDraftFor] = useState<Draft | null>(null);
 
   useEffect(() => {
-    setDrafts(loadDrafts());
-  }, []);
+    setDrafts(loadDrafts(ownerId));
+    setDeleteDraftFor(null);
+  }, [ownerId]);
 
   const handleDelete = useCallback((id: string, e: React.MouseEvent) => {
     e.preventDefault();
@@ -64,9 +69,9 @@ export default function DraftManager({ onSelectDraft, onClose, className }: Draf
     if (!deleteDraftFor) return;
     const updated = drafts.filter((draft) => draft.id !== deleteDraftFor.id);
     setDrafts(updated);
-    saveDrafts(updated);
+    saveDrafts(ownerId, updated);
     setDeleteDraftFor(null);
-  }, [drafts, deleteDraftFor]);
+  }, [drafts, deleteDraftFor, ownerId]);
 
   const formatDate = (dateStr: string) => {
     const date = new Date(dateStr);
@@ -97,7 +102,7 @@ export default function DraftManager({ onSelectDraft, onClose, className }: Draf
     >
       <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.06]">
         <div className="flex items-center gap-2">
-          <FileText size={16} className="text-[#d6a83f]" />
+          <FileText size={16} className="text-theme-accent-classic" />
           <h3 className="text-sm font-semibold text-white">Saved Drafts</h3>
           <span className="text-[10px] text-gray-500 bg-white/[0.04] px-2 py-0.5 rounded-full">
             {drafts.length}
@@ -177,8 +182,8 @@ export default function DraftManager({ onSelectDraft, onClose, className }: Draf
 }
 
 // Helper function to save a draft from the CreatePostModal
-export function savePostDraft(content: string, media: { type: 'image' | 'video'; url: string; name: string }[], visibility: 'public' | 'followers', replyAudience: ReplyAudience = 'EVERYONE') {
-  const drafts = loadDrafts();
+export function savePostDraft(ownerId: string, content: string, media: { type: 'image' | 'video'; url: string; name: string }[], visibility: 'public' | 'followers', replyAudience: ReplyAudience = 'EVERYONE') {
+  const drafts = loadDrafts(ownerId);
   const newDraft: Draft = {
     id: `draft_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     content,
@@ -188,12 +193,11 @@ export function savePostDraft(content: string, media: { type: 'image' | 'video';
     replyAudience,
   };
   drafts.unshift(newDraft);
-  saveDrafts(drafts);
-  return newDraft;
+  return saveDrafts(ownerId, drafts) ? newDraft : null;
 }
 
 // Helper to delete a draft by id
-export function deleteDraft(id: string) {
-  const drafts = loadDrafts().filter((d) => d.id !== id);
-  saveDrafts(drafts);
+export function deleteDraft(ownerId: string, id: string) {
+  const drafts = loadDrafts(ownerId).filter((d) => d.id !== id);
+  saveDrafts(ownerId, drafts);
 }

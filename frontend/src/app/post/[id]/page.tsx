@@ -1,4 +1,8 @@
 'use client';
+import IntentPrompt from '@/components/social/IntentPrompt';
+
+import { openHomeProfilePostShare } from '@/lib/homeProfilePostShare';
+import PostTimestamp from '@/components/social/PostTimestamp';
 
 
 import { blockSuspendedAction } from '@/lib/suspensionActions';
@@ -8,6 +12,7 @@ import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 
 import { use, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Eye, Heart, Loader2, MessageCircle, MoreHorizontal, RefreshCw, Share2 } from 'lucide-react';
@@ -15,7 +20,7 @@ import Avatar from '@/components/ui/Avatar';
 import VerificationBadge from '@/components/ui/VerificationBadge';
 import type { VerificationType } from '@/types/verification';
 import PageHeader from '@/components/ui/PageHeader';
-import PostMedia, { PostMediaCarousel, type PostAttachment } from '@/components/social/PostMedia';
+import PostMedia, { PostMediaCarousel, isVideoSource, type PostAttachment } from '@/components/social/PostMedia';
 import CommentPanel from '@/components/social/CommentPanel';
 import FeedPostMoreSheet from '@/components/social/FeedPostMoreSheet';
 import FeedPostShareSheet from '@/components/social/FeedPostShareSheet';
@@ -23,7 +28,7 @@ import Skeleton from '@/components/ui/Skeleton';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
-import { apiDelete, apiGet, apiPost } from '@/lib/apiClient';
+import { apiDelete, apiGet, apiPost, apiPut } from '@/lib/apiClient';
 import { renderTextWithLinks } from '@/lib/linkify';
 import QuoteEmbed from '@/components/social/QuoteEmbed';
 import { extractQuoteRef } from '@/lib/quotePost';
@@ -31,7 +36,7 @@ import { extractQuoteRef } from '@/lib/quotePost';
 type Post = {
   id: string; content: string; mediaUrl?: string | null; attachments?: PostAttachment[]; createdAt: string;
   likesCount?: number; commentsCount?: number; shareCount?: number; views?: number;
-  isLiked?: boolean; liked?: boolean; saved?: boolean; shares?: number; likes?: number; comments?: number;
+  isSaved?: boolean; isReposted?: boolean; isLiked?: boolean; liked?: boolean; saved?: boolean; shares?: number; likes?: number; comments?: number;
   hashtags?: string[];
   location?: string;
   taggedPeople?: { id: string; username: string }[];
@@ -89,7 +94,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
     let active = true;
     setLoading(true); setUnavailable(false);
     void apiGet<Post>(`/api/feed/${encodeURIComponent(id)}`, token || undefined, { skipCache: true })
-      .then(data => { if (active && data?.id) setPost(data); else if (active) setUnavailable(true); })
+      .then(data => { if (active && data?.id) setPost({ ...data, saved: data.saved ?? data.isSaved }); else if (active) setUnavailable(true); })
       .catch(error => { if (active && error?.statusCode !== 499) setUnavailable(true); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -134,14 +139,14 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
     if (!post || !token) return;
     const url = `${window.location.origin}/post/${encodeURIComponent(post.id)}`;
     try {
-      await apiPost(`/api/feed/${post.id}/share`, { destination }, token);
       if (destination === 'COPY_LINK') await navigator.clipboard.writeText(url);
-      else if (destination === 'NATIVE' && navigator.share) await navigator.share({ title: 'VANTA', text: post.content, url });
+      else if (destination === 'NATIVE') await openHomeProfilePostShare(url, post.content);
       else if (destination === 'MESSAGE') router.push(`/chat?share=${encodeURIComponent(url)}`);
-      toast.success('Shared successfully');
+      if (destination === 'COPY_LINK') toast.success('Link copied');
+      if (destination !== 'MESSAGE') void apiPost(`/api/feed/${post.id}/share`, { destination }, token).catch(() => undefined);
       setShareOpen(false);
     } catch (reason: any) {
-      toast.error('Share failed', reason?.message);
+      if (reason?.name !== 'AbortError') toast.error('Share failed', reason?.message);
     }
   };
 
@@ -198,11 +203,27 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
 
   const quote = post.content && typeof window !== 'undefined' ? extractQuoteRef(post.content, window.location.host) : null;
   const visibleText = quote ? quote.rest : post.content;
-  const attachments = Array.isArray(post.attachments) ? post.attachments.map((attachment: any) => ({ ...attachment, url: mediaSrc(attachment?.url || attachment?.src || '') })).filter((attachment) => Boolean(attachment.url)) : [];
+  const attachments = Array.isArray(post.attachments) ? post.attachments.map((attachment: any) => ({ ...attachment, url: mediaSrc(attachment?.url || attachment?.src || ''), poster: mediaSrc(attachment?.thumbnailUrl || attachment?.poster || attachment?.posterUrl || '') })).filter((attachment) => Boolean(attachment.url)) : [];
   const media = mediaSrc(post.mediaUrl) || attachments[0]?.url;
   const isOwn = post.author.id === user?.id;
   return (
     <main data-post-detail data-post-detail-version="4" className="min-h-full w-full min-w-0 bg-[var(--background)] text-[var(--text-primary)]">
+      {token && post.id === id && <IntentPrompt kind="post" name={post.author.username}
+        done={{ like: liked, bookmark: savedState, repost: post.isReposted }}
+        confirm={async action => {
+          if (action === 'reply') { router.replace('/post/' + encodeURIComponent(id) + '/reply'); return; }
+          if (action === 'share') { setShareOpen(true); return; }
+          if (action !== 'like' && action !== 'repost' && action !== 'bookmark') return;
+          const suffix = action === 'bookmark' ? 'save' : action;
+          const result = await apiPut<{ liked?: boolean; likeCount?: number; saved?: boolean; reposted?: boolean }>(
+            '/api/feed/' + encodeURIComponent(id) + '/' + suffix, {}, token);
+          if (!(action === 'like' ? result.liked : action === 'repost' ? result.reposted : result.saved)) throw new Error('Action unconfirmed');
+          setPost(current => current?.id !== id ? current : {
+            ...current, ...(action === 'like' ? { liked: true, isLiked: true, likes: result.likeCount ?? likeCount }
+              : action === 'repost' ? { isReposted: true } : { saved: true, isSaved: true }),
+          });
+          toast.success(action === 'like' ? 'Post liked' : action === 'repost' ? 'Post reposted' : 'Post bookmarked');
+        }}/>}
       <PageHeader
         title="Post"
         back={() => { if (typeof window !== 'undefined' && window.history.length > 1) router.back(); else router.push('/home'); }}
@@ -263,7 +284,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
             )}
 
             {Array.isArray(post.hashtags) && post.hashtags.length > 0 && (
-              <p className="px-3.5 pb-2 text-[12px] font-medium leading-5 text-[#d2ad35]">
+              <p className="px-3.5 pb-2 text-[12px] font-medium leading-5 text-theme-accent-warm">
                 {post.hashtags.map(tag => `#${tag}`).join(' ')}
               </p>
             )}
@@ -281,7 +302,8 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
                 ) : (
                   <PostMedia
                     src={media}
-                    isVideo={Boolean((attachments[0] as any)?.type?.toLowerCase?.().includes('video'))}
+                    poster={attachments[0]?.poster}
+                    isVideo={Boolean(/video/i.test(attachments[0]?.type || attachments[0]?.mimeType || '') || isVideoSource(media))}
                     alt={attachments[0]?.altText || (post.author.username ? `Post by ${post.author.username}` : 'Post media')}
                     autoplayOnView={false}
                     preload="metadata"
@@ -292,7 +314,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
 
             <div className="px-3.5 pt-1">
               <div className="flex min-h-8 items-center gap-2 pb-2 text-[10px] text-white/40">
-                <time className="tabular-nums">{new Date(post.createdAt).toLocaleString(undefined, { hour: 'numeric', minute: '2-digit', month: 'short', day: 'numeric', year: 'numeric' })}</time><span>·</span><Eye size={13} /><span className="tabular-nums">{typeof post.views === 'number' ? formatCount(post.views) : '0'} views</span>
+                <PostTimestamp value={post.createdAt} full className="tabular-nums" /><span>·</span><Eye size={13} /><span className="tabular-nums">{typeof post.views === 'number' ? formatCount(post.views) : '0'} views</span>
               </div>
               <footer className="flex min-h-10 w-full min-w-0 items-center gap-1">
                 <motion.button
@@ -300,7 +322,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
                   onClick={() => { setLikePulse(value => value + 1); void toggleLike(); }}
                   whileTap={{ scale: 0.9 }}
                   transition={{ type: 'spring', stiffness: 520, damping: 18 }}
-                  className={toolClass(liked ? '!text-[#d2ad35]' : 'text-white/55')}
+                  className={toolClass(liked ? '!text-theme-accent-warm' : 'text-white/55')}
                   aria-label={liked ? 'Unlike post' : 'Like post'}
                   aria-pressed={liked}
                 >
@@ -320,7 +342,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
                 <button
                   type="button"
                   onClick={() => void toggleSave()}
-                  className={toolClass(savedState ? '!text-[#dfbd55]' : 'text-white/55')}
+                  className={toolClass(savedState ? '!text-theme-accent-bright' : 'text-white/55')}
                   aria-label={savedState ? 'Remove from saved' : 'Save post'}
                   aria-pressed={savedState}
                 >
@@ -363,7 +385,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
               <button
                 type="button"
                 onClick={() => router.push('/login')}
-                className="mt-4 inline-flex min-h-10 items-center rounded-full bg-[#c9a227] px-5 text-sm font-semibold text-black transition hover:bg-[#dfbd55]"
+                className="mt-4 inline-flex min-h-10 items-center rounded-full bg-theme-accent-base px-5 text-sm font-semibold text-black transition hover:bg-theme-accent-bright"
               >
                 Sign in
               </button>
@@ -384,10 +406,12 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
             remove={() => { setMoreOpen(false); setDeleteConfirm(true); }}
           />
         )}
-        {shareOpen && post && (
-          <FeedPostShareSheet title="Share post" close={() => setShareOpen(false)} share={destination => void share(destination)} />
-        )}
       </AnimatePresence>
+      {typeof document !== 'undefined' && createPortal(<AnimatePresence>
+        {shareOpen && post && (
+          <FeedPostShareSheet postId={post.id} title="Share post" close={() => setShareOpen(false)} share={destination => void share(destination)} />
+        )}
+      </AnimatePresence>, document.body)}
 
       {deleteConfirm && (
         <DeleteConfirmDialog
@@ -405,11 +429,6 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
 
 const formatCount = (value: number) => value >= 1_000_000 ? `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M` : value >= 1_000 ? `${(value / 1_000).toFixed(1).replace(/\.0$/, '')}K` : String(value);
 
-const timeAgo = (value?: string) => {
-  if (!value) return '';
-  const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
-  return minutes < 1 ? 'now' : minutes < 60 ? `${minutes}m` : minutes < 1440 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`;
-};
 
 function PostDetailSkeleton() {
   return (

@@ -24,9 +24,9 @@ export function ChannelAction({children, onClick, primary = false, pressed}: {ch
 }
 
 /** The parent remains the viewer button. Broken previews never render a blank tile. */
-export function ChannelMediaPreview({url, type, name}: {url?: string; type: string; name?: string}) {
+export function ChannelMediaPreview({url, type, name, contain = false}: {url?: string; type: string; name?: string; contain?: boolean}) {
   const [failedUrl, setFailedUrl] = useState<string | undefined>();
   if (!url || failedUrl === url) return <span className="flex h-full min-h-20 w-full flex-col items-center justify-center gap-2 bg-[var(--surface-secondary)] px-3 text-center text-xs text-[var(--text-secondary)]"><ImageOff size={23}/><span>Preview unavailable</span>{url && <span className="text-[10px] text-[var(--text-muted)]">Open media to try again</span>}</span>;
-  if (type === 'VIDEO') return <>{/* Preview is muted; the existing viewer handles full playback. */}<video src={url} muted playsInline preload="metadata" onError={() => setFailedUrl(url)} className="h-full w-full object-cover"/><span className="pointer-events-none absolute inset-0 grid place-items-center"><span className="grid h-11 w-11 place-items-center rounded-full bg-black/65 text-white ring-1 ring-white/30"><Play size={18} className="ml-0.5 fill-current"/></span></span></>;
-  return <img src={url} alt={name || 'Channel image'} loading="lazy" decoding="async" onError={() => setFailedUrl(url)} className="h-full w-full object-cover"/>;
+  if (type === 'VIDEO') return <>{/* Preview is muted; the existing viewer handles full playback. */}<video src={url} muted playsInline preload="metadata" onError={() => setFailedUrl(url)} className={cn("h-full w-full", contain ? "object-contain" : "object-cover")}/><span className="pointer-events-none absolute inset-0 grid place-items-center"><span className="grid h-11 w-11 place-items-center rounded-full bg-black/65 text-white ring-1 ring-white/30"><Play size={18} className="ml-0.5 fill-current"/></span></span></>;
+  return <img src={url} alt={name || 'Channel image'} loading="lazy" decoding="async" onError={() => setFailedUrl(url)} className={cn("h-full w-full", contain ? "object-contain" : "object-cover")}/>;
 }

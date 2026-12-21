@@ -61,6 +61,7 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [period, setPeriod] = useState<GrowthKey>('30d');
 
   const load = useCallback(async () => {
@@ -73,6 +74,7 @@ export default function AdminPage() {
         getInfrastructure(token).catch(() => null),
       ]);
       setStats(dashboard);
+      setUpdatedAt(new Date());
       setInfra(infrastructure);
     } catch (e: any) {
       setError(e?.message || 'Could not load the platform overview.');
@@ -87,7 +89,7 @@ export default function AdminPage() {
   const growth = useMemo(() => {
     const raw = stats?.userGrowth?.[period];
     return Array.isArray(raw)
-      ? raw.map((point: any) => ({ label: String(point.date || point.month || ''), value: Number(point.count) || 0 }))
+      ? raw.map((point: any) => ({ label: String(point.date || point.month || ''), value: point.count == null ? NaN : Number(point.count) }))
       : [];
   }, [stats, period]);
 
@@ -113,32 +115,35 @@ export default function AdminPage() {
   const services = Array.isArray(infra?.services) ? infra.services : [];
   const verificationRaw = data.pendingVerificationRequests ?? data.pendingVerifications;
   const verificationCount = Number(verificationRaw);
+  const known = (value: unknown) => value !== null && value !== undefined && Number.isFinite(Number(value));
+  const metric = (value: any, currency = false) => known(value) ? (currency ? fmtCompactCurrency(value) : fmtCompact(value)) : '—';
   const queues = [
-    { label: 'Reports', count: Number(data.pendingReports || 0), known: true, href: '/admin/compliance', icon: Flag },
-    { label: 'Verifications', count: verificationCount, known: Number.isFinite(verificationCount), href: '/admin/verification', icon: ShieldCheck },
-    { label: 'Withdrawals', count: Number(data.pendingWithdrawals || 0), known: true, href: '/admin/finance', icon: Wallet },
+    { label: 'Reports', count: Number(data.pendingReports), known: known(data.pendingReports), href: '/admin/compliance', icon: Flag },
+    { label: 'Verifications', count: verificationCount, known: known(verificationRaw), href: '/admin/verification', icon: ShieldCheck },
+    { label: 'Withdrawals', count: Number(data.pendingWithdrawals), known: known(data.pendingWithdrawals), href: '/admin/finance', icon: Wallet },
   ];
 
   return (
-    <div className="admin-overview w-full min-w-0 space-y-8 pb-8 sm:space-y-9">
+    <div className="admin-overview vc-page w-full min-w-0 pb-8">
       <section className="flex flex-wrap items-center justify-between gap-4 border-b border-console-border pb-5">
         <div>
           <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-console-text-3">VANTA / ADMINISTRATION</p>
-          <h2 className="text-[25px] font-semibold tracking-[-0.035em] text-console-text sm:text-[29px]">Platform overview</h2>
-          <p className="mt-1 max-w-2xl text-xs leading-relaxed text-console-text-3">A live operational view of your community, activity and platform systems.</p>
+          <h2 className="vc-page-heading text-console-text">Platform overview</h2>
+          <p className="mt-1 max-w-2xl text-xs leading-relaxed text-console-text-3">Operational snapshot of your community, activity and platform systems.</p>
         </div>
-        <button type="button" onClick={() => void load()} disabled={refreshing} aria-busy={refreshing || undefined} className="vc-focus inline-flex min-h-9 items-center gap-2 rounded-[var(--vc-radius)] border border-console-border px-3 text-xs font-medium text-console-text-2 transition-colors hover:border-console-border-strong hover:text-console-text disabled:opacity-60">
+        <div className="flex flex-wrap items-center gap-3"><span className="text-xs text-console-text-2" role="status">{updatedAt ? `Updated ${updatedAt.toLocaleTimeString()}` : "Not yet updated"}</span><button type="button" onClick={() => void load()} disabled={refreshing} aria-busy={refreshing || undefined} className="vc-focus inline-flex min-h-9 items-center gap-2 rounded-[var(--vc-radius)] border border-console-border px-3 text-xs font-medium text-console-text-2 transition-colors hover:border-console-border-strong hover:text-console-text disabled:opacity-60">
           <RefreshCw size={13} className={refreshing ? 'animate-spin' : undefined} aria-hidden />
           {refreshing ? 'Updating' : 'Refresh data'}
-        </button>
+        </button></div>
       </section>
 
-      <section aria-label="Platform metrics" className="rounded-xl border border-console-border bg-console-bg2/60 px-4 py-5 sm:px-5">
+      {error && <p role="alert" className="vc-panel p-3 text-sm text-amber-300">Refresh failed. Showing the last successful snapshot. {error}</p>}
+      <section aria-label="Platform metrics" className="vc-panel px-4 py-5 sm:px-5">
         <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-4 sm:gap-y-0 sm:divide-x sm:divide-console-border">
-          <Metric label="Registered users" value={fmtCompact(data.totalUsers)} note="All-time accounts" icon={Users} highlight />
-          <Metric label="Active today" value={fmtCompact(data.activeUsersToday)} note={fmtCompact(data.onlineUsers) + ' online now'} icon={Activity} />
-          <Metric label="Purchase revenue" value={fmtCompactCurrency(data.revenue)} note="Completed purchases" icon={Wallet} />
-          <Metric label="Live streams" value={fmtCompact(data.activeStreams)} note={fmtCompact(data.totalStreams) + ' total streams'} icon={Radio} />
+          <Metric label="Registered users" value={metric(data.totalUsers)} note="All-time accounts" icon={Users} highlight />
+          <Metric label="Active today" value={metric(data.activeUsersToday)} note={metric(data.onlineUsers) + ' online now'} icon={Activity} />
+          <Metric label="Purchase revenue" value={metric(data.revenue, true)} note="Completed purchases" icon={Wallet} />
+          <Metric label="Live streams" value={metric(data.activeStreams)} note={metric(data.totalStreams) + ' total streams'} icon={Radio} />
         </div>
         <p className="mt-4 text-[10px] leading-relaxed text-console-text-3">Figures reflect the data returned by the admin service. Registered users and total streams are cumulative totals.</p>
       </section>
@@ -158,7 +163,7 @@ export default function AdminPage() {
               ))}
             </div>
           </div>
-          <div className="min-w-0 rounded-lg border border-console-border bg-console-bg2/40 px-3 py-3">
+          <div className="vc-panel min-w-0 px-3 py-3">
             {growth.length ? (
               <TrendChart data={growth} variant="bar" height={220} formatValue={fmtCompact} ariaLabel={'New user accounts over the ' + PERIODS.find((p) => p.key === period)?.description} />
             ) : (
@@ -199,7 +204,7 @@ export default function AdminPage() {
           <h3 className="mb-3 mt-8 text-sm font-semibold text-console-text">Platform economy</h3>
           <dl className="space-y-3">
             {[{ label: 'Gift volume', value: data.totalGiftVolume }, { label: 'Coin purchases', value: data.coinPurchases }, { label: 'Badge purchases', value: data.badgePurchases }].map((item) => (
-              <div key={item.label} className="flex items-center justify-between gap-3"><dt className="text-xs text-console-text-3">{item.label}</dt><dd className="text-xs font-semibold tabular-nums text-console-text">{fmtNumber(item.value)}</dd></div>
+              <div key={item.label} className="flex items-center justify-between gap-3"><dt className="text-xs text-console-text-3">{item.label}</dt><dd className="text-xs font-semibold tabular-nums text-console-text">{known(item.value) ? fmtNumber(item.value) : '—'}</dd></div>
             ))}
           </dl>
           <Link href="/admin/finance" className="vc-focus mt-4 inline-flex items-center gap-1 text-xs font-semibold text-console-gold hover:text-console-gold-hover">Open finance <ArrowUpRight size={13} aria-hidden /></Link>

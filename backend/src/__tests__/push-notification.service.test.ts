@@ -172,7 +172,26 @@ describe("PushNotificationService — device management", () => {
 });
 
 describe("PushNotificationService — delivery", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (prisma.pushDevice.findFirst as jest.Mock).mockImplementation(async ({ where }: any) =>
+      deviceRow({ id: where.id, userId: where.userId, token: where.token ?? validSubscription,
+        ...(where.platform === 'android' ? { platform: 'android', provider: 'fcm' } : {}) }));
+  });
+  test("skips a stale device snapshot that is no longer active or owned", async () => {
+    (webPushProvider.isConfigured as jest.Mock).mockReturnValue(true);
+    (prisma.pushDevice.findMany as jest.Mock).mockResolvedValue([deviceRow()]);
+    (prisma.pushDelivery.findUnique as jest.Mock).mockResolvedValue(null);
+    (prisma.pushDevice.findFirst as jest.Mock).mockResolvedValueOnce(null);
+    const results = await pushService.sendToUser("user1", payload);
+    expect(results[0]?.status).toBe("SKIPPED");
+    expect(webPushProvider.send).not.toHaveBeenCalled();
+  });
+  test("rejects retry when recipient differs from current device owner", async () => {
+    (prisma.pushDevice.findUnique as jest.Mock).mockResolvedValue(deviceRow({ userId: "other" }));
+    expect(await pushService.deliverByDeviceId("device1", payload, { recipientUserId: "user1" })).toBeNull();
+    expect(webPushProvider.send).not.toHaveBeenCalled();
+  });
 
   test("skips web push while the user holds a live socket connection (foreground dedup)", async () => {
     (webPushProvider.isConfigured as jest.Mock).mockReturnValue(true);

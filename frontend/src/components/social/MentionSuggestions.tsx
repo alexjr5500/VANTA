@@ -24,9 +24,11 @@ type Args = {
   onChange: (next: string) => void;
   token: string | null | undefined;
   inputRef: RefObject<HTMLTextAreaElement | null>;
+  composing?: boolean;
+  canApply?: (value: string) => boolean;
 };
 
-export function useMentionSuggestions({ value, onChange, token, inputRef }: Args) {
+export function useMentionSuggestions({ value, onChange, token, inputRef, composing = false, canApply }: Args) {
   const [caret, setCaret] = useState(-1);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [users, setUsers] = useState<MentionUser[]>([]);
@@ -37,7 +39,7 @@ export function useMentionSuggestions({ value, onChange, token, inputRef }: Args
   const request = useRef(0);
   const mention = useMemo(() => mentionAtCaret(value, caret), [value, caret]);
   const mentionKey = mention ? `${mention.prefixStart}:${mention.query}` : null;
-  const open = Boolean(token && mention && mentionKey !== dismissed);
+  const open = Boolean(token && mention && !composing && mentionKey !== dismissed);
 
   const syncCaret = useCallback((input: HTMLTextAreaElement) => {
     setCaret(input.selectionStart);
@@ -85,8 +87,9 @@ export function useMentionSuggestions({ value, onChange, token, inputRef }: Args
   );
 
   const pick = useCallback((user: MentionUser) => {
-    if (!mention) return;
+    if (!mention || composing) return;
     const updated = applyMention(value, mention, user.username);
+    if (canApply && !canApply(updated.value)) { setDismissed(mentionKey); return; }
     onChange(updated.value);
     setCaret(-1);
     setDismissed(null);
@@ -94,10 +97,10 @@ export function useMentionSuggestions({ value, onChange, token, inputRef }: Args
       inputRef.current?.focus({ preventScroll: true });
       inputRef.current?.setSelectionRange(updated.caret, updated.caret);
     });
-  }, [inputRef, mention, onChange, value]);
+  }, [inputRef, mention, onChange, value, composing, canApply, mentionKey]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => {
-    if (!open) return false;
+    if (!open || composing || event.nativeEvent.isComposing || event.keyCode === 229) return false;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();

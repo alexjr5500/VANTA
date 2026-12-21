@@ -1,6 +1,7 @@
 import { Response } from "express";
 import { AuthRequest } from "../middleware/auth.middleware";
 import { uploadService } from "../services";
+import { preparePersonalProfileMedia } from "../services/upload.service";
 import { prisma } from "../prisma";
 import { unlink } from "node:fs/promises";
 import { cacheService, CACHE_KEYS } from "../services/cache.service";
@@ -58,10 +59,12 @@ export const uploadAvatar = async (req: AuthRequest, res: Response): Promise<voi
     if (!req.file) { res.status(400).json({ error: "Avatar file is required" }); return; }
 
     // Upload and persist metadata
-    const result = await uploadService.uploadFile(req, req.file, {
+    const file = await preparePersonalProfileMedia(req.file, "avatar", { start: req.body?.trimStart, end: req.body?.trimEnd });
+    const result = await uploadService.uploadFile(req, file, {
       category: "avatar",
       recordType: "User",
       recordId: userId,
+      optimize: file.mimetype.toLowerCase().split(";")[0].trim() !== "image/gif",
     });
 
     // Delete previous avatar
@@ -86,11 +89,12 @@ export const uploadBanner = async (req: AuthRequest, res: Response): Promise<voi
     if (!req.file) { res.status(400).json({ error: "Banner file is required" }); return; }
 
     // Upload and persist metadata
-    const result = await uploadService.uploadFile(req, req.file, {
+    const file = await preparePersonalProfileMedia(req.file, "banner", { start: req.body?.trimStart, end: req.body?.trimEnd });
+    const result = await uploadService.uploadFile(req, file, {
       category: "banner",
       recordType: "User",
       recordId: userId,
-      optimize: true,
+      optimize: file.mimetype.toLowerCase().split(";")[0].trim() !== "image/gif",
     });
 
     // Delete previous banner

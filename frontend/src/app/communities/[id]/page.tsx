@@ -1,4 +1,6 @@
 'use client';
+import ActionLinks from '@/components/social/ActionLinks';
+import IntentPrompt from '@/components/social/IntentPrompt';
 
 import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -26,8 +28,8 @@ type Community = {
   _count?: { members: number; posts: number };
 };
 
-const primary = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#d6a83f] px-4 py-3 text-sm font-semibold text-black transition hover:bg-[#e4b94f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d6a83f] disabled:opacity-60';
-const secondary = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-current/20 px-4 py-3 text-sm font-medium text-[var(--text-primary)] transition hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d6a83f]';
+const primary = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-theme-accent-classic px-4 py-3 text-sm font-semibold text-black transition hover:bg-theme-accent-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-accent-classic disabled:opacity-60';
+const secondary = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-current/20 px-4 py-3 text-sm font-medium text-[var(--text-primary)] transition hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theme-accent-classic';
 
 function conversationHref(id: string) {
   return '/chat?conversation=' + encodeURIComponent(id);
@@ -65,7 +67,7 @@ export default function CommunityPage({ params }: { params: Promise<{ id: string
     return () => { current = false; };
   }, [id, inviteToken, token, isLoading, attempt, router]);
 
-  const join = async () => {
+  const join = async (fromIntent = false) => {
     if (!token || !community || community.joined || joining) return;
     setJoining(true);
     const endpoint = community.kind === 'channel' ? '/api/channels/' : '/api/groups/';
@@ -81,7 +83,8 @@ export default function CommunityPage({ params }: { params: Promise<{ id: string
       // a conversation or automatically retry a membership mutation.
       setCommunity(previous => previous ? { ...previous, joined: true } : previous);
       setAttempt(value => value + 1);
-    } catch {
+    } catch (error) {
+      if (fromIntent) throw error;
       toast.error('Could not join this community', 'Please try again.');
     } finally {
       setJoining(false);
@@ -104,24 +107,26 @@ export default function CommunityPage({ params }: { params: Promise<{ id: string
   const busy = isLoading || (Boolean(token) && loading);
   return (
     <div className="flex min-h-full w-full flex-col bg-[var(--background)] text-[var(--text-primary)]">
+      {token && !loading && !inviteToken && community?.id === id && !community.isPrivate &&
+        <IntentPrompt kind="join" name={community.name} done={{ join: community.joined }} confirm={() => join(true)}/>}
       <header className="mx-auto flex w-full max-w-xl items-center justify-between px-4 pb-3 pt-[max(1rem,var(--vanta-native-safe-top,env(safe-area-inset-top,0px)))]">
-        <Link href={user ? '/discover' : '/'} aria-label="Back" className="grid h-11 w-11 place-items-center rounded-full text-[var(--text-secondary)] hover:bg-black/5 focus-visible:outline focus-visible:outline-[#d6a83f]"><ArrowLeft size={22}/></Link>
-        <span className="text-sm font-bold tracking-[.24em] text-[#c9a227]">VANTA</span>
+        <Link href={user ? '/discover' : '/'} aria-label="Back" className="grid h-11 w-11 place-items-center rounded-full text-[var(--text-secondary)] hover:bg-black/5 focus-visible:outline focus-visible:outline-theme-accent-classic"><ArrowLeft size={22}/></Link>
+        <span className="text-sm font-bold tracking-[.24em] text-theme-accent-base">VANTA</span>
         <span className="w-11" aria-hidden="true"/>
       </header>
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-5 pb-[max(2rem,var(--vanta-native-safe-bottom,env(safe-area-inset-bottom,0px)))] pt-6">
         {busy ? (
-          <div role="status" aria-busy="true" className="flex min-h-60 flex-col items-center justify-center gap-3 text-sm text-[var(--text-secondary)]"><Loader2 size={30} className="animate-spin text-[#c9a227]"/> Opening community…</div>
+          <div role="status" aria-busy="true" className="flex min-h-60 flex-col items-center justify-center gap-3 text-sm text-[var(--text-secondary)]"><Loader2 size={30} className="animate-spin text-theme-accent-base"/> Opening community…</div>
         ) : !token ? (
           <section className="rounded-3xl border border-current/10 bg-[var(--surface)] p-6 text-center">
-            <Users size={36} className="mx-auto mb-4 text-[#c9a227]"/>
+            <Users size={36} className="mx-auto mb-4 text-theme-accent-base"/>
             <h1 className="text-xl font-semibold">You're invited to a VANTA community</h1>
             <p className="my-4 text-sm leading-6 text-[var(--text-secondary)]">Sign in to view the invitation and choose whether to join.</p>
             <Link href={signInHref} className={primary}>Sign in to continue</Link>
           </section>
         ) : failed || !community ? (
           <section className="rounded-3xl border border-current/10 bg-[var(--surface)] p-6 text-center">
-            <Users size={36} className="mx-auto mb-4 text-[#c9a227]"/>
+            <Users size={36} className="mx-auto mb-4 text-theme-accent-base"/>
             <h1 role="alert" className="text-xl font-semibold">Community unavailable</h1>
             <p className="my-4 text-sm leading-6 text-[var(--text-secondary)]">This link may be invalid, expired, revoked, or intended for another account. Check your connection and sign in with the correct account.</p>
             <button type="button" onClick={() => setAttempt(value => value + 1)} className={primary}>Try again</button>
@@ -129,16 +134,16 @@ export default function CommunityPage({ params }: { params: Promise<{ id: string
           </section>
         ) : (
           <section className="overflow-hidden rounded-3xl border border-current/10 bg-[var(--surface)] shadow-lg">
-            <div className="h-20 bg-gradient-to-br from-[#c9a227]/25 via-[#c9a227]/10 to-transparent" aria-hidden="true"/>
+            <div className="h-20 bg-gradient-to-br from-theme-accent-base/25 via-theme-accent-base/10 to-transparent" aria-hidden="true"/>
             <div className="relative -mt-12 px-5 pb-6 sm:px-7">
-              <div className="mx-auto grid h-24 w-24 place-items-center overflow-hidden rounded-full border-4 border-[var(--surface)] bg-[#c9a227]/15 text-[#c9a227] shadow-md">
+              <div className="mx-auto grid h-24 w-24 place-items-center overflow-hidden rounded-full border-4 border-[var(--surface)] bg-theme-accent-base/15 text-theme-accent-base shadow-md">
                 {community.avatar && !avatarFailed ? <img src={resolveMediaUrl(community.avatar)} alt="" width={96} height={96} decoding="async" onError={() => setAvatarFailed(true)} className="h-full w-full object-cover"/> : <KindIcon size={38}/>}
               </div>
               <div className="mt-4 text-center">
                 <h1 className="break-words text-2xl font-bold leading-tight">{community.name}</h1>
                 {community.handle && <p className="mt-1 break-all text-sm text-[var(--text-secondary)]">@{community.handle}</p>}
                 <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#c9a227]/15 px-3 py-1 font-medium"><KindIcon size={15} className="text-[#c9a227]"/>{community.isPrivate ? 'Private' : 'Public'} {channel ? 'channel' : 'group'}</span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-theme-accent-base/15 px-3 py-1 font-medium"><KindIcon size={15} className="text-theme-accent-base"/>{community.isPrivate ? 'Private' : 'Public'} {channel ? 'channel' : 'group'}</span>
                   {community._count && <span className="text-[var(--text-secondary)]">{countLabel(community._count.members)} {channel ? (community._count.members === 1 ? 'subscriber' : 'subscribers') : (community._count.members === 1 ? 'member' : 'members')}</span>}
                 </div>
               </div>
@@ -153,6 +158,7 @@ export default function CommunityPage({ params }: { params: Promise<{ id: string
               ) : (
                 <button type="button" disabled={joining} onClick={() => void join()} className={primary}>{joining && <Loader2 size={18} className="animate-spin"/>}{joining ? 'Joining…' : inviteToken ? 'Accept invitation' : channel ? 'Subscribe to channel' : 'Join group'}</button>
               )}
+              {!community.isPrivate && !inviteToken && <ActionLinks kind="join" target={community.id}/>}
               {!community.isPrivate && <button type="button" onClick={() => void copyLink()} className={secondary + ' mt-3'}><Share2 size={17}/>Copy invite link</button>}
             </div>
           </section>

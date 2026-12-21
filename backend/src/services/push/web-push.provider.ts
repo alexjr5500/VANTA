@@ -107,7 +107,7 @@ export const webPushProvider: PushProvider = {
       type: payload.type,
       title: payload.title,
       body: payload.body,
-      data: payload.data || {},
+      data: { ...(payload.data || {}), vantaRecipient: device.userId },
       actions: payload.actions || [],
       tag: payload.tag || undefined,
       priority: payload.priority,
@@ -119,7 +119,7 @@ export const webPushProvider: PushProvider = {
 
     try {
       await webpush.sendNotification(subscription, body, {
-        ttl: payload.ttlSeconds ?? DEFAULT_TTL_SECONDS,
+        TTL: payload.ttlSeconds ?? DEFAULT_TTL_SECONDS,
         urgency: payload.priority === "high" ? "high" : payload.priority === "low" ? "low" : "normal",
         topic: deriveTopic(payload),
         timeout: REQUEST_TIMEOUT_MS,

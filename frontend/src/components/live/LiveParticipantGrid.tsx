@@ -131,7 +131,7 @@ function Tile({ p, fit = 'cover' }: { p: StageParticipant; fit?: 'cover' | 'cont
           <span className="shrink-0 max-w-[9rem] truncate text-[11px] font-semibold text-white sm:text-xs">{p.username}</span>
           {p.verified && p.verificationType && <VerificationBadge type={p.verificationType} size="xs" />}
           {p.isHost && (
-            <span className="ml-0.5 inline-flex items-center rounded-full bg-[#D6A83F] px-1.5 py-[2px] text-[8px] font-bold uppercase tracking-wide text-black">
+            <span className="ml-0.5 inline-flex items-center rounded-full bg-theme-accent-classic px-1.5 py-[2px] text-[8px] font-bold uppercase tracking-wide text-black">
               Host
             </span>
           )}
@@ -144,9 +144,9 @@ function Tile({ p, fit = 'cover' }: { p: StageParticipant; fit?: 'cover' | 'cont
               role="status"
               aria-label={`${p.username} is speaking`}
             >
-              <span className="h-2 w-[2.5px] rounded-full bg-[#D6A83F]/90" />
-              <span className="h-3 w-[2.5px] rounded-full bg-[#F2C75C]" />
-              <span className="h-2 w-[2.5px] rounded-full bg-[#D6A83F]/90" />
+              <span className="h-2 w-[2.5px] rounded-full bg-theme-accent-classic/90" />
+              <span className="h-3 w-[2.5px] rounded-full bg-theme-accent-light" />
+              <span className="h-2 w-[2.5px] rounded-full bg-theme-accent-classic/90" />
             </span>
           )}
           {!p.micOn && (

@@ -35,8 +35,8 @@ export default function GiftIcon({ size = 24, className, variant = 'default' }: 
     >
       <defs>
         <linearGradient id={`gift-grad-${variant}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#FF007F" />
-          <stop offset="100%" stopColor="#7A00CC" />
+          <stop offset="0%" stopColor="rgb(var(--theme-accent-light-rgb))" />
+          <stop offset="100%" stopColor="rgb(var(--theme-accent-dark-rgb))" />
         </linearGradient>
       </defs>
       <path

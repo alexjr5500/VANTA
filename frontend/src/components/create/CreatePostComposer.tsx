@@ -11,9 +11,9 @@ import { GO_LIVE_ROUTE } from '@/lib/goLiveEntry';
 
 const quickActions = [
   { id: 'photo', icon: Image, label: 'Photo', color: 'from-emerald-400 to-green-500' },
-  { id: 'live', icon: Video, label: 'Live', color: 'from-[#f2c75c] to-[#d6a83f]' },
-  { id: 'emoji', icon: Smile, label: 'Emoji', color: 'from-amber-400 to-orange-500' },
-  { id: 'post', icon: FileText, label: 'Post', color: 'from-[#c8c8cc] to-[#a855f7]' },
+  { id: 'live', icon: Video, label: 'Live', color: 'from-theme-accent-light to-theme-accent-classic' },
+  { id: 'emoji', icon: Smile, label: 'Emoji', color: 'from-theme-accent-award to-theme-accent-award-deep' },
+  { id: 'post', icon: FileText, label: 'Post', color: 'from-[#c8c8cc] to-theme-accent-base' },
 ];
 
 export default function CreatePostComposer() {
@@ -49,7 +49,7 @@ export default function CreatePostComposer() {
       <div className="flex items-start gap-3 ">
         {/* User avatar */}
         <div className="shrink-0">
-          <div className="w-10 h-10   rounded-full bg-gradient-to-br from-[#d6a83f] to-[#c8c8cc] p-[2px]">
+          <div className="w-10 h-10   rounded-full bg-gradient-to-br from-theme-accent-classic to-[#c8c8cc] p-[2px]">
             <div className="w-full h-full rounded-full bg-[#0e0e16] overflow-hidden flex items-center justify-center">
               {user?.avatar ? (
                 <img
@@ -73,7 +73,7 @@ export default function CreatePostComposer() {
             className="w-full text-left rounded-2xl bg-white/[0.03] px-4 py-3  text-sm text-gray-400 hover:text-gray-300 hover:bg-white/[0.05] transition-all duration-200 cursor-text"
             aria-label="Create a new post"
           >
-            <span>What's happening today?</span>
+            <span>What&apos;s happening today?</span>
           </button>
 
           {/* Quick action buttons */}

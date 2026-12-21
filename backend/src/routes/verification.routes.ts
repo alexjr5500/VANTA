@@ -18,6 +18,9 @@ import {
   adminRevokeBadge,
   adminSuspendSubscription,
   adminUpsertPlan,
+  adminGetPlans,
+  adminSetPlanActive,
+  adminDeletePlan,
   adminGetUserVerificationHistory,
   adminGetVerificationPurchases,
   adminVerificationPurchaseDashboard,
@@ -136,8 +139,11 @@ router.post('/admin/revoke-badge', adminRevokeBadge);
 // Suspend a subscription
 router.post('/admin/suspend', adminSuspendSubscription);
 
-// Create or update a subscription plan
+// Manage the complete catalog (including disabled/unreviewed plans).
+router.get('/admin/plans', adminGetPlans);
 router.post('/admin/plan', adminUpsertPlan);
+router.patch('/admin/plan/:id/status', adminSetPlanActive);
+router.delete('/admin/plan/:id', adminDeletePlan);
 
 // Get verification history for a specific user
 router.get('/admin/history/:userId', adminGetUserVerificationHistory);

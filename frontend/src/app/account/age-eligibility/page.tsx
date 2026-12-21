@@ -7,6 +7,8 @@ import AgeEvidenceCopy from '@/components/AgeEvidenceCopy';
 import { useAuth } from '@/context/AuthContext';
 import { apiPost, apiGet, apiUpload } from '@/lib/apiClient';
 
+const syntheticAgeQa = process.env.NEXT_PUBLIC_VANTA_SYNTHETIC_AGE_QA === 'true';
+
 export default function AgeEligibilityPage() {
   const { user, token, updateUser, logout, isLoading, revalidateAccount } = useAuth();
   const router = useRouter();
@@ -16,6 +18,7 @@ export default function AgeEligibilityPage() {
   const [showAgeReview, setShowAgeReview] = useState(false);
   const [review, setReview] = useState<{id:string; status:string; expiresAt:string} | null>(null);
   const [enabled, setEnabled] = useState(false);
+  const [syntheticPilot, setSyntheticPilot] = useState(false);
   const [copyEnabled, setCopyEnabled] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [claimedDob, setClaimedDob] = useState('');
@@ -37,11 +40,11 @@ export default function AgeEligibilityPage() {
         return;
       }
       if (current.status !== 'ACTIVE' || current.ageEligibility !== 'underage') return;
-      const result = await apiGet<{enabled:boolean;evidenceCopyEnabled?:boolean;review:{id:string;status:string;expiresAt:string}|null}>('/api/auth/age-review', token, {skipCache:true});
-      setEnabled(result.enabled); setCopyEnabled(result.evidenceCopyEnabled === true); setReview(result.review);
+      const result = await apiGet<{enabled:boolean;syntheticPilot?:boolean;evidenceCopyEnabled?:boolean;review:{id:string;status:string;expiresAt:string}|null}>('/api/auth/age-review', token, {skipCache:true});
+      setEnabled(result.enabled); setSyntheticPilot(result.syntheticPilot === true); setCopyEnabled(result.evidenceCopyEnabled === true); setReview(result.review);
     } catch {
       setReviewError('Unable to check account or review status. Try again.');
-      setEnabled(false); setCopyEnabled(false);
+      setEnabled(false); setSyntheticPilot(false); setCopyEnabled(false);
     } finally { setLoaded(true); }
   }, [token, revalidateAccount, router]);
   useEffect(() => {
@@ -100,7 +103,7 @@ export default function AgeEligibilityPage() {
             <input className="mt-2 block w-full rounded-lg border border-white/20 bg-transparent p-3" type="date" required value={dateOfBirth} max={new Date().toISOString().slice(0,10)} onChange={e => setDateOfBirth(e.target.value)} />
           </label>
           {error && <p role="alert" className="text-red-300">{error}</p>}
-          <button disabled={busy || !dateOfBirth} className="w-full rounded-lg bg-[#d6b45a] p-3 font-semibold text-black disabled:opacity-50">{busy ? 'Submitting…' : 'Confirm date of birth'}</button>
+          <button disabled={busy || !dateOfBirth} className="w-full rounded-lg bg-theme-accent-warm p-3 font-semibold text-black disabled:opacity-50">{busy ? 'Submitting…' : 'Confirm date of birth'}</button>
         </form>
       </> : status === 'underage' ? <p className="text-[var(--text-secondary)]">Your recorded date of birth does not meet the minimum age requirement. Access is restricted. Your account has not been deleted.</p> : status === 'adult' && user.status === 'ACTIVE' ? <button type="button" onClick={() => void refreshReview()}>Continue to VANTA</button> : <p>Account eligibility could not be determined. Sign in again or contact support.</p>}
       {status === 'underage' && (
@@ -120,9 +123,11 @@ export default function AgeEligibilityPage() {
               {!loaded ? <p>Checking review availability…</p> : !enabled && reviewError ? <p>Review availability could not be confirmed. Use Refresh review status to try again.</p> : !enabled ? <p role="status">Secure identity-document submission is temporarily unavailable. Do not send documents by email.</p> : review?.status === 'PENDING' || review?.status === 'APPROVED' ? <p>We will update your account only after confirming that you meet the minimum age requirement.</p> : (
                 <form onSubmit={submitReview} className="space-y-4">
                   <label className="block">Correct date of birth<input required type="date" max={new Date().toISOString().slice(0,10)} value={claimedDob} onChange={e => setClaimedDob(e.target.value)} className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-transparent p-3" /></label>
-                  <label className="block">Current selfie<input required type="file" accept="image/jpeg,image/png,image/webp" capture="user" onChange={e => setSelfie(e.target.files?.[0] || null)} className="mt-1 block w-full text-sm" /></label>
+                  {syntheticPilot && <p role="note" className="text-amber-400">Production synthetic pilot only. Select the two exact test PNG files supplied by the owner. Never upload real photos or ID. This pilot cannot approve an age correction.</p>}
+                  {syntheticAgeQa && <p role="note" className="text-amber-400">Synthetic QA only: select the exact selfie and ID PNGs downloaded from the QA launcher. Never use real photos or documents.</p>}
+                  <label className="block">Current selfie<input required type="file" accept="image/jpeg,image/png,image/webp" capture={syntheticAgeQa || syntheticPilot ? undefined : "user"} onChange={e => setSelfie(e.target.files?.[0] || null)} className="mt-1 block w-full text-sm" /></label>
                   <label className="block">Government-issued photo ID showing date of birth<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setIdentityDocument(e.target.files?.[0] || null)} className="mt-1 block w-full text-sm" /></label>
-                  <p className="text-[var(--text-secondary)]">JPEG, PNG or WebP, up to 5 MB each. Evidence is encrypted, restricted to authorized reviewers and removed from active storage after a decision or seven days. Review records are kept separately. See the Privacy Policy.</p>
+                  <p className="text-[var(--text-secondary)]">JPEG, PNG or WebP, up to 5 MB each. Evidence is encrypted and restricted to authorized human reviewers. Active evidence is erased after a decision or seven days pending. Closed review metadata is subject to a 90-day retention limit, except for lawful preservation and separate audit obligations. We do not use age-review evidence for advertising or automated facial recognition. See the Privacy Policy.</p>
                   <label className="flex items-start gap-2"><input type="checkbox" required checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} />I confirm these are my own documents and understand they will be used to review my age eligibility.</label>
                   <button type="submit" disabled={reviewBusy || !selfie || !identityDocument || !acknowledged || !claimedDob} className="w-full rounded-lg bg-[var(--vanta-gold)] p-3 font-semibold text-black disabled:opacity-50">{reviewBusy ? 'Submitting securely…' : 'Submit review'}</button>
                 </form>

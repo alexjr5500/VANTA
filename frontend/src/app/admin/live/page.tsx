@@ -6,7 +6,7 @@ import {
   Radio, Users, RefreshCw, XCircle, Ban, AlertTriangle, Loader2,
   Clock, MessageSquare, Gift,
 } from 'lucide-react';
-import GlassCard from '@/components/ui/GlassCard';
+
 import Button from '@/components/ui/Button';
 import { getLiveStreams, endLiveStream, suspendLiveStream } from '@/lib/adminApi';
 import { cn } from '@/lib/utils';
@@ -78,10 +78,10 @@ export default function LivePage() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Radio size={14} className="text-[#d9a83f]" />
+            <Radio size={14} className="text-theme-accent-classic" />
             <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Live</span>
           </div>
-          <h1 className="text-2xl font-bold text-white">Live Streams</h1>
+          <h1 className="vc-page-heading text-console-text">Live Streams</h1>
           <p className="text-sm text-gray-400 mt-1">Monitor and moderate active broadcasts.</p>
         </div>
         <div className="flex items-center gap-2">
@@ -93,11 +93,11 @@ export default function LivePage() {
       </div>
 
       {notice && (
-        <div className={cn('glass rounded-xl px-4 py-2.5 text-sm border', notice.startsWith('Action failed') ? 'border-red-500/20 text-red-300' : 'border-emerald-500/20 text-emerald-300')}>
+        <div className={cn('vc-panel px-4 py-2.5 text-sm border', notice.startsWith('Action failed') ? 'border-red-500/20 text-red-300' : 'border-emerald-500/20 text-emerald-300')}>
           {notice}
         </div>
       )}
-<GlassCard>
+<section className="vc-panel p-4">
         {loading ? (
           <div className="space-y-2 p-2">
             {Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-20 rounded-xl bg-white/5 animate-pulse" />)}
@@ -116,7 +116,7 @@ export default function LivePage() {
         ) : (
           <div className="space-y-2">
             {streams.map((s) => (
-              <div key={s.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
+              <div key={s.id} className="flex flex-wrap items-center gap-3 border-b border-console-border py-3">
                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10 text-gray-300">
                   {s.active ? <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-60"></span><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500"></span></span> : <Radio size={16} />}
                 </span>
@@ -129,14 +129,14 @@ export default function LivePage() {
                     </span>
                   </div>
                   <p className="text-xs text-gray-400 mt-0.5">@{s.host?.username || 'unknown'}</p>
-                  <div className="flex items-center gap-3 mt-1 text-[10px] text-gray-500">
+                  <div className="flex flex-wrap items-center gap-3 mt-1 text-xs text-console-text-2">
                     <span className="flex items-center gap-1"><Users size={10} />{s.viewerCount.toLocaleString()} viewers</span>
                     <span className="flex items-center gap-1"><MessageSquare size={10} />{s._count?.chatMessages ?? 0} messages</span>
                     <span className="flex items-center gap-1"><Gift size={10} />{s._count?.giftEvents ?? 0} gifts</span>
                     <span className="flex items-center gap-1"><Clock size={10} />{new Date(s.createdAt).toLocaleString()}</span>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                   {s.active && (
                     <>
                       <Button variant="ghost" size="sm" className="!px-2.5" icon={<Ban size={13} />} disabled={busyId === s.id} onClick={() => void runAction(s, 'suspend')}>Suspend</Button>
@@ -149,7 +149,7 @@ export default function LivePage() {
             ))}
           </div>
         )}
-      </GlassCard>
+      </section>
     </div>
   );
 }

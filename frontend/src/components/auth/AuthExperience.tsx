@@ -1,7 +1,8 @@
 'use client';
+import { parseIntent } from '@/lib/socialIntent';
 
 import Link from 'next/link';
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState, useRef } from 'react';
 import { ArrowRight, Check, Eye, EyeOff, Loader2, LockKeyhole, Mail, Send, UserRound, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
@@ -26,7 +27,7 @@ type FieldName = 'identifier' | 'username' | 'email' | 'password' | 'terms' | 'f
 type FieldErrors = Partial<Record<FieldName, string>>;
 type OAuthProviderName = 'google' | 'telegram';
 
-const safeDestination = (value: string | null) => value && value.startsWith('/') && !value.startsWith('//') ? value : '/reels';
+const safeDestination = safeOAuthDestination;
 
 function message(error: unknown) {
   const text = error instanceof ApiError ? error.message : error instanceof Error ? error.message : '';
@@ -95,6 +96,7 @@ export default function AuthExperience({ mode }: Props) {
   const [twoFactorCode, setTwoFactorCode] = useState('');
   const [twoFactorError, setTwoFactorError] = useState('');
   const [twoFactorBusy, setTwoFactorBusy] = useState(false);
+  const twoFactorInFlight = useRef(false);
   const [availability, setAvailability] = useState<Availability>('idle');
   const [providerReady, setProviderReady] = useState<{ google: boolean; telegram: boolean }>({ google: true, telegram: true });
   const [providerBusy, setProviderBusy] = useState<OAuthProviderName | null>(null);
@@ -157,7 +159,7 @@ useEffect(() => { if (!isLoading && token) router.replace(destination); }, [isLo
     return () => { cancelled = true; };
   }, [oauthSignin, oauth.code, login, router, oauth.redirect]);
   const startOAuth = (provider: OAuthProviderName) => {
-    if (providerBusy || busy) return;
+    if (isLoading || providerBusy || busy) return;
     setProviderBusy(provider);
     const redirect = params.get('redirect') || params.get('next') || '';
     // Navigate to the backend authorize endpoint; it 302s to Google/Telegram.
@@ -189,7 +191,7 @@ useEffect(() => { if (!isLoading && token) router.replace(destination); }, [isLo
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (register && !oauthSignup && signupStep < 3) return;
-    if (busy) return;
+    if (isLoading || busy) return;
     setError(''); setFieldErrors({});
 
     // OAuth sign-up: provider identity is already verified; the user only
@@ -276,16 +278,16 @@ useEffect(() => { if (!isLoading && token) router.replace(destination); }, [isLo
     } finally { setBusy(false); }
   };
 
-  const submit2FA = async (event: FormEvent) => {
-    event.preventDefault();
-    if (twoFactorBusy || !twoFactorUserId || !twoFactorChallenge) return;
-    if (twoFactorCode.trim().length < 6) {
+  const verify2FA = async (candidate: string) => {
+    if (isLoading || twoFactorInFlight.current || !twoFactorUserId || !twoFactorChallenge) return;
+    if (!/^\d{6}$/.test(candidate)) {
       setTwoFactorError('Enter the 6-digit code from your authenticator app.');
       return;
     }
+    twoFactorInFlight.current = true;
     setTwoFactorBusy(true); setTwoFactorError('');
     try {
-      const response = await authComplete2FALogin(twoFactorUserId, twoFactorChallenge, twoFactorCode.trim());
+      const response = await authComplete2FALogin(twoFactorUserId, twoFactorChallenge, candidate);
       if (!response.user || !response.token) throw new Error('Invalid authentication response');
       await login(response.user, response.token, response.refreshToken);
       if (['DEACTIVATED', 'SCHEDULED_FOR_DELETION'].includes(response.user.status || (response as any).accountStatus || '')) {
@@ -305,9 +307,15 @@ useEffect(() => { if (!isLoading && token) router.replace(destination); }, [isLo
         return;
       }
       setTwoFactorError(message(caughtError));
+      setTwoFactorCode('');
     } finally {
+      twoFactorInFlight.current = false;
       setTwoFactorBusy(false);
     }
+  };
+  const submit2FA = (event: FormEvent) => {
+    event.preventDefault();
+    void verify2FA(twoFactorCode);
   };
 return (
     <main className={`auth-page auth-page-${mode}`}>
@@ -325,9 +333,14 @@ return (
               {twoFactorUserId && (
                 <div className="auth-field">
                   <label htmlFor="twofa">Authentication code</label>
-                  <div className="auth-input-wrap"><LockKeyhole size={17} /><input id="twofa" className="auth-input" inputMode="numeric" maxLength={6} value={twoFactorCode} onChange={(event) => setTwoFactorCode(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))} placeholder="6-digit code" autoFocus aria-invalid={!!twoFactorError} aria-describedby={twoFactorError ? 'twofa-error' : undefined} /></div>
+                  <div className="auth-input-wrap"><LockKeyhole size={17} /><input id="twofa" className="auth-input" inputMode="numeric" maxLength={6} value={twoFactorCode} onChange={(event) => {
+                    if (twoFactorInFlight.current) return;
+                    const next = event.target.value.replace(/[^0-9]/g, '').slice(0, 6);
+                    setTwoFactorCode(next); setTwoFactorError('');
+                    if (next.length === 6) void verify2FA(next);
+                  }} autoComplete="one-time-code" enterKeyHint="done" disabled={twoFactorBusy || isLoading} placeholder="6-digit code" autoFocus aria-invalid={!!twoFactorError} aria-describedby={twoFactorError ? 'twofa-error' : undefined} /></div>
                   {twoFactorError && <span className="auth-field-error" id="twofa-error"><X size={12} />{twoFactorError}</span>}
-                  <button type="button" className="auth-link" style={{ marginTop: 10 }} onClick={() => { setTwoFactorUserId(null); setTwoFactorChallenge(null); setTwoFactorCode(''); setTwoFactorError(''); }}>Back to sign in</button>
+                  <button type="button" className="auth-link" style={{ marginTop: 10 }} disabled={twoFactorBusy} onClick={() => { setTwoFactorUserId(null); setTwoFactorChallenge(null); setTwoFactorCode(''); setTwoFactorError(''); }}>Back to sign in</button>
                 </div>
               )}
               {!twoFactorUserId && (
@@ -345,7 +358,7 @@ return (
               {(!register || signupStep === 2 || oauthSignup) && !oauthSignup && (
               <div className="auth-field">
                 <label htmlFor="password">Password</label>
-                <div className={`auth-input-wrap ${fieldErrors.password ? 'invalid' : ''}`}><LockKeyhole size={17} /><input id="password" type={show ? 'text' : 'password'} className="auth-input has-action" value={password} onChange={(event) => setPassword(event.target.value)} placeholder={register ? 'At least 8 characters' : 'Enter your password'} autoComplete={register ? 'new-password' : 'current-password'} aria-invalid={!!fieldErrors.password} aria-describedby={fieldErrors.password ? 'password-error' : register ? 'password-strength' : undefined} required /><button type="button" className="auth-password-toggle" onClick={() => setShow((visible) => !visible)} aria-label={show ? 'Hide password' : 'Show password'}>{show ? <EyeOff size={18} /> : <Eye size={18} />}</button></div>
+                <div className={`auth-input-wrap ${fieldErrors.password ? 'invalid' : ''}`}><LockKeyhole size={17} /><input id="password" type={show ? 'text' : 'password'} className="auth-input has-action" value={password} onChange={(event) => setPassword(event.target.value)} placeholder={register ? 'At least 8 characters' : 'Enter your password'} enterKeyHint={register ? 'next' : 'go'} autoComplete={register ? 'new-password' : 'current-password'} aria-invalid={!!fieldErrors.password} aria-describedby={fieldErrors.password ? 'password-error' : register ? 'password-strength' : undefined} required /><button type="button" className="auth-password-toggle" onClick={() => setShow((visible) => !visible)} aria-label={show ? 'Hide password' : 'Show password'}>{show ? <EyeOff size={18} /> : <Eye size={18} />}</button></div>
                 {fieldErrors.password && <span className="auth-field-error" id="password-error"><X size={12} />{fieldErrors.password}</span>}
                 {register && <div className="auth-strength-wrap" aria-live="polite"><div className={`auth-strength strength-${strength}`} aria-hidden="true">{[1, 2, 3, 4].map((level) => <i className={level <= strength ? 'on' : ''} key={level} />)}</div><span>{strength < 2 ? 'Weak' : strength === 2 ? 'Medium' : 'Strong'}</span></div>}
               </div>
@@ -358,24 +371,24 @@ return (
               {twoFactorUserId && twoFactorError && <div className="auth-error" role="alert"><X size={15} />{twoFactorError}</div>}
               {register && !oauthSignup && signupStep > 1 && <button className="auth-link" type="button" onClick={() => { setError(''); setFieldErrors({}); setSignupStep((step) => step - 1); }}>Back</button>}
               {register && !oauthSignup && signupStep < 3 && <button className="auth-submit" type="button" onClick={continueSignup}><span className="auth-submit-content">{signupStep === 1 ? "Continue with email" : "Continue"}<ArrowRight size={17} aria-hidden="true" /></span></button>}
-              {(!register || oauthSignup || signupStep === 3) && <button className="auth-submit" type="submit" disabled={busy || twoFactorBusy || (register && availability === 'checking')} aria-busy={busy || twoFactorBusy} data-loading={busy || twoFactorBusy}><span className="auth-submit-content">{busy || twoFactorBusy ? <><Loader2 className="spin" size={18} aria-hidden="true" /><span>{register ? 'Creating account…' : twoFactorUserId ? 'Verifying…' : 'Signing in…'}</span></> : <>{register ? 'Create account' : twoFactorUserId ? 'Verify & sign in' : oauthSignin ? 'Finish sign in' : 'Sign In'}<ArrowRight size={17} aria-hidden="true" /></>}</span></button>}
+              {(!register || oauthSignup || signupStep === 3) && <button className="auth-submit" type="submit" disabled={isLoading || busy || twoFactorBusy || (register && availability === 'checking')} aria-busy={busy || twoFactorBusy} data-loading={busy || twoFactorBusy}><span className="auth-submit-content">{busy || twoFactorBusy ? <><Loader2 className="spin" size={18} aria-hidden="true" /><span>{register ? 'Creating account…' : twoFactorUserId ? 'Verifying…' : 'Signing in…'}</span></> : <>{register ? 'Create account' : twoFactorUserId ? 'Verify & sign in' : oauthSignin ? 'Finish sign in' : 'Sign In'}<ArrowRight size={17} aria-hidden="true" /></>}</span></button>}
         </form>
         {!twoFactorUserId && !oauthSignin && (!register || signupStep === 1) && !oauthSignup && (providerReady.google || providerReady.telegram) && (
           <div className="auth-providers">
             <span className="auth-provider-divider">or continue with</span>
             {providerReady.google && (
-              <button type="button" className="auth-provider-btn auth-provider-btn--icon" aria-label="Continue with Google" title="Continue with Google" disabled={busy || providerBusy !== null} aria-busy={providerBusy === 'google'} data-loading={providerBusy === 'google'} onClick={() => startOAuth('google')}>
+              <button type="button" className="auth-provider-btn auth-provider-btn--icon" aria-label="Continue with Google" title="Continue with Google" disabled={isLoading || busy || providerBusy !== null} aria-busy={providerBusy === 'google'} data-loading={providerBusy === 'google'} onClick={() => startOAuth('google')}>
                 <span className="auth-provider-icon">{providerBusy === 'google' ? <Loader2 className="spin" size={20} aria-hidden="true" /> : <GoogleIcon />}</span>
               </button>
             )}
             {providerReady.telegram && (
-              <button type="button" className="auth-provider-btn auth-provider-btn--icon auth-provider-btn--telegram" aria-label="Continue with Telegram" title="Continue with Telegram" disabled={busy || providerBusy !== null} aria-busy={providerBusy === 'telegram'} data-loading={providerBusy === 'telegram'} onClick={() => startOAuth('telegram')}>
+              <button type="button" className="auth-provider-btn auth-provider-btn--icon auth-provider-btn--telegram" aria-label="Continue with Telegram" title="Continue with Telegram" disabled={isLoading || busy || providerBusy !== null} aria-busy={providerBusy === 'telegram'} data-loading={providerBusy === 'telegram'} onClick={() => startOAuth('telegram')}>
                 <span className="auth-provider-icon">{providerBusy === 'telegram' ? <Loader2 className="spin" size={20} aria-hidden="true" /> : <TelegramIcon />}</span>
               </button>
             )}
           </div>
         )}
-        <div className="auth-switch"><span>{register ? 'Already have an account?' : 'Don\'t have an account?'}</span><Link className="auth-link" href={(register ? '/login' : '/register') + (/^\/communities\/[A-Za-z0-9_-]+\/?$/.test(destination) ? '?next=' + encodeURIComponent(destination) : '')}>{register ? 'Sign in' : 'Create account'}</Link></div>
+        <div className="auth-switch"><span>{register ? 'Already have an account?' : 'Don\'t have an account?'}</span><Link className="auth-link" href={(register ? '/login' : '/register') + (/^\/communities\/[A-Za-z0-9_-]+\/?$/.test(destination) || parseIntent(destination) ? '?next=' + encodeURIComponent(destination) : '')}>{register ? 'Sign in' : 'Create account'}</Link></div>
         <footer className="auth-legal"><Link href="/terms">Terms</Link><i /><Link href="/privacy">Privacy</Link><i /><Link href="/download">Android app</Link></footer>
       </section>
     </main>

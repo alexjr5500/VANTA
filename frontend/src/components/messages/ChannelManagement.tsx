@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
-import { ArrowLeft, BarChart3, ChevronRight, Crown, Info, MoreVertical, Search, Shield, Smile, UserMinus, Users } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, BarChart3, ChevronRight, Crown, Info, MoreVertical, Shield, Smile, UserMinus, Users } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
+import SubscriberSearch from './SubscriberSearch';
 import { ChannelIdentity } from './ChannelPresentation';
 
 export type ChannelManagementTab = 'info' | 'people' | 'permissions' | 'engagement' | 'ownership' | 'insights';
@@ -30,12 +31,14 @@ export function filterChannelMembers(members:ChannelMember[], ownerId:string|und
   const q=query.trim().toLowerCase().replace(/^@/, '');
   return members.filter(member=>(!adminsOnly||member.userId===ownerId||['OWNER','ADMIN','MODERATOR'].includes(member.role||''))&&(!q||[member.user?.fullName,member.user?.username,member.role].some(value=>value?.toLowerCase().includes(q))));
 }
-export function ChannelSubscribers({members,ownerId,currentUserId,count,busy,canChangeRole,canRemove,onRole,onRemove}: {members:ChannelMember[];ownerId?:string;currentUserId?:string;count?:number;busy:boolean;canChangeRole:boolean;canRemove:boolean;onRole:(member:ChannelMember,role:string)=>void;onRemove:(member:ChannelMember)=>void}) {
+export function ChannelSubscribers({members,ownerId,currentUserId,count,busy,canChangeRole,canRemove,onRole,onRemove,onDetailChange}: {members:ChannelMember[];ownerId?:string;currentUserId?:string;count?:number;busy:boolean;canChangeRole:boolean;canRemove:boolean;onRole:(member:ChannelMember,role:string)=>void;onRemove:(member:ChannelMember)=>void;onDetailChange?:(open:boolean)=>void}) {
   const [query,setQuery]=useState('');
   const [adminsOnly,setAdminsOnly]=useState(false);
   const [selected,setSelected]=useState<string|null>(null);
   const [visibleCount,setVisibleCount]=useState(50);
   const member=members.find(item=>item.userId===selected);
+  const detailOpen = Boolean(member);
+  useEffect(() => { onDetailChange?.(detailOpen); return () => onDetailChange?.(false); }, [detailOpen, onDetailChange]);
   const owner=member?.userId===ownerId||member?.role==='OWNER';
   const elevated=owner||['ADMIN','MODERATOR'].includes(member?.role||'');
   const editable=Boolean(member&&!owner&&member.userId!==currentUserId);
@@ -53,7 +56,7 @@ export function ChannelSubscribers({members,ownerId,currentUserId,count,busy,can
   const filtered=filterChannelMembers(members,ownerId,query,adminsOnly);
   return <div className="space-y-3 py-3">
     <div className="vanta-channel-panel rounded-2xl border p-4"><p className="vanta-channel-muted text-xs">Total subscribers</p><p className="vanta-channel-accent text-2xl font-semibold tabular-nums">{count===undefined?'Unavailable':count.toLocaleString()}</p></div>
-    <label className="vanta-channel-panel flex min-h-12 items-center gap-2 rounded-xl border px-3"><Search size={18}/><input aria-label="Search existing subscribers" value={query} onChange={event=>{setQuery(event.target.value);setVisibleCount(50);}} placeholder="Search subscribers" className="min-w-0 flex-1 bg-transparent text-sm outline-none"/></label>
+    <SubscriberSearch label="Search existing subscribers" placeholder="Search subscribers" value={query} onChange={value=>{setQuery(value);setVisibleCount(50);}}/>
     <div className="flex gap-2">{[false,true].map(value=><button key={String(value)} type="button" aria-pressed={adminsOnly===value} onClick={()=>{setAdminsOnly(value);setVisibleCount(50);}} className={'vanta-channel-action min-h-11 rounded-xl border px-4 text-sm '+(adminsOnly===value?'vanta-channel-primary':'')}>{value?'Admins':'All'}</button>)}</div>
     <div className="vanta-channel-panel divide-y divide-[var(--border)] rounded-2xl border">{filtered.slice(0,visibleCount).map(item=>{const isOwner=item.userId===ownerId||item.role==='OWNER';const role=isOwner?'Owner':item.role==='ADMIN'?'Admin':item.role==='MODERATOR'?'Moderator':'Subscriber';return <button type="button" key={item.userId} onClick={()=>setSelected(item.userId)} className="flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left"><Avatar src={item.user?.avatar} alt={item.user?.username||'Member'} size="md"/><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{item.user?.fullName||item.user?.username||'Member'}</span><span className="vanta-channel-muted block truncate text-xs">{item.user?.username?'@'+item.user.username:''}</span></span><span className={'shrink-0 text-xs '+(role==='Subscriber'?'vanta-channel-muted':'vanta-channel-accent')}>{role}</span><MoreVertical size={18} className="shrink-0"/></button>;})}{!filtered.length&&<p className="vanta-channel-muted p-6 text-center text-sm">No matching subscribers.</p>}{filtered.length>visibleCount&&<button type="button" onClick={()=>setVisibleCount(n=>n+50)} className="vanta-channel-accent min-h-12 w-full text-sm">Show more subscribers ({Math.min(visibleCount,filtered.length)} of {filtered.length})</button>}</div>
   </div>;

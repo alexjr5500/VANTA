@@ -16,11 +16,14 @@
 
     <application
         android:allowBackup="false"
-        android:label="VANTA"
+        android:label="${vantaAppLabel}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:usesCleartextTraffic="false"
+        android:usesCleartextTraffic="${vantaCleartext}"
         android:theme="@style/Theme.Vanta">
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="${vantaFcmAutoInit}" />
+        <!-- Google Play services must not render a notification outside the account owner fence. -->
+        <meta-data android:name="firebase_messaging_notification_delegation_enabled" android:value="false" />
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_vanta_notification" />
         <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="vanta_notifications" />
         <activity
@@ -40,6 +43,9 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="vanta-nu.vercel.app" android:pathPrefix="/communities/" />
+                <data android:scheme="https" android:host="vanta-nu.vercel.app" android:pathPrefix="/intent/" />
+                <data android:scheme="https" android:host="vanta-frontend-production-26cc360d.up.railway.app" android:pathPrefix="/communities/" />
+                <data android:scheme="https" android:host="vanta-frontend-production-26cc360d.up.railway.app" android:pathPrefix="/intent/" />
             </intent-filter>
         </activity>
 

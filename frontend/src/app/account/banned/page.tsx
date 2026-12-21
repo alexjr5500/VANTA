@@ -104,7 +104,7 @@ function BannedContent() {
           <button
             type="button"
             onClick={handleStartOver}
-            className="inline-flex items-center gap-2 rounded-2xl bg-[#d6a83f] px-5 py-3 text-sm font-bold text-black transition-opacity hover:opacity-90"
+            className="inline-flex items-center gap-2 rounded-2xl bg-theme-accent-classic px-5 py-3 text-sm font-bold text-black transition-opacity hover:opacity-90"
           >
             Back to sign in
           </button>

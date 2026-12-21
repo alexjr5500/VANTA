@@ -120,7 +120,7 @@ export default function ReelShareSheet({ token, url, title, reposted, saved, clo
       )}
 
       <div className="flex gap-4 overflow-x-auto border-t border-white/[.07] px-4 py-4 [scrollbar-width:none]">
-        {token && onRepost && <Target label={reposted ? 'Remove repost' : 'Repost'} color="bg-[#e0bb4f] text-black" onClick={onRepost}><RefreshCw size={22} /></Target>}
+        {token && onRepost && <Target label={reposted ? 'Remove repost' : 'Repost'} color="bg-theme-accent-soft text-black" onClick={onRepost}><RefreshCw size={22} /></Target>}
         <Target label="Copy link" color="bg-[#2f6bff] text-white" onClick={onCopy}><Link2 size={22} /></Target>
         {external.map(item => <a key={item.label} href={item.href} target="_blank" rel="noopener noreferrer" onClick={close} className="flex w-16 shrink-0 flex-col items-center gap-1.5"><span className={cn('grid h-14 w-14 place-items-center rounded-full text-xl font-bold text-white', item.color)}>{item.glyph}</span><span className="text-[11px] text-white/70">{item.label}</span></a>)}
         <Target label="More" color="bg-white/10 text-white" onClick={onNative}><Share2 size={22} /></Target>
@@ -129,7 +129,7 @@ export default function ReelShareSheet({ token, url, title, reposted, saved, clo
       {token && (
         <div className="flex gap-4 overflow-x-auto border-t border-white/[.07] px-4 pt-4 [scrollbar-width:none]">
           {onDownload && <Target label={downloadProgress !== null ? `${Math.round(downloadProgress * 100)}%` : 'Save video'} color="bg-white/10 text-white/80" onClick={downloadProgress !== null ? () => undefined : onDownload}><Download size={21} className={downloadProgress !== null ? 'animate-pulse' : ''} /></Target>}
-          <Target label={saved ? 'Unsave' : 'Save'} color={saved ? 'bg-[#dfbd55]/10 text-[#dfbd55]' : 'bg-white/10 text-white/80'} onClick={onSave}><BookmarkIcon size={21} saved={saved} /></Target>
+          <Target label={saved ? 'Unsave' : 'Save'} color={saved ? 'bg-theme-accent-bright/10 text-theme-accent-bright' : 'bg-white/10 text-white/80'} onClick={onSave}><BookmarkIcon size={21} saved={saved} /></Target>
           <Target label="Report" color="bg-white/10 text-white/80" onClick={onReport}><Flag size={21} /></Target>
         </div>
       )}

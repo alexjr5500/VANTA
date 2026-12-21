@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {ImagePlus,Download,Square,RotateCcw} from 'lucide-react';
 import {API_BASE_URL,authHeaders} from '@/lib/api';
-const button='vc-focus inline-flex min-h-11 items-center gap-2 rounded-lg border border-console-border px-3 text-sm disabled:opacity-40';
+const button='vc-button vc-focus inline-flex min-h-11 max-w-full flex-wrap items-center gap-2 text-sm disabled:opacity-40';
 const MAX=4*1024*1024;
 function readImage(file:File):Promise<string>{
  return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error('Image could not be read'));reader.onload=()=>{const value=String(reader.result);resolve(value.slice(value.indexOf(',')+1));};reader.readAsDataURL(file);});
@@ -27,11 +27,11 @@ export default function VAiImageWorkspace({token,editing}:{token:string;editing:
   finally{pending.current=null;if(alive.current)setBusy(false);}
  };
  const clear=()=>{if(url.current)URL.revokeObjectURL(url.current);url.current='';setOutput('');};
- return <section className="vc-panel space-y-3 p-3">
+ return <section className="vc-panel min-w-0 space-y-3 p-4">
   <button className={button} aria-expanded={open} onClick={()=>setOpen(v=>!v)}><ImagePlus size={18}/> Image studio</button>
   {open&&<div className="space-y-3">
    <p className="text-xs text-console-text-2">Prompts and reference images are sent to OpenAI for processing and safety checks. Results are not saved to your VANTA account. Download them before leaving. AI-generated images may contain errors.</p>
-   <textarea className="w-full rounded-xl border border-console-border bg-console-bg2 p-3 text-sm" aria-label="Image instructions" maxLength={2000} rows={3} disabled={busy} value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder={file?'Describe the changes you want':'Describe the image you want to create'}/>
+   <textarea className="vc-input vc-focus w-full min-w-0 resize-y p-3 text-sm" aria-label="Image instructions" maxLength={2000} rows={3} disabled={busy} value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder={file?'Describe the changes you want':'Describe the image you want to create'}/>
    <div className="flex flex-wrap gap-2">
     <select aria-label="Image size" className={button} disabled={busy} value={size} onChange={e=>setSize(e.target.value)}><option value="1024x1024">Square</option><option value="1024x1536">Portrait</option><option value="1536x1024">Landscape</option></select>
     {editing&&<label className={button}>Reference image<input type="file" aria-label="Reference image" accept="image/png,image/jpeg,image/webp" disabled={busy} className="max-w-[150px]" onChange={e=>{const f=e.target.files?.[0];if(f&&f.size>0&&f.size<=MAX&&['image/png','image/jpeg','image/webp'].includes(f.type)){setFile(f);setNotice('');}else{setFile(null);setNotice('Select a PNG, JPEG or WebP up to 4 MB.');}e.target.value='';}}/></label>}

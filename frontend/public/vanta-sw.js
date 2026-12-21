@@ -9,7 +9,7 @@
  * IMPORTANT: served verbatim from frontend/public/vanta-sw.js (never processed
  * by Next.js). Plain JavaScript, no imports. Bump the version to force updates.
  */
-/* vanta-sw version: 1.2.0 */
+/* vanta-sw version: 1.3.0 */
 
 'use strict';
 
@@ -28,6 +28,56 @@ var CALL_RESOLUTIONS = new Set([
 // CallIds the page confirmed it handled via its realtime socket while focused:
 // we must not show a duplicate OS notification for those.
 var handledCalls = new Set();
+// Durable fence, separate from public asset cache. A missing record means a
+// legacy installation; storage errors must fail closed. Serialize displays,
+// notification actions and fence changes inside the active worker.
+var OWNER_CACHE = 'vanta-notification-owner-v1';
+var OWNER_KEY = new URL('/__vanta_notification_owner', self.location.origin).href;
+var ownerQueue = Promise.resolve();
+function withOwnerQueue(work) {
+  var result = ownerQueue.catch(function () {}).then(work);
+  ownerQueue = result.catch(function () {});
+  return result;
+}
+async function readOwner() {
+  var cache = await caches.open(OWNER_CACHE);
+  var record = await cache.match(OWNER_KEY);
+  return record ? await record.json() : null;
+}
+async function ownerAllows(data) {
+  try {
+    var fence = await readOwner();
+    return !fence || (typeof fence.owner === 'string' && fence.owner.length > 0 && data && data.vantaRecipient === fence.owner);
+  } catch (_) { return false; }
+}
+self.addEventListener('message', function (event) {
+  var data = event.data;
+  if (!data || data.type !== 'vanta-set-notification-owner' || !event.ports || !event.ports[0]) return;
+  var port = event.ports[0];
+  try {
+    if (!event.source || new URL(event.source.url).origin !== self.location.origin ||
+        (data.owner !== null && (typeof data.owner !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(data.owner)))) {
+      port.postMessage({ok:false}); return;
+    }
+  } catch (_) { port.postMessage({ok:false}); return; }
+  event.waitUntil(withOwnerQueue(async function () {
+    try {
+      var cache = await caches.open(OWNER_CACHE);
+      var before = await readOwner();
+      await cache.put(OWNER_KEY, new Response(JSON.stringify({owner:data.owner}), {headers:{'Content-Type':'application/json'}}));
+      if (!before || before.owner !== data.owner || data.owner === null) {
+        var notifications = await self.registration.getNotifications();
+        notifications.forEach(function (notification) { notification.close(); });
+        handledCalls.clear();
+      }
+      port.postMessage({ok:true});
+    } catch (_) { port.postMessage({ok:false}); }
+  }));
+});
+// A new worker takes control immediately so a stale worker cannot render
+// legacy messages while the page negotiates the durable fence.
+self.addEventListener('install', function (event) { event.waitUntil(self.skipWaiting()); });
+self.addEventListener('activate', function (event) { event.waitUntil(self.clients.claim()); });
 
 /* ------------------------------------------------------------------------- */
 /* page <-> SW coordination                                                  */
@@ -212,7 +262,7 @@ self.addEventListener('push', function (event) {
         } catch (err) {
           try { payload = event.data.json(); } catch (err2) { return; }
         }
-        return handlePush(payload);
+        return withOwnerQueue(async function () { if (await ownerAllows(payload.data)) await handlePush(payload); });
       })
       .catch(function () {})
   );
@@ -224,16 +274,11 @@ self.addEventListener('notificationclick', function (event) {
   var action = event.action || data.action;
   event.notification.close();
 
-  if (action === 'answer') {
-    event.waitUntil(self.clients.openWindow(buildCallIntentUrl(data, 'answer')).catch(function () {}));
-    return;
-  }
-  if (action === 'decline') {
-    // Decline is authenticated on the app side (the SW holds no credentials).
-    event.waitUntil(self.clients.openWindow(buildCallIntentUrl(data, 'decline')).catch(function () {}));
-    return;
-  }
-  void self.clients.openWindow(buildTargetUrl(data)).catch(function () {});
+  event.waitUntil(withOwnerQueue(async function () {
+    if (!await ownerAllows(data)) return;
+    var url = action === 'answer' || action === 'decline' ? buildCallIntentUrl(data, action) : buildTargetUrl(data);
+    await self.clients.openWindow(url).catch(function () {});
+  }));
 });
 
 /* Let the page know the browser rotated or dropped the subscription. */

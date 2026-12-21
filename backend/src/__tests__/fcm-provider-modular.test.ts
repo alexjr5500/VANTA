@@ -158,6 +158,23 @@ describe("FCM modular SDK integration", () => {
     }
   );
 
+  it.each(["message", "wallet", "incoming_call", "call_cancelled", "missed_call"])(
+    "binds owner-aware Android %s to the registered recipient, with no OS auto-display payload",
+    async type => {
+      process.env.FIREBASE_PROJECT_ID = "synthetic-project";
+      process.env.FIREBASE_CREDENTIALS_JSON = JSON.stringify({ client_email: "synthetic@example.invalid", private_key: "test-only" });
+      const provider = load();
+      const android = { ...device, platform: "android", appVersion: "android-owner-v1", userId: "alice" };
+      expect(await provider.send(android, { ...payload, type, data: { vantaRecipient: "bob", callId: "synthetic-call" } })).toEqual({ ok: true });
+      const wire = sendEachForMulticast.mock.calls.at(-1)?.[0];
+      expect(wire.notification).toBeUndefined();
+      expect(wire.android.notification).toBeUndefined();
+      expect(wire.tokens).toEqual([android.token]);
+      expect(wire.data).toMatchObject({ vantaRecipient: "alice", type });
+      expect(wire.android.data).toMatchObject({ vantaRecipient: "alice", type });
+    }
+  );
+
   it("does not deactivate a device on ambiguous invalid-argument responses", async () => {
     process.env.FIREBASE_PROJECT_ID = "synthetic-project";
     process.env.FIREBASE_CREDENTIALS_JSON = JSON.stringify({ client_email: "synthetic@example.invalid", private_key: "test-only" });

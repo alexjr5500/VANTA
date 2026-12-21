@@ -11,11 +11,13 @@ type Props = TextareaHTMLAttributes<HTMLTextAreaElement> & {
   value: string;
   surfaceClassName?: string;
   mirrorTextColor?: string;
+  /** Native glyph rendering for mobile composers; no duplicate text layer. */
+  nativeText?: boolean;
 };
 
 /** Keep real textarea on top; mirror exact computed metrics, resize and scroll. */
 export const MentionTextarea = forwardRef<HTMLTextAreaElement, Props>(function MentionTextarea(
-  { value, className = '', surfaceClassName = '', mirrorTextColor, style, onScroll, ...props },
+  { value, className = '', surfaceClassName = '', mirrorTextColor, nativeText = false, style, onScroll, ...props },
   forwardedRef,
 ) {
   const textarea = useRef<HTMLTextAreaElement | null>(null);
@@ -25,7 +27,7 @@ export const MentionTextarea = forwardRef<HTMLTextAreaElement, Props>(function M
 
   useEffect(() => {
     const input = textarea.current;
-    if (!input) return;
+    if (!input || nativeText) return;
     const update = () => {
       const css = window.getComputedStyle(input);
       setMetrics({
@@ -45,11 +47,11 @@ export const MentionTextarea = forwardRef<HTMLTextAreaElement, Props>(function M
     const observer = new ResizeObserver(update);
     observer.observe(input);
     return () => observer.disconnect();
-  }, []);
+  }, [nativeText]);
 
   return (
     <div className={`relative min-w-0 flex-1 ${surfaceClassName}`}>
-      <div
+      {!nativeText && <div
         aria-hidden="true"
         ref={mirror}
         className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap [overflow-wrap:break-word]"
@@ -59,7 +61,7 @@ export const MentionTextarea = forwardRef<HTMLTextAreaElement, Props>(function M
           <span key={index} style={part.highlighted ? { color: 'var(--vanta-gold-bright)' } : undefined}>{part.text}</span>
         ))}
         {'\u200b'}
-      </div>
+      </div>}
       <textarea
         {...props}
         value={value}
@@ -68,8 +70,8 @@ export const MentionTextarea = forwardRef<HTMLTextAreaElement, Props>(function M
           if (typeof forwardedRef === 'function') forwardedRef(element);
           else if (forwardedRef) forwardedRef.current = element;
         }}
-        className={`vanta-highlighted-input relative w-full ${className}`}
-        style={{ ...style, color: 'transparent', WebkitTextFillColor: 'transparent', caretColor: 'var(--text-primary)', backgroundColor: 'transparent' }}
+        className={`${nativeText ? '' : 'vanta-highlighted-input'} relative w-full ${className}`}
+        style={nativeText ? { ...style, caretColor: style?.color ?? mirrorTextColor ?? 'currentColor' } : { ...style, color: 'transparent', WebkitTextFillColor: 'transparent', caretColor: 'var(--text-primary)', backgroundColor: 'transparent' }}
         onScroll={event => {
           if (mirror.current) mirror.current.scrollTop = event.currentTarget.scrollTop;
           onScroll?.(event);

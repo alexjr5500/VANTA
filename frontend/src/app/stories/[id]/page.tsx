@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { isConstrainedNetwork } from '@/lib/networkBudget';
 import StoryTextCanvas from '@/components/story/StoryTextCanvas';
 import FeedPostShareSheet from '@/components/social/FeedPostShareSheet';
+import { openHomeProfilePostShare as openStatusDeviceShare } from '@/lib/homeProfilePostShare';
 
 type ViewerUser = { id: string; username: string; fullName?: string; avatar?: string; verified?: boolean; verificationType?: VerificationType | null };
 type Story = { id: string; userId: string; createdAt?: string; mediaUrl: string; mediaType?: string; caption?: string; textStyle?: string | null; views?: number; viewed?: boolean; duration?: number; likeCount?: number; reshareCount?: number; commentCount?: number; likedByMe?: boolean; resharedFromUsername?: string; user?: ViewerUser; author?: ViewerUser };
@@ -103,6 +104,9 @@ export default function StoryViewerPage({ params }: { params: Promise<{ id: stri
   // through the story API; each story payload carries likeCount / reshareCount /
   // commentCount / likedByMe so the owner sees real engagement numbers.
   const [shareOpen, setShareOpen] = useState(false);
+  const shareBusyRef = useRef(false);
+  const shareGenerationRef = useRef(0);
+  const [shareFeedback, setShareFeedback] = useState<{ text: string; error: boolean; storyId: string } | null>(null);
   const [storyMenuOpen, setStoryMenuOpen] = useState(false);
   const [reshareOpen, setReshareOpen] = useState(false);
   const [reshareText, setReshareText] = useState('');
@@ -174,6 +178,17 @@ const flat = useMemo(
 
   const current = position !== null && flat[position] ? flat[position] : null;
   const currentStoryId = current?.story.id;
+  useEffect(() => {
+    shareGenerationRef.current += 1;
+    shareBusyRef.current = false;
+    setShareFeedback(null);
+    return () => { shareGenerationRef.current += 1; };
+  }, [currentStoryId]);
+  useEffect(() => {
+    if (!shareFeedback) return;
+    const timer = window.setTimeout(() => setShareFeedback(null), 2200);
+    return () => window.clearTimeout(timer);
+  }, [shareFeedback]);
   const mediaKey = `${currentStoryId ?? ''}:${mediaAttempt}`;
   const mediaReady = current?.story.mediaType?.toUpperCase() === 'TEXT' || readyMedia === mediaKey;
   const mediaFailed = failedMedia === mediaKey;
@@ -419,7 +434,7 @@ const flat = useMemo(
         <div>
           <h1 role="alert" className="text-xl font-semibold">Story unavailable</h1>
           <p className="mt-2 text-sm text-white/50">It may have expired, or your connection may have been interrupted.</p>
-          <button type="button" onClick={() => setLoadAttempt(attempt => attempt + 1)} className="mt-5 min-h-11 rounded-xl bg-[#c9a227] px-5 text-sm font-semibold text-black">Try again</button>
+          <button type="button" onClick={() => setLoadAttempt(attempt => attempt + 1)} className="mt-5 min-h-11 rounded-xl bg-theme-accent-base px-5 text-sm font-semibold text-black">Try again</button>
           <Link href="/home" onClick={event => { event.preventDefault(); closeViewer(); }} className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-white px-5 text-sm font-semibold text-black">Back home</Link>
         </div>
       </main>
@@ -559,40 +574,34 @@ const creator = current.group.user || {};
   };
 
   const handleShareAction = async (destination: string) => {
-    if (!current) return;
+    if (!current || !shareOpen || shareBusyRef.current) return;
+    if (!['COPY_LINK', 'NATIVE', 'MESSAGE'].includes(destination)) return;
     const url = storyShareUrl();
-    if (destination === 'COPY_LINK') {
-      try {
+    if (!url) return;
+    const generation = shareGenerationRef.current;
+    const storyId = current.story.id;
+    shareBusyRef.current = true;
+    setShareFeedback(null);
+    setShareOpen(false);
+    try {
+      if (destination === 'COPY_LINK') {
         await navigator.clipboard.writeText(url);
-        setShareOpen(false);
-        resumeStory('share');
-        toast.success('Story link copied');
-      } catch (reason: any) {
-        toast.error('Could not copy link', reason?.message);
-      }
-      return;
-    }
-    if (destination === 'NATIVE') {
-      if (navigator.share) {
-        try {
-          await navigator.share({ title: 'VANTA Story', text: current.story.caption || `Story by ${creator.fullName || creator.username || 'VANTA'}`, url });
-        } catch { /* User dismissed the native share sheet. */ }
+        if (shareGenerationRef.current === generation) setShareFeedback({ text: 'Story link copied', error: false, storyId });
+      } else if (destination === 'NATIVE') {
+        await openStatusDeviceShare(url, current.story.caption || `Story by ${creator.fullName || creator.username || 'VANTA'}`);
       } else {
-        try {
-          await navigator.clipboard.writeText(url);
-          toast.success('Story link copied');
-        } catch (reason: any) {
-          toast.error('Could not copy link', reason?.message);
-        }
+        router.push(`/chat?share=${encodeURIComponent(url)}`);
+        return;
       }
-      setShareOpen(false);
-      resumeStory('share');
-      return;
-    }
-    if (destination === 'MESSAGE') {
-      router.push(`/chat?share=${encodeURIComponent(url)}`);
-      setShareOpen(false);
-      return;
+    } catch (reason: any) {
+      if (shareGenerationRef.current === generation && reason?.name !== 'AbortError') {
+        setShareFeedback({ text: destination === 'COPY_LINK' ? 'Could not copy link' : (reason?.message || 'Could not open device sharing'), error: true, storyId });
+      }
+    } finally {
+      if (shareGenerationRef.current === generation) {
+        shareBusyRef.current = false;
+        resumeStory('share');
+      }
     }
   };
 
@@ -700,7 +709,7 @@ const creator = current.group.user || {};
             className="max-h-full w-full object-contain"
           />
         )}
-        {mediaFailed ? <div role="alert" className="absolute inset-0 grid place-content-center gap-3 bg-black/90 p-6 text-center"><p>Couldn't load this Status.</p><button type="button" onClick={() => { setMediaAttempt(attempt => attempt + 1); setPaused(false); }} className="min-h-11 rounded-xl bg-[#c9a227] px-5 font-semibold text-black">Retry media</button><button type="button" onClick={advance} className="min-h-11 text-white/80">Skip</button></div> : !mediaReady && <div role="status" aria-label="Loading status media" className="pointer-events-none absolute inset-0 grid place-items-center"><Loader2 className="animate-spin text-white/80" /></div>}
+        {mediaFailed ? <div role="alert" className="absolute inset-0 grid place-content-center gap-3 bg-black/90 p-6 text-center"><p>Couldn't load this Status.</p><button type="button" onClick={() => { setMediaAttempt(attempt => attempt + 1); setPaused(false); }} className="min-h-11 rounded-xl bg-theme-accent-base px-5 font-semibold text-black">Retry media</button><button type="button" onClick={advance} className="min-h-11 text-white/80">Skip</button></div> : !mediaReady && <div role="status" aria-label="Loading status media" className="pointer-events-none absolute inset-0 grid place-items-center"><Loader2 className="animate-spin text-white/80" /></div>}
       </div>
 
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/70 via-transparent to-black/75" />
@@ -720,7 +729,7 @@ const creator = current.group.user || {};
               <div
                 className={cn(
                   'h-full rounded-full transition-[width] duration-100 ease-linear',
-                  isCurrentSegment ? 'bg-[linear-gradient(90deg,#dfbd55,#c9a227)]' : 'bg-white'
+                  isCurrentSegment ? 'bg-[linear-gradient(90deg,rgb(var(--theme-accent-bright-rgb)),rgb(var(--theme-accent-base-rgb)))]' : 'bg-white'
                 )}
                 style={{ width: `${Math.round((isDone ? 1 : ratio) * 100)}%` }}
               />
@@ -735,7 +744,7 @@ const creator = current.group.user || {};
           <span className="relative">
             <Avatar src={creator.avatar} alt={creator.username || 'Story owner'} size="sm" />
             {current.story && !current.story.viewed && (
-              <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#050505] bg-[#c9a227]" aria-hidden="true" />
+              <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#050505] bg-theme-accent-base" aria-hidden="true" />
             )}
           </span>
           <span className="min-w-0">
@@ -745,7 +754,7 @@ const creator = current.group.user || {};
         </button>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {isOwner && (
-            <button type="button" onClick={() => void openViewers()} className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-3 text-[11px] font-medium text-[#dfbd55] backdrop-blur transition hover:bg-black/60" aria-label="Open Story viewers">
+            <button type="button" onClick={() => void openViewers()} className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-3 text-[11px] font-medium text-theme-accent-bright backdrop-blur transition hover:bg-black/60" aria-label="Open Story viewers">
               <Eye size={14}/>{compact(current.story.views || 0)}
             </button>
           )}
@@ -791,22 +800,22 @@ const creator = current.group.user || {};
           {isOwner ? (
             <>
               <span className="flex min-w-10 flex-col items-center gap-1 text-[11px] font-semibold tabular-nums text-white/90" title="Likes">
-                <ThumbsUp size={23} strokeWidth={2.2} className="text-[#c9a227]" aria-hidden="true" />
+                <ThumbsUp size={23} strokeWidth={2.2} className="text-theme-accent-base" aria-hidden="true" />
                 <span>{compact(current.story.likeCount || 0)}</span>
               </span>
               <span className="flex min-w-10 flex-col items-center gap-1 text-[11px] font-semibold tabular-nums text-white/90" title="Comments">
-                <MessageCircle size={23} strokeWidth={2.2} className="text-[#c9a227]" aria-hidden="true" />
+                <MessageCircle size={23} strokeWidth={2.2} className="text-theme-accent-base" aria-hidden="true" />
                 <span>{compact(current.story.commentCount || 0)}</span>
               </span>
               <span className="flex min-w-10 flex-col items-center gap-1 text-[11px] font-semibold tabular-nums text-white/90" title="Reshares">
-                <Repeat size={23} strokeWidth={2.2} className="text-[#c9a227]" aria-hidden="true" />
+                <Repeat size={23} strokeWidth={2.2} className="text-theme-accent-base" aria-hidden="true" />
                 <span>{compact(current.story.reshareCount || 0)}</span>
               </span>
             </>
           ) : (
             <>
               <button type="button" onClick={() => void toggleLike()} aria-label={current.story.likedByMe ? 'Unlike status' : 'Like status'} aria-pressed={Boolean(current.story.likedByMe)} title={current.story.likedByMe ? 'Unlike' : 'Like'} className="grid h-11 w-11 place-items-center text-white/80 drop-shadow-[0_1px_3px_rgba(0,0,0,0.6)] transition active:scale-90 hover:text-white">
-                <ThumbsUp size={24} strokeWidth={2} className={current.story.likedByMe ? 'fill-current text-[#c9a227]' : 'text-[#8a8a8a]'} />
+                <ThumbsUp size={24} strokeWidth={2} className={current.story.likedByMe ? 'fill-current text-theme-accent-base' : 'text-[#8a8a8a]'} />
               </button>
               <button type="button" onClick={openComments} aria-label="Send private reply to status" title="Private reply" className="grid h-11 w-11 place-items-center text-white/80 drop-shadow-[0_1px_3px_rgba(0,0,0,0.6)] transition active:scale-90 hover:text-white">
                 <MessageCircle size={23} strokeWidth={2} />
@@ -819,7 +828,7 @@ const creator = current.group.user || {};
         </div>
       </div>
       {!isOwner && token && <div className="absolute inset-x-3 bottom-[max(1rem,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))] z-10 mr-16">
-        <button type="button" onClick={openComments} aria-label="Write a private Status reply" className="flex min-h-11 w-full items-center justify-between gap-2 rounded-full bg-black/65 px-4 text-left text-sm text-white/90 backdrop-blur"><span>Reply privately…</span><Send size={17} className="shrink-0 text-[#dfbd55]"/></button>
+        <button type="button" onClick={openComments} aria-label="Write a private Status reply" className="flex min-h-11 w-full items-center justify-between gap-2 rounded-full bg-black/65 px-4 text-left text-sm text-white/90 backdrop-blur"><span>Reply privately…</span><Send size={17} className="shrink-0 text-theme-accent-bright"/></button>
       </div>}
       {/* Viewers list (own stories only) */}
       {viewers && (
@@ -831,7 +840,7 @@ const creator = current.group.user || {};
               <button type="button" onClick={() => { viewersRequest.current += 1; setViewers(null); resumeStory('viewers'); }} className="grid h-11 w-11 place-items-center rounded-full text-[#c8c8cc]" aria-label="Close"><X size={20}/></button>
             </header>
             <div className="overflow-y-auto px-5">
-              {viewersLoading ? <p role="status" className="py-10 text-center text-sm">Loading viewers…</p> : viewersError ? <button type="button" onClick={() => void openViewers()} className="my-5 min-h-11 w-full text-[#dfbd55]">Couldn't load viewers. Retry</button> : viewers.length ? viewers.map(viewer => (
+              {viewersLoading ? <p role="status" className="py-10 text-center text-sm">Loading viewers…</p> : viewersError ? <button type="button" onClick={() => void openViewers()} className="my-5 min-h-11 w-full text-theme-accent-bright">Couldn't load viewers. Retry</button> : viewers.length ? viewers.map(viewer => (
                 <article key={viewer.id} className="flex items-center gap-3 border-b border-white/[.06] py-3">
                   <Avatar src={viewer.user.avatar} alt={viewer.user.username} size="md"/>
                   <div className="min-w-0 flex-1"><b className="block truncate text-sm">{viewer.user.fullName || viewer.user.username}</b><p className="truncate text-xs text-[#c8c8cc]/55">@{viewer.user.username}</p></div>
@@ -842,6 +851,7 @@ const creator = current.group.user || {};
           </section>
         </>
       )}
+{shareFeedback?.storyId === currentStoryId && shareFeedback && <div role={shareFeedback.error ? 'alert' : 'status'} className="pointer-events-none absolute inset-x-4 bottom-[max(5rem,calc(var(--vanta-edge-safe-bottom,0px)+5rem))] z-[85] mx-auto w-fit max-w-[calc(100%-2rem)] rounded-xl bg-black/90 px-4 py-2.5 text-center text-sm font-medium text-white">{shareFeedback.text}</div>}
 {shareOpen && <FeedPostShareSheet title="Share story" close={() => { setShareOpen(false); resumeStory('share'); }} share={destination => void handleShareAction(destination)} />}
 
       {/* Reshare composer — posts this story to MY OWN Status (WhatsApp-style
@@ -882,13 +892,13 @@ const creator = current.group.user || {};
                 placeholder="Add a caption…"
                 aria-label="Reshare caption"
                 maxLength={500}
-                className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none focus:border-[#d6a83f]/60"
+                className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none focus:border-theme-accent-classic/60"
               />
               <button
                 type="submit"
                 disabled={reshareSending}
                 aria-label="Post reshare"
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#d6a83f] text-black transition hover:bg-[#f2c75c] disabled:opacity-40"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-theme-accent-classic text-black transition hover:bg-theme-accent-light disabled:opacity-40"
               >
                 {reshareSending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
               </button>
@@ -947,13 +957,13 @@ const creator = current.group.user || {};
                   placeholder="Add a comment…"
                   aria-label="Add a comment"
                   maxLength={1000}
-                  className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/25 px-4 py-2.5 text-sm text-white outline-none focus:border-[#d6a83f]/60"
+                  className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/25 px-4 py-2.5 text-sm text-white outline-none focus:border-theme-accent-classic/60"
                 />
                 <button
                   type="submit"
                   disabled={!commentText.trim() || commentSending}
                   aria-label="Post comment"
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#d6a83f] text-black transition hover:bg-[#f2c75c] disabled:opacity-40"
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-theme-accent-classic text-black transition hover:bg-theme-accent-light disabled:opacity-40"
                 >
                   {commentSending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
                 </button>
@@ -991,13 +1001,13 @@ const creator = current.group.user || {};
                 placeholder="Reply…"
                 aria-label="Reply to story"
                 maxLength={2000}
-                className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none focus:border-[#c9a227]/60"
+                className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none focus:border-theme-accent-base/60"
               />
               <button
                 type="submit"
                 disabled={!replyText.trim() || replySending}
                 aria-label="Send reply"
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[#c9a227]/60 bg-[#c9a227] text-black transition hover:bg-[#f2c75c] disabled:opacity-30"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-theme-accent-base/60 bg-theme-accent-base text-black transition hover:bg-theme-accent-light disabled:opacity-30"
               >
                 {replySending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
               </button>

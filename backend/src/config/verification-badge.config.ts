@@ -2,11 +2,10 @@
 // VANTA VERIFIED BADGE PLANS — PAYMENT CATALOG & PURCHASE CONSTANTS
 // ============================================================================
 //
-// Server-authoritative catalog for the paid Verified Badge system. The client
-// can only ever reference a plan id; the backend alone resolves the
-// badgeType, duration, and price — a tampered price or duration from the
-// frontend is never trusted (the amount a user pays is always the value in
-// this catalog, and the entitlement is computed from `durationMonths`).
+// Default catalog for bootstrapping the paid Verified Badge system. The client
+// can only reference a plan id; checkout resolves the badge type, duration
+// and price from the administrator-approved database row. These defaults
+// are inserted only when the canonical row does not exist.
 //
 // Payment mode / deposit address / webhook secret / test-simulate token
 // helpers are SHARED with the existing Buy-Coins payment provider

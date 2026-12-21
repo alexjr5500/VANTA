@@ -7,23 +7,26 @@ interface CharacterCounterProps {
   current: number;
   max: number;
   className?: string;
+  id?: string;
 }
 
-export default function CharacterCounter({ current, max, className }: CharacterCounterProps) {
+export default function CharacterCounter({ current, max, className, id }: CharacterCounterProps) {
   const percentage = (current / max) * 100;
   const isNearLimit = current >= max * 0.85;
   const isAtLimit = current >= max;
+  const isOverLimit = current > max;
+  const status = isOverLimit ? `${current - max} over the limit` : isAtLimit ? 'Character limit reached' : `${max - current} remaining`;
 
   return (
-    <div className={cn('flex items-center gap-2', className)}>
-      <div className="relative w-8 h-8">
-        <svg className="w-8 h-8 -rotate-90" viewBox="0 0 32 32">
+    <div id={id} className={cn('flex items-center gap-2', className)}>
+      <div aria-hidden="true" className="relative h-7 w-7 shrink-0">
+        <svg className="h-7 w-7 -rotate-90" viewBox="0 0 32 32">
           <circle
             cx="16"
             cy="16"
             r="13"
             fill="none"
-            stroke="rgba(255,255,255,0.06)"
+            stroke="var(--border-strong)"
             strokeWidth="2.5"
           />
           <circle
@@ -31,7 +34,7 @@ export default function CharacterCounter({ current, max, className }: CharacterC
             cy="16"
             r="13"
             fill="none"
-            stroke={isAtLimit ? '#f2c75c' : isNearLimit ? '#f59e0b' : '#d6a83f'}
+            stroke={isOverLimit ? 'var(--vanta-composer-danger-ink, #ff9b9b)' : 'var(--vanta-composer-accent-ink, var(--vanta-gold))'}
             strokeWidth="2.5"
             strokeLinecap="round"
             strokeDasharray={`${2 * Math.PI * 13}`}
@@ -40,20 +43,18 @@ export default function CharacterCounter({ current, max, className }: CharacterC
           />
         </svg>
         {isAtLimit && (
-          <span className="absolute inset-0 flex items-center justify-center text-[8px] font-bold text-[#f2c75c]">
-            {max - current}
+          <span className="absolute inset-0 grid place-items-center text-xs font-bold text-[var(--text-primary)]">
+            {isOverLimit ? '!' : '0'}
           </span>
         )}
       </div>
       <span
         className={cn(
-          'text-xs font-medium transition-colors',
-          isAtLimit && 'text-[#f2c75c]',
-          isNearLimit && !isAtLimit && 'text-amber-400',
-          !isNearLimit && 'text-gray-500'
+          'text-[13px] font-semibold tabular-nums leading-5 transition-colors',
+          isOverLimit ? 'text-[var(--vanta-composer-danger-ink,#ff9b9b)]' : isNearLimit ? 'text-[var(--vanta-composer-accent-ink,var(--vanta-gold-bright))]' : 'text-[var(--text-secondary)]'
         )}
       >
-        {current}/{max}
+        {current} / {max}<span className="sr-only"> characters, {status}</span>
       </span>
     </div>
   );

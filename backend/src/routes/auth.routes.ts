@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import deviceAccountRoutes from './deviceAccount.routes';
 import { ownAgeReview, submitAgeReview, reviewUpload, ownerAgeEvidenceCopy } from '../services/age-review.service';
 import { authenticate, checkLoginAttempts, rateLimiter, requirePermission, Permission } from '../security';
 import { prisma } from '../prisma';
@@ -39,6 +40,7 @@ import {
 } from '../controllers/auth.controller';
 
 const router = Router();
+router.use('/device-accounts', deviceAccountRoutes);
 
 // ============================================================================
 // PUBLIC ROUTES (with rate limiting)

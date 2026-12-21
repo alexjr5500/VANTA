@@ -90,7 +90,7 @@ export default function PaymentsSettingsPage() {
     }
   };
 
-  const inputClass = 'h-11 w-full rounded-xl border border-white/[0.09] bg-white/[0.035] px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#d6a83f]/55';
+  const inputClass = 'h-11 w-full rounded-xl border border-white/[0.09] bg-white/[0.035] px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-theme-accent-classic/55';
 
   return (
     <div className="space-y-6 pb-24">
@@ -122,7 +122,7 @@ export default function PaymentsSettingsPage() {
                 <span className="text-xs text-white/55">{wallet?.hasPin ? 'New PIN' : 'Create PIN'}</span>
                 <input className={inputClass} type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="4–6 digits" />
               </label>
-              <button type="button" onClick={savePin} disabled={busy !== null || !pin} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#d6a83f] px-4 text-sm font-semibold text-[#17130a] transition hover:bg-[#e6bb58] disabled:opacity-50">
+              <button type="button" onClick={savePin} disabled={busy !== null || !pin} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-theme-accent-classic px-4 text-sm font-semibold text-[#17130a] transition hover:bg-theme-accent-light disabled:opacity-50">
                 {busy === 'pin' ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
                 {wallet?.hasPin ? 'Update wallet PIN' : 'Set wallet PIN'}
               </button>
@@ -155,7 +155,7 @@ export default function PaymentsSettingsPage() {
             <a href="/balance" className="flex min-h-14 items-center gap-3 px-4 py-3 text-sm text-white/75 transition hover:bg-white/[0.035]">
               <WalletCards size={17} className="text-white/45" />
               <span className="min-w-0 flex-1">Coins, balance and transaction history</span>
-              <span className="text-xs text-[#d6a83f]">Open</span>
+              <span className="text-xs text-theme-accent-classic">Open</span>
             </a>
           </SettingsGroup>
         </>

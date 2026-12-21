@@ -1,5 +1,7 @@
 'use client';
 
+import PostTimestamp from '@/components/social/PostTimestamp';
+
 
 import { blockSuspendedAction } from '@/lib/suspensionActions';
 import { useConstrainedNetwork,useConfirmedWifi } from '@/lib/useConstrainedNetwork';
@@ -111,18 +113,6 @@ type ReelComment = {
 const formatCount = (value = 0) => value >= 1_000_000 ? `${(value / 1_000_000).toFixed(1)}M` : value >= 1_000 ? `${(value / 1_000).toFixed(1)}K` : String(value);
 const feedLabel = (feed: Feed) => feed === 'for-you' ? 'For You' : feed[0].toUpperCase() + feed.slice(1);
 
-const timeAgo = (iso?: string) => {
-  if (!iso) return '';
-  const diff = Date.now() - new Date(iso).getTime();
-  if (diff < 60_000) return 'now';
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  const days = Math.floor(hrs / 24);
-  if (days < 7) return `${days}d`;
-  return `${Math.floor(days / 7)}w`;
-};
 
 export default function ReelsPage() {
   const { token, user } = useAuth();
@@ -743,7 +733,7 @@ export default function ReelsPage() {
     }
   };
 
-  if (loading) return <div role="status" aria-label="Loading Reels" aria-busy="true" className="grid min-h-[100dvh] place-items-center bg-[#050505]"><Loader2 className="animate-spin text-[#c9a227]" size={30} strokeWidth={2.5} /></div>;
+  if (loading) return <div role="status" aria-label="Loading Reels" aria-busy="true" className="grid min-h-[100dvh] place-items-center bg-[#050505]"><Loader2 className="animate-spin text-theme-accent-base" size={30} strokeWidth={2.5} /></div>;
   if (loadError) return <State error title="Couldn’t load Reels." copy="Check your connection and try again." action="Try again" onAction={() => void load()} />;
   if (!reels.length) return <State title={feed === 'following' ? 'Your Following feed is empty.' : 'Nothing to watch yet.'} copy={feed === 'following' ? 'Follow creators to see their Reels here.' : 'Follow creators or share your first Reel with VANTA.'} action={feed === 'following' ? 'Discover Creators' : 'Create Reel'} secondaryAction={feed === 'following' ? 'Create Reel' : 'Discover Creators'} onAction={feed === 'following' ? () => router.push('/discover') : openReelUploader} onSecondary={feed === 'following' ? openReelUploader : () => router.push('/discover')} />;
 
@@ -752,9 +742,9 @@ export default function ReelsPage() {
       <header className="vanta-reels-edge-header pointer-events-none fixed left-0 right-0 top-0 z-30 flex h-14 items-center justify-center bg-black/35 px-16 backdrop-blur-sm">
         <div className="pointer-events-auto flex items-center gap-5" role="tablist" aria-label="Reel feeds">
           {(['for-you', 'following', 'trending'] as Feed[]).map(tab => (
-            <button key={tab} type="button" role="tab" aria-selected={feed === tab} onClick={() => setFeed(tab)} className={cn('relative h-10 text-xs font-semibold text-white/55 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9a227]', feed === tab && 'text-[#e6c35a]')}>
+            <button key={tab} type="button" role="tab" aria-selected={feed === tab} onClick={() => setFeed(tab)} className={cn('relative h-10 text-xs font-semibold text-white/55 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-accent-base', feed === tab && 'text-theme-accent-soft')}>
               {feedLabel(tab)}
-              {feed === tab && <motion.span layoutId="reel-tab" className="absolute inset-x-1 -bottom-px h-0.5 rounded-full bg-[#c9a227] shadow-[0_0_10px_rgba(201,162,39,.45)]" />}
+              {feed === tab && <motion.span layoutId="reel-tab" className="absolute inset-x-1 -bottom-px h-0.5 rounded-full bg-theme-accent-base shadow-[0_0_10px_rgb(var(--theme-accent-base-rgb)/.45)]" />}
             </button>
           ))}
         </div>
@@ -806,7 +796,7 @@ export default function ReelsPage() {
             if (loadingMoreRef.current) return;
             loadingMoreRef.current = true;
             void load(nextStart, true).finally(() => { loadingMoreRef.current = false; });
-          }} className="pointer-events-auto rounded-full border border-white/15 bg-[#1f2630] px-4 py-2 text-xs font-medium text-[#e6c35a] shadow-lg" aria-label="Retry loading more Reels">
+          }} className="pointer-events-auto rounded-full border border-white/15 bg-[#1f2630] px-4 py-2 text-xs font-medium text-theme-accent-soft shadow-lg" aria-label="Retry loading more Reels">
             Couldn&apos;t load more Reels. Retry
           </button>
         </div>
@@ -1008,15 +998,15 @@ function ReelCard({ reel, isOwn, index, active, preferReduced, preload, muted, s
           )}
           <div className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-t from-black/90 via-transparent to-black/35" />
 
-          {active && videoLoading && !videoFailed && shouldPlay && !blocked && <div className="pointer-events-none absolute inset-0 z-[3] grid place-items-center"><Loader2 className="animate-spin text-[#dfbd55]" size={24} /></div>}
-          {active && !videoFailed && <button type="button" aria-label={shouldPlay && !blocked ? "Pause Reel" : "Play Reel"} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={clearTap} onPointerLeave={() => { if (pointer.current) clearTap(); }} onClick={event => { if (event.detail === 0) onPlayToggle(); }} className="absolute inset-0 z-[4] grid touch-pan-y place-items-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#dfbd55]">{(!shouldPlay || blocked) && <span className="grid h-12 w-12 place-items-center rounded-full bg-black/55 text-[#dfbd55]"><Play size={22} fill="currentColor" /></span>}</button>}
+          {active && videoLoading && !videoFailed && shouldPlay && !blocked && <div className="pointer-events-none absolute inset-0 z-[3] grid place-items-center"><Loader2 className="animate-spin text-theme-accent-bright" size={24} /></div>}
+          {active && !videoFailed && <button type="button" aria-label={shouldPlay && !blocked ? "Pause Reel" : "Play Reel"} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={clearTap} onPointerLeave={() => { if (pointer.current) clearTap(); }} onClick={event => { if (event.detail === 0) onPlayToggle(); }} className="absolute inset-0 z-[4] grid touch-pan-y place-items-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-theme-accent-bright">{(!shouldPlay || blocked) && <span className="grid h-12 w-12 place-items-center rounded-full bg-black/55 text-theme-accent-bright"><Play size={22} fill="currentColor" /></span>}</button>}
           {videoFailed && <div className="absolute inset-0 z-20 grid place-items-center bg-black/75 px-8 text-center"><div><Clapperboard className="mx-auto text-white/40" /><h3 className="mt-4 font-semibold">Unable to load Reel</h3><p className="mt-1 max-w-xs text-xs leading-5 text-white/45">{videoError || 'The video could not be played.'}</p><button type="button" onClick={retry} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-white/15 px-4 py-2 text-sm"><RefreshCw size={15} />Retry</button></div></div>}
 
           <div className="vanta-reels-edge-top-actions absolute right-3 top-16 z-10 flex gap-2">
             <button type="button" onClick={() => void fullscreen()} className="grid h-9 w-9 place-items-center rounded-full bg-black/45 text-white backdrop-blur" aria-label="Enter fullscreen"><Maximize size={16} /></button>
           </div>
 
-          <AnimatePresence>{likedPulse && <motion.div initial={{ opacity: 0, scale: .5 }} animate={{ opacity: 1, scale: [0.5, 1.2, 1] }} exit={{ opacity: 0, scale: 1.25 }} className="pointer-events-none absolute inset-0 z-20 grid place-items-center"><Heart size={84} fill="#f2c75c" stroke="#c9a227" className="drop-shadow-[0_0_18px_rgba(242,199,92,.9)]" /></motion.div>}</AnimatePresence>
+          <AnimatePresence>{likedPulse && <motion.div initial={{ opacity: 0, scale: .5 }} animate={{ opacity: 1, scale: [0.5, 1.2, 1] }} exit={{ opacity: 0, scale: 1.25 }} className="pointer-events-none absolute inset-0 z-20 grid place-items-center"><Heart size={84} fill="rgb(var(--theme-accent-light-rgb))" stroke="var(--vanta-gold)" /></motion.div>}</AnimatePresence>
 
           <div className="absolute bottom-[calc(1.25rem_+_var(--vanta-native-reel-action-offset,calc(4rem_+_env(safe-area-inset-bottom))))] left-4 right-20 z-10">
             <div className="flex flex-wrap items-center gap-2">
@@ -1034,14 +1024,14 @@ function ReelCard({ reel, isOwn, index, active, preferReduced, preload, muted, s
 
           <div className="absolute bottom-[calc(1.5rem_+_var(--vanta-native-reel-action-offset,calc(4rem_+_env(safe-area-inset-bottom))))] right-3 z-10 flex flex-col items-center gap-3 ">
             <div className="flex flex-col items-center gap-0.5 text-[10px] leading-3 text-white/65" aria-label={`${reel.views} views`}><span className="grid h-7 w-10 place-items-center"><Eye size={18} /></span><span>{formatCount(reel.views)}</span></div>
-            <Action icon={<Heart className={reel.isLiked ? 'fill-[#f2c75c] text-[#c9a227] drop-shadow-[0_0_6px_rgba(242,199,92,.85)]' : 'text-[#8a8a8a]'} />} label={formatCount(reel.likes)} ariaLabel={reel.isLiked ? 'Unlike Reel' : 'Like Reel'} onClick={onLike} active={reel.isLiked} />
+            <Action icon={<Heart className={reel.isLiked ? 'fill-theme-accent-light text-theme-accent-base' : 'text-[#8a8a8a]'} />} label={formatCount(reel.likes)} ariaLabel={reel.isLiked ? 'Unlike Reel' : 'Like Reel'} onClick={onLike} active={reel.isLiked} />
             <Action icon={<MessageCircle />} label={formatCount(reel.comments)} ariaLabel="Open comments" onClick={onComment} />
             <Action icon={<Share2 />} label={formatCount(reel.shares || 0)} ariaLabel={`Share Reel · ${reel.shares || 0} shares`} onClick={onShare} />
             <Action icon={<Gift className={reel.isGifted ? 'fill-current' : ''} />} label={formatCount(reel.gifts || 0)} ariaLabel={`Send a gift · ${reel.gifts || 0} gifts`} onClick={onGift} active={Boolean(reel.isGifted)} />
             <Action icon={<MoreHorizontal />} label="More" ariaLabel="More Reel actions" onClick={onMore} />
           </div>
 
-          <div className="absolute inset-x-0 bottom-[var(--vanta-native-reel-action-offset,calc(4rem_+_env(safe-area-inset-bottom)))] z-20 h-0.5 bg-white/15"><span className="block h-full bg-[#c9a227] shadow-[0_0_8px_rgba(201,162,39,.5)] transition-[width] duration-100" style={{ width: `${progress}%` }} /></div>
+          <div className="absolute inset-x-0 bottom-[var(--vanta-native-reel-action-offset,calc(4rem_+_env(safe-area-inset-bottom)))] z-20 h-0.5 bg-white/15"><span className="block h-full bg-theme-accent-base shadow-[0_0_8px_rgb(var(--theme-accent-base-rgb)/.5)] transition-[width] duration-100" style={{ width: `${progress}%` }} /></div>
         </div>
 
       </div>
@@ -1051,7 +1041,7 @@ function ReelCard({ reel, isOwn, index, active, preferReduced, preload, muted, s
 
 function Action({ icon, label, ariaLabel, onClick, active }: { icon: ReactNode; label: string; ariaLabel: string; onClick: () => void; active?: boolean }) {
   const [pulse, setPulse] = useState(0);
-  return <motion.button type="button" onClick={() => { setPulse(value => value + 1); onClick(); }} whileTap={{ scale: 0.9 }} transition={{ type: 'spring', stiffness: 520, damping: 18 }} className={cn('flex min-h-10 min-w-10 flex-col items-center gap-0.5 text-[10px] leading-3 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60', active ? 'text-[#c9a227]' : 'text-[#8a8a8a] hover:text-white')} aria-label={ariaLabel} aria-pressed={active}>
+  return <motion.button type="button" onClick={() => { setPulse(value => value + 1); onClick(); }} whileTap={{ scale: 0.9 }} transition={{ type: 'spring', stiffness: 520, damping: 18 }} className={cn('flex min-h-10 min-w-10 flex-col items-center gap-0.5 text-[10px] leading-3 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60', active ? 'text-theme-accent-base' : 'text-[#8a8a8a] hover:text-white')} aria-label={ariaLabel} aria-pressed={active}>
     <span className="relative grid h-7 w-10 place-items-center">
       <motion.span key={pulse} initial={{ scale: 0.65, rotate: -18 }} animate={{ scale: [0.65, 1.35, 0.95, 1], rotate: [-18, 10, -4, 0] }} transition={{ duration: 0.42, times: [0, 0.42, 0.72, 1], ease: 'easeOut' }}>{icon}</motion.span>
     </span><span>{label}</span>
@@ -1096,16 +1086,16 @@ function CommentsPanel({ reel, items, loading, text, sending, currentUserId, set
       className="vanta-reel-comments fixed inset-x-0 z-[80] mx-auto flex w-full max-w-[520px] flex-col overflow-hidden rounded-t-[20px] border border-b-0 border-white/10 bg-[var(--background)] shadow-2xl"
     >
       <header className="flex h-12 shrink-0 items-center justify-between px-4">
-        <h2 className="text-[15px] font-semibold text-[#dfbd55]">Comments <span className="font-normal text-white/40">{reel.comments > 0 ? `(${reel.comments})` : ''}</span></h2>
-        <button type="button" onClick={close} className="-mr-1 grid h-9 w-9 place-items-center rounded-lg text-[#dfbd55] transition hover:bg-white/[.06]" aria-label="Close comments"><X size={18} /></button>
+        <h2 className="text-[15px] font-semibold text-theme-accent-bright">Comments <span className="font-normal text-white/40">{reel.comments > 0 ? `(${reel.comments})` : ''}</span></h2>
+        <button type="button" onClick={close} className="-mr-1 grid h-9 w-9 place-items-center rounded-lg text-theme-accent-bright transition hover:bg-white/[.06]" aria-label="Close comments"><X size={18} /></button>
       </header>
 
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-1" aria-live="polite">
         {loading ? (
-          <div className="grid h-full place-items-center"><Loader2 className="animate-spin text-[#dfbd55]" /></div>
+          <div className="grid h-full place-items-center"><Loader2 className="animate-spin text-theme-accent-bright" /></div>
         ) : items.length ? items.map(item => (
           <article key={item.id} className="flex gap-3 py-3">
-            <Link href={item.user?.username ? `/profile/${encodeURIComponent(item.user.username)}` : '/profile'} aria-label={`Open ${item.user?.username ? '@' + item.user.username : 'commenter'} profile`} className="h-9 w-9 shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9a227]">
+            <Link href={item.user?.username ? `/profile/${encodeURIComponent(item.user.username)}` : '/profile'} aria-label={`Open ${item.user?.username ? '@' + item.user.username : 'commenter'} profile`} className="h-9 w-9 shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-accent-base">
               <Avatar userId={item.user?.id} src={item.user?.avatar} alt={item.user?.username || ''} size="sm" />
             </Link>
             <div className="min-w-0 flex-1">
@@ -1114,10 +1104,10 @@ function CommentsPanel({ reel, items, loading, text, sending, currentUserId, set
                   <Link href={item.user?.username ? `/profile/${encodeURIComponent(item.user.username)}` : '/profile'} className="truncate hover:underline">{item.user?.fullName || item.user?.username || 'VANTA user'}</Link>
                   {item.user?.verified && item.user?.verificationType && <VerificationBadge verified type={item.user.verificationType} size="xs" className="shrink-0 align-[-1px]" />}
                 </b>
-                {item.createdAt && <time className="shrink-0 text-[11px] leading-none text-white/35">{timeAgo(item.createdAt)}</time>}
+                <PostTimestamp value={item.createdAt} className="shrink-0 text-[11px] leading-none text-white/50" />
               </div>
               <p className="mt-1 break-words text-sm leading-5 text-white/75">{renderTextWithLinks(item.content, 'linkify', { mentions: true, hashtags: true })}</p>
-              <button type="button" onClick={() => toggleLike(item)} aria-label={item.liked ? 'Unlike comment' : 'Like comment'} aria-pressed={Boolean(item.liked)} className={cn('mt-1 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] transition hover:bg-white/[.06]', item.liked ? 'text-[#c9a227]' : 'text-white/45 hover:text-white')}>
+              <button type="button" onClick={() => toggleLike(item)} aria-label={item.liked ? 'Unlike comment' : 'Like comment'} aria-pressed={Boolean(item.liked)} className={cn('mt-1 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] transition hover:bg-white/[.06]', item.liked ? 'text-theme-accent-base' : 'text-white/45 hover:text-white')}>
                 <Heart size={13} fill={item.liked ? 'currentColor' : 'none'} /> Like {item._count?.likes || 0}
               </button>
             </div>
@@ -1128,7 +1118,7 @@ function CommentsPanel({ reel, items, loading, text, sending, currentUserId, set
         )) : (
           <div className="grid h-full place-items-center text-center">
             <div>
-              <MessageCircle className="mx-auto text-[#dfbd55]/65" size={26} />
+              <MessageCircle className="mx-auto text-theme-accent-bright/65" size={26} />
               <p className="mt-3 text-sm text-white/45">Be the first to comment.</p>
             </div>
           </div>
@@ -1148,9 +1138,9 @@ function CommentsPanel({ reel, items, loading, text, sending, currentUserId, set
           onKeyDown={event => { if (mentions.onKeyDown(event)) return; if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submit(); } }}
           maxLength={1000}
           placeholder="Add a comment..."
-          className="min-w-0 flex-1 resize-none rounded-full border border-white/10 bg-[var(--surface)] px-4 py-2 text-[15px] text-[#f5f5f5] outline-none placeholder:text-white/35 focus:border-[#dfbd55]/50"
+          className="min-w-0 flex-1 resize-none rounded-full border border-white/10 bg-[var(--surface)] px-4 py-2 text-[15px] text-[#f5f5f5] outline-none placeholder:text-white/35 focus:border-theme-accent-bright/50"
         />
-        <button type="button" disabled={!text.trim() || sending} onClick={submit} aria-label="Send comment" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#c9a227] text-[#1f2630] transition disabled:opacity-40"><Send size={15} /></button>
+        <button type="button" disabled={!text.trim() || sending} onClick={submit} aria-label="Send comment" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-theme-accent-base text-[#1f2630] transition disabled:opacity-40"><Send size={15} /></button>
         </div>
       </div>
     </motion.section>

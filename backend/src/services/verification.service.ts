@@ -1,9 +1,9 @@
 import { assertNewMonetizationAllowed } from '../config/monetization-launch.config';
 import { prisma } from '../prisma';
-import { v4 as uuidv4 } from 'uuid';
 import { verificationPaymentService } from './verification-payment.service';
 import { expireDueBadge, expireDueMembership, sweepDueBadges } from './verification-expiry.service';
 import { isBadgeRowActive } from './public-verification';
+import { listAvailableBadgePlans, parsePlanBenefits } from './badge-plan-catalog.service';
 
 // ============================================================================
 // ADMIN VERIFICATION PLANS
@@ -170,27 +170,12 @@ export class VerificationService {
    * Get all active subscription plans
    */
   async getSubscriptionPlans(): Promise<SubscriptionPlanData[]> {
-    const plans = await prisma.subscriptionPlan.findMany({
-      where: { isActive: true },
-      orderBy: { sortOrder: 'asc' },
-    });
-
-    return plans.map((plan: any) => ({
-      ...plan,
-      benefits: typeof plan.benefits === 'string' ? JSON.parse(plan.benefits) : plan.benefits || [],
-      savings: this.calculateSavings(plan),
+    const plans = await listAvailableBadgePlans();
+    return plans.map(plan => ({
+      id: plan.id, name: plan.name, durationMonths: plan.durationMonths, price: plan.price,
+      currency: plan.currency, description: plan.description, benefits: parsePlanBenefits(plan.benefits),
+      isActive: plan.isActive, sortOrder: plan.sortOrder, badgeType: plan.badgeType, savings: null,
     }));
-  }
-
-  /**
-   * Calculate savings percentage relative to 3-month plan
-   */
-  private calculateSavings(plan: any): string | null {
-    if (plan.durationMonths <= 3) return null;
-    const monthlyBaseline = 9.99 / 3; // 3-month plan price per month
-    const actualMonthly = plan.price / plan.durationMonths;
-    const savings = Math.round((1 - actualMonthly / monthlyBaseline) * 100);
-    return savings > 0 ? `${savings}%` : null;
   }
 
   /**
@@ -525,41 +510,6 @@ export class VerificationService {
     await this.revokeBadge(userId, undefined, reason || 'Subscription suspended');
 
     return { success: true };
-  }
-
-  /**
-   * Create or update a subscription plan (admin)
-   */
-  async upsertPlan(planData: {
-    id?: string;
-    name: string;
-    durationMonths: number;
-    price: number;
-    currency?: string;
-    description?: string;
-    benefits?: string[];
-    isActive?: boolean;
-    sortOrder?: number;
-  }): Promise<any> {
-    const data: any = {
-      name: planData.name,
-      durationMonths: planData.durationMonths,
-      price: planData.price,
-      currency: planData.currency || 'USD',
-      description: planData.description || null,
-      benefits: planData.benefits ? JSON.stringify(planData.benefits) : null,
-      isActive: planData.isActive ?? true,
-      sortOrder: planData.sortOrder || 0,
-    };
-
-    if (planData.id) {
-      return prisma.subscriptionPlan.update({
-        where: { id: planData.id },
-        data: { ...data, updatedAt: new Date() },
-      });
-    }
-
-    return prisma.subscriptionPlan.create({ data: { id: uuidv4(), ...data } });
   }
 
   /**

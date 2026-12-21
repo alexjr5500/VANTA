@@ -419,12 +419,12 @@ export default function HomeDetailPage() {
       <header className="relative z-50 h-14 shrink-0 border-b border-white/[.07] bg-[var(--header-surface)] px-3 backdrop-blur-xl sm:px-5">
         <div className="flex h-full w-full items-center justify-between gap-3">
           <a href="/homes" className="flex min-w-0 items-center gap-2.5" aria-label="VANTA Homes">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#c9a227] text-black"><Building2 size={19} /></span>
-            <span className="flex items-baseline gap-2"><span className="text-sm font-black tracking-[.16em] text-[#d7b548]">VANTA</span><span className="text-sm font-medium text-white/80">Homes</span></span>
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-theme-accent-base text-black"><Building2 size={19} /></span>
+            <span className="flex items-baseline gap-2"><span className="text-sm font-black tracking-[.16em] text-theme-accent-warm">VANTA</span><span className="text-sm font-medium text-white/80">Homes</span></span>
           </a>
           <div className="flex shrink-0 items-center gap-2">
             <a href="/homes/manage" className="hidden px-2 py-2 text-sm text-white/55 transition hover:text-white sm:inline-flex">My listings</a>
-            <a href="/homes/create" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#c9a227] px-3 text-xs font-bold text-black transition hover:bg-[#e0bd46] sm:px-4 sm:text-sm"><Home size={15} /> List a property</a>
+            <a href="/homes/create" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-theme-accent-base px-3 text-xs font-bold text-black transition hover:bg-theme-accent-soft sm:px-4 sm:text-sm"><Home size={15} /> List a property</a>
           </div>
         </div>
       </header>
@@ -436,7 +436,7 @@ export default function HomeDetailPage() {
           <button type="button" onClick={() => router.push('/homes')} className="inline-flex min-h-10 items-center gap-2 text-sm text-white/55 transition hover:text-white"><ArrowLeft size={16} /> All homes</button>
           <div className="flex items-center gap-1 sm:gap-2">
             <button type="button" onClick={() => void handleShare()} aria-label="Share property" className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-xs text-white/65 transition hover:bg-white/[.06] hover:text-white sm:px-3 sm:text-sm"><Share2 size={15} /><span>Share</span></button>
-            {!isOwner && <button type="button" onClick={() => void handleSave()} disabled={saving} aria-pressed={saved} className={"inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-xs transition sm:px-3 sm:text-sm " + (saved ? "text-[#dfbd55]" : "text-white/65 hover:text-white")}><BookmarkIcon size={15} saved={saved} /><span>{saved ? 'Saved' : 'Save'}</span></button>}
+            {!isOwner && <button type="button" onClick={() => void handleSave()} disabled={saving} aria-pressed={saved} className={"inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-xs transition sm:px-3 sm:text-sm " + (saved ? "text-theme-accent-bright" : "text-white/65 hover:text-white")}><BookmarkIcon size={15} saved={saved} /><span>{saved ? 'Saved' : 'Save'}</span></button>}
             {!isOwner && <button type="button" onClick={() => setReportOpen((open) => !open)} className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-xs text-white/55 transition hover:bg-white/[.06] hover:text-white sm:px-3 sm:text-sm"><Flag size={14} /><span className="hidden sm:inline">Report</span></button>}
           </div>
         </div>
@@ -462,7 +462,7 @@ export default function HomeDetailPage() {
           </section>
         )}
 
-        {isOwner && listing.availabilityStatus !== 'PUBLISHED' && <div className="mx-3 mb-3 flex items-start gap-2 border-l-2 border-[#c9a227] bg-[#c9a227]/[.06] px-3 py-3 text-sm text-[#e6c65a] sm:mx-5"><AlertCircle size={16} className="mt-0.5 shrink-0" /><span>This listing is <strong>{(listing.availabilityStatus || 'DRAFT').replace(/_/g, ' ').toLowerCase()}</strong> and is only visible to you until it is published.</span></div>}
+        {isOwner && listing.availabilityStatus !== 'PUBLISHED' && <div className="mx-3 mb-3 flex items-start gap-2 border-l-2 border-theme-accent-base bg-theme-accent-base/[.06] px-3 py-3 text-sm text-theme-accent-light sm:mx-5"><AlertCircle size={16} className="mt-0.5 shrink-0" /><span>This listing is <strong>{(listing.availabilityStatus || 'DRAFT').replace(/_/g, ' ').toLowerCase()}</strong> and is only visible to you until it is published.</span></div>}
 
         <section aria-label="Property photos" className="relative mx-auto w-full overflow-hidden bg-[var(--background)] sm:px-5 lg:px-8">
           <div className="relative h-[56vw] min-h-[230px] max-h-[560px] overflow-hidden bg-[#10151c] sm:rounded-2xl sm:ring-1 sm:ring-white/[.08] lg:h-[min(58vh,560px)]">
@@ -487,7 +487,7 @@ export default function HomeDetailPage() {
           {media.length > 1 && <div className="mx-auto flex max-w-[1440px] gap-2 overflow-x-auto px-3 py-2.5 sm:px-5 lg:px-8">
             {media.map((item, index) => {
               const isActive = index === activeIndex;
-              return <button key={item.id} type="button" onClick={() => setViewerIndex(index)} className={"relative h-14 w-20 shrink-0 overflow-hidden rounded-md transition sm:h-16 sm:w-24 " + (isActive ? "ring-2 ring-[#c9a227] ring-offset-1 ring-offset-[#080808]" : "opacity-55 hover:opacity-100")} aria-label={"View media " + (index + 1)} aria-current={isActive}>
+              return <button key={item.id} type="button" onClick={() => setViewerIndex(index)} className={"relative h-14 w-20 shrink-0 overflow-hidden rounded-md transition sm:h-16 sm:w-24 " + (isActive ? "ring-2 ring-theme-accent-base ring-offset-1 ring-offset-[#080808]" : "opacity-55 hover:opacity-100")} aria-label={"View media " + (index + 1)} aria-current={isActive}>
                 <HomeMediaImage media={item} alt={`Property media ${index + 1}`} thumbnailFirst />
                 {['VIDEO', 'video'].includes(item.type) && <span className="absolute inset-0 flex items-center justify-center bg-black/40"><Play size={15} className="text-white" fill="currentColor" /></span>}
               </button>;
@@ -502,17 +502,17 @@ export default function HomeDetailPage() {
             <section className="border-b border-white/[.08] py-5 sm:py-7">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-[.2em] text-[#c9a227]">{typeLabel}{listing.furnished ? ' · Furnished' : ''}</p>
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-[.2em] text-theme-accent-base">{typeLabel}{listing.furnished ? ' · Furnished' : ''}</p>
                   <h1 className="text-2xl font-semibold leading-tight tracking-tight text-white sm:text-3xl lg:text-4xl">{listing.title}</h1>
                   <p className="mt-2 flex items-start gap-1.5 text-sm leading-5 text-white/55"><MapPin size={15} className="mt-0.5 shrink-0" />{homeLocationLine(listing)}</p>
                 </div>
-                <div className="shrink-0 text-right"><p className="text-xl font-bold tabular-nums text-[#e4c65d] sm:text-2xl">{rent}</p><p className="mt-1 text-xs text-white/45">{periodSuffix}</p></div>
+                <div className="shrink-0 text-right"><p className="text-xl font-bold tabular-nums text-theme-accent-light sm:text-2xl">{rent}</p><p className="mt-1 text-xs text-white/45">{periodSuffix}</p></div>
               </div>
               <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-white/[.06] pt-4 text-sm text-white/65">
-                <span className="inline-flex items-center gap-2"><Bed size={17} className="text-[#c9a227]" /><strong className="font-semibold text-white">{listing.bedrooms ?? '—'}</strong> bedrooms</span>
-                <span className="inline-flex items-center gap-2"><Bath size={17} className="text-[#c9a227]" /><strong className="font-semibold text-white">{listing.bathrooms ?? '—'}</strong> bathrooms</span>
-                <span className="inline-flex items-center gap-2"><Building2 size={16} className="text-[#c9a227]" />{listing.furnished ? 'Furnished' : 'Unfurnished'}</span>
-                <span className="inline-flex items-center gap-2"><CalendarDays size={16} className="text-[#c9a227]" />{PERIOD_NAME[listing.rentPeriod || 'MONTHLY'] || 'Monthly'} rent</span>
+                <span className="inline-flex items-center gap-2"><Bed size={17} className="text-theme-accent-base" /><strong className="font-semibold text-white">{listing.bedrooms ?? '—'}</strong> bedrooms</span>
+                <span className="inline-flex items-center gap-2"><Bath size={17} className="text-theme-accent-base" /><strong className="font-semibold text-white">{listing.bathrooms ?? '—'}</strong> bathrooms</span>
+                <span className="inline-flex items-center gap-2"><Building2 size={16} className="text-theme-accent-base" />{listing.furnished ? 'Furnished' : 'Unfurnished'}</span>
+                <span className="inline-flex items-center gap-2"><CalendarDays size={16} className="text-theme-accent-base" />{PERIOD_NAME[listing.rentPeriod || 'MONTHLY'] || 'Monthly'} rent</span>
               </div>
             </section>
 
@@ -520,7 +520,7 @@ export default function HomeDetailPage() {
 
             {amenities.length > 0 && <section className="border-b border-white/[.08] py-5 sm:py-7">
               <h2 className="text-base font-semibold text-white sm:text-lg">Features & amenities</h2>
-              <ul className="mt-4 grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-3">{amenities.map((amenity) => <li key={amenity} className="flex min-w-0 items-center gap-2 text-sm text-white/65"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#c9a227]" />{amenityLabel(amenity)}</li>)}</ul>
+              <ul className="mt-4 grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-3">{amenities.map((amenity) => <li key={amenity} className="flex min-w-0 items-center gap-2 text-sm text-white/65"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-theme-accent-base" />{amenityLabel(amenity)}</li>)}</ul>
             </section>}
 
             {(typeof listing.depositAmount === 'number' || fees.length > 0 || listing.moveInInfo) && <section className="border-b border-white/[.08] py-5 sm:py-7">
@@ -529,7 +529,7 @@ export default function HomeDetailPage() {
                 {typeof listing.depositAmount === 'number' && listing.depositAmount > 0 && <li className="flex items-center justify-between gap-3 py-3 text-sm"><span className="flex items-center gap-2 text-white/55"><Wallet size={15} /> Security deposit</span><span className="font-semibold text-white">{formatHomePrice(listing.depositAmount, listing.currency || 'NGN')}</span></li>}
                 {fees.map((fee, index) => <li key={(fee.label || 'fee') + '-' + index} className="flex items-center justify-between gap-3 py-3 text-sm"><span className="text-white/55">{fee.label || 'Additional fee'}</span><span className="font-semibold text-white">{typeof fee.amount === 'number' ? formatHomePrice(fee.amount, fee.currency || listing.currency || 'NGN') : '—'}</span></li>)}
               </ul>
-              {listing.moveInInfo && <p className="mt-3 flex items-start gap-2 text-sm leading-6 text-white/55"><CalendarDays size={15} className="mt-1 shrink-0 text-[#c9a227]" /><span>{listing.moveInInfo}</span></p>}
+              {listing.moveInInfo && <p className="mt-3 flex items-start gap-2 text-sm leading-6 text-white/55"><CalendarDays size={15} className="mt-1 shrink-0 text-theme-accent-base" /><span>{listing.moveInInfo}</span></p>}
             </section>}
             <section className="py-5 text-xs text-white/35 sm:py-6"><div className="flex flex-wrap gap-x-5 gap-y-2">{listing.publishedAt && <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} /> Listed {formatDate(listing.publishedAt)}</span>}<span>Reference {String(listing.id).slice(0, 10).toUpperCase()}</span></div></section>
           </div>
@@ -543,7 +543,7 @@ export default function HomeDetailPage() {
                 </button>
                 <div className="min-w-0"><div className="flex items-center gap-1.5"><p className="truncate text-sm font-semibold text-white">{ownerName}</p>{verif.type !== 'NONE' && <VerificationBadge type={verif.type} verified size="sm" showTooltip />}</div><p className="mt-1 text-xs text-white/45">{verif.label}</p></div>
               </div>
-              {verif.type === 'NONE' && <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-[var(--text-secondary)]"><Shield size={14} className="mt-0.5 shrink-0 text-[#c9a227]" /><span>Owner not verified. View the property before paying; keep enquiries on VANTA.</span></p>}
+              {verif.type === 'NONE' && <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-[var(--text-secondary)]"><Shield size={14} className="mt-0.5 shrink-0 text-theme-accent-base" /><span>Owner not verified. View the property before paying; keep enquiries on VANTA.</span></p>}
 
               <div className="mt-3 space-y-2 border-t border-white/[.08] pt-3">
                 {isOwner ? <><p className="text-sm leading-6 text-white/55">This is your listing. Manage it or review enquiries from your dashboard.</p><Button variant="gold" fullWidth onClick={() => router.push('/homes/manage')}>Manage this listing</Button></> : <>
@@ -551,7 +551,7 @@ export default function HomeDetailPage() {
                   {contactOptions?.whatsappUrl && <a href={contactOptions.whatsappUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-emerald-400/25 px-4 text-sm font-semibold text-emerald-300 transition hover:bg-emerald-500/[.08]"><WhatsAppGlyph size={17} /> Chat on WhatsApp</a>}
                   {contactOptions?.phoneUrl && <a href={contactOptions.phoneUrl} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/[.1] px-4 text-sm font-semibold text-white/75 transition hover:bg-white/[.04]"><Phone size={16} /> {contactOptions.phone || 'Call owner'}</a>}
                   {contactStatus === 'loading' && <p role="status" className="text-sm text-[var(--text-secondary)]">Loading contact options…</p>}
-                  {contactStatus === 'error' && <div role="alert" className="flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]"><span>Could not load contact options.</span><button type="button" className="shrink-0 text-[#e4c65d]" onClick={() => setContactRetry(value => value + 1)}>Retry</button></div>}
+                  {contactStatus === 'error' && <div role="alert" className="flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]"><span>Could not load contact options.</span><button type="button" className="shrink-0 text-theme-accent-light" onClick={() => setContactRetry(value => value + 1)}>Retry</button></div>}
                   {contactStatus === 'ready' && !canContact && !contactOptions?.whatsappUrl && !contactOptions?.phoneUrl && <p className="text-sm text-white/50">This owner is not accepting enquiries right now.</p>}
                   <p className="pt-2 text-xs leading-5 text-white/35">Never send a deposit before viewing the property. VANTA does not process rental payments.</p>
                 </>}
@@ -559,7 +559,7 @@ export default function HomeDetailPage() {
 
               {showComposer && !isOwner && canContact && <div className="mt-5 border-t border-white/[.08] pt-4">
                 <label htmlFor="home-enquiry" className="mb-2 block text-xs font-medium text-white/55">Your message</label>
-                <textarea ref={composerRef} id="home-enquiry" value={message} onChange={(event) => setMessage(event.target.value)} rows={3} placeholder="Hi, is this home still available? I'd like to arrange a viewing." className="w-full resize-none rounded-lg border border-white/[.1] bg-white/[.03] px-3 py-2.5 text-sm text-white placeholder-white/30 outline-none focus:border-[#c9a227]/60" />
+                <textarea ref={composerRef} id="home-enquiry" value={message} onChange={(event) => setMessage(event.target.value)} rows={3} placeholder="Hi, is this home still available? I'd like to arrange a viewing." className="w-full resize-none rounded-lg border border-white/[.1] bg-white/[.03] px-3 py-2.5 text-sm text-white placeholder-white/30 outline-none focus:border-theme-accent-base/60" />
                 <div className="mt-3 flex flex-wrap items-center gap-2"><Button size="sm" variant="gold" loading={contacting} disabled={message.trim().length === 0} onClick={() => void handleContact(message.trim())}>Send & open chat</Button><Button size="sm" variant="ghost" onClick={() => { setShowComposer(false); setMessage(''); }}>Cancel</Button></div>
               </div>}
             </section>
@@ -568,7 +568,7 @@ export default function HomeDetailPage() {
       </div>
       </div>
 
-      {!isOwner && canContact && !showComposer && <footer className="shrink-0 border-t border-[var(--border)] bg-[var(--background)] px-3 pt-2 pb-[max(8px,env(safe-area-inset-bottom))] lg:hidden"><div className="mx-auto flex max-w-3xl items-center gap-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold text-[#e4c65d]">{rent}<span className="ml-1 text-xs font-normal text-[var(--text-secondary)]">{periodSuffix}</span></p></div><Button variant="gold" icon={<MessageCircle size={16} />} loading={contacting} onClick={() => setShowComposer(true)}>Message owner</Button></div></footer>}
+      {!isOwner && canContact && !showComposer && <footer className="shrink-0 border-t border-[var(--border)] bg-[var(--background)] px-3 pt-2 pb-[max(8px,env(safe-area-inset-bottom))] lg:hidden"><div className="mx-auto flex max-w-3xl items-center gap-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold text-theme-accent-light">{rent}<span className="ml-1 text-xs font-normal text-[var(--text-secondary)]">{periodSuffix}</span></p></div><Button variant="gold" icon={<MessageCircle size={16} />} loading={contacting} onClick={() => setShowComposer(true)}>Message owner</Button></div></footer>}
 
     </main>
   );

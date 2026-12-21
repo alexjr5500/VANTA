@@ -126,7 +126,7 @@ export default function LivePage() {
         <button
           type="button"
           onClick={() => { if (!blockSuspendedAction()) router.push('/live/go-live'); }}
-          className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-[#D6A83F] px-4 text-xs font-bold text-black transition hover:bg-[#E7B94F] active:scale-[.98]"
+          className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-theme-accent-classic px-4 text-xs font-bold text-black transition hover:bg-theme-accent-soft active:scale-[.98]"
         >
           <Radio size={14} /> Go live
         </button>
@@ -143,11 +143,11 @@ export default function LivePage() {
               aria-selected={active}
               onClick={() => setTab(id)}
               className={cn(
-                'flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-1.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D6A83F]',
-                active ? 'bg-[var(--surface-active)] text-[#F2C75C]' : 'text-white/45 hover:text-white/80',
+                'flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-1.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-theme-accent-classic',
+                active ? 'bg-[var(--surface-active)] text-theme-accent-light' : 'text-white/45 hover:text-white/80',
               )}
             >
-              <Icon size={13} className={active ? 'text-[#F2C75C]' : 'text-current'} />
+              <Icon size={13} className={active ? 'text-theme-accent-light' : 'text-current'} />
               {label}
             </button>
           );
@@ -188,7 +188,7 @@ export default function LivePage() {
           <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-[var(--text-secondary)]">
             {tab === 'following' ? 'When creators you follow start streaming, you’ll find them here.' : 'Start a stream and be the first to show up here.'}
           </p>
-          <button type="button" onClick={() => { if (!blockSuspendedAction()) router.push('/live/go-live'); }} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-[#D6A83F] px-5 text-xs font-bold text-black transition hover:bg-[#E7B94F]">
+          <button type="button" onClick={() => { if (!blockSuspendedAction()) router.push('/live/go-live'); }} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-theme-accent-classic px-5 text-xs font-bold text-black transition hover:bg-theme-accent-soft">
             <Radio size={14} /> Go live
           </button>
         </section>
@@ -198,7 +198,7 @@ export default function LivePage() {
         <section aria-label="Live now">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-white">Live now</h2>
-            <span className="flex items-center gap-2"><span className="text-[11px] tabular-nums text-white/50">{visibleStreams.length} {visibleStreams.length === 1 ? 'stream' : 'streams'}</span><button type="button" aria-label="Refresh live streams" onClick={() => void load(tab, true)} className="grid h-11 w-11 place-items-center rounded-full bg-[var(--surface)] text-white/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D6A83F]"><RefreshCw size={15} /></button></span>
+            <span className="flex items-center gap-2"><span className="text-[11px] tabular-nums text-white/50">{visibleStreams.length} {visibleStreams.length === 1 ? 'stream' : 'streams'}</span><button type="button" aria-label="Refresh live streams" onClick={() => void load(tab, true)} className="grid h-11 w-11 place-items-center rounded-full bg-[var(--surface)] text-white/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-theme-accent-classic"><RefreshCw size={15} /></button></span>
           </div>
           <div className="grid grid-cols-2 gap-x-3 gap-y-5 max-[320px]:grid-cols-1 lg:grid-cols-3">
             {visibleStreams.map((stream) => (

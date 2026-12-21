@@ -556,6 +556,17 @@ describe('UserService', () => {
   });
 
   describe('updateUserSettings', () => {
+    test.each([['gold', 'gold'], ['violet', 'violet'], ['sapphire', 'sapphire'], ['emerald', 'emerald'], ['ruby', 'ruby'], ['rose', 'rose'], ['platinum', 'platinum'], [' Sapphire ', 'sapphire'], [' Platinum ', 'platinum'], ['monochrome', 'violet']])('persists accent %s as %s', async (input, accent) => {
+      (prisma.userSettings.upsert as jest.Mock).mockResolvedValue({ userId: 'user1', accent });
+      await expect(userService.updateUserSettings('user1', { accent: input })).resolves.toMatchObject({ accent });
+      expect(prisma.userSettings.upsert).toHaveBeenCalledWith({
+        where: { userId: 'user1' }, create: { userId: 'user1', accent }, update: { accent },
+      });
+    });
+    test.each(['blue', 'red', null, 123])('rejects unsupported accent %s without saving', async (accent) => {
+      await expect(userService.updateUserSettings('user1', { accent })).rejects.toThrow('Accent must be gold, violet, sapphire, emerald, ruby, rose, or platinum');
+      expect(prisma.userSettings.upsert).not.toHaveBeenCalled();
+    });
     test('rejects invalid content language codes',async()=>{
       await expect(userService.updateUserSettings('user1',{contentLanguages:['en','invalid']})).rejects.toThrow('Invalid content languages');
       await expect(userService.updateUserSettings('user1',{contentLanguages:'en'})).rejects.toThrow('Invalid content languages');
@@ -587,7 +598,7 @@ describe('existing profile tab regressions', () => {
     (prisma.post.findMany as jest.Mock).mockResolvedValue([]);
     await userService.getUserPosts('user1');
     expect(prisma.post.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      include: expect.objectContaining({ likes: false, saves: false }),
+      include: expect.objectContaining({ likes: false, saves: false, reposts: false }),
     }));
   });
   it('excludes moderated posts from liked content', async () => {
@@ -597,10 +608,19 @@ describe('existing profile tab regressions', () => {
       where: { userId: 'user1', post: { moderationRemovedAt: null } },
     }));
   });
+  it('serializes the actual repost count and the viewer’s repost state separately from shares', async () => {
+    (prisma.post.findMany as jest.Mock).mockResolvedValue([{ id: 'p1', authorId: 'user1', content: 'Post', author: { id: 'user1' }, likes: [], saves: [], reposts: [{ id: 'repost1' }], shareCount: 6, _count: { reposts: 2 } }]);
+    (prisma.uploadedFile.findMany as jest.Mock).mockResolvedValue([]);
+    const result = await userService.getUserPosts('user1', 'user1');
+    expect(result.items[0]).toMatchObject({ reposts: 2, isReposted: true, shares: 6 });
+    expect(prisma.post.findMany).toHaveBeenCalledWith(expect.objectContaining({ include: expect.objectContaining({ reposts: { where: { userId: 'user1' }, select: { id: true } } }) }));
+  });
   it('preserves existing uploaded files in profile posts', async () => {
     (prisma.post.findMany as jest.Mock).mockResolvedValue([{ id: 'p1', authorId: 'user1', content: 'Photo', author: { id: 'user1' }, likes: [], saves: [] }]);
     (prisma.uploadedFile.findMany as jest.Mock).mockResolvedValue([{ id: 'file1', recordId: 'p1', url: '/uploads/photo.jpg', fileType: 'IMAGE', mimeType: 'image/jpeg' }]);
     const result = await userService.getUserPosts('user1', 'user1');
     expect(result.items[0].attachments).toEqual([{ id: 'file1', url: '/uploads/photo.jpg', type: 'IMAGE', mimeType: 'image/jpeg' }]);
+    (prisma.uploadedFile.findMany as jest.Mock).mockResolvedValue([{ id: 'file2', recordId: 'p1', url: '/uploads/movie.mp4', fileType: 'VIDEO', mimeType: 'video/mp4', thumbnailUrl: '/uploads/movie.jpg' }]);
+    expect((await userService.getUserPosts('user1', 'user1')).items[0].attachments).toEqual([{ id: 'file2', url: '/uploads/movie.mp4', type: 'VIDEO', mimeType: 'video/mp4', thumbnailUrl: '/uploads/movie.jpg' }]);
   });
 });

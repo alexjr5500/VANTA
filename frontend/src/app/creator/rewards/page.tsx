@@ -214,7 +214,7 @@ return (
 
       {!active && admission !== 'allowed' && <p role="status" className="rounded-xl border border-[var(--border)] p-4 text-sm text-[var(--text-secondary)]">{admissionMessage(admission)} Existing reward history remains available.</p>}
       {!active && admission === 'allowed' && (
-        <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
+        <section className="vc-panel overflow-hidden">
           <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3">
             <Plus size={15} className="text-[var(--active)]" />
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">Start a follower reward</h2>
@@ -348,7 +348,7 @@ return (
           </div>
           <div className="space-y-2">
             {history.map((campaign) => (
-              <div key={campaign.id} className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3">
+              <div key={campaign.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-console-border py-3">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-[var(--text-primary)]">
                     {campaign.rewardType === 'COINS'
@@ -445,7 +445,7 @@ function ActiveCampaignCard({ campaign, token, onChanged }: { campaign: Follower
   const paused = campaign.status === 'PAUSED';
 
   return (
-    <section className="mb-4 overflow-hidden rounded-2xl border border-[var(--active-border)] bg-[var(--surface)] shadow-[var(--active-glow)]">
+    <section className="mb-4 vc-panel overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
         <div className="flex items-center gap-2.5">
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-[var(--active-soft)] text-[var(--active)]">

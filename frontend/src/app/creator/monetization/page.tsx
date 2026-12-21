@@ -75,8 +75,8 @@ export default function MonetizationPage() {
           <AlertCircle size={22} className="text-red-400" />
         </div>
         <h2 className="text-base font-semibold text-white/80">Couldn&apos;t load monetization</h2>
-        <p className="mt-1 mb-5 max-w-sm text-sm text-white/40">{error}</p>
-        <button onClick={() => void fetchData()} className="btn-primary text-sm"><RefreshCw size={14} className="mr-1.5 inline" /> Try again</button>
+        <p className="mt-1 mb-5 max-w-sm text-sm text-console-text-2">{error}</p>
+        <button onClick={() => void fetchData()} className="vc-button"><RefreshCw size={14} className="mr-1.5 inline" /> Try again</button>
       </div>
     );
   }
@@ -87,7 +87,7 @@ export default function MonetizationPage() {
       label: 'Gifts',
       desc: 'Followers send gifts that appear on your content and live streams.',
       value: stats ? `${Number(stats.giftsReceived).toLocaleString()} gift units received` : 'Unavailable',
-      tile: 'bg-violet-500/15 text-violet-300',
+      tile: 'bg-theme-accent-base/15 text-theme-accent-light',
       href: '/gift-store',
       cta: 'Browse gift store',
     },
@@ -96,7 +96,7 @@ export default function MonetizationPage() {
       label: 'VANTA Coins',
       desc: 'The platform currency behind gifts, rewards and transfers.',
       value: `${Number(stats?.coins || 0).toLocaleString()} coins`,
-      tile: 'bg-[#c9a227]/15 text-[#d9a83f]',
+      tile: 'bg-theme-accent-base/15 text-theme-accent-classic',
       href: '/balance',
       cta: 'View balance',
     },
@@ -114,12 +114,12 @@ export default function MonetizationPage() {
   const isGold = Boolean(verification?.hasGoldBadge);
   const isBlue = Boolean(verification?.hasBlueBadge);
 return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="w-full space-y-5 pb-8">
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="vc-page w-full pb-8">
       {/* Status banner */}
-      <section className={`relative overflow-hidden rounded-3xl border p-5 ${isGold ? 'border-[var(--active-border)] bg-gradient-to-br from-[var(--active-soft)] to-transparent' : 'border-white/[0.06] bg-white/[0.02]'}`}>
+      <section className={`vc-panel p-5 ${isGold ? 'border-console-gold' : ''}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className={`grid h-11 w-11 place-items-center rounded-2xl ${isGold ? 'bg-[var(--active-soft)] text-[var(--active)]' : 'bg-white/[0.05] text-white/40'}`}>
+            <span className={`grid h-11 w-11 place-items-center rounded-2xl ${isGold ? 'bg-[var(--active-soft)] text-[var(--active)]' : 'bg-white/[0.05] text-console-text-2'}`}>
               <Crown size={20} />
             </span>
             <div>
@@ -134,14 +134,14 @@ return (
       </section>
 
       {/* Wallet balance strip */}
-      <section className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-5">
+      <section className="vc-panel p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-white/40"><Wallet size={12} /> Wallet</p>
+            <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-console-text-2"><Wallet size={12} /> Wallet</p>
             <p className="mt-1 text-3xl font-bold tracking-tight text-white">{fmtCurrency(stats?.earningsBalance ?? wallet?.earningsBalance ?? 0)}</p>
-            <p className="mt-1 text-xs text-white/40">Available earnings balance</p>
+            <p className="mt-1 text-xs text-console-text-2">Available earnings balance</p>
           </div>
-          <Link href="/balance" className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--active)] px-4 py-2 text-xs font-semibold text-black hover:opacity-90">
+          <Link href="/balance" className="vc-button inline-flex items-center gap-2">
             Open balance <ArrowUpRight size={13} />
           </Link>
         </div>
@@ -149,15 +149,15 @@ return (
 
       {/* Channels */}
       <section>
-        <h3 className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/30">How you earn on VANTA</h3>
+        <h3 className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-console-text-3">How you earn on VANTA</h3>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           {channels.map((c) => {
             const Icon = c.icon;
             return (
-              <div key={c.label} className="flex flex-col rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4">
+              <div key={c.label} className="flex flex-col border-t border-console-border py-4">
                 <span className={`mb-3 grid h-10 w-10 place-items-center rounded-xl ${c.tile}`}><Icon size={17} /></span>
                 <p className="text-sm font-bold text-white">{c.label}</p>
-                <p className="mt-1 flex-1 text-[11px] leading-relaxed text-white/40">{c.desc}</p>
+                <p className="mt-1 flex-1 text-[11px] leading-relaxed text-console-text-2">{c.desc}</p>
                 <p className="mt-3 text-lg font-semibold text-white">{c.value}</p>
                 <Link href={c.href} className="mt-3 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--active-bright)]">
                   {c.cta} <ArrowUpRight size={11} />

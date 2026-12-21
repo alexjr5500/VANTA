@@ -69,6 +69,7 @@ export async function authenticateSocket(
       return next(new Error('Session invalid or revoked'));
     }
 
+    if (session.deviceAccountParked) return next(new Error('Session invalid or revoked'));
     if (session.expiresAt < new Date()) {
       // Expired access credentials must not destroy a refreshable session.
       return next(new Error('Session expired'));

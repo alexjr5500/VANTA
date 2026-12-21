@@ -39,8 +39,8 @@ function ProgressRing({ progress, size = 34, stroke = 3 }: { progress: number; s
       />
       <defs>
         <linearGradient id="vantaUploadGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#f2c75c" />
-          <stop offset="100%" stopColor="#c9a227" />
+          <stop offset="0%" stopColor="rgb(var(--theme-accent-light-rgb))" />
+          <stop offset="100%" stopColor="rgb(var(--theme-accent-base-rgb))" />
         </linearGradient>
       </defs>
     </svg>
@@ -119,7 +119,7 @@ export default function UploadIndicator() {
               {visible.map((job) => (
                 <li key={job.id} className="rounded-xl px-2 py-2 transition hover:bg-white/[0.03]">
                   <div className="flex items-center gap-3">
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-[#dfbd55]">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-theme-accent-bright">
                       {kindIcon(job.kind)}
                     </span>
                     <div className="min-w-0 flex-1">
@@ -148,7 +148,7 @@ export default function UploadIndicator() {
                               ? 'bg-[#e5484d]'
                               : job.phase === 'completed'
                                 ? 'bg-emerald-500'
-                                : 'bg-gradient-to-r from-[#c9a227] to-[#f2c75c]'
+                                : 'bg-gradient-to-r from-theme-accent-base to-theme-accent-light'
                           )}
                           style={{ width: `${Math.max(0, Math.min(100, job.progress))}%` }}
                         />
@@ -169,7 +169,7 @@ export default function UploadIndicator() {
                           onClick={() => retryUpload(job)}
                           disabled={job.disabled}
                           aria-label="Retry upload"
-                          className="grid h-8 w-8 place-items-center rounded-lg bg-[#c9a227]/15 text-[#dfbd55] transition hover:bg-[#c9a227]/25 active:scale-90 disabled:opacity-40"
+                          className="grid h-8 w-8 place-items-center rounded-lg bg-theme-accent-base/15 text-theme-accent-bright transition hover:bg-theme-accent-base/25 active:scale-90 disabled:opacity-40"
                         >
                           <RefreshCw size={14} className={job.disabled ? 'animate-spin' : ''} />
                         </button>
@@ -220,14 +220,14 @@ export default function UploadIndicator() {
             <span
               className={cn(
                 'grid h-8 w-8 place-items-center rounded-full',
-                (hasFailed || hasCancelled) && !hasActive ? 'bg-[#e5484d]/20 text-[#ff8b93]' : 'bg-[#c9a227]/15 text-[#dfbd55]'
+                (hasFailed || hasCancelled) && !hasActive ? 'bg-[#e5484d]/20 text-[#ff8b93]' : 'bg-theme-accent-base/15 text-theme-accent-bright'
               )}
             >
               {(hasFailed || hasCancelled) && !hasActive ? <RefreshCw size={15} /> : isIdle ? <Check size={15} /> : <CloudUpload size={15} />}
             </span>
           )}
           {activeCount > 0 && (
-            <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-[#c9a227] px-0.5 text-[9px] font-bold text-black">
+            <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-theme-accent-base px-0.5 text-[9px] font-bold text-black">
               {activeCount}
             </span>
           )}

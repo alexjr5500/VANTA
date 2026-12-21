@@ -59,10 +59,10 @@ export default function CommunitiesPage() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Building2 size={14} className="text-[#d9a83f]" />
+            <Building2 size={14} className="text-theme-accent-classic" />
             <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Community</span>
           </div>
-          <h1 className="text-2xl font-bold text-white">Communities</h1>
+          <h1 className="vc-page-heading text-console-text">Communities</h1>
           <p className="text-sm text-gray-400 mt-1">Real community data from the platform.</p>
         </div>
         <Button variant="ghost" size="sm" icon={<RefreshCw size={14} />} onClick={() => void fetchData()}>Refresh</Button>
@@ -70,17 +70,17 @@ export default function CommunitiesPage() {
 
       {/* Summary */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <SummaryCard label="Total Communities" value={String(communities.length)} icon={<Building2 size={16} />} cls="bg-[#d9a83f]/15 text-[#d9a83f]" />
+        <SummaryCard label="Total Communities" value={String(communities.length)} icon={<Building2 size={16} />} cls="bg-theme-accent-classic/15 text-theme-accent-classic" />
         <SummaryCard label="Total Members" value={totalMembers.toLocaleString()} icon={<Users size={16} />} cls="bg-sky-500/15 text-sky-400" />
         <SummaryCard label="Total Posts" value={totalPosts.toLocaleString()} icon={<MessageSquare size={16} />} cls="bg-emerald-500/15 text-emerald-400" />
-        <SummaryCard label="Private" value={String(privateCount)} icon={<Lock size={16} />} cls="bg-violet-500/15 text-violet-400" />
+        <SummaryCard label="Private" value={String(privateCount)} icon={<Lock size={16} />} cls="bg-theme-accent-base/15 text-theme-accent-bright" />
       </div>
 
       {/* Search */}
-      <div className="flex items-center gap-2 bg-white/5 rounded-xl px-3 py-2 border border-white/[0.06]">
+      <div className="vc-toolbar">
         <Search size={14} className="text-gray-500 shrink-0" />
-        <input type="text" placeholder="Search communities..." value={search} onChange={(e) => setSearch(e.target.value)}
-          className="w-full bg-transparent border-none outline-none text-sm text-white placeholder-gray-500" />
+        <input type="text" aria-label="Search communities" placeholder="Search communities..." value={search} onChange={(e) => setSearch(e.target.value)}
+          className="vc-input flex-1" />
       </div>
 {/* List */}
       {loading ? (
@@ -88,20 +88,20 @@ export default function CommunitiesPage() {
           {Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-28 rounded-2xl bg-white/5 animate-pulse" />)}
         </div>
       ) : error ? (
-        <div className="py-10 text-center glass rounded-2xl">
+        <div className="py-10 text-center vc-panel">
           <AlertTriangle size={32} className="mx-auto mb-3 text-red-400" />
           <p className="text-sm text-gray-400">{error}</p>
           <Button variant="primary" size="sm" className="mt-3" onClick={() => void fetchData()}>Retry</Button>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="py-12 text-center glass rounded-2xl">
+        <div className="py-12 text-center vc-panel">
           <Building2 size={34} className="mx-auto mb-3 text-white/15" />
           <p className="text-sm text-white/50">No communities match your search.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           {filtered.map((comm) => (
-            <div key={comm.id} className="glass rounded-2xl p-5 border border-white/[0.06]">
+            <div key={comm.id} className="vc-panel p-4">
               <div className="flex items-start gap-3 mb-3">
                 <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10 text-white font-bold text-sm">
                   {comm.name.charAt(0).toUpperCase()}
@@ -133,7 +133,7 @@ export default function CommunitiesPage() {
 
 function SummaryCard({ label, value, icon, cls }: { label: string; value: string; icon: any; cls: string }) {
   return (
-    <div className="glass rounded-2xl border border-white/[0.06] p-4">
+    <div className="border-t border-console-border py-3">
       <div className={cn('w-9 h-9 rounded-xl flex items-center justify-center mb-2', cls)}>{icon}</div>
       <p className="text-xl font-bold text-white tabular-nums">{value}</p>
       <p className="text-xs text-gray-400 mt-0.5">{label}</p>

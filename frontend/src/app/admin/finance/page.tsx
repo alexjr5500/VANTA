@@ -7,7 +7,7 @@ import {
   DollarSign, Wallet, Search, ChevronLeft, ChevronRight,
   RefreshCw, Clock, AlertTriangle, ArrowDownRight, ArrowUpRight, RotateCcw,
 } from 'lucide-react';
-import GlassCard from '@/components/ui/GlassCard';
+
 import Button from '@/components/ui/Button';
 import { getTransactions } from '@/lib/adminApi';
 import WithdrawalQueue from './WithdrawalQueue';
@@ -20,8 +20,8 @@ const typeConfig: Record<string, { label: string; color: string }> = {
   DEPOSIT: { label: 'Deposit', color: 'bg-emerald-500/15 text-emerald-300' },
   TRANSFER_SENT: { label: 'Transfer Sent', color: 'bg-yellow-500/15 text-yellow-300' },
   TRANSFER_RECEIVED: { label: 'Transfer Received', color: 'bg-sky-500/15 text-sky-300' },
-  GIFT_SENT: { label: 'Gift Sent', color: 'bg-[#d9a83f]/15 text-[#d9a83f]' },
-  GIFT_RECEIVED: { label: 'Gift Received', color: 'bg-[#d9a83f]/15 text-[#d9a83f]' },
+  GIFT_SENT: { label: 'Gift Sent', color: 'bg-theme-accent-classic/15 text-theme-accent-classic' },
+  GIFT_RECEIVED: { label: 'Gift Received', color: 'bg-theme-accent-classic/15 text-theme-accent-classic' },
   WITHDRAWAL: { label: 'Withdrawal', color: 'bg-red-500/15 text-red-300' },
   REFUND: { label: 'Refund', color: 'bg-orange-500/15 text-orange-300' },
   FEE: { label: 'Fee', color: 'bg-gray-500/15 text-gray-300' },
@@ -99,10 +99,10 @@ return (
     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
       <div>
         <div className="flex items-center gap-2 mb-1">
-          <Wallet size={14} className="text-[#d9a83f]" />
+          <Wallet size={14} className="text-theme-accent-classic" />
           <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Finance</span>
         </div>
-        <h1 className="text-2xl font-bold text-white">Finance</h1>
+        <h1 className="vc-page-heading text-console-text">Finance</h1>
         <p className="text-sm text-gray-400 mt-1">Real wallet ledger — every row is a database transaction.</p>
       </div>
       <div className="flex items-center gap-2">
@@ -129,20 +129,20 @@ return (
         <Search size={14} className="text-gray-500 shrink-0" />
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search user, description, reference..." className="w-full bg-transparent border-none outline-none text-sm text-white placeholder-gray-500" />
       </div>
-      <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} className="glass rounded-xl px-3 py-2 text-sm text-white border border-white/[0.06] outline-none">
+      <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} className="vc-select">
         <option value="all">All statuses</option>
         <option value="PENDING">Pending</option>
         <option value="COMPLETED">Completed</option>
         <option value="FAILED">Failed</option>
         <option value="REVERSED">Reversed</option>
       </select>
-      <select value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(1); }} className="glass rounded-xl px-3 py-2 text-sm text-white border border-white/[0.06] outline-none">
+      <select value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(1); }} className="vc-select">
         <option value="all">All types</option>
         {Object.keys(typeConfig).map((t) => <option key={t} value={t}>{typeConfig[t].label}</option>)}
       </select>
     </div>
 {/* Table */}
-    <GlassCard>
+    <section className="vc-panel p-4">
       {loading ? (
         <div className="space-y-2 p-2">
           {Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-10 rounded-xl bg-white/5 animate-pulse" />)}
@@ -155,7 +155,7 @@ return (
         </div>
       ) : (
         <div role="region" aria-label="Wallet transactions (scroll horizontally for more columns)" tabIndex={0} className="vc-focus max-w-full min-w-0 overflow-x-auto overscroll-x-contain">
-          <table className="w-full min-w-[760px] text-sm">
+          <table className="vc-table w-full min-w-[760px]">
             <thead>
               <tr className="text-gray-500 text-[11px] uppercase tracking-wider border-b border-white/[0.06]">
                 <th className="text-left py-3 px-2 font-medium">Date</th>
@@ -200,7 +200,7 @@ return (
           </table>
         </div>
       )}
-    </GlassCard>
+    </section>
 
     {/* Pagination */}
     {pages > 1 && !loading && !error && (
@@ -216,7 +216,7 @@ return (
 
 function SummaryCard({ label, value, icon, cls }: { label: string; value: string; icon: any; cls: string }) {
   return (
-    <div className="glass rounded-2xl border border-white/[0.06] p-4">
+    <div className="vc-panel p-4">
       <div className={cn('w-9 h-9 rounded-xl flex items-center justify-center mb-2', cls)}>{icon}</div>
       <p className="text-xs sm:text-sm leading-snug break-words font-bold text-white tabular-nums">{value}</p>
       <p className="text-xs text-gray-400 mt-0.5">{label}</p>

@@ -111,7 +111,7 @@ export default function RoadmapPage() {
             <ArrowLeft size={14} /> Back to Home
           </Link>
           <div className="flex items-center gap-3 mb-4">
-            <div className="w-9 h-9 rounded-lg bg-[#d6a83f] flex items-center justify-center">
+            <div className="w-9 h-9 rounded-lg bg-theme-accent-classic flex items-center justify-center">
               <Sparkles size={18} className="text-[#17130a]" />
             </div>
             <span className="text-lg font-semibold tracking-[0.18em]">VANTA</span>
@@ -171,7 +171,7 @@ export default function RoadmapPage() {
 
         {/* Future Vision */}
         <div className="mt-8 rounded-xl border border-white/[0.07] bg-[var(--surface)] p-5 text-center">
-          <Rocket size={32} className="text-[#d6a83f]/60 mx-auto mb-4" />
+          <Rocket size={32} className="text-theme-accent-classic/60 mx-auto mb-4" />
           <h2 className="text-xl font-semibold text-white mb-2">Our Vision</h2>
           <p className="text-sm text-white/40 max-w-lg mx-auto leading-relaxed">
             We're building the most immersive social platform ever created. 

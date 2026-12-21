@@ -5,6 +5,7 @@ import { badgeCoinCost, shopCoinBadgeEnabled } from '../config/shop-coin-badge.c
 
 jest.mock('../prisma', () => ({ prisma: {
   verificationPurchase: { findUnique: jest.fn() },
+  subscriptionPlan: { findUnique: jest.fn() },
   $transaction: jest.fn(),
 } }));
 jest.mock('../services/wallet.service', () => ({
@@ -19,6 +20,7 @@ jest.mock('../services/shop-gift.service', () => ({
 const request = { planId: 'plan_blue_1month', expectedCoins: 199, requestKey: 'test_request_00001', pin: '1234' };
 const wallet = { id: 'wallet1', coinBalance: 400, lockedCoins: 100, isFrozen: false };
 const tx = {
+  $queryRaw: jest.fn(),
   subscriptionPlan: { findUnique: jest.fn() },
   user: { updateMany: jest.fn() },
   verificationBadge: { findUnique: jest.fn(), upsert: jest.fn() },
@@ -40,7 +42,9 @@ describe('Coin-funded badge checkout', () => {
     (prisma.verificationPurchase.findUnique as jest.Mock).mockResolvedValue(null);
     (prisma.$transaction as jest.Mock).mockImplementation(async callback => callback(tx));
     (walletService.verifyPin as jest.Mock).mockResolvedValue({ success: true });
-    tx.subscriptionPlan.findUnique.mockResolvedValue({ isActive: true, price: 1.99, durationMonths: 1, badgeType: 'BLUE' });
+    const plan = { id: request.planId, name: 'Blue Verified', isActive: true, catalogManaged: true, archivedAt: null, price: 1.99, currency: 'USD', durationMonths: 1, badgeType: 'BLUE' };
+    (prisma.subscriptionPlan.findUnique as jest.Mock).mockResolvedValue(plan);
+    tx.subscriptionPlan.findUnique.mockResolvedValue(plan);
     tx.user.updateMany.mockResolvedValue({ count: 1 });
     tx.verificationBadge.findUnique.mockResolvedValue(null);
     tx.creatorMembership.findUnique.mockResolvedValue(null);
@@ -85,6 +89,11 @@ describe('Coin-funded badge checkout', () => {
     await expect(buyBadgeWithCoins('payer', request)).resolves.toMatchObject({ alreadyCompleted: true, coinsSpent: 199 });
     expect(walletService.verifyPin).not.toHaveBeenCalled();
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+  test('a plan disabled after quote cannot debit the wallet', async () => {
+    tx.subscriptionPlan.findUnique.mockResolvedValue({ id: request.planId, isActive: false, catalogManaged: true });
+    await expect(buyBadgeWithCoins('payer', request)).rejects.toThrow('temporarily unavailable');
+    expect(tx.wallet.updateMany).not.toHaveBeenCalled();
   });
   test('does not replace a suspended badge', async () => {
     tx.verificationBadge.findUnique.mockResolvedValue({ status: 'SUSPENDED' });

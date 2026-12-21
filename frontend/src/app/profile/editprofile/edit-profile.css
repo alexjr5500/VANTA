@@ -43,7 +43,7 @@
 .edit-feedback.success { border-color: rgba(115,205,162,.2); background: rgba(115,205,162,.07); color: #9cdbbd; }
 .edit-feedback.progress { color: #f5f5f5; }
 .edit-profile-form button:disabled { opacity: .42; cursor: not-allowed; }
-.edit-profile-page :is(button,a):focus-visible { outline: 2px solid #f2c75c; outline-offset: 3px; }
+.edit-profile-page :is(button,a):focus-visible { outline: 2px solid rgb(var(--theme-accent-light-rgb)); outline-offset: 3px; }
 .edit-profile-loading { display: grid; gap: 13px; padding: 10vh 12px 0; }
 .edit-profile-loading i { height: 100px; border-radius: 8px; background: linear-gradient(100deg,#101010,#1c1c1c,#101010); background-size: 200%; animation: edit-shimmer 1.2s infinite; }
 .edit-profile-loading i:first-child { height: 220px; }
@@ -58,16 +58,16 @@
 .edit-media { padding-bottom: 12px; }
 .edit-cover { height: auto; aspect-ratio: 3 / 1; min-height: 0; }
 .edit-cover.has-photo:after { background: rgba(0,0,0,.08); }
-.edit-cover > button { width: 44px; height: 44px; background: rgba(0,0,0,.54); color: #f2c75c; }
+.edit-cover > button { width: 44px; height: 44px; background: rgba(0,0,0,.54); color: rgb(var(--theme-accent-light-rgb)); }
 .edit-avatar { width: 86px; height: 86px; margin-top: -38px; }
-.edit-avatar button { inset: auto -3px -3px auto; width: 34px; height: 34px; border: 2px solid var(--background); background: #d6a83f; color: #17130a; opacity: 1; }
-.edit-avatar button:hover { background: #f2c75c; }
+.edit-avatar button { inset: auto -3px -3px auto; width: 34px; height: 34px; border: 2px solid var(--background); background: rgb(var(--theme-accent-classic-rgb)); color: #17130a; opacity: 1; }
+.edit-avatar button:hover { background: rgb(var(--theme-accent-light-rgb)); }
 .media-copy { padding-top: 8px; }
-.media-copy b { color: #f2c75c; }
+.media-copy b { color: rgb(var(--theme-accent-light-rgb)); }
 .media-copy span { font-size: 11px; color: var(--text-secondary, #a2a2a2); }
 .edit-fields { padding-inline: 16px; }
 .edit-field { gap: 4px; padding: 10px 0 8px; }
-.edit-field > span { color: #f2c75c; font-size: 11px; font-weight: 600; }
+.edit-field > span { color: rgb(var(--theme-accent-light-rgb)); font-size: 11px; font-weight: 600; }
 .edit-field input, .edit-field textarea { min-height: 38px; font-size: 15px; }
 .edit-field textarea { min-height: 72px; }
 /* Inline text entry: no rectangular gold outline, even for native date

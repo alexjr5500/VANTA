@@ -98,7 +98,7 @@ export default function PageHeader({
                     type="button"
                     onClick={handleBack}
                     aria-label="Go back"
-                    className={cn("grid shrink-0 place-items-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]", settingsPage ? "h-11 w-11 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-primary)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)]" : "h-11 w-11 rounded-lg text-[var(--text-primary)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)]")}
+                    className={cn("grid shrink-0 place-items-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]", settingsPage ? "h-11 w-11 rounded-full text-[var(--text-primary)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)]" : "h-11 w-11 rounded-lg text-[var(--text-primary)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)]")}
                   >
                     <ArrowLeft size={19} />
                   </button>

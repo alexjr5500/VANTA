@@ -24,8 +24,8 @@ export interface VerificationBadgeProps {
      alternating against 8 inner notches. It has visible edges/points so it
      reads as a premium verification seal — clearly NOT a plain circle and NOT
      a conventional 5-pointed star — while staying crisp at small sizes.
-   - Color: GOLD keeps the approved VANTA gold gradient (design-system
-     `--gradient-gold`); BLUE uses the matching VANTA blue gradient for the
+   - Color: GOLD and BLUE use fixed, tier-specific gradients independent of
+     the viewer's selected VANTA accent. BLUE uses a pale blue gradient for the
      same seal so Blue Verified and Gold Verified are unmistakably distinct.
    - Stroke: consistent per size; dark check on both.
    Only the seal/check scale with `size`; the identity never changes. */
@@ -44,9 +44,9 @@ const BADGE_POLYGON =
   '12,1.8 12,3.73 8.6,4.2 9.21,5.69 4.6,5.4 5.93,6.68 2.6,8.6 4.29,9.3 2.2,11.5 3.96,11.68 3.6,15.6 5.11,15.04 5.6,18.4 6.75,17.34 8.6,19.6 9.21,18.32 12,22.2 12,20.45 15.4,19.6 14.79,18.32 18.4,18.4 17.25,17.34 20.4,15.6 18.89,15.04 21.8,11.5 20.04,11.68 21.4,8.6 19.71,9.3 19.4,5.4 18.07,6.68 15.4,4.2 14.79,5.69';
 
 const GOLD_STOPS = [
-  { offset: '0%', color: '#dfbd55' },
-  { offset: '55%', color: '#c9a227' },
-  { offset: '100%', color: '#a48220' },
+  { offset: '0%', color: 'var(--badge-gold-bright)' },
+  { offset: '55%', color: 'var(--badge-gold-base)' },
+  { offset: '100%', color: 'var(--badge-gold-deep)' },
 ];
 
 const BLUE_STOPS = [

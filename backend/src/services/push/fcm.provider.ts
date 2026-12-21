@@ -133,9 +133,10 @@ export const fcmProvider: PushProvider = {
       const nativeCallEvents = new Set(["incoming_call", "call_cancelled", "call_answered", "call_declined", "call_ended", "missed_call"]);
       // Only APKs that explicitly registered support may receive data-only calls.
       // Legacy clients still depend on Android's automatic notification display.
-      if (device.appVersion === "android-call-v1" && nativeCallEvents.has(payload.type)) {
+      if (device.appVersion === "android-owner-v1" || (device.appVersion === "android-call-v1" && nativeCallEvents.has(payload.type))) {
         delete message.notification;
-        const data = { ...androidData, type: payload.type, title: payload.title, body: payload.body };
+        const data = { ...androidData, type: payload.type, title: payload.title, body: payload.body,
+          ...(device.appVersion === "android-owner-v1" ? { vantaRecipient: device.userId } : {}) };
         message.data = data;
         message.android = { priority: "high", ttl: ttl * 1000, data };
       } else {

@@ -60,7 +60,7 @@ export default function ContentMediaSettingsPage() {
       />
 
       <div className="-mt-2">
-        <p className="text-sm leading-relaxed text-white/45">
+        <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
           Control how content plays and uses your data on this device.
         </p>
       </div>

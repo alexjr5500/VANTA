@@ -70,7 +70,7 @@ export default function EmojiPicker({ onEmojiSelect, onClose, className }: Emoji
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search emoji..."
-            className="w-full rounded-lg border border-white/[0.06] bg-white/[0.04] py-1.5 pl-8 pr-3 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#d6a83f]/30 transition-all"
+            className="w-full rounded-lg border border-white/[0.06] bg-white/[0.04] py-1.5 pl-8 pr-3 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-theme-accent-classic/30 transition-all"
             aria-label="Search emojis"
           />
         </div>
@@ -94,7 +94,7 @@ export default function EmojiPicker({ onEmojiSelect, onClose, className }: Emoji
             className={cn(
               'shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all',
               activeCategory === cat.name && !search
-                ? 'bg-[#d6a83f]/15 text-[#d6a83f]'
+                ? 'bg-theme-accent-classic/15 text-theme-accent-classic'
                 : 'text-gray-500 hover:text-white hover:bg-white/[0.04]'
             )}
             aria-label={`${cat.name} emojis`}

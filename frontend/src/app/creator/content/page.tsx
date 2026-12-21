@@ -67,9 +67,9 @@ export default function CreatorContentPage() {
   }
 
   return (
-    <div className="space-y-4 pb-8">
+    <div className="vc-page pb-8">
       {/* Toolbar: search + type filter + count */}
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div className="vc-toolbar">
         <div className="vc-input flex min-w-0 flex-1 items-center gap-2 sm:max-w-xs">
           <Search size={14} className="shrink-0 text-console-text-3" aria-hidden />
           <input
@@ -81,7 +81,7 @@ export default function CreatorContentPage() {
             className="w-full min-w-0 border-none bg-transparent py-2 text-[13px] text-console-text outline-none placeholder:text-console-text-3"
           />
         </div>
-        <div className="flex items-center rounded-[var(--vc-radius)] border border-console-border bg-console-bg2 p-0.5" role="group" aria-label="Filter by content type">
+        <div className="flex flex-wrap items-center rounded-[var(--vc-radius)] border border-console-border bg-console-bg2 p-0.5" role="group" aria-label="Filter by content type">
           {([['all', 'All'], ['post', 'Posts'], ['reel', 'Reels']] as const).map(([id, label]) => (
             <button
               key={id}
@@ -120,7 +120,7 @@ export default function CreatorContentPage() {
               <button
                 type="button"
                 onClick={() => { setSearch(''); setTypeFilter('all'); }}
-                className="vc-focus min-h-9 rounded-[var(--vc-radius)] border border-console-border-strong px-4 text-xs font-semibold text-console-text-2 hover:bg-white/[0.04]"
+                className="vc-focus vc-button"
               >
                 Clear filters
               </button>

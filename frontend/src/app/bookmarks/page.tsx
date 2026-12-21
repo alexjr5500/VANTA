@@ -1,5 +1,9 @@
 'use client';
 
+import VideoThumbnail from '@/components/social/VideoThumbnail';
+import { isVideoMediaSource } from '@/lib/postVideoPoster';
+import PostTimestamp from '@/components/social/PostTimestamp';
+
 import BookmarkIcon from '@/components/ui/BookmarkIcon';
 
 import { useEffect, useState, useCallback, useMemo } from 'react';
@@ -11,7 +15,6 @@ import { Bookmark, Search, Loader2, FileText, FolderOpen, ArrowLeft } from 'luci
 import { useRouter } from 'next/navigation';
 import Avatar from '@/components/ui/Avatar';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
-import { formatTimeAgo } from '@/lib/utils';
 
 export default function BookmarksPage() {
   const router = useRouter();
@@ -32,7 +35,8 @@ export default function BookmarksPage() {
       const list = Array.isArray(data) ? data : data?.items ?? [];
       const normalized = list.map((post: any) => ({
         ...post, type: 'post', title: post.content || 'Post', description: post.content,
-        thumbnailUrl: post.mediaUrl, createdAt: post.savedAt || post.createdAt,
+        thumbnailUrl: post.attachments?.[0]?.thumbnailUrl || post.thumbnailUrl,
+        mediaUrl: post.attachments?.[0]?.url || post.mediaUrl,
         author: { ...post.author, name: post.author?.fullName || post.author?.username },
       }));
       setBookmarks(previous => cursor ? [...previous, ...normalized] : normalized);
@@ -150,8 +154,10 @@ export default function BookmarksPage() {
             >
               {/* Thumbnail */}
               <div className="relative aspect-[4/3] bg-[#080808]">
-                {bookmark.thumbnailUrl ? (
-                  <img src={resolveMediaUrl(bookmark.thumbnailUrl)} alt={bookmark.title || 'Saved post'} loading="lazy" className="w-full h-full object-cover" />
+                {(/video/i.test(bookmark.attachments?.[0]?.type || bookmark.attachments?.[0]?.mimeType || '') || isVideoMediaSource(bookmark.mediaUrl || '')) ? (
+                  <VideoThumbnail key={bookmark.id} source={bookmark.mediaUrl} poster={bookmark.thumbnailUrl} alt="Saved video" />
+                ) : bookmark.mediaUrl || bookmark.thumbnailUrl ? (
+                  <img src={resolveMediaUrl(bookmark.thumbnailUrl || bookmark.mediaUrl)} alt={bookmark.title || 'Saved post'} loading="lazy" className="w-full h-full object-cover" />
                 ) : (
                   <div className="absolute inset-0 flex items-center justify-center">
                     <FileText size={28} className="text-white/10" />
@@ -159,7 +165,7 @@ export default function BookmarksPage() {
                 )}
                 
                 {/* Remove Button */}
-                <button aria-label="Remove bookmark" aria-pressed={true} onClick={(event) => { event.stopPropagation(); void removeBookmark(bookmark.id); }} className="absolute top-2 right-2 flex h-9 w-9 items-center justify-center rounded-lg bg-black/75 text-[#dfbd55]">
+                <button aria-label="Remove bookmark" aria-pressed={true} onClick={(event) => { event.stopPropagation(); void removeBookmark(bookmark.id); }} className="absolute top-2 right-2 flex h-9 w-9 items-center justify-center rounded-lg bg-black/75 text-theme-accent-bright">
                   <BookmarkIcon size={17} saved />
                 </button>
               </div>
@@ -177,9 +183,7 @@ export default function BookmarksPage() {
                     <Avatar src={bookmark.author?.avatar} alt={bookmark.author?.name || 'User'} size="xs" />
                     <span className="text-[10px] text-white/40">{bookmark.author?.name || 'Unknown'}</span>
                   </div>
-                  <span className="text-[10px] text-white/20">
-                    {bookmark.createdAt ? formatTimeAgo(bookmark.createdAt) : ''}
-                  </span>
+                  <PostTimestamp value={bookmark.createdAt} className="text-[10px] text-[var(--text-muted)]" />
                 </div>
               </div>
             </motion.div>

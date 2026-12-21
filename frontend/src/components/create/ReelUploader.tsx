@@ -6,10 +6,10 @@ import { Loader2, X, ArrowLeft } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
-import Avatar from '@/components/ui/Avatar';
+import ReelDetailsEditor from '@/components/create/ReelDetailsEditor';
 import StatusVideoPreview from '@/components/story/StatusVideoPreview';
 import { prepareTrimmedVideo, statusRangeNeedsTrim, type StatusTrimRange } from '@/lib/statusVideoTrim';
-import { formatVideoTime, normalizeVideoFileForUpload, probeVideoFileDuration, validateVideoFile, VIDEO_MAX_DURATION_SECONDS } from '@/lib/videoTrim';
+import { normalizeVideoFileForUpload, probeVideoFileDuration, validateVideoFile, VIDEO_MAX_DURATION_SECONDS } from '@/lib/videoTrim';
 import { createReelDraft } from '@/lib/reelApi';
 import { startUpload } from '@/lib/uploads/store';
 
@@ -205,18 +205,18 @@ export default function ReelUploader({ open, selectedFile, onChooseAnother, onCl
             initial={{ y: '100%' }}
             animate={{ y: 0, transition: { type: 'spring', damping: 30, stiffness: 320 } }}
             exit={{ y: '100%', transition: { duration: 0.2, ease: 'easeIn' } }}
-            className="fixed inset-0 z-[101] mx-auto flex h-full w-full max-w-none flex-col overflow-hidden bg-[var(--background)] text-[var(--text-primary)] shadow-none"
+            className="vanta-creation-viewport fixed inset-x-0 z-[101] mx-auto flex min-h-0 w-full max-w-none flex-col overflow-hidden bg-[var(--background)] text-[var(--text-primary)] shadow-none"
             role="dialog"
             aria-modal="true"
             aria-label={STEP_TITLES[step]}
           >
-            <header className="relative flex shrink-0 items-center justify-between px-3 py-1.5">
+            <header className="relative flex min-h-[calc(52px+var(--vanta-creation-safe-top))] shrink-0 items-center justify-between px-3 pt-[var(--vanta-creation-safe-top)]">
               <button type="button" aria-label="Go back" onClick={() => step === 'editor' ? setStep('preview') : requestClose()} disabled={submitting || trimming} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"><ArrowLeft size={20} /></button>
               <div className="pointer-events-none min-w-0 flex-1 text-center">
-                <h2 className="truncate text-[15px] font-semibold tracking-tight text-[var(--text-primary)]">{STEP_TITLES[step]}</h2>
+                <h2 className="truncate text-base font-semibold tracking-tight text-[var(--text-primary)]">{STEP_TITLES[step]}</h2>
                 
               </div>
-              <button
+              {step === 'preview' ? <button
                 type="button"
                 onClick={requestClose}
                 disabled={submitting || trimming}
@@ -224,14 +224,14 @@ export default function ReelUploader({ open, selectedFile, onChooseAnother, onCl
                 className="grid h-10 w-10 place-items-center rounded-full text-[var(--text-secondary)] transition hover:bg-white/[0.06] hover:text-[var(--text-primary)] active:scale-95 disabled:opacity-40"
               >
                 <X size={19} />
-              </button>
+              </button> : <span className="h-10 w-10 shrink-0" aria-hidden="true" />}
             </header>
 
             {/* Starting publish (brief — the actual upload runs in the background) */}
             {submitting && (
-              <div className="shrink-0 border-b border-white/[0.06] px-4 py-2">
+              <div className="shrink-0 px-4 py-2">
                 <p className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]">
-                  <Loader2 size={13} className="animate-spin text-[#dfbd55]" />
+                  <Loader2 size={13} className="animate-spin text-theme-accent-bright" />
                   Preparing your Reel… the upload continues in the background.
                 </p>
               </div>
@@ -254,28 +254,21 @@ export default function ReelUploader({ open, selectedFile, onChooseAnother, onCl
                   {trimming && <div role="status" className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 rounded-lg bg-[var(--overlay)] text-white"><Loader2 size={24} className="animate-spin text-[var(--vanta-gold-bright)]" /><span>Preparing selected clip…</span><button type="button" onClick={() => trimAbort.current?.abort()} className="rounded-lg border border-white/30 px-4 py-2 text-sm">Cancel</button></div>}
                 </div>
               ) : (
-                <div className="space-y-4 pt-2">
-                  <div className="flex items-start gap-3">
-                    <div className="min-w-0 flex-1">
-                      <label htmlFor="reel-caption" className="sr-only">Caption</label>
-                      <textarea id="reel-caption" rows={5} maxLength={1000} value={caption} onChange={event => setCaption(event.target.value)} placeholder="Add a caption…" className="w-full resize-none rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--active-border)]" />
-                      <p className="mt-1 text-right text-[10px] tabular-nums text-[var(--text-muted)]">{caption.length}/1000</p>
-                    </div>
-                    <button type="button" onClick={() => setStep('preview')} aria-label="Review selected Reel" className="relative h-40 w-28 shrink-0 overflow-hidden rounded-lg bg-[var(--surface)] sm:h-44 sm:w-32">
-                      {previewUrl && <video src={previewUrl} muted playsInline preload="metadata" onLoadedMetadata={event => { if (trimRange?.start) event.currentTarget.currentTime = trimRange.start; }} className="pointer-events-none h-full w-full object-contain" />}
-                      <span className="absolute inset-x-0 bottom-0 bg-[var(--overlay)] py-1 text-center text-xs text-white">Preview</span>
-                    </button>
-                  </div>
-                  <div className="flex items-center gap-3 border-y border-[var(--border)] py-3">
-                    <Avatar src={user?.avatarUrl || user?.avatar || null} alt={user?.username || 'You'} size="sm" />
-                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-[var(--text-primary)]">{user?.fullName || user?.username || 'You'}</p><p className="truncate text-xs text-[var(--text-secondary)]">Posting as @{(user?.username || 'you').toLowerCase()}</p></div>
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]"><span>Selected video {formatVideoTime(prepared.current?.duration || duration)}</span><button type="button" disabled={submitting} onClick={onChooseAnother} className="min-h-11 text-[var(--vanta-gold-bright)]">Change video</button></div>
-                </div>
+                file && <ReelDetailsEditor
+                  file={prepared.current?.file || file}
+                  duration={prepared.current?.duration || duration}
+                  caption={caption}
+                  onCaptionChange={setCaption}
+                  onChooseAnother={onChooseAnother}
+                  disabled={submitting}
+                  avatar={user?.avatarUrl || user?.avatar || null}
+                  username={user?.username || 'you'}
+                  displayName={user?.fullName || user?.username || 'You'}
+                />
               )}
             </div>
-            {!probing && !loadError && <footer className="shrink-0 bg-[var(--background)] px-3 pt-2 pb-[max(.5rem,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))]">
-              <button type="button" onClick={() => step === 'preview' ? void advance() : void handleSubmit()} disabled={submitting || trimming || !file || duration > VIDEO_MAX_DURATION_SECONDS} className="min-h-12 w-full rounded-xl bg-[var(--vanta-gold)] text-sm font-semibold text-black disabled:opacity-50">{trimming ? 'Preparing clip…' : submitting ? <><Loader2 size={16} className="animate-spin" /> Preparing Reel…</> : step === 'preview' ? 'Next' : 'Post Reel'}</button>
+            {!probing && !loadError && <footer className="mx-auto w-full max-w-[672px] shrink-0 bg-[var(--background)] px-4 pt-2 pb-[max(12px,var(--vanta-creation-safe-bottom))]">
+              <button type="button" onClick={() => step === 'preview' ? void advance() : void handleSubmit()} disabled={submitting || trimming || !file || duration > VIDEO_MAX_DURATION_SECONDS} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--vanta-gold)] text-base font-semibold text-black disabled:opacity-50">{trimming ? 'Preparing clip…' : submitting ? <><Loader2 size={16} className="animate-spin" /> Preparing Reel…</> : step === 'preview' ? 'Next' : 'Post Reel'}</button>
             </footer>}
           </motion.div>
         </>

@@ -1,12 +1,18 @@
 "use client";
+import { parseIntent } from '@/lib/socialIntent';
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { storage } from '@/lib/platformStorage';
+import { DEVICE_ACCOUNT_PREVIEW, DEVICE_ACCOUNT_SWITCH_PILOT, deviceAccountsEligible, getExistingDeviceRoster, closeLastDeviceAccount, DeviceAccountApiError } from '@/lib/deviceAccountApi';
+import { beginPilotSwitch, recoverPendingPilotSwitch, PENDING_DEVICE_SWITCH, pilotPlatformReady } from '@/lib/deviceSwitchPilot';
+import { LoaderCircle } from 'lucide-react';
+import { ProfileSkeleton } from '@/components/profile/v2/ProfileSkeleton';
+import { consistentSession, sameSessionIdentity } from '@/lib/sessionSnapshot';
 import { authGetMe, authRefreshToken, authLogout } from '@/lib/authApi';
 import type { AuthUser } from '@/lib/authApi';
 import { ApiError } from '@/lib/api';
-import { apiGet, invalidateCache } from '@/lib/apiClient';
+import { apiGet, invalidateCache, cancelAllRequests } from '@/lib/apiClient';
 import { disconnectAllSockets } from '@/lib/socketClient';
 import { unregisterDeviceByToken } from '@/lib/pushApi';
 import { unsubscribeAndUnregister } from '@/lib/pushClient';
@@ -28,6 +34,7 @@ interface AuthContextType {
   /** Refresh using the existing single-flight auth recovery; no new auth store. */
   renewAccessToken: () => Promise<string | null>;
   revalidateAccount: () => Promise<AuthUser | null>;
+  switchPilotAccount: (targetId: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -46,6 +53,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [token, setToken] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [crossTabReloading, setCrossTabReloading] = useState(false);
+  const [switchingAccount, setSwitchingAccount] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const signOutPending = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const userRef = useRef<AuthUser | null>(null);
@@ -118,6 +129,36 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   // one tab cannot continue using (and later reject) another tab's old token.
   useEffect(() => {
     const syncStoredSession = (event: StorageEvent) => {
+      if (DEVICE_ACCOUNT_PREVIEW) {
+        if (event.storageArea !== localStorage || (event.key !== null && ![TOKEN_STORAGE_KEY, REFRESH_TOKEN_STORAGE_KEY, USER_STORAGE_KEY, PENDING_DEVICE_SWITCH].includes(event.key))) return;
+        if (localStorage.getItem(PENDING_DEVICE_SWITCH)) {
+          sessionGeneration.current++; loggingOut.current = true;
+          cancelAllRequests(); disconnectAllSockets(); invalidateCache();
+          setCrossTabReloading(true); window.location.reload(); return;
+        }
+        let nextToken: string | null = null;
+        let nextRefresh: string | null = null;
+        let nextUser: AuthUser | null = null;
+        try {
+          nextToken = localStorage.getItem(TOKEN_STORAGE_KEY);
+          nextRefresh = localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
+          const raw = localStorage.getItem(USER_STORAGE_KEY);
+          nextUser = raw ? JSON.parse(raw) : null;
+        } catch { /* fail closed below */ }
+        if (consistentSession(nextToken, nextRefresh, nextUser) && sameSessionIdentity(tokenRef.current, nextToken) && nextUser?.id === userRef.current?.id) {
+          // Same-session token rotation only. Never combine individual events.
+          tokenRef.current = nextToken; refreshTokenRef.current = nextRefresh; userRef.current = nextUser;
+          setToken(nextToken); setRefreshToken(nextRefresh); setUser(nextUser);
+          return;
+        }
+        // A different session or incoherent write must never render the old
+        // application tree with new credentials. Stop all old work and reload.
+        sessionGeneration.current++; loggingOut.current = true;
+        cancelAllRequests(); disconnectAllSockets(); invalidateCache();
+        setCrossTabReloading(true);
+        window.location.reload();
+        return;
+      }
       if (event.key === TOKEN_STORAGE_KEY) {
         setToken(event.newValue);
         tokenRef.current = event.newValue;
@@ -147,7 +188,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     if (typeof BroadcastChannel === 'undefined') return;
     const channel = new BroadcastChannel(USER_SYNC_CHANNEL);
     channel.onmessage = ({ data }) => {
-      if (!data?.user) return;
+      // Profile broadcasts are updates to the same authenticated owner, not a login.
+      if (!data?.user || data.user.id !== userRef.current?.id) return;
       setUser(data.user);
       userRef.current = data.user;
       if (data.mediaUpdate) emitProfileMediaUpdate(data.mediaUpdate);
@@ -156,10 +198,30 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     return () => channel.close();
   }, []);
 
+  // Fence notification delivery independently of the session/UI transition.
+  const fencePush = useCallback(async () => {
+    if (!/\bVANTAAndroid\b/.test(navigator.userAgent)) {
+      const web = await import('@/lib/webPushHandoff');
+      if (localStorage.getItem(web.WEB_PUSH_MANAGED)) {
+        await web.setWebPushFence(null).catch(() => {});
+        localStorage.removeItem(web.WEB_PUSH_OWNER);
+      }
+    }
+    if (/\bVANTAAndroid\b/.test(navigator.userAgent)) {
+      const native = await import('@/lib/nativePushHandoff');
+      if (localStorage.getItem(native.NATIVE_PUSH_OWNER) || localStorage.getItem(native.NATIVE_HANDOFF_PENDING)) {
+        await native.setNativePushFence(null).catch(() => {});
+      }
+    }
+  }, []);
+
   // Clear session
-  const clearSession = useCallback(async () => {
+  const clearSession = useCallback(async (alreadyFenced = false) => {
+    if (!alreadyFenced) await fencePush().catch(() => {});
     sessionGeneration.current++;
     needsRefresh.current = false;
+    cancelAllRequests();
+    disconnectAllSockets();
     invalidateCache();
     setToken(null);
     setRefreshToken(null);
@@ -167,11 +229,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     tokenRef.current = null;
     refreshTokenRef.current = null;
     userRef.current = null;
+    if (DEVICE_ACCOUNT_PREVIEW) {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+      localStorage.removeItem(USER_STORAGE_KEY);
+      for (const key of LEGACY_STORAGE_KEYS) localStorage.removeItem(key);
+      return;
+    }
     await storage.removeItem(TOKEN_STORAGE_KEY);
     await storage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
     await storage.removeItem(USER_STORAGE_KEY);
     for (const key of LEGACY_STORAGE_KEYS) await storage.removeItem(key);
-  }, []);
+  }, [fencePush]);
 
   // Refresh access token
   const refreshAccessToken = useCallback(async (currentRefreshToken: string) => {
@@ -183,6 +252,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     setIsRefreshing(true);
     const refreshPromise = (async () => {
       const executeRefresh = async () => {
+        if (DEVICE_ACCOUNT_SWITCH_PILOT && localStorage.getItem(PENDING_DEVICE_SWITCH)) return null;
         let attemptedRefreshToken = currentRefreshToken;
         try {
           // Another tab may have rotated the token while this caller waited.
@@ -202,12 +272,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
           setToken(response.token);
           tokenRef.current = response.token;
-          await storage.setItem(TOKEN_STORAGE_KEY, response.token);
+          if (DEVICE_ACCOUNT_PREVIEW) {
+            // Synchronous writes finish before any other tab sees storage events.
+            localStorage.setItem(TOKEN_STORAGE_KEY, response.token);
+            localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, response.refreshToken);
+          } else await storage.setItem(TOKEN_STORAGE_KEY, response.token);
 
           if (response.refreshToken) {
             setRefreshToken(response.refreshToken);
             refreshTokenRef.current = response.refreshToken;
-            await storage.setItem(REFRESH_TOKEN_STORAGE_KEY, response.refreshToken);
+            if (!DEVICE_ACCOUNT_PREVIEW) await storage.setItem(REFRESH_TOKEN_STORAGE_KEY, response.refreshToken);
           }
           // Token rotation is not proof of current account eligibility. Reload
           // the owner profile without using cached eligibility or changing the
@@ -258,7 +332,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     return refreshPromise;
   }, [clearSession]);
 
-  const getAccessToken = useCallback(() => tokenRef.current, []);
+  const getAccessToken = useCallback(() => loggingOut.current ? null : tokenRef.current, []);
   const renewAccessToken = useCallback(async () => {
     const existing = refreshTokenRef.current || await storage.getItem(REFRESH_TOKEN_STORAGE_KEY);
     if (!existing) return null;
@@ -287,6 +361,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   // Restore session from storage
   const restoreSession = useCallback(async () => {
     try {
+      if (DEVICE_ACCOUNT_SWITCH_PILOT) await recoverPendingPilotSwitch();
       const readMigrated = async (key: string, legacyKey: string) => {
         const current = await storage.getItem(key);
         if (current) return current;
@@ -298,6 +373,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       const storedRefreshToken = await readMigrated(REFRESH_TOKEN_STORAGE_KEY, LEGACY_STORAGE_KEYS[1]);
       const storedUser = await readMigrated(USER_STORAGE_KEY, LEGACY_STORAGE_KEYS[2]);
 
+      if (DEVICE_ACCOUNT_PREVIEW && storedToken && storedUser) {
+        let cached: AuthUser | null = null;
+        try { cached = JSON.parse(storedUser); } catch { /* fail closed */ }
+        if (!consistentSession(storedToken, storedRefreshToken, cached)) {
+          setError('Saved session changed. Sign in again.');
+          setIsLoading(false);
+          return;
+        }
+      }
       if (storedToken || storedRefreshToken) {
         // Restore state from storage immediately
         if (storedToken) {
@@ -369,9 +453,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   // Login
   const login = useCallback(async (userData: AuthUser, accessToken: string, newRefreshToken?: string) => {
+    if (signOutPending.current) throw new Error('Sign-out is still being secured. Try again shortly.');
     sessionGeneration.current++;
     loggingOut.current = false;
     needsRefresh.current = false;
+    if (userRef.current?.id !== userData.id) {
+      cancelAllRequests();
+      disconnectAllSockets();
+    }
     invalidateCache();
     setToken(accessToken);
     setRefreshToken(newRefreshToken || null);
@@ -381,6 +470,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     userRef.current = userData;
     setError(null);
     
+    if (DEVICE_ACCOUNT_PREVIEW) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, accessToken);
+      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(userData));
+      if (newRefreshToken) localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, newRefreshToken);
+      else localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+      return;
+    }
     await storage.setItem(TOKEN_STORAGE_KEY, accessToken);
     await storage.setItem(USER_STORAGE_KEY, JSON.stringify(userData));
     
@@ -391,11 +487,65 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
   }, []);
 
+  const switchPilotAccount = useCallback(async (targetId: string) => {
+    const source = userRef.current?.id;
+    if (!DEVICE_ACCOUNT_SWITCH_PILOT || !source || loggingOut.current || source === targetId) throw new Error('Switch unavailable');
+    await beginPilotSwitch(source, targetId, () => {
+      sessionGeneration.current++; loggingOut.current = true;
+      cancelAllRequests(); disconnectAllSockets(); invalidateCache();
+      setSwitchingAccount(true);
+      setCrossTabReloading(true);
+    });
+  }, []);
+
   // Logout
   const logout = useCallback(async () => {
     if (loggingOut.current) return;
     loggingOut.current = true;
+    signOutPending.current = true;
+    setSigningOut(true);
+    // Hide private content immediately. For a managed roster, choose the next
+    // account before navigating; never send a valid multi-account roster through
+    // ordinary logout, which would leave its active pointer stale.
+    cancelAllRequests();
+    disconnectAllSockets();
+    invalidateCache();
     const generation = sessionGeneration.current;
+    let closeLast = false;
+    const sourceId = userRef.current?.id;
+    if (deviceAccountsEligible(userRef.current) && sourceId) {
+      try {
+        await refreshInFlightRef.current;
+        if (generation !== sessionGeneration.current) throw new Error('Account changed');
+        const activeToken = tokenRef.current;
+        if (!activeToken) throw new Error('Session unavailable');
+        const roster = await getExistingDeviceRoster(activeToken);
+        if (roster.activeId !== sourceId || generation !== sessionGeneration.current) throw new Error('Account changed');
+        const target = roster.accounts.find(account => account.id !== sourceId && roster.switchableIds?.includes(account.id));
+        if (target) {
+          if (!DEVICE_ACCOUNT_SWITCH_PILOT || !await pilotPlatformReady()) throw new Error('Switch unavailable');
+          await beginPilotSwitch(sourceId, target.id, () => {
+            sessionGeneration.current++;
+            cancelAllRequests(); disconnectAllSockets(); invalidateCache();
+            setSwitchingAccount(true); setCrossTabReloading(true);
+          }, true);
+          return; // Handoff owns navigation, recovery and push registration.
+        }
+        if (roster.accounts.some(account => account.id !== sourceId)) throw new Error('No eligible saved account');
+        closeLast = true;
+      } catch (failure) {
+        // Missing or already stale rosters cannot be handed over. A temporary
+        // failure on a live roster must not silently invalidate other accounts.
+        if (!(failure instanceof DeviceAccountApiError && ['NOT_INITIALIZED', 'ROSTER_STALE'].includes(failure.code ?? ''))) {
+          loggingOut.current = false; signOutPending.current = false; setSigningOut(false);
+          const message = 'Could not safely switch saved accounts. Check your connection and saved accounts, then try again.';
+          setError(message); window.alert(message);
+          return;
+        }
+      }
+    }
+    router.replace('/login');
+    const fence = fencePush().then(() => true, () => false);
     try {
       // Let a rotation already in progress settle before revoking the latest token.
       await refreshInFlightRef.current;
@@ -410,15 +560,25 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             await unsubscribeAndUnregister(activeToken);
           }
         } catch { console.warn('Push unregister temporarily unavailable'); }
-        try { await authLogout(activeToken); }
-        catch { console.warn('Logout API call failed'); }
+        try {
+          if (closeLast) await closeLastDeviceAccount(activeToken);
+          else await authLogout(activeToken);
+        } catch { console.warn('Logout API call failed'); }
       }
       if (generation !== sessionGeneration.current) return;
-      await clearSession();
+      const fenced = await fence;
+      if (generation !== sessionGeneration.current) return;
+      await clearSession(fenced);
       setError(null);
-      router.push('/login');
-    } finally { loggingOut.current = false; }
-  }, [clearSession, router]);
+    } finally {
+      // Do not expose a new login until notification cleanup has settled.
+      await fence;
+      loggingOut.current = false;
+      signOutPending.current = false;
+      setSigningOut(false);
+      router.replace('/login');
+    }
+  }, [clearSession, fencePush, router]);
 
   // Restore session on mount
   useEffect(() => {
@@ -515,7 +675,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   // Handle public/private routes
   useEffect(() => {
-    if (isLoading) return;
+    if (isLoading || signingOut) return;
 
     const accountRoute = pathname.startsWith('/account/');
     const accountStatus = user?.status || null;
@@ -547,7 +707,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const entryRoutes = ['/login', '/register', '/forgot-password', '/reset-password', '/'];
     // Public invitation shell reveals no community data until authentication.
     const isCommunityInvite = /^\/communities\/[^/]+\/?$/.test(pathname);
-    const isPublicRoute = [...entryRoutes, ...legalRoutes, '/download'].includes(pathname) || isCommunityInvite;
+    const isPublicRoute = [...entryRoutes, ...legalRoutes, '/download'].includes(pathname) || isCommunityInvite || pathname.startsWith('/intent/');
 
     // A refresh token represents a recoverable persisted session. Do not turn
     // a temporary API/dev-server outage into a logout while recovery retries.
@@ -556,30 +716,52 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     } else if (token && entryRoutes.includes(pathname) && (accountStatus !== 'SUSPENDED' || user?.ageEligibility === 'adult')) {
       const params = new URLSearchParams(window.location.search);
       const destination = params.get('redirect') || params.get('next') || '';
-      // Match only the existing public invitation path, not arbitrary URLs.
-      router.replace(/^\/communities\/[A-Za-z0-9_-]+\/?$/.test(destination) ? destination : '/reels');
+      // Preserve recognized community invitations and validated action links.
+      router.replace(/^\/communities\/[A-Za-z0-9_-]+\/?$/.test(destination) || parseIntent(destination) ? destination : '/reels');
     }
-  }, [isLoading, token, refreshToken, pathname, router, user]);
+  }, [isLoading, signingOut, token, refreshToken, pathname, router, user]);
+
+  useEffect(() => { if (token && !signingOut) router.prefetch('/login'); }, [router, token, signingOut]);
 
   return (
     <AuthContext.Provider
       value={{
-        user,
-        token,
-        refreshToken,
+        user: signingOut ? null : user,
+        token: signingOut ? null : token,
+        refreshToken: signingOut ? null : refreshToken,
         login,
         updateUser,
         logout,
-        isLoading,
+        isLoading: isLoading || signingOut,
         error,
         setError,
         isRefreshing,
         getAccessToken,
         renewAccessToken,
         revalidateAccount,
+        switchPilotAccount,
       }}
     >
-      {children}
+      {signingOut && pathname !== '/login' && !switchingAccount ? (
+        <div role="status" aria-live="polite" className="fixed inset-0 flex flex-col items-center justify-center gap-5 bg-[var(--background)] text-[var(--foreground)]">
+          <div className="text-2xl font-semibold tracking-[0.24em]">VANTA</div>
+          <LoaderCircle size={32} className="text-[var(--vanta-gold)] motion-safe:animate-spin" aria-hidden="true" />
+          <p className="text-sm font-medium">Signing out…</p>
+        </div>
+      ) : crossTabReloading && switchingAccount && (pathname === '/profile' || pathname?.startsWith('/profile/')) ? (
+        // Keep the source-account tree unmounted. The transition shows only
+        // the same owner-neutral placeholders used by the destination profile.
+        <div className="fixed inset-0 overflow-hidden bg-[var(--background)] pt-[var(--vanta-edge-safe-top,env(safe-area-inset-top,0px))]">
+          <ProfileSkeleton switching />
+          <div className="absolute inset-x-0 bottom-0 border-t border-[var(--border)] bg-[var(--nav-surface)] px-4 pb-[calc(1rem_+_var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom,0px)))] pt-4 text-center text-sm font-medium text-[var(--text-secondary)]">Switching accounts…</div>
+        </div>
+      ) : crossTabReloading ? (
+        <div role="status" aria-live="polite" aria-busy="true" className="fixed inset-0 flex flex-col items-center justify-center gap-5 bg-[var(--background)] text-[var(--foreground)]">
+          <div className="text-2xl font-semibold tracking-[0.24em]">VANTA</div>
+          <LoaderCircle size={32} className="text-[var(--vanta-gold)] motion-safe:animate-spin" aria-hidden="true" />
+          <p className="text-sm font-medium">{switchingAccount ? 'Switching accounts…' : 'Restoring your session…'}</p>
+        </div>
+      ) : <React.Fragment key={signingOut ? 'anonymous' : user?.id ?? 'anonymous'}>{children}</React.Fragment>}
     </AuthContext.Provider>
   );
 };

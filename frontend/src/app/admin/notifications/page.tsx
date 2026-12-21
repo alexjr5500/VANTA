@@ -6,7 +6,7 @@ import {
   Bell, RefreshCw, Clock, AlertTriangle, ChevronLeft, ChevronRight,
   MailOpen, Mail, Send,
 } from 'lucide-react';
-import GlassCard from '@/components/ui/GlassCard';
+
 import Button from '@/components/ui/Button';
 import { getNotificationCenter } from '@/lib/adminApi';
 import { cn } from '@/lib/utils';
@@ -47,10 +47,10 @@ export default function NotificationsPage() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Bell size={14} className="text-[#d9a83f]" />
+            <Bell size={14} className="text-theme-accent-classic" />
             <span className="text-[10px] uppercase tracking-[0.2em] text-gray-400 font-semibold">Community</span>
           </div>
-          <h1 className="text-2xl font-bold text-white">Notification Center</h1>
+          <h1 className="vc-page-heading text-console-text">Notification Center</h1>
           <p className="text-sm text-gray-400 mt-1">In-app notification volume and recent messages.</p>
         </div>
         <Button variant="ghost" size="sm" icon={<RefreshCw size={14} />} onClick={() => void fetchData()}>Refresh</Button>
@@ -58,14 +58,14 @@ export default function NotificationsPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard label="Total Notifications" value={(stats?.total ?? 0).toLocaleString()} icon={<Bell size={16} />} cls="bg-[#d9a83f]/15 text-[#d9a83f]" />
+        <StatCard label="Total Notifications" value={(stats?.total ?? 0).toLocaleString()} icon={<Bell size={16} />} cls="bg-theme-accent-classic/15 text-theme-accent-classic" />
         <StatCard label="Unread" value={(stats?.unread ?? 0).toLocaleString()} icon={<Mail size={16} />} cls="bg-sky-500/15 text-sky-400" />
         <StatCard label="Sent Today" value={(stats?.sentToday ?? 0).toLocaleString()} icon={<Send size={16} />} cls="bg-emerald-500/15 text-emerald-400" />
-        <StatCard label="Delivered (tracked)" value={(stats?.delivered ?? 0).toLocaleString()} icon={<MailOpen size={16} />} cls="bg-violet-500/15 text-violet-400" />
+        <StatCard label="Delivered (tracked)" value={(stats?.delivered ?? 0).toLocaleString()} icon={<MailOpen size={16} />} cls="bg-theme-accent-base/15 text-theme-accent-bright" />
       </div>
 {/* By type */}
       {byType.length > 0 && (
-        <GlassCard>
+        <section className="vc-panel p-4">
           <h3 className="text-sm font-bold text-white mb-3">By Type</h3>
           <div className="flex flex-wrap gap-2">
             {byType.map((t) => (
@@ -74,11 +74,11 @@ export default function NotificationsPage() {
               </span>
             ))}
           </div>
-        </GlassCard>
+        </section>
       )}
 
       {/* Recent notifications */}
-      <GlassCard>
+      <section className="vc-panel p-4">
         {loading ? (
           <div className="space-y-2 p-2">
             {Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-14 rounded-xl bg-white/5 animate-pulse" />)}
@@ -97,8 +97,8 @@ export default function NotificationsPage() {
         ) : (
           <div className="space-y-2">
             {notifications.map((n) => (
-              <div key={n.id} className="flex items-start gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
-                <div className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-lg', n.read ? 'bg-white/5 text-gray-500' : 'bg-[#d9a83f]/15 text-[#d9a83f]')}>
+              <div key={n.id} className="flex items-start gap-3 border-b border-console-border py-3">
+                <div className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-lg', n.read ? 'bg-white/5 text-gray-500' : 'bg-theme-accent-classic/15 text-theme-accent-classic')}>
                   <Bell size={14} />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -114,7 +114,7 @@ export default function NotificationsPage() {
             ))}
           </div>
         )}
-      </GlassCard>
+      </section>
 
       {/* Pagination */}
       {pages > 1 && !loading && !error && (
@@ -130,7 +130,7 @@ export default function NotificationsPage() {
 
 function StatCard({ label, value, icon, cls }: { label: string; value: string; icon: any; cls: string }) {
   return (
-    <div className="glass rounded-2xl border border-white/[0.06] p-4">
+    <div className="border-t border-console-border py-3">
       <div className={cn('w-9 h-9 rounded-xl flex items-center justify-center mb-2', cls)}>{icon}</div>
       <p className="text-xl font-bold text-white tabular-nums">{value}</p>
       <p className="text-xs text-gray-400 mt-0.5">{label}</p>

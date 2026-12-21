@@ -109,9 +109,9 @@ function SegmentedRing({
       })}
       <defs>
         <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#dfbd55" />
-          <stop offset="55%" stopColor="#c9a227" />
-          <stop offset="100%" stopColor="#a48220" />
+          <stop offset="0%" stopColor="rgb(var(--theme-accent-bright-rgb))" />
+          <stop offset="55%" stopColor="rgb(var(--theme-accent-base-rgb))" />
+          <stop offset="100%" stopColor="rgb(var(--theme-accent-dark-rgb))" />
         </linearGradient>
       </defs>
     </svg>
@@ -142,6 +142,7 @@ export default function StoryCircle({
 
   return (
     <span
+      data-vanta-story-circle=""
       className={cn('relative block flex-none rounded-full transition-[width,height] duration-300 ease-out', outer, className)}
       role={alt ? 'img' : undefined}
       aria-label={alt ? label : undefined}
@@ -154,7 +155,7 @@ export default function StoryCircle({
           className={cn(
             'absolute inset-0 h-full w-full rounded-full',
             active
-              ? 'bg-[conic-gradient(from_210deg_at_50%_50%,#dfbd55_0%,#c9a227_38%,#a48220_52%,#dfbd55_76%,#c9a227_100%)]'
+              ? 'bg-[conic-gradient(from_210deg_at_50%_50%,rgb(var(--theme-accent-bright-rgb))_0%,rgb(var(--theme-accent-base-rgb))_38%,rgb(var(--theme-accent-dark-rgb))_52%,rgb(var(--theme-accent-bright-rgb))_76%,rgb(var(--theme-accent-base-rgb))_100%)]'
               : 'border border-white/10 bg-white/[0.05]'
           )}
         />

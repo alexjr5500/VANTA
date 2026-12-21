@@ -6,7 +6,7 @@ export type PostAttachmentMetadata = {
   taggedUserIds: string[];
   location: string;
 };
-type Photo = { id: string; url: string; fileType: string; mimeType?: string };
+type Photo = { id: string; url: string; fileType: string; mimeType?: string; thumbnailUrl?: string | null };
 const modeAllows = (mode: unknown, follows: boolean) => {
   const value = String(mode ?? "everyone").toLowerCase();
   return value === "everyone" || (["following", "followers"].includes(value) && follows);
@@ -61,6 +61,7 @@ export function orderedPostAttachments<T extends Photo>(files: T[], raw: unknown
   const rank = (id: string) => { const index = order.indexOf(id); return index < 0 ? Number.MAX_SAFE_INTEGER : index; };
   return [...files].sort((a, b) => rank(a.id) - rank(b.id)).map(file => ({
     id: file.id, url: file.url, type: file.fileType, mimeType: file.mimeType,
+    ...(file.thumbnailUrl ? { thumbnailUrl: file.thumbnailUrl } : {}),
     altText: descriptions.find(item => item?.fileId === file.id)?.altText || undefined,
   }));
 }

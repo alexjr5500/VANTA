@@ -3,8 +3,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiGet, apiPost } from '@/lib/apiClient';
 import HeldEvidenceAccess from './HeldEvidenceAccess';
+import { isSyntheticAgeReview, ageReviewDecisionError } from './ageReviewDecision';
 
-type Review = { id: string; claimedDob: string; createdAt: string; expiresAt: string; user: { id: string; username: string } };
+type Review = { id: string; claimedDob: string; createdAt: string; expiresAt: string; syntheticPilot?: boolean; user: { id: string; username: string } };
 type Evidence = { selfie: string; identityDocument: string };
 type HoldQueue = { total:number; overdue:number; checkedAt:string; holds:{id:string;holdReference:string;holdReason:string;holdReviewAt:string;holdOverdueNotifiedAt:string|null;overdue:boolean}[] };
 export default function AgeReviewQueue({ token }: { token: string }) {
@@ -56,12 +57,12 @@ export default function AgeReviewQueue({ token }: { token: string }) {
     finally { setBusy(false); }
   };
   const decide = async (decision:'APPROVED'|'REJECTED') => {
-    if (!selected || !evidence || !confirmed || busy || (decision==='APPROVED' && !dob)) return;
+    if (!selected || !evidence || !confirmed || busy || (decision==='APPROVED' && (isSyntheticAgeReview(selected) || dob!==selected.claimedDob.slice(0,10)))) return;
     setBusy(true); setError(''); setNotice('');
     try {
       await apiPost('/api/admin/age-reviews/'+encodeURIComponent(selected.id)+'/decision',{decision,confirmed:true,verifiedDob:decision==='APPROVED'?dob:undefined},token,undefined,{noRetry:true});
       close(); setNotice('Review '+decision.toLowerCase()+'.'); await refresh();
-    } catch { setError('Unable to finalize review. Check the verified DOB, account state and evidence expiry.'); }
+    } catch (cause) { setError(ageReviewDecisionError(cause)); }
     finally { setBusy(false); }
   };
   const authorizeCopy=async(action:'approve'|'revoke')=>{
@@ -108,20 +109,21 @@ export default function AgeReviewQueue({ token }: { token: string }) {
       <div className="flex gap-3"><button type="button" disabled={busy||!copyConfirmed||!copyReviewId.trim()||!copyRequestId.trim()} onClick={()=>void authorizeCopy('approve')} className="underline">Authorize copy</button><button type="button" disabled={busy||!copyConfirmed||!copyReviewId.trim()||!copyRequestId.trim()} onClick={()=>void authorizeCopy('revoke')} className="underline">Revoke</button></div>
     </section>}
     {rows.map(row => <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border)] p-3">
-      <div><p className="font-medium">@{row.user.username}</p><p className="text-xs text-[var(--text-secondary)]">Submitted {new Date(row.createdAt).toLocaleString()} · Expires {new Date(row.expiresAt).toLocaleString()}</p></div>
+      <div><p className="font-medium">@{row.user.username}</p>{isSyntheticAgeReview(row) && <p className="text-xs text-[var(--vanta-gold)]">Synthetic QA review · rejection only</p>}<p className="text-xs text-[var(--text-secondary)]">Submitted {new Date(row.createdAt).toLocaleString()} · Expires {new Date(row.expiresAt).toLocaleString()}</p></div>
       <button type="button" disabled={!enabled||busy} onClick={() => void inspect(row)} className="rounded-lg bg-[var(--vanta-gold)] px-3 py-2 font-semibold text-black disabled:opacity-50">Review evidence</button>
     </div>)}
     {selected && evidence && <div className="space-y-4 rounded-lg border border-[var(--border)] p-4">
       <div className="flex justify-between"><h3 className="font-semibold">Review @{selected.user.username}</h3><button type="button" disabled={busy} onClick={close}>Close</button></div>
+      {isSyntheticAgeReview(selected) && <p role="status" className="rounded-lg border border-[var(--border)] p-3 text-sm">Synthetic QA review. These test images are not valid identity documents. Only rejection is permitted; rejecting this review does not restore account eligibility.</p>}
       <p>Claimed date of birth: {selected.claimedDob.slice(0,10)}</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <figure><figcaption>Selfie</figcaption><img alt="Submitted selfie" src={'data:image/jpeg;base64,'+evidence.selfie} className="max-h-[500px] w-full object-contain" /></figure>
         <figure><figcaption>Government-issued photo ID</figcaption><img alt="Submitted identity document" src={'data:image/jpeg;base64,'+evidence.identityDocument} className="max-h-[500px] w-full object-contain" /></figure>
       </div>
-      <label className="block">Verified date of birth from ID<input type="date" value={dob} onChange={e=>setDob(e.target.value)} className="mt-1 block rounded border border-[var(--border)] bg-transparent p-2" /></label>
-      <label className="flex items-start gap-2"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} />I inspected both images. I will approve only if the ID appears valid, the identity matches, and the verified date of birth confirms adulthood. Otherwise I will reject.</label>
+      {!isSyntheticAgeReview(selected) && <label className="block">Verified date of birth from ID<input type="date" value={dob} onChange={e=>setDob(e.target.value)} className="mt-1 block rounded border border-[var(--border)] bg-transparent p-2" /></label>}
+      <label className="flex items-start gap-2"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} />{isSyntheticAgeReview(selected) ? 'I inspected both test images and confirm rejection of this synthetic review.' : 'I inspected both images. I will approve only if the ID appears valid, the identity matches, and the verified date of birth confirms adulthood. Otherwise I will reject.'}</label>
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={busy||!confirmed||dob!==selected.claimedDob.slice(0,10)} onClick={()=>void decide('APPROVED')} className="rounded-lg bg-[var(--vanta-gold)] px-4 py-2 font-semibold text-black disabled:opacity-50">Approve adult DOB</button>
+        <button type="button" disabled={busy||!confirmed||isSyntheticAgeReview(selected)||dob!==selected.claimedDob.slice(0,10)} onClick={()=>void decide('APPROVED')} className="rounded-lg bg-[var(--vanta-gold)] px-4 py-2 font-semibold text-black disabled:opacity-50">Approve adult DOB</button>
         <button type="button" disabled={busy||!confirmed} onClick={()=>void decide('REJECTED')} className="rounded-lg border border-red-400 px-4 py-2 text-red-400 disabled:opacity-50">Reject review</button>
       </div>
     </div>}

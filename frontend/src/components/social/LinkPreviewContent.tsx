@@ -51,7 +51,7 @@ function safeImage(value?: string) {
 
 // Only request visible cards. Keep the hostname fallback until metadata is
 // ready, or if the destination disallows crawlers or is not safely fetchable.
-export default function LinkPreviewContent({ href, children }: { href: string; children: string }) {
+export default function LinkPreviewContent({ href, children, compact = false }: { href: string; children: string; compact?: boolean }) {
   const { token, user } = useAuth();
   const ref = useRef<HTMLSpanElement>(null);
   const [result, setResult] = useState<{ key: string; value: Preview }>();
@@ -74,6 +74,7 @@ export default function LinkPreviewContent({ href, children }: { href: string; c
     observer.observe(ref.current);
     return () => { current = false; observer.disconnect(); };
   }, [href, token, userId, key]);
+  if (compact) return <span ref={ref} className="flex min-w-0 flex-1 flex-col text-left"><span className="truncate text-xs font-semibold text-[var(--vanta-gold-bright)]">{preview?.siteName || children}</span><span className="truncate text-xs text-[var(--text-secondary)]">{preview?.title || preview?.description || href}</span></span>;
   const rich = Boolean(preview?.title || preview?.description || preview?.image);
   return <span ref={ref} className={rich ? 'vanta-link-rich' : 'vanta-link-fallback'}>
     {rich && <>

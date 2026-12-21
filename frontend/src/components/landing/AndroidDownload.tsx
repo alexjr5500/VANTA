@@ -80,7 +80,19 @@ export default function AndroidDownload({ release }: { release: AndroidRelease |
           </div>
           {release && <p className={styles.releaseMeta}><ShieldCheck size={16} aria-hidden="true" /> Official production APK <span>·</span> v{release.version} <span>·</span> {(release.bytes / 1048576).toFixed(1)} MiB</p>}
           <p className={styles.ageNote}>VANTA accounts are for adults aged 18 and over.</p>
-          {goMine && <p className={styles.notice}>Joining from GoMine? Enter the optional campaign code <strong>GOMINE</strong> when creating your account in VANTA.</p>}
+          {goMine && <section className={styles.notice} aria-labelledby="gomine-campaign-title">
+            <h2 id="gomine-campaign-title" className="font-semibold">Join VANTA — GoMine Campaign</h2>
+            <p className="mt-2">Complete the following steps:</p>
+            <ol className="mt-2 list-decimal space-y-1 pl-5">
+              <li>Download and install the VANTA app.</li>
+              <li>Create your VANTA account using the optional campaign code <strong>GOMINE</strong>.</li>
+              <li>Upload a profile picture.</li>
+              <li>Publish your first original feed post.</li>
+              <li>Upload your first original reel.</li>
+              <li>Discover and follow at least 3 creators you genuinely like.</li>
+            </ol>
+            <p className="mt-2">Welcome to the VANTA community!</p>
+          </section>}
         </div>
         <div className={styles.heroVisual}>
           <Image src={splashPreview} alt="VANTA mobile welcome screen with the gold winged logo and Create. Connect. Live. tagline" priority unoptimized className={styles.heroImage} sizes="(max-width: 767px) 230px, 340px" />

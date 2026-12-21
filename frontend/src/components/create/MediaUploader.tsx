@@ -12,6 +12,8 @@ import PostImageEditor from './PostImageEditor';
 import VideoTrimModal from '@/components/video/VideoTrimModal';
 import type { VideoTrimResult } from '@/components/video/VideoTrimEditor';
 
+import { christmasFrameSrc, supportsChristmasFrame } from '@/lib/christmasFrame';
+
 const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'image/bmp', 'image/tiff', 'image/heic', 'image/heif'];
 const ACCEPTED_VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'];
 const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB (matches backend)
@@ -87,11 +89,12 @@ interface MediaUploaderProps {
   hideDropZone?: boolean;
   /** Reference-style post attachments; story and other upload surfaces are unchanged. */
   composerPreview?: boolean;
+  christmasFrame?: boolean;
   onEditingChange?: (editing: boolean) => void;
   disabled?: boolean;
 }
 
-const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(function MediaUploader({ onMediaChange, maxFiles = 10, storyMode = false, openPickerOnMount = false, className, hideDropZone = false, composerPreview = false, onEditingChange, disabled = false }, ref) {
+const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(function MediaUploader({ onMediaChange, maxFiles = 10, storyMode = false, openPickerOnMount = false, className, hideDropZone = false, composerPreview = false, christmasFrame = false, onEditingChange, disabled = false }, ref) {
   const [mediaFiles, setMediaFiles] = useState<MediaFile[]>([]);
   const [altId, setAltId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -466,7 +469,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
         className={cn(
           'relative cursor-pointer rounded-2xl border-2 border-dashed p-8 text-center transition-all duration-200',
           isDragging
-            ? 'border-[#d6a83f] bg-[#d6a83f]/5 shadow-[0_0_30px_rgba(255,0,127,0.1)]'
+            ? 'border-theme-accent-classic bg-theme-accent-classic/5 shadow-[0_0_30px_rgba(255,0,127,0.1)]'
             : 'border-white/[0.08] hover:border-white/[0.15] hover:bg-white/[0.02]'
         )}
         role="button"
@@ -477,9 +480,9 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
         <div className="flex flex-col items-center gap-2">
           <div className={cn(
             'w-12 h-12 rounded-2xl flex items-center justify-center transition-all',
-            isDragging ? 'bg-[#d6a83f]/20 scale-110' : 'bg-white/[0.05]'
+            isDragging ? 'bg-theme-accent-classic/20 scale-110' : 'bg-white/[0.05]'
           )}>
-            <Upload size={22} className={isDragging ? 'text-[#d6a83f]' : 'text-gray-400'} />
+            <Upload size={22} className={isDragging ? 'text-theme-accent-classic' : 'text-gray-400'} />
           </div>
           <div>
             <p className="text-sm font-medium text-white">
@@ -490,7 +493,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
             </p>
           </div>
           <div className="flex items-center gap-3 mt-1">
-            <button type="button" onClick={openCamera} aria-label="Open camera to capture media" className="flex items-center gap-1.5 text-[10px] text-[#d6a83f] bg-[#d6a83f]/10 px-2.5 py-1 rounded-full transition hover:bg-[#d6a83f]/20">
+            <button type="button" onClick={openCamera} aria-label="Open camera to capture media" className="flex items-center gap-1.5 text-[10px] text-theme-accent-classic bg-theme-accent-classic/10 px-2.5 py-1 rounded-full transition hover:bg-theme-accent-classic/20">
               <Camera size={11} /> Camera
             </button>
             <span className="flex items-center gap-1.5 text-[10px] text-gray-500 bg-white/[0.04] px-2.5 py-1 rounded-full">
@@ -516,7 +519,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
           <button
             type="button"
             onClick={openCamera}
-            className="flex items-center gap-2 rounded-lg border border-[#d6a83f]/30 bg-[#d6a83f]/10 px-4 py-2.5 text-xs font-medium text-[#f2c75c] transition hover:bg-[#d6a83f]/20"
+            className="flex items-center gap-2 rounded-lg border border-theme-accent-classic/30 bg-theme-accent-classic/10 px-4 py-2.5 text-xs font-medium text-theme-accent-light transition hover:bg-theme-accent-classic/20"
           >
             <Camera size={15} />
             Camera
@@ -546,7 +549,8 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                 )}
               >
                 {media.type === 'image' ? (
-                  <img
+                  <div className={cn("relative grid w-full place-items-center", !featuredPreview && !storyMode && "h-full")}>
+                    <img
                     src={resolveMediaUrl(media.url)}
                     alt={media.name}
                     loading="lazy"
@@ -556,6 +560,8 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                         : 'h-full w-full object-contain'
                     )}
                   />
+                    {christmasFrame && supportsChristmasFrame(media.file) && <img src={christmasFrameSrc} alt="" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />}
+                  </div>
                 ) : (
                   <video
                     src={resolveMediaUrl(media.url)}
@@ -603,7 +609,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                 {media.uploading && (
                   <div role="progressbar" aria-label={`Uploading ${media.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={media.progress} className="absolute bottom-0 left-0 right-0 h-1 bg-white/[0.1]">
                     <motion.div
-                      className="h-full bg-gradient-to-r from-[#d6a83f] to-[#c8c8cc]"
+                      className="h-full bg-gradient-to-r from-theme-accent-classic to-[#c8c8cc]"
                       initial={{ width: 0 }}
                       animate={{ width: `${media.progress}%` }}
                       transition={{ duration: 0.3 }}
@@ -625,7 +631,7 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
                     <button
                       disabled={disabled || Boolean(editingId)}
                       onClick={(e) => { e.stopPropagation(); retryUpload(media.id); }}
-                      className="bg-amber-500/80 backdrop-blur-sm rounded-lg px-2 py-1 text-[10px] font-medium text-white hover:bg-amber-500 transition"
+                      className="bg-theme-accent-classic/80 backdrop-blur-sm rounded-lg px-2 py-1 text-[10px] font-medium text-white hover:bg-theme-accent-bright transition"
                     >
                       Retry
                     </button>
@@ -655,15 +661,15 @@ const MediaUploader = forwardRef<MediaUploaderHandle, MediaUploaderProps>(functi
       {composerPreview && mediaFiles.length > 1 && <div className="space-y-1" aria-label="Attachment order">
         {mediaFiles.map((media, index) => <div key={media.id} className="flex min-w-0 items-center gap-1 rounded-lg border border-[var(--border)] px-2">
           <span className="min-w-0 flex-1 truncate text-xs">{index + 1}. {media.name}</span>
-          <button type="button" disabled={disabled || index === 0} onClick={() => moveAttachment(media.id, -1)} aria-label={`Move attachment ${index + 1} earlier`} className="grid h-11 w-11 place-items-center text-[#c9a227] disabled:opacity-30"><ChevronLeft size={20} /></button>
-          <button type="button" disabled={disabled || index === mediaFiles.length - 1} onClick={() => moveAttachment(media.id, 1)} aria-label={`Move attachment ${index + 1} later`} className="grid h-11 w-11 place-items-center text-[#c9a227] disabled:opacity-30"><ChevronRight size={20} /></button>
+          <button type="button" disabled={disabled || index === 0} onClick={() => moveAttachment(media.id, -1)} aria-label={`Move attachment ${index + 1} earlier`} className="grid h-11 w-11 place-items-center text-theme-accent-base disabled:opacity-30"><ChevronLeft size={20} /></button>
+          <button type="button" disabled={disabled || index === mediaFiles.length - 1} onClick={() => moveAttachment(media.id, 1)} aria-label={`Move attachment ${index + 1} later`} className="grid h-11 w-11 place-items-center text-theme-accent-base disabled:opacity-30"><ChevronRight size={20} /></button>
         </div>)}
       </div>}
       {composerPreview && altId && mediaFiles.some(media => media.id === altId) && <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3" aria-label="Photo description">
         <label className="block text-sm font-semibold" htmlFor="post-photo-alt">Describe this image</label>
         <p className="my-1 text-xs text-[var(--text-muted)]">Help people using screen readers understand the photo.</p>
         <textarea id="post-photo-alt" disabled={disabled} maxLength={1000} rows={4} value={mediaFiles.find(media => media.id === altId)?.altText || ''} onChange={event => { const value = event.target.value; setMediaFiles(previous => previous.map(media => media.id === altId ? { ...media, altText: value } : media)); }} className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 text-sm" />
-        <div className="flex items-center justify-between"><span className="text-xs text-[var(--text-muted)]">{mediaFiles.find(media => media.id === altId)?.altText?.length || 0}/1000</span><button type="button" onClick={() => setAltId(null)} className="min-h-10 rounded-full bg-[#c9a227] px-4 text-sm font-bold text-black">Done</button></div>
+        <div className="flex items-center justify-between"><span className="text-xs text-[var(--text-muted)]">{mediaFiles.find(media => media.id === altId)?.altText?.length || 0}/1000</span><button type="button" onClick={() => setAltId(null)} className="min-h-10 rounded-full bg-theme-accent-base px-4 text-sm font-bold text-black">Done</button></div>
       </section>}
 
       {/* Upload all complete message */}

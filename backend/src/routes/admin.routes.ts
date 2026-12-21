@@ -1,3 +1,4 @@
+import { getCelebrationConfig, saveCelebrationConfig } from '../controllers/celebrations.controller';
 import { setContentSensitivity } from '../controllers/sensitive-content.controller';
 import { Router } from 'express';
 import { adminAgeReviews, adminAgeEvidence, decideAgeReview, placeAgeEvidenceHold, releaseAgeEvidenceHold, adminAgeEvidenceCopy, adminAgeEvidenceHolds, adminHeldEvidenceAccess } from '../services/age-review.service';
@@ -299,6 +300,10 @@ router.get('/ads/analytics/:campaignId', requirePermission(Permission.VIEW_ANALY
 
 // Platform Analytics
 router.get('/analytics', requirePermission(Permission.VIEW_ANALYTICS), getPlatformAnalytics);
+
+// Seasons & Celebrations — existing admin role, 2FA and settings permission apply.
+router.get('/celebrations', requirePermission(Permission.MANAGE_SETTINGS), getCelebrationConfig);
+router.put('/celebrations', requirePermission(Permission.MANAGE_SETTINGS), saveCelebrationConfig);
 
 // Platform Settings
 router.get('/settings', requirePermission(Permission.MANAGE_SETTINGS), getPlatformSettings);

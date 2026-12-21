@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -79,6 +79,7 @@ const navSections: NavSection[] = [
       { href: '/admin/live', label: 'Live Streams', icon: Radio, roles: ADMIN_ROLES },
       { href: '/admin/communities', label: 'Communities', icon: Building2, roles: ADMIN_ROLES },
       { href: '/admin/notifications', label: 'Notifications', icon: Bell, roles: ADMIN_ROLES },
+      { href: '/admin/celebrations', label: 'Seasons & Celebrations', icon: Gift, roles: ADMIN_ROLES },
     ],
   },
   {
@@ -108,6 +109,26 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const drawerRef = useRef<HTMLElement>(null);
+  const menuRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const drawer = drawerRef.current;
+    drawer?.querySelector<HTMLElement>('button')?.focus();
+    const media = window.matchMedia('(min-width: 1024px)');
+    const resize = () => { if (media.matches) setDrawerOpen(false); };
+    const trap = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const items = Array.from(drawer?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') ?? []);
+      const first = items[0], last = items[items.length - 1];
+      if (!first || !last) return;
+      if (event.shiftKey && (document.activeElement === first || !drawer?.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && (document.activeElement === last || !drawer?.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
+    };
+    media.addEventListener('change', resize);
+    document.addEventListener('keydown', trap);
+    return () => { media.removeEventListener('change', resize); document.removeEventListener('keydown', trap); menuRef.current?.focus({ preventScroll: true }); };
+  }, [drawerOpen]);
 
   const hasAdminAccess = user && (ADMIN_ROLES.includes(user.role as any) || user.role === 'MODERATOR');
   const isModeratorOnly = user && user.role === 'MODERATOR';
@@ -199,7 +220,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       if (items.length === 0) return null;
       return (
         <section key={section.label} className="mb-5">
-          <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-console-text-3">
+          <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-normal text-console-text-3">
             {section.label}
           </p>
           {items.map((item) => {
@@ -250,6 +271,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               onClick={() => setDrawerOpen(false)}
             />
             <motion.aside
+              ref={drawerRef}
+              role="dialog"
+              aria-modal="true"
+              id="admin-navigation-drawer"
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
@@ -299,9 +324,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           desktop it starts after the persistent rail. The content area below
           reserves its full height (incl. safe-area inset) as top padding so no
           content is ever hidden behind it. */}
-      <header className="fixed inset-x-0 top-0 z-30 border-b border-console-border bg-console-bg2/95 pt-[var(--vanta-edge-safe-top,env(safe-area-inset-top))] backdrop-blur-xl min-[1024px]:left-[var(--vc-sidebar-w)]">
+      <header className="fixed inset-x-0 top-0 z-30 border-b border-console-border bg-console-bg2 pt-[var(--vanta-edge-safe-top,env(safe-area-inset-top))] min-[1024px]:left-[var(--vc-sidebar-w)]">
         <div className="flex h-[var(--vc-header-h)] items-center justify-between gap-2 px-3 sm:px-4">
-          <button onClick={() => setDrawerOpen(true)} className="vc-focus grid h-10 w-10 shrink-0 place-items-center rounded-[var(--vc-radius)] text-console-text-3 transition-colors hover:bg-white/[0.05] hover:text-console-text min-[1024px]:hidden" aria-label="Open admin navigation" aria-expanded={drawerOpen}>
+          <button ref={menuRef} aria-controls={drawerOpen ? 'admin-navigation-drawer' : undefined} onClick={() => setDrawerOpen(true)} className="vc-focus grid h-10 w-10 shrink-0 place-items-center rounded-[var(--vc-radius)] text-console-text-3 transition-colors hover:bg-white/[0.05] hover:text-console-text min-[1024px]:hidden" aria-label="Open admin navigation" aria-expanded={drawerOpen}>
             <Menu size={20} aria-hidden />
           </button>
           <nav aria-label="Breadcrumb" className="min-w-0 flex-1 min-[1024px]:px-2">
@@ -335,7 +360,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     exit={{ opacity: 0, y: 6 }}
                     transition={{ duration: 0.12 }}
                     role="menu"
-                    className="absolute right-0 top-full z-50 mt-2 max-h-[min(360px,calc(100dvh-5rem))] w-[min(248px,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-[var(--vc-radius-lg)] border border-console-border bg-console-surface p-2 shadow-[0_16px_48px_rgba(0,0,0,0.5)]"
+                    className="absolute right-0 top-full z-50 mt-2 max-h-[min(360px,calc(100dvh-5rem))] w-[min(248px,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-[var(--vc-radius-lg)] border border-console-border bg-console-surface p-2"
                   >
                     <div className="rounded-[var(--vc-radius)] border border-console-border bg-console-bg2 p-3">
                       <p className="truncate text-[13px] font-medium text-console-text">{user?.fullName || user?.username}</p>

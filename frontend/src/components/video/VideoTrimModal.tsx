@@ -87,7 +87,7 @@ export default function VideoTrimModal({
             <div aria-hidden="true" className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-white/15" />
 
             <header className="relative flex shrink-0 items-center justify-between border-b border-white/[0.06] px-3 py-1.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full text-[#c9a227]">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full text-theme-accent-base">
                 <Clapperboard size={18} />
               </div>
               <div className="pointer-events-none min-w-0 flex-1 text-center">

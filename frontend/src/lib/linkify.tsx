@@ -26,7 +26,7 @@
 //    ("a@b.com") is left untouched.
 // ============================================================================
 
-import { createElement, Fragment, useEffect, useRef, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
+import { createElement, Fragment, useEffect, useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
@@ -56,6 +56,8 @@ export interface LinkifyOptions {
   hashtags?: boolean;
   /** Set false for tiny text-only surfaces or private/sensitive links. */
   richPreviews?: boolean;
+  /** Keep the complete typed URL as an inline link (channel captions). */
+  preserveUrlText?: boolean;
 }
 
 /** Normalise a detected URL token into a safe, openable href. */
@@ -95,7 +97,7 @@ export function ValidatedMention({ username, children }: { username: string; chi
       }
     } finally { if (pending.current === controller) pending.current = null; }
   };
-  return createElement('button', { type: 'button', className: 'vanta-inline-tag', style: { color: '#dfbd55', WebkitTextFillColor: '#dfbd55', display: 'inline', padding: 0, border: 0, background: 'none', font: 'inherit' }, onClick: activate }, children);
+  return createElement('button', { type: 'button', className: 'vanta-inline-tag', style: { color: 'var(--vanta-gold-bright, #dfbd55)', WebkitTextFillColor: 'var(--vanta-gold-bright, #dfbd55)', display: 'inline', padding: 0, border: 0, background: 'none', font: 'inherit' }, onClick: activate }, children);
 }
 
 /** Split a plain text segment into React nodes, linking mentions and hashtags. */
@@ -129,7 +131,7 @@ function renderTextTokens(
       key: keyRef.current++,
       href,
       className: 'vanta-inline-tag',
-      style: { color: '#dfbd55', WebkitTextFillColor: '#dfbd55' },
+      style: { color: 'var(--vanta-gold-bright, #dfbd55)', WebkitTextFillColor: 'var(--vanta-gold-bright, #dfbd55)' },
       onClick: (event: ReactMouseEvent) => event.stopPropagation(),
     }, `${marker}${value}`));
     lastIndex = tokenStart + value.length + 1;
@@ -192,11 +194,11 @@ export function renderTextWithLinks(text: string, linkClassName?: string, option
               event.preventDefault();window.location.assign(href);
             }
           },
-          className: [linkClassName, 'vanta-link-preview'].filter(Boolean).join(' '),
+          className: [linkClassName, options?.preserveUrlText ? 'vanta-inline-tag break-all' : 'vanta-link-preview'].filter(Boolean).join(' '),
           title: href,
           'aria-label': `Open link to ${linkPreviewLabel(href)}`,
         },
-        options?.richPreviews === false ? `↗ ${linkPreviewLabel(href)}` : createElement(LinkPreviewContent, { href, children: `↗ ${linkPreviewLabel(href)}` })
+        options?.preserveUrlText ? urlToken : options?.richPreviews === false ? `↗ ${linkPreviewLabel(href)}` : createElement(LinkPreviewContent, { href, children: `↗ ${linkPreviewLabel(href)}` })
       ),
     );
 
@@ -209,4 +211,58 @@ export function renderTextWithLinks(text: string, linkClassName?: string, option
   }
 
   return result;
+}
+
+/** First HTTP(S) URL in a channel caption; keep query strings intact. */
+export function channelPreviewHref(text: string): string | undefined {
+  for (const match of text.matchAll(new RegExp(URL_PATTERN.source, 'gi'))) {
+    try {
+      const href = safeUrlHref(match[0]);
+      const url = new URL(href);
+      if (['http:', 'https:'].includes(url.protocol) && url.hostname && !url.username && !url.password) return href;
+    } catch { /* Ignore incomplete URLs. */ }
+  }
+  return undefined;
+}
+
+export type ChannelPreviewMode = 'above-large' | 'above-small' | 'below-large' | 'below-small' | 'off';
+export function channelPreviewMode(value: unknown): ChannelPreviewMode {
+  return value === 'above-large' || value === 'above-small' || value === 'below-small' || value === 'off' ? value : 'below-large';
+}
+
+/** Limited, safe formatting: React escapes all text and URLs retain existing navigation policy. */
+export function ChannelCaption({ text }: { text: string }) {
+  return <>{text.split(/((?:https?:\/\/|www\.)[^\s<>"']+|\*\*[^*\n]+\*\*|_[^_\n]+_|~~[^~\n]+~~)/g).map((part, i) => {
+    const options = { mentions: true, hashtags: true, preserveUrlText: true };
+    if (/^\*\*[^*\n]+\*\*$/.test(part)) return <strong key={i}>{renderTextWithLinks(part.slice(2,-2), 'linkify', options)}</strong>;
+    if (/^_[^_\n]+_$/.test(part)) return <em key={i}>{renderTextWithLinks(part.slice(1,-1), 'linkify', options)}</em>;
+    if (/^~~[^~\n]+~~$/.test(part)) return <s key={i}>{renderTextWithLinks(part.slice(2,-2), 'linkify', options)}</s>;
+    return <Fragment key={i}>{renderTextWithLinks(part, 'linkify', options)}</Fragment>;
+  })}</>;
+}
+
+/** Preview card remains separate from the original caption URL. */
+export function ChannelLinkCard({ text, draft = false, mode = 'below-large', onMode }: { text: string; draft?: boolean; mode?: ChannelPreviewMode; onMode?: (mode: ChannelPreviewMode) => void }) {
+  const href = channelPreviewHref(text);
+  const [settled, setSettled] = useState<string>();
+  useEffect(() => {
+    if (!draft || !href || mode === 'off') return;
+    const timer = window.setTimeout(() => setSettled(href), 600);
+    return () => window.clearTimeout(timer);
+  }, [draft, href, mode]);
+  if (!href) return null;
+  if (!draft && mode === 'off') return null;
+  const small = mode.endsWith('small');
+  const above = mode.startsWith('above');
+  return <div className={['vanta-channel-link-card min-w-0', small ? 'vanta-channel-link-small' : '', draft ? 'mb-2 rounded-xl border border-theme-accent-classic/25 bg-[var(--surface-secondary)] p-2' : 'w-full px-1 pb-1'].join(' ')}>
+    {draft && onMode && <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-primary)]">
+      <span className="mr-auto font-medium">Link preview</span>
+      {mode === 'off' ? <button type="button" className="min-h-8 rounded px-2 text-theme-accent-classic" onClick={() => onMode('below-large')}>Restore</button> : <>
+        <button type="button" className="min-h-8 rounded border border-theme-accent-classic/25 px-2" onClick={() => onMode(above ? (small ? 'below-small' : 'below-large') : (small ? 'above-small' : 'above-large'))}>{above ? 'Move below' : 'Move above'}</button>
+        <button type="button" className="min-h-8 rounded border border-theme-accent-classic/25 px-2" onClick={() => onMode(above ? (small ? 'above-large' : 'above-small') : (small ? 'below-large' : 'below-small'))}>{small ? 'Enlarge' : 'Shrink'}</button>
+        <button type="button" className="min-h-8 rounded px-2 text-[var(--text-secondary)]" onClick={() => onMode('off')}>Remove</button>
+      </>}
+    </div>}
+    {mode !== 'off' && (draft ? settled === href && <div className="max-h-36 overflow-y-auto" aria-label="Draft link preview"><LinkPreviewContent href={href} children={linkPreviewLabel(href)} /></div> : renderTextWithLinks(href, undefined, { hashtags: false, richPreviews: true }))}
+  </div>;
 }

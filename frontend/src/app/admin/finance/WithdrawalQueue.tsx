@@ -108,19 +108,19 @@ export default function WithdrawalQueue({ onChanged }: { onChanged: () => void }
       <section aria-labelledby="withdrawal-queue-title" className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 id="withdrawal-queue-title" className="text-lg font-semibold text-white">Withdrawal review</h2>
-            <p className="text-sm text-gray-400">Manual settlement review. Reserving a request does not send money.</p>
+            <h2 id="withdrawal-queue-title" className="vc-section-heading text-console-text">Withdrawal review</h2>
+            <p className="text-sm text-console-text-2">Manual settlement review. Reserving a request does not send money.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <select aria-label="Withdrawal status" value={status} disabled={busy} onChange={e => { clearReview(); setStatus(e.target.value); setPage(0); }} className="glass rounded-xl px-3 py-2 text-sm text-white">
+            <select aria-label="Withdrawal status" value={status} disabled={busy} onChange={e => { clearReview(); setStatus(e.target.value); setPage(0); }} className="vc-select vc-focus text-sm">
               {filters.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
             <Button type="button" variant="ghost" size="sm" disabled={busy || loading} onClick={() => void load()}>Refresh queue</Button>
           </div>
         </div>
-        {notice && <p role="status" className="rounded-lg border border-white/10 p-3 text-sm text-gray-200">{notice}</p>}
+        {notice && <p role="status" className="vc-panel p-3 text-sm text-gray-200">{notice}</p>}
         {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
-        {loading ? <p className="text-sm text-gray-400">Loading current withdrawals…</p> : !error && rows.length === 0 ? <p className="text-sm text-gray-400">No withdrawals match this page.</p> : null}
+        {loading ? <p className="text-sm text-console-text-2">Loading current withdrawals…</p> : !error && rows.length === 0 ? <p className="text-sm text-console-text-2">No withdrawals match this page.</p> : null}
         {currentQueue && !loading && !error && rows.map(row => {
           const actions = withdrawalActions(row);
           return (

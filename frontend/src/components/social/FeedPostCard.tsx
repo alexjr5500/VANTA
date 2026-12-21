@@ -1,5 +1,7 @@
 'use client';
 
+import PostTimestamp from '@/components/social/PostTimestamp';
+
 import BookmarkIcon from '@/components/ui/BookmarkIcon';
 
 import { motion } from 'framer-motion';
@@ -8,7 +10,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import Avatar from '@/components/ui/Avatar';
 import VerificationBadge from '@/components/ui/VerificationBadge';
-import PostMedia, { PostMediaCarousel, type PostAttachment } from '@/components/social/PostMedia';
+import PostMedia, { PostMediaCarousel, isVideoSource, type PostAttachment } from '@/components/social/PostMedia';
 import { cn } from '@/lib/utils';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { isVideoItem, detailPathFor } from '@/lib/feedIdentity';
@@ -72,13 +74,8 @@ type FeedPostCardProps = {
 };
 
 const formatCount = (value = 0) => value >= 1e6 ? `${(value / 1e6).toFixed(1)}M` : value >= 1e3 ? `${(value / 1e3).toFixed(1)}K` : String(value);
-const relativeTime = (value?: string) => {
-  if (!value) return '';
-  const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
-  return minutes < 1 ? 'now' : minutes < 60 ? `${minutes}m` : minutes < 1440 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`;
-};
 const getAuthor = (item: Item) => item.author || item.user || item.creator || item.host || {};
-const mediaUrl = (item: Item) => resolveMediaUrl(item.media || item.mediaUrl || item.image || item.thumbnail || item.coverUrl || item.playbackUrl);
+const mediaUrl = (item: Item) => resolveMediaUrl(item.media || item.mediaUrl || item.videoUrl || item.playbackUrl || item.image || item.thumbnail || item.coverUrl);
 const mediaPoster = (item: Item) => resolveMediaUrl(item.thumbnailUrl || item.thumbnail || item.posterUrl || item.previewImageUrl || item.coverUrl || item.previewUrl || '');
 
 /**
@@ -119,9 +116,9 @@ export default function FeedPostCard({ item, currentUserId, onLike, onSave, onCo
   const creatorAvatar = creator.profile?.avatarUrl || creator.avatarUrl || creator.avatar || creator.profilePicture || '';
   const isOwn = creator.id === currentUserId;
   const attachments = postAttachments(item);
-  const source = mediaUrl(item) || attachments[0]?.url || '';
-  const poster = mediaPoster(item) || attachments[0]?.poster || '';
-  const singleIsVideo = isVideoItem(item) || /video/i.test(String(attachments[0]?.type || attachments[0]?.mimeType || '')) || /\.(mp4|webm|mov|m4v|ogg)(\?|$)/i.test(source);
+  const source = attachments[0]?.url || mediaUrl(item) || '';
+  const poster = attachments[0]?.poster || mediaPoster(item) || '';
+  const singleIsVideo = isVideoItem(item) || /video/i.test(String(attachments[0]?.type || attachments[0]?.mimeType || '')) || isVideoSource(source);
   const profilePath = creator.username ? `/profile/${creator.username}` : '/profile';
   const actionClass = 'flex h-8 min-w-8 items-center justify-center gap-1 rounded-md px-1.5 text-[10px] text-[#8a8a8a] transition hover:bg-white/[.045] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40';
   const caption = item.content || item.description;
@@ -236,15 +233,15 @@ export default function FeedPostCard({ item, currentUserId, onLike, onSave, onCo
             <span className="min-w-0 truncate text-[12px] font-semibold text-[#f5f5f5]">{creator.fullName || creator.username || 'VANTA creator'}</span>
             {creator.verified && creator.verificationType && <VerificationBadge type={creator.verificationType} size="sm" />}
             <span className="truncate text-[11px] text-[#777]">@{creator.username}</span>
-            <span className="text-[11px] text-[#666]">· {relativeTime(item.createdAt)}</span>
+            <PostTimestamp value={item.createdAt} prefix="· " className="shrink-0 text-[11px] text-[var(--text-muted)]" />
           </button>
           <button type="button" onClick={() => onMore(item)} aria-label="More post options" className="shrink-0 flex h-8 w-8 items-center justify-center rounded-lg text-[#666] transition hover:bg-white/[.05] hover:text-white"><MoreHorizontal size={17}/></button>
         </div>
         {item.location && <p className="truncate text-[10px] text-[#666]">{item.location}</p>}
         {Array.isArray(item.taggedPeople) && item.taggedPeople.length > 0 && <p className="break-words text-xs text-[var(--text-muted)]">With {item.taggedPeople.map((person: { username: string }) => '@' + person.username).join(', ')}</p>}
-        {captionText && <><p ref={captionRef} style={captionExpanded || hasPreviewLink ? undefined : { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 5, overflow: 'hidden' }} className="whitespace-pre-wrap break-words text-[14px] leading-[1.4] text-[#dedede]">{renderTextWithLinks(captionText, 'linkify', { mentions: true, hashtags: true })}</p>{captionOverflows && !hasPreviewLink && <button type="button" onClick={() => setCaptionExpanded(value => !value)} aria-expanded={captionExpanded} className="-mt-0.5 self-start text-[13px] font-medium text-[#c9a227] transition hover:text-[#e0bb4f]">{captionExpanded ? 'Show less' : 'Show more'}</button>}</>}
+        {captionText && <><p ref={captionRef} style={captionExpanded || hasPreviewLink ? undefined : { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 5, overflow: 'hidden' }} className="whitespace-pre-wrap break-words text-[14px] leading-[1.4] text-[#dedede]">{renderTextWithLinks(captionText, 'linkify', { mentions: true, hashtags: true })}</p>{captionOverflows && !hasPreviewLink && <button type="button" onClick={() => setCaptionExpanded(value => !value)} aria-expanded={captionExpanded} className="-mt-0.5 self-start text-[13px] font-medium text-theme-accent-base transition hover:text-theme-accent-soft">{captionExpanded ? 'Show less' : 'Show more'}</button>}</>}
         {quoted && <QuoteEmbed quote={quoted.ref} defer={feedCompactMedia} />}
-        {item.hashtags && <p className="text-[11px] text-[#c9a227]">{Array.isArray(item.hashtags) ? item.hashtags.map((tag: string) => `#${tag}`).join(' ') : item.hashtags}</p>}
+        {item.hashtags && <p className="text-[11px] text-theme-accent-base">{Array.isArray(item.hashtags) ? item.hashtags.map((tag: string) => `#${tag}`).join(' ') : item.hashtags}</p>}
         {/* Media sits INSIDE the content column so it aligns with the caption,
             matching text posts exactly. No full-bleed, no negative margins. */}
         {attachments.length > 0 && (
@@ -264,13 +261,13 @@ export default function FeedPostCard({ item, currentUserId, onLike, onSave, onCo
         )}
         <footer className="flex min-w-0 items-center justify-between gap-1 pt-0.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <motion.button type="button" onClick={() => { if (blockSuspendedAction()) return; setLikePulse(value => value + 1); onLike(item); }} whileTap={{ scale: 0.9 }} transition={{ type: 'spring', stiffness: 520, damping: 18 }} aria-label={item.liked ? 'Unlike post' : 'Like post'} aria-pressed={item.liked} className={cn(actionClass, 'transition-colors', item.liked && 'text-[#f2c75c]')}><motion.span key={likePulse} initial={{ scale: 0.55, rotate: -24 }} animate={{ scale: [0.55, 1.38, 0.94, 1], rotate: [-24, 9, -4, 0] }} transition={{ duration: 0.42, times: [0, 0.42, 0.72, 1], ease: 'easeOut' }}><Heart size={17} className={item.liked ? 'fill-current' : ''}/></motion.span><motion.span key={Number(item.likes || 0)} initial={{ y: 3, opacity: 0.55 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.16 }}>{formatCount(item.likes)}</motion.span></motion.button>
+            <motion.button type="button" onClick={() => { if (blockSuspendedAction()) return; setLikePulse(value => value + 1); onLike(item); }} whileTap={{ scale: 0.9 }} transition={{ type: 'spring', stiffness: 520, damping: 18 }} aria-label={item.liked ? 'Unlike post' : 'Like post'} aria-pressed={item.liked} className={cn(actionClass, 'transition-colors', item.liked && 'text-theme-accent-light')}><motion.span key={likePulse} initial={{ scale: 0.55, rotate: -24 }} animate={{ scale: [0.55, 1.38, 0.94, 1], rotate: [-24, 9, -4, 0] }} transition={{ duration: 0.42, times: [0, 0.42, 0.72, 1], ease: 'easeOut' }}><Heart size={17} className={item.liked ? 'fill-current' : ''}/></motion.span><motion.span key={Number(item.likes || 0)} initial={{ y: 3, opacity: 0.55 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.16 }}>{formatCount(item.likes)}</motion.span></motion.button>
             <button type="button" onClick={() => onComment(item)} aria-label="Open comments" className={actionClass}><MessageCircle size={17}/><span>{formatCount(item.comments)}</span></button>
-            <button type="button" onClick={() => onShare(item)} aria-label="Repost" aria-pressed={Boolean(item.isReposted)} className={cn(actionClass, 'transition-colors', item.isReposted && 'text-[#f2c75c]')}><Repeat2 size={17}/><span>{formatCount(item.reposts ?? item.shares)}</span></button>
-            {!isOwn ? <button type="button" onClick={() => onGift(item)} aria-label="Send gift" className={cn(actionClass, 'transition-colors hover:text-[#c9a227]', item.isGifted && 'text-[#f2c75c]')}><Gift size={17} className={item.isGifted ? 'fill-current' : ''}/><span>{formatCount(item.tips ?? item.tipCount ?? item.giftsReceived ?? 0)}</span></button> : <span className={cn(actionClass, 'pointer-events-none', item.isGifted && 'text-[#f2c75c]')} aria-label="Tips"><Gift size={17} className={item.isGifted ? 'fill-current' : ''}/><span>{formatCount(item.tips ?? item.tipCount ?? item.giftsReceived ?? 0)}</span></span>}
+            <button type="button" onClick={() => onShare(item)} aria-label={item.isReposted ? "Repost options, reposted" : "Repost"} aria-pressed={Boolean(item.isReposted)} className={cn(actionClass, 'transition-colors', item.isReposted && 'text-theme-accent-light')}><Repeat2 size={17}/><span>{formatCount(item.reposts ?? 0)}</span></button>
+            {!isOwn ? <button type="button" onClick={() => onGift(item)} aria-label="Send gift" className={cn(actionClass, 'transition-colors hover:text-theme-accent-base', item.isGifted && 'text-theme-accent-light')}><Gift size={17} className={item.isGifted ? 'fill-current' : ''}/><span>{formatCount(item.tips ?? item.tipCount ?? item.giftsReceived ?? 0)}</span></button> : <span className={cn(actionClass, 'pointer-events-none', item.isGifted && 'text-theme-accent-light')} aria-label="Tips"><Gift size={17} className={item.isGifted ? 'fill-current' : ''}/><span>{formatCount(item.tips ?? item.tipCount ?? item.giftsReceived ?? 0)}</span></span>}
             <span className={cn(actionClass, 'pointer-events-none')} aria-label="Views"><BarChart2 size={17}/><span>{formatCount(shownViews)}</span></span>
           </div>
-          <button type="button" onClick={() => onSave(item)} aria-label={item.saved ? 'Remove saved post' : 'Save post'} aria-pressed={item.saved} className={cn(actionClass, item.saved && 'text-[#dfbd55] hover:text-[#dfbd55]')}><BookmarkIcon size={17} saved={Boolean(item.saved)} /><span className="sr-only">{item.saved ? 'Saved' : 'Save'}</span></button>
+          <button type="button" onClick={() => onSave(item)} aria-label={item.saved ? 'Remove saved post' : 'Save post'} aria-pressed={item.saved} className={cn(actionClass, item.saved && 'text-theme-accent-bright hover:text-theme-accent-bright')}><BookmarkIcon size={17} saved={Boolean(item.saved)} /><span className="sr-only">{item.saved ? 'Saved' : 'Save'}</span></button>
           {repostContext && onShareLink && <button type="button" onClick={() => onShareLink(item)} aria-label="Share" className={actionClass}><Share size={17}/></button>}
         </footer>
       </div>

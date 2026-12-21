@@ -5,6 +5,9 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useAuth } from '@/context/AuthContext';
+import DeviceAccountHost from '@/components/auth/DeviceAccountHost';
+import { deviceAccountsEligible, openDeviceAccounts } from '@/lib/deviceAccountApi';
+import { useAccountSwitchHold } from '@/lib/useAccountSwitchHold';
 import { useVAiAccess } from '@/lib/useVAiAccess';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { bottomNavScrollDecision, rememberRouteOffset, takeRouteOffset } from '@/lib/navigationInteraction';
@@ -162,9 +165,9 @@ const MobileMenu = memo(function MobileMenu({
             <div className="flex h-14 shrink-0 items-center justify-between px-4">
               <div className="flex items-center gap-2">
                   <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-secondary)]">
-                  <VantaLogo size={16} className="text-[#c9a227]" />
+                  <VantaLogo size={16} className="text-theme-accent-base" />
                 </div>
-                <span className="text-base font-semibold tracking-[.18em] text-[#c9a227]">VANTA</span>
+                <span className="text-base font-semibold tracking-[.18em] text-theme-accent-base">VANTA</span>
               </div>
               <button
                 type="button"
@@ -217,7 +220,7 @@ const MobileMenu = memo(function MobileMenu({
                       <span className="relative">
                         <Icon size={17} aria-hidden="true" className="text-[var(--active)]" />
                         {navBadgeFor(item.href) > 0 && (
-                          <span className="absolute -right-2 -top-2 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#c9a227] px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[var(--surface)]">
+                          <span className="absolute -right-2 -top-2 grid h-4 min-w-[16px] place-items-center rounded-full bg-theme-accent-base px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[var(--surface)]">
                             {navBadgeFor(item.href) > 99 ? '99+' : navBadgeFor(item.href)}
                           </span>
                         )}
@@ -256,6 +259,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { user, logout } = useAuth();
+  const accountHold = useAccountSwitchHold(openDeviceAccounts, deviceAccountsEligible(user));
   useEffect(() => {
     if (!user?.id || pathname !== '/home') return;
     return scheduleStartupResources();
@@ -278,7 +282,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { unreadCount: notificationUnread } = useNotifications();
   const { chatUnreadCount: chatUnread } = useChatUnread();
   const { chatCalls } = useCalls();
-  const { activeFlow, reelFile, openReelUploader, createHubOpen, openCreateHub, openStoryModal, closeCreateHub, closeAll } = useContentCreation();
+  const { activeFlow, reelFile, openReelUploader, createHubOpen, openCreateHub, openStoryModal, closeCreateHub, closeAll, christmasOwner } = useContentCreation();
   const { latestNotification: notificationToast, dismissLatestNotification } = useNotifications();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const closeMobileMenu = useCallback(() => setMobileMenuOpen(false), []);
@@ -423,7 +427,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     window.addEventListener('vanta:floating-create-open', handleFloatingCreate);
     return () => window.removeEventListener('vanta:floating-create-open', handleFloatingCreate);
   }, []);
-  const postOpen = activeFlow === 'post';
+  const ownsChristmasDraft = !christmasOwner || christmasOwner === user?.id;
+  const postOpen = activeFlow === 'post' && ownsChristmasDraft;
+  useEffect(() => { if (!ownsChristmasDraft) closeAll(); }, [ownsChristmasDraft, closeAll]);
   const mountHub = useOpened(createHubOpen);
   const mountPost = useOpened(postOpen);
   const mountLive = useOpened(activeFlow === 'live');
@@ -579,7 +585,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const isProfilePage = pathname === '/profile' || (pathname?.startsWith('/profile/') && pathname !== '/profile/settings');
   const isImmersiveSurface = isCreatorStudio || isHomesTaskPage || isChatPage || isHomePage || isDiscoverPage || isStoryPage || isReelsFeed || isReelViewerPage || isGoLivePage || isProfilePage || isPostReplyPage;
   const isScrollPage = !isImmersiveSurface;
-  const showBottomNav = !isAdminConsole && !isVAiPage && !isCommunityInvite && !isHomesTaskPage && !isEditProfilePage && !isPostDetailPage &&
+  // Appearance is a focused settings task; keep its back header and safe-area padding.
+  const isAppearanceSettings = pathname === '/settings/appearance';
+  const showBottomNav = !isAdminConsole && !isAppearanceSettings && !isVAiPage && !isCommunityInvite && !isHomesTaskPage && !isEditProfilePage && !isPostDetailPage &&
     (!isReelsPage || isReelsFeed) && !isLiveViewer && !isStoryPage && !isGoLivePage &&
     !isChatConversation && !createHubOpen && !activeFlow && !isFloatingCreateOpen;
 
@@ -612,6 +620,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       isVAiPage ? 'h-[var(--vanta-vh,100dvh)]' : 'h-[100dvh]',
       persistentSettingsNav && 'vanta-settings-viewport'
     )}>
+      <DeviceAccountHost key={user?.id ?? 'anonymous'} />
       {!isChatPage && <BackgroundEffects />}
 
       <div className="relative z-10 flex h-full min-h-0 flex-col overflow-hidden">
@@ -622,13 +631,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               onClick={() => { router.push(notificationDestination(notificationToast) ?? '/notifications'); dismissLatestNotification(); }}
               className="vanta-edge-notification fixed right-4 top-4 z-[100] w-[min(360px,calc(100vw-2rem))] rounded-xl border border-white/10 bg-[#1F2630]/95 p-4 text-left shadow-2xl backdrop-blur-xl"
             >
-              <span className="flex items-start gap-3"><Bell className="mt-0.5 text-[#dfbd55]" size={18} /><span><strong className="block text-sm text-white">{notificationToast.title || 'New notification'}</strong><span className="mt-1 block text-xs text-white/60">{notificationToast.message}</span></span><X onClick={(event) => { event.stopPropagation(); dismissLatestNotification(); }} className="ml-auto text-white/40" size={15} /></span>
+              <span className="flex items-start gap-3"><Bell className="mt-0.5 text-theme-accent-bright" size={18} /><span><strong className="block text-sm text-white">{notificationToast.title || 'New notification'}</strong><span className="mt-1 block text-xs text-white/60">{notificationToast.message}</span></span><X onClick={(event) => { event.stopPropagation(); dismissLatestNotification(); }} className="ml-auto text-white/40" size={15} /></span>
             </motion.button>
           )}
         </AnimatePresence>
         {!isChatPage && <>
           {mountHub && <CreateHub open={createHubOpen} onClose={closeCreateHub} />}
-          {mountPost && <CreatePostModal open={postOpen} initialIntent="post" onClose={closeAll} />}
+          {mountPost && ownsChristmasDraft && <CreatePostModal open={postOpen} initialIntent="post" onClose={closeAll} />}
           <StoryComposer open={activeFlow === 'story'} onClose={closeAll} onRequestOpen={openStoryModal} />
           {mountLive && <GoLiveModal open={activeFlow === 'live'} onClose={closeAll} />}
           {mountReel && <ReelUploader open={activeFlow === 'reel'} selectedFile={reelFile} onChooseAnother={openReelUploader} onClose={closeAll} />}
@@ -747,7 +756,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         />
 
         {(isHomePage || isDiscoverPage || pathname === '/profile' || (pathname?.startsWith('/profile/') && !isEditProfilePage && !persistentSettingsNav)) && (
-          <button type="button" onClick={openCreateHub} aria-label="Create" style={{ bottom: 'calc(5.25rem + var(--vanta-native-safe-bottom, env(safe-area-inset-bottom)))' }} className="vanta-floating-action fixed right-4 z-40 grid h-[52px] w-[52px] place-items-center">
+          <button id="vanta-create-trigger" type="button" onClick={openCreateHub} aria-label="Create" aria-haspopup="dialog" aria-expanded={createHubOpen} aria-controls={createHubOpen ? "vanta-create-hub" : undefined} tabIndex={createHubOpen ? -1 : 0} style={{ bottom: 'calc(5.25rem + var(--vanta-native-safe-bottom, env(safe-area-inset-bottom)))' }} className="vanta-floating-action fixed right-4 z-40 grid h-[52px] w-[52px] place-items-center">
             <Plus size={25} strokeWidth={2.5} />
           </button>
         )}
@@ -779,11 +788,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 const Icon = item.icon;
                 const active = item.href === '/chat' ? isChatPage : pathname === item.href || pathname?.startsWith(`${item.href}/`);
                 return (
-                  <Link key={item.href} href={item.href} tabIndex={hideBottomNav ? -1 : undefined} style={{ color: active ? '#c9a227' : undefined }} className={cn('flex min-h-12 flex-col items-center justify-center gap-1 text-[10px] transition', active ? '!text-[#c9a227]' : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]')} aria-current={active ? 'page' : undefined}>
+                  <Link key={item.href} href={item.href} {...(item.href === '/profile' && deviceAccountsEligible(user) ? accountHold : {})} tabIndex={hideBottomNav ? -1 : undefined} style={{ color: active ? 'var(--vanta-gold)' : undefined }} className={cn('flex min-h-12 flex-col items-center justify-center gap-1 text-[10px] transition', active ? '!text-theme-accent-base' : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]')} aria-current={active ? 'page' : undefined}>
                     <span className="relative inline-flex">
-                      <Icon size={item.href === '/chat' ? 22 : 20} strokeWidth={active ? 2.4 : 1.8} style={{ color: active ? '#c9a227' : undefined }} className={active ? '!text-[#c9a227]' : undefined} />
+                      <Icon size={item.href === '/chat' ? 22 : 20} strokeWidth={active ? 2.4 : 1.8} style={{ color: active ? 'var(--vanta-gold)' : undefined }} className={active ? '!text-theme-accent-base' : undefined} />
                       {item.href === '/chat' && chatUnread > 0 && (
-                        <span className="absolute -right-3 -top-2 grid h-4 min-w-4 place-items-center rounded-full bg-[#c9a227] px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[var(--nav-surface)]" aria-label={`${chatUnread} unread messages`}>
+                        <span className="absolute -right-3 -top-2 grid h-4 min-w-4 place-items-center rounded-full bg-theme-accent-base px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[var(--nav-surface)]" aria-label={`${chatUnread} unread messages`}>
                           {chatUnread > 99 ? '99+' : chatUnread}
                         </span>
                       )}
