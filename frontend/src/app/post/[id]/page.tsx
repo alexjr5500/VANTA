@@ -12,6 +12,7 @@ import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 
 import { use, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Eye, Heart, Loader2, MessageCircle, MoreHorizontal, RefreshCw, Share2 } from 'lucide-react';
@@ -405,10 +406,12 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
             remove={() => { setMoreOpen(false); setDeleteConfirm(true); }}
           />
         )}
+      </AnimatePresence>
+      {typeof document !== 'undefined' && createPortal(<AnimatePresence>
         {shareOpen && post && (
           <FeedPostShareSheet postId={post.id} title="Share post" close={() => setShareOpen(false)} share={destination => void share(destination)} />
         )}
-      </AnimatePresence>
+      </AnimatePresence>, document.body)}
 
       {deleteConfirm && (
         <DeleteConfirmDialog
