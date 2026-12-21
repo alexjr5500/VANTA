@@ -1,3 +1,4 @@
+import { profileReplies, replyAction } from "../controllers/reply-actions.controller";
 import { Router } from "express";
 import { authenticateJWT } from "../middleware/auth.middleware";
 import {
@@ -60,6 +61,10 @@ router.delete("/:id/comments/:commentId", deletePostComment);
 router.post("/:id/comments/:commentId/like", likePostComment);
 router.get("/:id/comments/:commentId/replies", getPostCommentReplies);
 router.post("/:id/comments/:commentId/report", reportPostComment);
+router.get("/profile-replies/:owner/:action", profileReplies);
+router.get("/:id/comments/:commentId", replyAction);
+router.put("/:id/comments/:commentId/actions/:action", replyAction);
+router.delete("/:id/comments/:commentId/actions/:action", replyAction);
 router.get("/:id", getPostById);
 
 export default router;
