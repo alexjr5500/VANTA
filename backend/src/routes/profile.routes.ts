@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { getPeopleSuggestions } from '../services/people-suggestions.service';
+import type { AuthRequest } from '../middleware/auth.middleware';
 import {
   getProfile,
   updateProfile,
@@ -84,6 +86,22 @@ router.get('/:username/followers', getProfileFollowersByUsername);
 router.get('/:username/following', getProfileFollowingByUsername);
 router.post('/:username/follow', followUser);
 router.delete('/:username/follow', unfollowUser);
+
+// Follow-graph suggestions are viewer-specific and must never be shared-cached.
+router.get('/suggestions', async (req: AuthRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const viewerId = req.user?.userId;
+  if (!viewerId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+  const from = req.query.from;
+  if (from !== undefined && (typeof from !== 'string' || !from.trim() || from.length > 100)) {
+    res.status(400).json({ error: 'Invalid profile username' }); return;
+  }
+  try {
+    res.json({ items: await getPeopleSuggestions(viewerId, from as string | undefined) });
+  } catch {
+    res.status(503).json({ error: 'People suggestions temporarily unavailable' });
+  }
+});
 
 // Discover
 router.get('/discover', getDiscoverProfiles);
