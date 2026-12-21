@@ -321,7 +321,7 @@ export const getPostComments = async (req: AuthRequest, res: Response): Promise<
     if (!userId) { res.status(401).json({ error: "Unauthorized" }); return; }
     const cursor = typeof req.query.cursor === "string" ? req.query.cursor : undefined;
     const limit = parseLimit(req.query.limit, 20);
-    const sort = req.query.sort === "top" ? "top" : "newest";
+    const sort = req.query.sort === "relevant" ? "relevant" : req.query.sort === "top" ? "top" : "newest";
     const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : undefined;
     const comments = await feedService.getPostComments(req.params.id, userId, cursor, limit, sort, search);
     res.status(200).json(comments);
@@ -410,5 +410,42 @@ export const getFollowing = async (req: AuthRequest, res: Response): Promise<voi
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
     res.status(400).json({ error: message });
+  }
+};
+export const getReposters = async (req: AuthRequest, res: Response): Promise<void> => {
+  const userId = req.user?.userId;
+  if (!userId) { res.status(401).json({ error: "Unauthorized" }); return; }
+  try {
+    const blocks = await prisma.blockedUser.findMany({
+      where: { OR: [{ userId }, { targetId: userId }] },
+      select: { userId: true, targetId: true },
+    });
+    const excluded = blocks.map(b => b.userId === userId ? b.targetId : b.userId);
+    const where = {
+      postId: req.params.id,
+      post: { moderationRemovedAt: null, authorId: { notIn: excluded }, author: { status: "ACTIVE" } },
+      userId: { notIn: excluded }, user: { status: "ACTIVE" },
+    };
+    const cursor = typeof req.query.cursor === "string" ? req.query.cursor : undefined;
+    const limit = parseLimit(req.query.limit);
+    const [rows, total] = await Promise.all([
+      prisma.postRepost.findMany({
+        where, orderBy: [{ createdAt: req.query.order === "oldest" ? "asc" : "desc" }, { id: "asc" }],
+        take: limit + 1, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        select: { id: true, user: { select: {
+          id: true, username: true, avatar: true, fullName: true,
+          followers: { where: { followerId: userId }, select: { followerId: true } },
+        } } },
+      }),
+      prisma.postRepost.count({ where }),
+    ]);
+    res.json({
+      total, nextCursor: rows.length > limit ? rows[limit - 1].id : undefined,
+      items: rows.slice(0, limit).map(({ user: { followers, ...user } }) => ({
+        ...user, following: followers.length > 0, self: user.id === userId,
+      })),
+    });
+  } catch {
+    res.status(500).json({ error: "Unable to load reposts" });
   }
 };
