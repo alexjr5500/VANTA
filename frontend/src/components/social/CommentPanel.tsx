@@ -342,14 +342,14 @@ export default function CommentPanel({ postId, postAuthor, token, currentUser, o
             <div className="mb-1 shrink-0"><Avatar src={currentUser?.avatar} alt={currentUser?.username || 'Your avatar'} size="xs" /></div>
             <MentionTextarea surfaceClassName="self-center" ref={inputRef} onClick={e => mentions.syncCaret(e.currentTarget)} onKeyUp={e => mentions.syncCaret(e.currentTarget)} rows={composerExpanded ? 5 : 1} value={text} onChange={e => { setText(e.target.value); mentions.syncCaret(e.currentTarget); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 120)}px`; }} onKeyDown={e => { if (mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } }} placeholder="Post your reply" aria-label="Add a comment" maxLength={2000} className="min-h-10 max-h-[min(30dvh,120px)] min-w-0 flex-1 resize-none overflow-y-auto rounded-2xl border-0 bg-transparent px-1 py-2.5 text-sm leading-5 text-white outline-none placeholder:text-white/55" />
             {enableAttachments && !editing && <><button type="button" onClick={() => fileInputRef.current?.click()} aria-label="Select images or videos" title="Select images or videos" className="btn-icon mb-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full  text-white/70 transition hover:bg-white/[0.08]"><ImageIcon size={19} /></button><input ref={fileInputRef} type="file" accept="image/*,video/*" multiple hidden onChange={event => selectCommentFiles(event.target.files)} /></>}
-            {enableAttachments && !selectedFiles.length && !editing && <>
-              <button type="button" aria-label="Choose a GIF" onClick={() => {
+            {enableAttachments && !editing && <>
+              {!selectedFiles.length && <button type="button" aria-label="Choose a GIF" onClick={() => {
                 setGifOpen(true);
                 gifDialog.current?.showModal();
               }}
                 className="mb-0.5 grid h-9 w-9 shrink-0 place-items-center text-white/70">
                 <span className="rounded border border-current px-0.5 text-[10px] font-bold leading-4">GIF</span>
-              </button>
+              </button>}
               <dialog ref={gifDialog} aria-label="Choose a GIF" onClose={() => {
                 gifRequest.current++;
                 setGifOpen(false);
