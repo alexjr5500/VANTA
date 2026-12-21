@@ -1,5 +1,7 @@
 'use client';
+import IntentPrompt from '@/components/social/IntentPrompt';
 
+import { openHomeProfilePostShare } from '@/lib/homeProfilePostShare';
 import PostTimestamp from '@/components/social/PostTimestamp';
 
 
@@ -10,6 +12,7 @@ import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 
 import { use, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Eye, Heart, Loader2, MessageCircle, MoreHorizontal, RefreshCw, Share2 } from 'lucide-react';
@@ -25,7 +28,7 @@ import Skeleton from '@/components/ui/Skeleton';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
-import { apiDelete, apiGet, apiPost } from '@/lib/apiClient';
+import { apiDelete, apiGet, apiPost, apiPut } from '@/lib/apiClient';
 import { renderTextWithLinks } from '@/lib/linkify';
 import QuoteEmbed from '@/components/social/QuoteEmbed';
 import { extractQuoteRef } from '@/lib/quotePost';
@@ -33,7 +36,7 @@ import { extractQuoteRef } from '@/lib/quotePost';
 type Post = {
   id: string; content: string; mediaUrl?: string | null; attachments?: PostAttachment[]; createdAt: string;
   likesCount?: number; commentsCount?: number; shareCount?: number; views?: number;
-  isLiked?: boolean; liked?: boolean; saved?: boolean; shares?: number; likes?: number; comments?: number;
+  isSaved?: boolean; isReposted?: boolean; isLiked?: boolean; liked?: boolean; saved?: boolean; shares?: number; likes?: number; comments?: number;
   hashtags?: string[];
   location?: string;
   taggedPeople?: { id: string; username: string }[];
@@ -91,7 +94,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
     let active = true;
     setLoading(true); setUnavailable(false);
     void apiGet<Post>(`/api/feed/${encodeURIComponent(id)}`, token || undefined, { skipCache: true })
-      .then(data => { if (active && data?.id) setPost(data); else if (active) setUnavailable(true); })
+      .then(data => { if (active && data?.id) setPost({ ...data, saved: data.saved ?? data.isSaved }); else if (active) setUnavailable(true); })
       .catch(error => { if (active && error?.statusCode !== 499) setUnavailable(true); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -136,14 +139,14 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
     if (!post || !token) return;
     const url = `${window.location.origin}/post/${encodeURIComponent(post.id)}`;
     try {
-      await apiPost(`/api/feed/${post.id}/share`, { destination }, token);
       if (destination === 'COPY_LINK') await navigator.clipboard.writeText(url);
-      else if (destination === 'NATIVE' && navigator.share) await navigator.share({ title: 'VANTA', text: post.content, url });
+      else if (destination === 'NATIVE') await openHomeProfilePostShare(url, post.content);
       else if (destination === 'MESSAGE') router.push(`/chat?share=${encodeURIComponent(url)}`);
-      toast.success('Shared successfully');
+      if (destination === 'COPY_LINK') toast.success('Link copied');
+      if (destination !== 'MESSAGE') void apiPost(`/api/feed/${post.id}/share`, { destination }, token).catch(() => undefined);
       setShareOpen(false);
     } catch (reason: any) {
-      toast.error('Share failed', reason?.message);
+      if (reason?.name !== 'AbortError') toast.error('Share failed', reason?.message);
     }
   };
 
@@ -205,6 +208,22 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
   const isOwn = post.author.id === user?.id;
   return (
     <main data-post-detail data-post-detail-version="4" className="min-h-full w-full min-w-0 bg-[var(--background)] text-[var(--text-primary)]">
+      {token && post.id === id && <IntentPrompt kind="post" name={post.author.username}
+        done={{ like: liked, bookmark: savedState, repost: post.isReposted }}
+        confirm={async action => {
+          if (action === 'reply') { router.replace('/post/' + encodeURIComponent(id) + '/reply'); return; }
+          if (action === 'share') { setShareOpen(true); return; }
+          if (action !== 'like' && action !== 'repost' && action !== 'bookmark') return;
+          const suffix = action === 'bookmark' ? 'save' : action;
+          const result = await apiPut<{ liked?: boolean; likeCount?: number; saved?: boolean; reposted?: boolean }>(
+            '/api/feed/' + encodeURIComponent(id) + '/' + suffix, {}, token);
+          if (!(action === 'like' ? result.liked : action === 'repost' ? result.reposted : result.saved)) throw new Error('Action unconfirmed');
+          setPost(current => current?.id !== id ? current : {
+            ...current, ...(action === 'like' ? { liked: true, isLiked: true, likes: result.likeCount ?? likeCount }
+              : action === 'repost' ? { isReposted: true } : { saved: true, isSaved: true }),
+          });
+          toast.success(action === 'like' ? 'Post liked' : action === 'repost' ? 'Post reposted' : 'Post bookmarked');
+        }}/>}
       <PageHeader
         title="Post"
         back={() => { if (typeof window !== 'undefined' && window.history.length > 1) router.back(); else router.push('/home'); }}
@@ -387,10 +406,12 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
             remove={() => { setMoreOpen(false); setDeleteConfirm(true); }}
           />
         )}
-        {shareOpen && post && (
-          <FeedPostShareSheet title="Share post" close={() => setShareOpen(false)} share={destination => void share(destination)} />
-        )}
       </AnimatePresence>
+      {typeof document !== 'undefined' && createPortal(<AnimatePresence>
+        {shareOpen && post && (
+          <FeedPostShareSheet postId={post.id} title="Share post" close={() => setShareOpen(false)} share={destination => void share(destination)} />
+        )}
+      </AnimatePresence>, document.body)}
 
       {deleteConfirm && (
         <DeleteConfirmDialog

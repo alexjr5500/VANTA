@@ -1,4 +1,5 @@
 'use client';
+import { parseIntent } from '@/lib/socialIntent';
 
 import Link from 'next/link';
 import { FormEvent, useEffect, useMemo, useState, useRef } from 'react';
@@ -26,7 +27,7 @@ type FieldName = 'identifier' | 'username' | 'email' | 'password' | 'terms' | 'f
 type FieldErrors = Partial<Record<FieldName, string>>;
 type OAuthProviderName = 'google' | 'telegram';
 
-const safeDestination = (value: string | null) => value && value.startsWith('/') && !value.startsWith('//') ? value : '/reels';
+const safeDestination = safeOAuthDestination;
 
 function message(error: unknown) {
   const text = error instanceof ApiError ? error.message : error instanceof Error ? error.message : '';
@@ -387,7 +388,7 @@ return (
             )}
           </div>
         )}
-        <div className="auth-switch"><span>{register ? 'Already have an account?' : 'Don\'t have an account?'}</span><Link className="auth-link" href={(register ? '/login' : '/register') + (/^\/communities\/[A-Za-z0-9_-]+\/?$/.test(destination) ? '?next=' + encodeURIComponent(destination) : '')}>{register ? 'Sign in' : 'Create account'}</Link></div>
+        <div className="auth-switch"><span>{register ? 'Already have an account?' : 'Don\'t have an account?'}</span><Link className="auth-link" href={(register ? '/login' : '/register') + (/^\/communities\/[A-Za-z0-9_-]+\/?$/.test(destination) || parseIntent(destination) ? '?next=' + encodeURIComponent(destination) : '')}>{register ? 'Sign in' : 'Create account'}</Link></div>
         <footer className="auth-legal"><Link href="/terms">Terms</Link><i /><Link href="/privacy">Privacy</Link><i /><Link href="/download">Android app</Link></footer>
       </section>
     </main>

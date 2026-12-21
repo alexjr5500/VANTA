@@ -284,7 +284,7 @@ export const likePost = async (req: AuthRequest, res: Response): Promise<void> =
     const userId = req.user?.userId;
     if (!userId) { res.status(401).json({ error: "Unauthorized" }); return; }
 
-    const result = await feedService.likePost(req.params.id, userId);
+    const result = await feedService.likePost(req.params.id, userId, req.method === "PUT");
     res.status(200).json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";

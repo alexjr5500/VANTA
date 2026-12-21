@@ -217,7 +217,7 @@ class MainActivity : Activity() {
             // A notification may cold-start the activity. Honor its validated
             // internal route instead of always opening the homepage.
             val initialNotificationRoute = notificationRoute(intent)
-            webView.loadUrl(VANTA_ORIGIN + (communityInviteRoute(intent) ?: initialNotificationRoute ?: ""))
+            webView.loadUrl(VANTA_ORIGIN + (publicLinkRoute(intent) ?: initialNotificationRoute ?: ""))
         } else {
             webView.restoreState(savedInstanceState) ?: webView.loadUrl(VANTA_ORIGIN)
         }
@@ -275,7 +275,7 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val route = communityInviteRoute(intent) ?: notificationRoute(intent)
+        val route = publicLinkRoute(intent) ?: notificationRoute(intent)
         if (!route.isNullOrBlank() && route.startsWith("/") && !route.startsWith("//")) {
             val target = webView
             target.post {
@@ -309,8 +309,8 @@ class MainActivity : Activity() {
         return route?.takeIf { it.startsWith("/") && !it.startsWith("//") && !it.contains('\\') && it.none { char -> char.isISOControl() } }
     }
 
-    // Only a narrow, trusted HTTPS community route can enter the WebView.
-    private fun communityInviteRoute(intent: Intent?): String? {
+    // Only an allow-listed HTTPS route can enter the WebView.
+    private fun publicLinkRoute(intent: Intent?): String? {
         if (intent?.action != Intent.ACTION_VIEW) return null
         val uri = intent.data ?: return null
         // Legacy public community links may contribute only an allow-listed path.
@@ -320,6 +320,18 @@ class MainActivity : Activity() {
             (uri.port == -1 || uri.port == 443)
         if (!isTrustedPage(uri.toString()) && !legacyInvite) return null
         val path = uri.encodedPath ?: return null
+        if (path.startsWith("/intent/")) {
+            if (uri.scheme != "https" || uri.fragment != null) return null
+            val query = uri.encodedQuery ?: return null
+            val allowed = when (path) {
+                "/intent/follow" -> Regex("username=[A-Za-z0-9_-]{3,30}")
+                "/intent/join" -> Regex("communityId=(?!invite-)[A-Za-z0-9_-]{1,128}")
+                "/intent/like", "/intent/repost", "/intent/bookmark", "/intent/reply", "/intent/share" ->
+                    Regex("postId=[A-Za-z0-9_-]{1,128}")
+                else -> return null
+            }
+            return if (allowed.matches(query)) "$path?$query" else null
+        }
         return path.takeIf { Regex("^/communities/[A-Za-z0-9_-]{1,128}/?$").matches(it) }
     }
 
