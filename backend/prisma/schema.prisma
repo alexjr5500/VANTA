@@ -8,6 +8,9 @@ datasource db {
 }
 
 model User {
+  creatorOffer CreatorOffer?
+  memberUpdates MemberUpdate[]
+  memberComments MemberComment[]
   savedChatPosts SavedChatPost[]
   postPublicationReceipts PostPublicationReceipt[]
   issuedCommunityInvitations CommunityInvitation[] @relation("CommunityInviteIssuer")
@@ -4314,4 +4317,37 @@ model SavedChatPost {
   @@unique([userId, messageId, kind])
   @@index([userId, kind, createdAt])
   @@index([messageId])
+}
+
+// Separate from the public Post / Comment tables so discovery, search,
+// notifications and share endpoints cannot accidentally serialize paid posts.
+model CreatorOffer {
+  creatorId String @id
+  creator User @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  price Int
+  description String
+  listed Boolean @default(false)
+  updatedAt DateTime @updatedAt
+}
+
+model MemberUpdate {
+  id String @id @default(cuid())
+  creatorId String
+  creator User @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  body String
+  createdAt DateTime @default(now())
+  comments MemberComment[]
+  @@index([creatorId, id])
+}
+
+model MemberComment {
+  id String @id @default(cuid())
+  updateId String
+  update MemberUpdate @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  authorId String
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body String
+  createdAt DateTime @default(now())
+  @@index([updateId, id])
+  @@index([authorId])
 }

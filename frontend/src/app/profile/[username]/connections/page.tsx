@@ -95,6 +95,7 @@ function Connections() {
     </div>
     {search !== null && <input type="search" autoFocus maxLength={80} aria-label="Search this list" placeholder={'Search ' + title.toLowerCase()} value={search}
       onKeyDown={e => { if (e.key === 'Escape') setSearch(null); }} onChange={e => setSearch(e.target.value)} />}
+    {own && tab === 'subscribers' && <Link className="px-4 py-3 text-sm font-semibold underline" href="/creator/subscriptions">Manage creator subscriptions</Link>}
     <div id="connection-list" style={{ transformOrigin: 'center', '--slide': (direction * 32) + 'px' } as React.CSSProperties} role="tabpanel" aria-labelledby={'tab-' + tab} tabIndex={0}
       key={tab + ':' + filter + ':' + user.id}
       onTouchStart={e => {
@@ -151,7 +152,7 @@ function Directory({ path, viewer, token, empty, setHeader, adjustCount, tab, ow
   }, [more, loading, error]);
 
   return <>
-    {rows.map(person => <PersonRow key={person.id} person={person} viewer={viewer} token={token}
+    {rows.map(person => <PersonRow membership={tab === 'subscriptions'} key={person.id} person={person} viewer={viewer} token={token}
       update={following => {
         setRows(old => old.map(row => row.id === person.id ? { ...row, isFollowing: following } : row));
         if (own && tab === 'following') adjustCount(following ? 1 : -1);
@@ -165,7 +166,8 @@ function Directory({ path, viewer, token, empty, setHeader, adjustCount, tab, ow
   </>;
 }
 
-function PersonRow({ person, viewer, token, update }: {
+function PersonRow({ person, viewer, token, update, membership }: {
+  membership: boolean;
   person: Person; viewer: string; token: string; update: (following: boolean) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -194,6 +196,7 @@ function PersonRow({ person, viewer, token, update }: {
     </Link>
     {viewer !== person.id && <button aria-label={(person.isFollowing ? 'Unfollow' : label) + ' @' + person.username}
       className={person.isFollowing ? 'following' : ''} disabled={busy} onClick={toggle}>{busy ? 'Saving…' : label}</button>}
+    {membership && <Link className="col-start-2 col-span-2 py-2 text-sm font-semibold underline" href={'/members/' + encodeURIComponent(person.id)}>Posts and subscription settings</Link>}
     {person.bio && <Link href={href} className="connection-bio">{person.bio}</Link>}
     {error && <p role="alert" className="col-span-3">{error}</p>}
   </article>;
