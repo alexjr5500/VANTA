@@ -107,11 +107,11 @@ export default function ProfileHeader({ profile, own, onFollow, onMessage, onGif
         <div><strong>{formatCount(stats.likes)}</strong><span>Likes</span></div>
       </div>
 
-      <div className={`profile-actions ${own ? 'own-actions' : 'visitor-actions'}`}>
+      <div className={own ? 'profile-owner-actions' : 'profile-actions visitor-actions'}>
         {own ? (
           <>
-            <Link className="profile-pill edit-action" href="/profile/editprofile" aria-label="Edit profile"><Pencil size={14} /><span>Edit Profile</span></Link>
-            <button className="profile-pill share-action" onClick={onShare} aria-label="Share profile"><Share2 size={16} /><span>Share</span></button>
+            <Link href="/profile/editprofile" aria-label="Edit profile"><Pencil size={16} aria-hidden="true" /><span>Edit profile</span></Link>
+            <button type="button" onClick={onShare} aria-label="Share profile"><Share2 size={16} aria-hidden="true" /><span>Share profile</span></button>
           </>
         ) : (
           <>

@@ -539,12 +539,13 @@ export default function HomePage() {
     <div className="w-full min-w-0 px-0 pb-28 pt-1">
       <main className="mx-auto w-full max-w-[670px] min-w-0 px-3 sm:px-2 lg:px-0">
         <div className="mb-5 hidden items-center justify-between "><div><p className="text-xs font-semibold uppercase tracking-[.18em] text-[#666]">Home</p><h1 className="mt-1 text-xl font-semibold text-[#f5f5f5]">What&apos;s happening on VANTA</h1></div><button type="button" onClick={() => void refreshFeed()} aria-label="Refresh feed" className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/[.08] text-[#8a8a8a] transition hover:bg-white/[.05] hover:text-white"><RefreshCw size={16}/></button></div>
-        <PostPublishProgress />
         <StoryTray scrollRef={pageScrollRef} onBeforeOpen={rememberStatusReturn} onCreate={() => {
           if (blockSuspendedAction()) return;
           if (navigator.userAgent.includes('VANTAAndroid')) openStatusFilePicker(openStoryModal);
           else openStoryModal();
         }} refreshKey={storyRefreshKey} compact className="mb-2" />
+        {/* Keep upload actions below the sticky tray that owns the system inset. */}
+        <PostPublishProgress />
         <LiveStrip streams={live} openStream={stream => router.push(`/live/${cleanId(stream)}`)} openAll={() => router.push('/live')}/>
         <HomeFeedNavigation tab={tab} onChange={setTab} onOption={option => {
           if (option === 'latest') setTab('latest');
