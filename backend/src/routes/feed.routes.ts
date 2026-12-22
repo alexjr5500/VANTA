@@ -1,4 +1,4 @@
-import { profileReplies, replyAction } from "../controllers/reply-actions.controller";
+import { profileReplies, replyAction, replyPoll, scheduledReplies } from "../controllers/reply-actions.controller";
 import { Router } from "express";
 import { authenticateJWT } from "../middleware/auth.middleware";
 import {
@@ -53,6 +53,11 @@ router.post("/:id/repost", repostPost);
 router.post("/:id/views", viewPost);
 router.post("/:id/save", savePost);
 router.delete("/:id/save", unsavePost);
+router.get("/:id/scheduled-replies", scheduledReplies);
+router.post("/:id/scheduled-replies", scheduledReplies);
+router.delete("/:id/scheduled-replies/:scheduleId", scheduledReplies);
+router.get("/:id/comments/:commentId/poll", replyPoll);
+router.put("/:id/comments/:commentId/poll", replyPoll);
 router.post("/:id/comments", commentOnPost);
 router.get("/:id/reposters", getReposters);
 router.get("/:id/comments", getPostComments);
