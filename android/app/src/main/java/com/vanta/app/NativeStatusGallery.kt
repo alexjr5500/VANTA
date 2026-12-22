@@ -39,7 +39,8 @@ internal class NativeStatusGallery(private val activity: Activity, private val o
         val mime: String,
         val size: Long,
         val albumId: String?,
-        val albumName: String?
+        val albumName: String?,
+        val durationMs: Long?
     )
 
     /**
@@ -73,7 +74,7 @@ internal class NativeStatusGallery(private val activity: Activity, private val o
         )) {
             try {
                 activity.contentResolver.query(
-                    collection, projection, null, null,
+                    collection, if (video) projection + MediaStore.Video.Media.DURATION else projection, null, null,
                     MediaStore.MediaColumns.DATE_ADDED + " DESC"
                 )?.use { cursor ->
                     val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
@@ -83,6 +84,7 @@ internal class NativeStatusGallery(private val activity: Activity, private val o
                     val dateCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
                     val albumIdCol = cursor.getColumnIndex("bucket_id")
                     val albumNameCol = cursor.getColumnIndex("bucket_display_name")
+                    val durationCol = if (video) cursor.getColumnIndex(MediaStore.Video.Media.DURATION) else -1
                     var count = 0
                     while (cursor.moveToNext() && count < 120) {
                         val id = cursor.getLong(idCol)
@@ -95,7 +97,10 @@ internal class NativeStatusGallery(private val activity: Activity, private val o
                         val dateAdded = cursor.getLong(dateCol)
                         val albumId = if (albumIdCol >= 0) cursor.getString(albumIdCol)?.take(80) else null
                         val albumName = if (albumNameCol >= 0) cursor.getString(albumNameCol)?.take(120) else null
-                        candidates.add(dateAdded to MediaEntry(key, uri, name, mime, size, albumId, albumName))
+                        val durationMs = if (durationCol >= 0 && !cursor.isNull(durationCol)) {
+                            cursor.getLong(durationCol).takeIf { it > 0 }
+                        } else null
+                        candidates.add(dateAdded to MediaEntry(key, uri, name, mime, size, albumId, albumName, durationMs))
                         count++
                     }
                 }
@@ -118,6 +123,7 @@ internal class NativeStatusGallery(private val activity: Activity, private val o
             items.put(JSONObject()
                 .put("id", entry.key).put("name", entry.name)
                 .put("mimeType", entry.mime).put("size", entry.size)
+                .put("durationMs", entry.durationMs)
                 .put("albumId", entry.albumId).put("albumName", entry.albumName)
                 .put("thumbnailUrl", origin + prefix + "thumb/" + entry.key)
                 .put("mediaUrl", origin + prefix + "full/" + entry.key)
