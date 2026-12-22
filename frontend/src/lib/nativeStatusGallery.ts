@@ -5,6 +5,7 @@ export interface NativeRecentMedia {
   size: number;
   thumbnailUrl: string;
   mediaUrl: string;
+  durationMs?: number;
   albumId?: string;
   albumName?: string;
 }
@@ -64,7 +65,9 @@ export function parseNativeGallery(raw: string, origin: string, nonce: string): 
         const album = typeof item.albumId === 'string' && item.albumId.length > 0 && item.albumId.length <= 80 &&
           typeof item.albumName === 'string' && item.albumName.trim().length > 0 && item.albumName.length <= 120
           ? { albumId: item.albumId, albumName: item.albumName } : {};
-        return [{ id, name, mimeType, size, thumbnailUrl, mediaUrl, ...album }];
+        const duration = mimeType.startsWith('video/') && typeof item.durationMs === 'number' &&
+          Number.isSafeInteger(item.durationMs) && item.durationMs > 0 ? { durationMs: item.durationMs } : {};
+        return [{ id, name, mimeType, size, thumbnailUrl, mediaUrl, ...album, ...duration }];
       }),
     };
   } catch {
