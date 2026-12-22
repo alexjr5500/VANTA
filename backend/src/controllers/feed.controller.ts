@@ -1,3 +1,4 @@
+import { replyExtras } from "../services/reply-tools";
 import { publishComposerPost } from "../services/composer-publication";
 import { Request, Response } from "express";
 import { AuthRequest } from "../middleware/auth.middleware";
@@ -307,7 +308,7 @@ export const commentOnPost = async (req: AuthRequest, res: Response): Promise<vo
       return;
     }
 
-    const comment = await feedService.commentOnPost(req.params.id, userId, cleanContent, typeof parentId === "string" ? parentId : undefined, mediaFileIds);
+    const comment = await feedService.commentOnPost(req.params.id, userId, cleanContent, typeof parentId === "string" ? parentId : undefined, mediaFileIds, replyExtras(req.body));
     res.status(201).json(comment);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";

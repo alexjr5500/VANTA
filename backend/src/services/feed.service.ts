@@ -1,3 +1,4 @@
+import type { ReplyExtras } from "./reply-tools";
 import { replyStats } from "./reply-actions";
 import { orderedPostAttachments, postMetadataForViewer } from "./post-attachment-metadata";
 import {prioritizeLanguages,viewerContentLanguages} from './content-language-ranking';
@@ -763,8 +764,9 @@ export class FeedService {
     return result;
   }
 
-  async commentOnPost(postId: string, userId: string, content: string, parentId?: string, mediaFileIds: string[] = []) {
+  async commentOnPost(postId: string, userId: string, content: string, parentId?: string, mediaFileIds: string[] = [], extras: ReplyExtras = {}, scheduleId?: string) {
     const cleanContent = normalizeComment(content || "");
+    if (extras.pollOptions && !cleanContent) throw new Error("Add a poll question");
     const uniqueMediaIds = [...new Set(mediaFileIds)].slice(0, 4);
     if (!cleanContent && uniqueMediaIds.length === 0) throw new Error("Write a comment or attach at least one image or video.");
     if (cleanContent.length > COMMENT_MAX_LENGTH) throw new Error(`Comments must be between 1 and ${COMMENT_MAX_LENGTH} characters`);
@@ -829,8 +831,25 @@ export class FeedService {
     });
 
     const comment = await prisma.$transaction(async tx => {
+      if (scheduleId) {
+        // Cancellation and competing workers race for this row. Rollback restores it.
+        const claimed = await tx.scheduledReply.deleteMany({
+          where: { id: scheduleId, userId, postId, sendAt: { lte: new Date() } },
+        });
+        if (claimed.count !== 1) throw new Error("Schedule no longer pending");
+        const recipients = [post.authorId, ...(parent ? [parent.userId] : [])];
+        const blocked = await tx.blockedUser.findFirst({ where: { OR: [
+          { userId, targetId: { in: recipients } }, { targetId: userId, userId: { in: recipients } },
+        ] } });
+        if (blocked || await tx.user.count({ where: { id: { in: recipients }, status: { not: "ACTIVE" } } })) {
+          throw new Error("Reply unavailable");
+        }
+      }
       const created = await tx.postComment.create({
-        data: { postId, userId, content: cleanContent, parentId, media: orderedMedia.length ? JSON.stringify(orderedMedia) : null },
+        data: { postId, userId, content: cleanContent, parentId,
+          place: extras.place, pollOptions: extras.pollOptions,
+          pollEndsAt: extras.pollHours ? new Date(Date.now() + extras.pollHours * 3600000) : undefined,
+          media: orderedMedia.length ? JSON.stringify(orderedMedia) : null },
         include: { user: { select: COMMENT_USER }, _count: { select: { likes: true, replies: true } } },
       });
       await tx.interactionEvent.create({ data: {
@@ -930,6 +949,7 @@ export class FeedService {
     const existing = await prisma.postComment.findUnique({ where: { id: commentId, moderationRemovedAt: null }, include: { post: { select: { moderationRemovedAt: true } } } });
     if (!existing || existing.post?.moderationRemovedAt) throw new Error("Comment not found");
     if (existing.userId !== userId) throw new Error("Unauthorized");
+    if (existing.pollEndsAt) throw new Error("Poll questions cannot be edited");
     const cleanContent = normalizeComment(content);
     if (!cleanContent || cleanContent.length > COMMENT_MAX_LENGTH) throw new Error(`Comments must be between 1 and ${COMMENT_MAX_LENGTH} characters`);
     const comment = await prisma.postComment.update({ where: { id: commentId }, data: { content: cleanContent }, include: { user: { select: COMMENT_USER }, _count: { select: { likes: true, replies: true } } } });
