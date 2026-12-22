@@ -303,7 +303,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const persistentSettingsNav = isSettingsPage(pathname || '');
   const isCreatorStudio = pathname === '/creator' || Boolean(pathname?.startsWith('/creator/'));
   const isVAiPage = pathname === '/creator/v-ai';
-  const persistentBottomNav = persistentSettingsNav || isCreatorStudio;
+  const isConnections = /^\/profile\/[^/]+\/connections\/?$/.test(pathname || '');
+  const persistentBottomNav = persistentSettingsNav || isCreatorStudio || isConnections;
   // Settings must not inherit the previous feed's hidden navigation state.
   const hideBottomNav = !persistentBottomNav && bottomNavHidden;
 
@@ -755,7 +756,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           user={user}
         />
 
-        {(isHomePage || isDiscoverPage || pathname === '/profile' || (pathname?.startsWith('/profile/') && !isEditProfilePage && !persistentSettingsNav)) && (
+        {!isConnections && (isHomePage || isDiscoverPage || pathname === '/profile' || (pathname?.startsWith('/profile/') && !isEditProfilePage && !persistentSettingsNav)) && (
           <button id="vanta-create-trigger" type="button" onClick={openCreateHub} aria-label="Create" aria-haspopup="dialog" aria-expanded={createHubOpen} aria-controls={createHubOpen ? "vanta-create-hub" : undefined} tabIndex={createHubOpen ? -1 : 0} style={{ bottom: 'calc(5.25rem + var(--vanta-native-safe-bottom, env(safe-area-inset-bottom)))' }} className="vanta-floating-action fixed right-4 z-40 grid h-[52px] w-[52px] place-items-center">
             <Plus size={25} strokeWidth={2.5} />
           </button>
@@ -772,7 +773,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               'z-40 w-full border-t border-white/[0.10] bg-[var(--nav-surface)] pb-[var(--vanta-native-safe-bottom,env(safe-area-inset-bottom,0px))] shadow-none',
               // In Settings the navigation owns its real height as a flex sibling
               // of main. The scroll viewport ends above it without a guessed spacer.
-              persistentSettingsNav ? 'relative shrink-0 vanta-settings-nav' : isCreatorStudio ? 'relative shrink-0 vanta-creator-bottom-nav' : 'fixed inset-x-0 bottom-[var(--vanta-kb,0px)] will-change-transform'
+              persistentSettingsNav ? 'relative shrink-0 vanta-settings-nav' : isCreatorStudio ? 'relative shrink-0 vanta-creator-bottom-nav' : isConnections ? 'relative shrink-0' : 'fixed inset-x-0 bottom-[var(--vanta-kb,0px)] will-change-transform'
             )}
             aria-label="Mobile navigation"
             aria-hidden={hideBottomNav || undefined}

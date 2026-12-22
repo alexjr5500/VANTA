@@ -22,7 +22,6 @@ import { applyProfileRepostResult, type RepostKind } from '@/lib/profileRepostSt
 import { useToast } from '@/components/ui/Toast';
 import { openHomeProfilePostShare } from '@/lib/homeProfilePostShare';
 import { canDownloadPostVideo, downloadPostVideo } from '@/lib/postVideoDownload';
-import PeopleDialog from './PeopleDialog';
 import ShareLinkPopup from '@/components/ui/ShareLinkPopup';
 import ProfileContent from './ProfileContent';
 import ProfileHeader from './ProfileHeader';
@@ -74,7 +73,6 @@ export default function CreatorHubPage({ username }: { username?: string }) {
   const [followPending, setFollowPending] = useState(false);
   const [suggestionsRefresh, setSuggestionsRefresh] = useState(0);
   const [profileShareOpen, setProfileShareOpen] = useState(false);
-  const [people, setPeople] = useState<'followers' | 'following' | null>(null);
   const [repostFor, setRepostFor] = useState<ProfileItem>(); const [moreFor, setMoreFor] = useState<ProfileItem>();
   const shareHandledRef = useRef(false);
   const [repostBusy, setRepostBusy] = useState(false);
@@ -430,7 +428,10 @@ export default function CreatorHubPage({ username }: { username?: string }) {
     <main data-vanta-page="profile" className="profile-page">
     {!own && token && profile.username.toLowerCase() === normalized.toLowerCase() &&
       <IntentPrompt kind="follow" name={profile.username} done={{ follow: profile.isFollowing }} confirm={() => follow(true)} />}
-    <ProfileHeader profile={profile} own={own} onFollow={() => { void follow(); }} onMessage={() => { void messageProfile(); }} onGift={() => { void openGift(profile); }} onShare={() => setProfileShareOpen(true)} onPeople={setPeople} followPending={followPending} />
+    <ProfileHeader profile={profile} own={own} onFollow={() => { void follow(); }} onMessage={() => { void messageProfile(); }} onGift={() => { void openGift(profile); }} onShare={() => setProfileShareOpen(true)} onPeople={kind => {
+      const path = `/profile/${encodeURIComponent(profile.username)}/connections?tab=${kind}`;
+      router.push(token ? path : `/login?next=${encodeURIComponent(path)}`);
+    }} followPending={followPending} />
     {!own && <FollowerRewardGiftBox creatorUsername={profile.username} token={token} />}
     {!own && token && user?.id && profile.isFollowing && !followPending && profile.username.toLowerCase() === normalized.toLowerCase() &&
       <div className="px-3 sm:px-6"><PeopleSuggestions key={`${user.id}:${profile.id}`} viewerId={user.id} token={token} fromUsername={profile.username} refreshKey={suggestionsRefresh} /></div>}
@@ -442,7 +443,6 @@ export default function CreatorHubPage({ username }: { username?: string }) {
     <section className="profile-content" aria-live="polite">{contentLoading || loadedEndpoint !== endpoint ? <ContentSkeleton /> : contentError ? <ContentError message={contentError} retry={() => setContentRetry(value => value + 1)} /> : <><ProfileContent tab={tab} rows={content[tab]} profile={profile} own={own} router={router} currentUserId={user?.id} onLike={item => void togglePost(item, 'like')} onSave={item => void togglePost(item, 'save')} onComment={item => router.push(tab === 'reels' || (tab === 'reposts' && item.repostKind === 'reel') ? `/reels/${encodeURIComponent(cleanPostId(item))}` : `/post/${encodeURIComponent(cleanPostId(item))}/reply`)} onGift={item => void openGift(item)} onDelete={item => void deletePost(item)} onShare={setRepostFor} onShareLink={item => { void navigator.clipboard?.writeText(`${location.origin}/${item.repostKind === 'reel' ? 'reels' : 'post'}/${cleanPostId(item)}`).then(() => toast.success('Link copied')).catch(() => toast.error('Could not copy link')); }} onFollow={() => { void follow(); }} onMore={target => { shareHandledRef.current = false; setMoreFor(target); }} onCreate={own ? openPostModal : undefined} />{nextCursor[tab] && <div className="profile-load-more"><button className="profile-button" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Load more'}</button></div>}</>}</section>
     <AnimatePresence>{giftFor && token && <GiftPicker gifts={gifts} balance={balance} recipient={{ id: profile.id, username: profile.username, fullName: profile.fullName || profile.displayName || profile.username, avatar }} token={token} videoId={giftFor.id !== profile.id && (tab === 'reels' || giftFor.repostKind === 'reel') ? cleanPostId(giftFor) : undefined} initialGift={null} onClose={() => { giftRequestRef.current += 1; setGiftFor(undefined); }} onSent={(remaining, _amount, _gift, quantity = 1) => { setBalance(remaining); const sent = giftFor; if (sent && sent.id !== profile.id) patchRow(cleanPostId(sent), { isGifted: true, tips: Number(sent.tips ?? sent.tipCount ?? sent.giftsReceived ?? sent.gifts ?? 0) + quantity, gifts: Number(sent.gifts ?? 0) + quantity }); }} />}{repostFor && token && <FeedPostRepostSheet isReposted={Boolean(repostFor.isReposted)} busy={repostBusy} close={() => { if (!repostBusy) setRepostFor(undefined); }} repost={() => void repostPost(repostFor)} quote={() => quotePost(repostFor)} />}{moreFor && token && <FeedPostMoreSheet item={moreFor} download={canDownloadPostVideo(moreFor) ? () => void downloadPost(moreFor) : undefined} downloading={downloadingId === moreFor.id} share={destination => void sharePost(destination, moreFor)} isOwn={creatorOf(moreFor).id === user?.id} close={() => setMoreFor(undefined)} openProfile={() => { const creator = creatorOf(moreFor); setMoreFor(undefined); router.push(creator.username ? `/profile/${creator.username}` : '/profile'); }} save={() => { void togglePost(moreFor, 'save'); setMoreFor(undefined); }} remove={() => deletePost(moreFor)} />}</AnimatePresence>
     {profileShareOpen && <ShareLinkPopup title="Share profile" name={'@' + profile.username} endpoint={`/api/profiles/public/${encodeURIComponent(profile.username)}/share`} token={token || undefined} onClose={() => setProfileShareOpen(false)} />}
-    {people && <PeopleDialog kind={people} own={own} username={profile.username} token={token || undefined} currentUserId={user?.id} close={() => setPeople(null)} />}
     {unfollowOpen && <ConfirmDialog username={profile.username} onCancel={() => setUnfollowOpen(false)} onConfirm={() => { void follow(); }} />}
     {deletePostFor && <DeleteDialog label={tab === 'reels' || deletePostFor.repostKind === 'reel' ? 'Reel' : 'Post'} onCancel={() => setDeletePostFor(undefined)} onConfirm={() => { void confirmDeletePost(); }} />}
     </main>

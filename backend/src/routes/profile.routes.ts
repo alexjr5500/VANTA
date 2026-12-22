@@ -1,3 +1,4 @@
+import { profileConnections } from '../services/profile-connections';
 import { Router } from 'express';
 import { getPeopleSuggestions } from '../services/people-suggestions.service';
 import type { AuthRequest } from '../middleware/auth.middleware';
@@ -80,6 +81,25 @@ router.get('/me/wallet-preview', getWalletPreview);
 router.get('/me/reels', getProfileReels);
 router.get('/me/reposts', getProfileReposts);
 router.get('/me/livestreams', getProfileLivestreams);
+
+router.get('/:username/connections/:tab', async (req: AuthRequest, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const viewer = req.user?.userId;
+  if (!viewer) { res.status(401).json({ error: 'Sign in to view connections' }); return; }
+  const { cursor, q } = req.query;
+  if ((cursor !== undefined && (typeof cursor !== 'string' || cursor.length > 128)) ||
+      (q !== undefined && (typeof q !== 'string' || q.length > 80))) {
+    res.status(400).json({ error: 'Invalid search or cursor' }); return;
+  }
+  try {
+    const data = await profileConnections(viewer, String(req.params.username), String(req.params.tab),
+      typeof cursor === 'string' ? cursor : undefined, typeof q === 'string' ? q.trim() : '');
+    if (!data) { res.status(404).json({ error: 'Connections unavailable' }); return; }
+    res.json(data);
+  } catch {
+    res.status(503).json({ error: 'Could not load connections' });
+  }
+});
 
 // Follow system
 router.get('/:username/followers', getProfileFollowersByUsername);
