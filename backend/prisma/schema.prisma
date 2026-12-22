@@ -89,6 +89,8 @@ model User {
   following         Follow[]                 @relation("Follower")
   posts             Post[]                   @relation("UserPosts")
   postLikes         PostLike[]
+  replyVotes        ReplyVote[]
+  scheduledReplies  ScheduledReply[]
   postComments      PostComment[]
   postCommentLikes  PostCommentLike[]
   replyActions      ReplyAction[]
@@ -813,6 +815,7 @@ model Post {
   pinned     Boolean       @default(false)
   likes      PostLike[]
   comments   PostComment[]
+  scheduledReplies ScheduledReply[]
   saves      PostSave[]
   reposts    PostRepost[]
   shareCount Int           @default(0)
@@ -883,6 +886,11 @@ model PostComment {
   replies   PostComment[]     @relation("PostCommentReplies")
   likes     PostCommentLike[]
   actions   ReplyAction[]
+  place     String?
+  pollOptions String[] @default([])
+  pollEndsAt DateTime?
+  votes     ReplyVote[]
+  scheduledChildren ScheduledReply[]
   createdAt DateTime          @default(now())
   updatedAt DateTime          @updatedAt
 
@@ -890,6 +898,40 @@ model PostComment {
   @@index([userId, createdAt])
   @@index([parentId, createdAt])
   @@index([moderationRemovedAt])
+}
+
+model ReplyVote {
+  commentId String
+  userId String
+  choice Int
+  comment PostComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([commentId, userId])
+  @@index([commentId, choice])
+  @@index([userId])
+}
+
+model ScheduledReply {
+  id String @id @default(cuid())
+  userId String
+  postId String
+  parentId String?
+  content String
+  place String?
+  pollOptions String[] @default([])
+  pollHours Int?
+  sendAt DateTime
+  attempts Int @default(0)
+  retryAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  parent PostComment? @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([sendAt, attempts])
+  @@index([userId, postId, sendAt])
+  @@index([postId])
+  @@index([parentId])
 }
 
 model ReplyAction {
