@@ -1,6 +1,7 @@
 'use client';
 
 import { deviceAccountsEligible, openDeviceAccounts } from '@/lib/deviceAccountApi';
+import ReplyMediaStrip from './ReplyMediaStrip';
 import KlipyCatalog from '@/components/messages/KlipyCatalog';
 import { remoteExpressionFile } from '@/lib/klipyExpressions';
 import { extractQuoteRef } from '@/lib/quotePost';
@@ -14,7 +15,7 @@ import { createPortal } from 'react-dom';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, ArrowUpDown, Bookmark, ChartNoAxesColumn, Repeat2, Share2, Camera, AtSign, Check, ChevronDown, ChevronUp, Copy, Edit3, Image as ImageIcon, Maximize2, Flag, Heart, Loader2, MessageCircle, MoreHorizontal, RefreshCw, Reply, Send, Smile, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpDown, Bookmark, ChartNoAxesColumn, Repeat2, Share2, AtSign, Check, ChevronDown, ChevronUp, Copy, Edit3, Image as ImageIcon, Maximize2, Flag, Heart, Loader2, MessageCircle, MoreHorizontal, RefreshCw, Reply, Send, Smile, Trash2, X } from 'lucide-react';
 import { apiDelete, apiGet, apiPost, apiPut, apiUpload } from '@/lib/apiClient';
 import { createSocket } from '@/lib/socketClient';
 import Avatar from '@/components/ui/Avatar';
@@ -195,6 +196,7 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
   const gifDialog = useRef<HTMLDialogElement>(null);
   const [gifQuery, setGifQuery] = useState('');
   const [gifOpen, setGifOpen] = useState(false);
+  const [mediaBusy, setMediaBusy] = useState(false);
   const [gifBusy, setGifBusy] = useState(false);
   const gifRequest = useRef(0);
   const gifInputRef = useRef<HTMLInputElement>(null);
@@ -354,7 +356,7 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
     event?.preventDefault();
     if (blockSuspendedAction()) return;
     const clean = text.trim();
-    if ((!clean && selectedFiles.length === 0) || submitting || submittingRef.current) return;
+    if ((!clean && selectedFiles.length === 0) || submitting || submittingRef.current || mediaBusy || gifBusy) return;
     submittingRef.current = true; setSubmitting(true);
     try {
       if (kind === 'post' && editing) {
@@ -582,7 +584,7 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
           {composerExpanded && <>
             <header className="sticky top-0 z-10 flex min-h-14 shrink-0 items-center justify-between bg-[var(--background)]">
               <button type="button" aria-label="Collapse reply" className="grid h-11 w-10 place-items-center" onClick={() => setComposerExpanded(false)}><X size={22}/></button>
-              <button type="submit" disabled={(!text.trim() && !selectedFiles.length) || submitting}
+              <button type="submit" disabled={(!text.trim() && !selectedFiles.length) || submitting || mediaBusy || gifBusy}
                 className="rounded-full bg-theme-accent-base px-5 py-2 text-sm font-semibold text-[#171b20] disabled:opacity-40">
                 {submitting ? 'Sending…' : editing ? 'Save' : 'Reply'}</button>
             </header>
@@ -600,7 +602,7 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
             {editing && <><span>Editing comment</span><button type="button" onClick={() => { setEditing(null); setText(''); }} aria-label="Cancel edit"><X size={12} /></button></>}
           </div>
           <MentionSuggestions mention={mentions} className="mb-1 !max-h-[min(24dvh,140px)] rounded-xl" />
-          {filePreviews.length > 0 && <div className="mb-2 flex gap-2 overflow-x-auto pb-1">{filePreviews.map(({ file, url }, index) => <div key={`${file.name}-${file.lastModified}-${index}`} className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-white/[.06]">{file.type.startsWith('video/') ? <video src={url} muted playsInline preload="metadata" className="h-full w-full object-cover" /> : <img src={url} alt={`Selected image ${index + 1}`} className="h-full w-full object-cover" />}<button type="button" onClick={() => setSelectedFiles(items => items.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Remove attachment ${index + 1}`} className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-black/75 text-white"><X size={12} /></button></div>)}</div>}
+          {filePreviews.length > 0 && <div className="mb-2 flex shrink-0 gap-2 overflow-x-auto pb-1">{filePreviews.map(({ file, url }, index) => <div key={`${file.name}-${file.lastModified}-${index}`} className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-white/[.06]">{file.type.startsWith('video/') ? <video src={url} muted playsInline preload="metadata" className="h-full w-full object-cover" /> : <img src={url} alt={`Selected image ${index + 1}`} className="h-full w-full object-cover" />}<button type="button" disabled={mediaBusy || submitting} onClick={() => setSelectedFiles(items => items.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Remove attachment ${index + 1}`} className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-black/75 text-white"><X size={12} /></button></div>)}</div>}
           <div onBlur={event => {
             if (!event.currentTarget.contains(event.relatedTarget)) setTyping(false);
           }} className={composerExpanded ? "flex flex-1 flex-wrap content-between items-start gap-2" : focused
@@ -611,10 +613,12 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
               : <div className="mb-1 shrink-0"><Avatar src={currentUser?.avatar} alt={currentUser?.username || 'Your avatar'} size="xs" /></div>}
             <MentionTextarea onFocus={() => { if (!composerExpanded) setTyping(true); }} surfaceClassName={composerExpanded ? "min-w-0 flex-1" : "self-center"} ref={inputRef} onClick={e => mentions.syncCaret(e.currentTarget)} onKeyUp={e => mentions.syncCaret(e.currentTarget)} rows={composerExpanded ? 5 : 1} value={text} onChange={e => { setText(e.target.value); mentions.syncCaret(e.currentTarget); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 120)}px`; }} onKeyDown={e => { if (mentions.onKeyDown(e)) return; if (!composerExpanded && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }} placeholder="Post your reply" aria-label="Add a comment" maxLength={2000} className="min-h-10 max-h-[min(30dvh,120px)] min-w-0 flex-1 resize-none overflow-y-auto rounded-2xl border-0 bg-transparent px-1 py-2.5 text-sm leading-5 text-white outline-none placeholder:text-white/55" />
 
-            {enableAttachments && !editing && <div className={composerExpanded ? "sticky bottom-0 mt-auto flex w-full items-center gap-3 bg-[var(--background)] text-theme-accent-warm" : focused ? "col-span-2 col-start-1 row-start-2 flex items-center gap-2" : "contents"}>
-            {composerExpanded && <label className="grid h-11 w-11 cursor-pointer place-items-center"><Camera size={20}/><input type="file" className="sr-only" accept="image/*" capture="environment" aria-label="Take a photo" onChange={event => { selectCommentFiles(event.target.files); event.target.value = ''; }}/></label>}
-            <button type="button" onClick={() => fileInputRef.current?.click()} aria-label="Select images or videos" title="Select images or videos" className="btn-icon mb-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full  text-white/70 transition hover:bg-white/[0.08]"><ImageIcon size={19} /></button><input ref={fileInputRef} type="file" accept="image/*,video/*" multiple hidden onChange={event => selectCommentFiles(event.target.files)} />
-              {!selectedFiles.length && <button type="button" aria-label="Choose a GIF" onClick={() => {
+            {enableAttachments && !editing && <div className={composerExpanded ? "sticky bottom-0 mt-auto flex w-full min-w-0 flex-wrap items-center gap-x-3 bg-[var(--background)] pt-1 text-theme-accent-warm" : focused ? "col-span-2 col-start-1 row-start-2 flex items-center gap-2" : "contents"}>
+            {composerExpanded && <ReplyMediaStrip files={selectedFiles} disabled={submitting || gifBusy}
+              onBusy={setMediaBusy} browse={() => fileInputRef.current?.click()} add={selectCommentFiles}
+              remove={file => setSelectedFiles(previous => previous.filter(entry => entry !== file))}/>}
+            <button type="button" disabled={mediaBusy || submitting || selectedFiles.length >= 4} onClick={() => fileInputRef.current?.click()} aria-label="Select images or videos" title="Select images or videos" className="btn-icon mb-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full  text-white/70 transition hover:bg-white/[0.08]"><ImageIcon size={19} /></button><input ref={fileInputRef} type="file" accept="image/*,video/*" multiple hidden onChange={event => selectCommentFiles(event.target.files)} />
+              {!selectedFiles.length && <button type="button" disabled={mediaBusy || submitting} aria-label="Choose a GIF" onClick={() => {
                 setGifOpen(true);
                 gifDialog.current?.showModal();
               }}
@@ -668,7 +672,7 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
                 style={{ background: 'conic-gradient(var(--active) ' + text.length / 20 + '%, #ffffff40 0)' }}>
                 <span className="h-4 w-4 rounded-full bg-[var(--surface)]"/>
               </span>
-              <button type="submit" disabled={(!text.trim() && !selectedFiles.length) || submitting}
+              <button type="submit" disabled={(!text.trim() && !selectedFiles.length) || submitting || mediaBusy || gifBusy}
                 className="min-h-9 rounded-full bg-theme-accent-base px-4 text-sm font-semibold text-[#171b20] disabled:opacity-40">
                 {submitting ? 'Sending…' : editing ? 'Save' : 'Reply'}
               </button>
