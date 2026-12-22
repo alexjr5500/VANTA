@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { apiGet } from '@/lib/apiClient';
+import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useCelebrations } from '@/components/celebrations/CelebrationProvider';
 import { useAccessibility } from '@/context/AccessibilityContext';
@@ -27,7 +28,7 @@ type Props = {
 };
 
 export default function ProfileHeader({ profile, own, onFollow, onMessage, onGift, onShare, onPeople, followPending = false }: Props) {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const { events } = useCelebrations();
   const { highContrast } = useAccessibility();
   const festiveFrame = own && !highContrast && events.some(event => event.kind === 'christmas');
@@ -125,6 +126,19 @@ export default function ProfileHeader({ profile, own, onFollow, onMessage, onGif
       </div>
     </div>
 
+    {!own && token && user && <MemberLink key={user.id + ':' + profile.id} id={profile.id} token={token} />}
     <ImageViewer src={viewer?.src ?? null} alt={viewer?.alt} onClose={() => setViewer(null)} />
   </header>;
+}
+
+function MemberLink({ id, token }: { id: string; token: string }) {
+  const [label, setLabel] = useState('');
+  useEffect(() => {
+    let active = true;
+    apiGet<{ available: boolean; member: boolean }>('/api/monetization/members/space/' + encodeURIComponent(id) + '?summary=1', token, { skipCache: true })
+      .then(data => { if (active) setLabel(data.member ? 'Subscriber posts' : data.available ? 'View subscription plan' : ''); })
+      .catch(() => { if (active) setLabel(''); });
+    return () => { active = false; };
+  }, [id, token]);
+  return label ? <Link className="block px-4 py-3 text-center text-sm font-semibold text-[var(--vanta-gold)]" href={'/members/' + encodeURIComponent(id)}>{label}</Link> : null;
 }

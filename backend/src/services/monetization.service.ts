@@ -206,7 +206,7 @@ export class MonetizationService {
     });
 
     const subscriberCount = await prisma.creatorSubscription.count({
-      where: { creatorId: userId, status: 'ACTIVE' },
+      where: { creatorId: userId, status: 'ACTIVE', currentPeriodStart: { lte: new Date() }, currentPeriodEnd: { gt: new Date() } },
     });
 
     return {
@@ -408,15 +408,20 @@ export class MonetizationService {
   }
 
   async cancelSubscription(subscriberId: string, creatorId: string) {
-    return prisma.creatorSubscription.update({
-      where: { subscriberId_creatorId: { subscriberId, creatorId } },
-      data: { status: 'CANCELLED', autoRenew: false, cancelledAt: new Date() },
+    const now = new Date();
+    const where = { subscriberId, creatorId, status: 'ACTIVE', currentPeriodStart: { lte: now }, currentPeriodEnd: { gt: now } };
+    await prisma.creatorSubscription.updateMany({
+      where: { ...where, autoRenew: true },
+      data: { autoRenew: false, cancelledAt: now },
+    });
+    return prisma.creatorSubscription.findFirstOrThrow({
+      where, select: { autoRenew: true, currentPeriodEnd: true },
     });
   }
 
   async getCreatorSubscribers(creatorId: string) {
     return prisma.creatorSubscription.findMany({
-      where: { creatorId, status: 'ACTIVE' },
+      where: { creatorId, status: 'ACTIVE', currentPeriodStart: { lte: new Date() }, currentPeriodEnd: { gt: new Date() } },
       include: {
         subscriber: { select: { id: true, username: true, avatar: true } },
       },
@@ -632,7 +637,7 @@ export class MonetizationService {
       });
   
       const subscriberCount = await tx.creatorSubscription.count({
-        where: { creatorId, status: 'ACTIVE' },
+        where: { creatorId, status: 'ACTIVE', currentPeriodStart: { lte: new Date() }, currentPeriodEnd: { gt: new Date() } },
       });
   
       const milestones = [
