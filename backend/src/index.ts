@@ -810,6 +810,12 @@ async function startServer() {
     backgroundDrain.schedule(expireChatMedia, 5 * 60_000);
     backgroundDrain.schedule(async () => {
       try {
+        const { publishScheduledReplies } = await import('./services/scheduled-replies');
+        await publishScheduledReplies();
+      } catch { console.warn('[ScheduledReplies] Sweep unavailable. Will retry.'); }
+    }, 30_000);
+    backgroundDrain.schedule(async () => {
+      try {
         const { sweepAgeReviews } = await import('./services/age-review.service');
         await sweepAgeReviews();
         // Only report successful completion; never log identities or evidence.
