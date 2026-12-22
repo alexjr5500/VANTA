@@ -1151,3 +1151,38 @@ html.vanta-native-global-edge .profile-page .profile-sticky-nav .profile-tabs {
 .profile-page .profile-post-feed > article {
   padding-inline-start: 16px;
 }
+
+/* Owner actions share one layout across the edit link and share button. */
+.profile-page .profile-owner-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-block-start: 14px;
+}
+.profile-page .profile-owner-actions > :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--profile-raised);
+  color: var(--profile-text);
+  font: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.25;
+  text-decoration: none;
+  text-align: center;
+  cursor: pointer;
+}
+.profile-page .profile-owner-actions svg { flex: none; }
+.profile-page .profile-owner-actions > :is(a, button):is(:hover, :active) {
+  background: color-mix(in srgb, var(--profile-raised), var(--profile-text) 7%);
+}
+.profile-page .profile-owner-actions > :focus-visible {
+  outline: 2px solid var(--profile-gold);
+  outline-offset: 2px;
+}

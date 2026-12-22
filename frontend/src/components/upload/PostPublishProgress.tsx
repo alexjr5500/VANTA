@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, X } from 'lucide-react';
+import { ArrowUp, Check, CircleAlert, LoaderCircle, Pause, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { getPostJobs, subscribePostJobs, retryPost, cancelPost, dismissPost, type PostJob } from '@/lib/uploads/postStore';
 
@@ -15,26 +15,57 @@ export default function PostPublishProgress() {
   const ownerId = user.id;
   const visible = jobs.filter(job => job.ownerId === ownerId);
   if (!visible.length) return null;
-  return <section className="space-y-2 px-3 py-2" aria-label="Post publishing">
-    {visible.map(job => <div key={job.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-[var(--text-primary)]">
-      <div className="flex items-center justify-between gap-2">
-        <p role="status" className="flex min-w-0 items-center gap-2 text-sm font-semibold">
-          {job.phase === 'completed' && <CheckCircle2 size={18} className="shrink-0 text-theme-accent-base" />}
-          {job.phase === 'uploading' ? `Sending post… ${job.progress}%` : job.phase === 'publishing' ? 'Publishing post…' : job.phase === 'completed' ? 'Your post was sent' : job.phase === 'cancelled' ? 'Upload cancelled' : job.publishStarted ? 'Publication not confirmed' : 'Post could not be sent'}
-        </p>
-        {job.phase === 'uploading' && <button type="button" onClick={() => cancelPost(job.id, ownerId)} className="min-h-10 text-xs font-semibold text-theme-accent-base">Cancel</button>}
-        {job.phase === 'completed' && <><Link href={job.href || '/home'} onClick={() => dismissPost(job.id, ownerId, token)} className="text-sm font-semibold text-theme-accent-base">View Post</Link><button type="button" aria-label="Dismiss confirmation" onClick={() => dismissPost(job.id, ownerId, token)} className="grid h-10 w-10 shrink-0 place-items-center"><X size={18} /></button></>}
-      </div>
-      {['uploading', 'publishing'].includes(job.phase) && <div role="progressbar" aria-label="Media upload progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={job.progress} className="mt-2 h-1 overflow-hidden rounded-full bg-[var(--border)]"><div className="h-full rounded-full bg-theme-accent-base transition-[width]" style={{ width: job.progress + '%' }} /></div>}
-      {job.phase === 'uploading' && job.total > 0 && <p className="mt-1 text-xs text-[var(--text-muted)]">{job.done} of {job.total} attachments uploaded</p>}
-      {['failed', 'cancelled'].includes(job.phase) && <>
-        {job.error && <p className="mt-1 break-words text-xs text-[var(--text-muted)]">{job.error}</p>}
-        {job.publishStarted && <p className="mt-1 text-xs text-[var(--text-muted)]">Retry checks the same publication without creating a duplicate.</p>}
-        <div className="mt-2 flex gap-3">
-          <button type="button" onClick={() => retryPost(job.id, ownerId, token)} className="min-h-10 rounded-full bg-theme-accent-base px-4 text-xs font-bold text-black">Retry</button>
-          <button type="button" onClick={() => { if (!job.publishStarted || window.confirm('This post may already have been published. Dismiss this notification?')) dismissPost(job.id, ownerId, token); }} className="min-h-10 text-xs">Dismiss</button>
-        </div>
-      </>}
-    </div>)}
+  return <section aria-label="Post publishing" className="space-y-2 pb-2">
+    {visible.map(job => <PublishRow key={job.id} job={job} token={token} />)}
   </section>;
+}
+
+function PublishRow({ job, token }: { job: PostJob; token: string }) {
+  const { phase, ownerId, id, progress, total, done, publishStarted } = job;
+  const uploading = phase === 'uploading';
+  const publishing = phase === 'publishing';
+  const completed = phase === 'completed';
+  const cancelled = phase === 'cancelled';
+  const interrupted = phase === 'failed' || cancelled;
+  const network = /network|offline|failed to fetch|timed? ?out/i.test(job.error || '');
+  const count = total > 1 ? done + ' of ' + total + ' uploaded' : '';
+  const title = uploading ? 'Sending post' : publishing ? 'Publishing post' : completed ? 'Post published'
+    : cancelled ? 'Upload cancelled' : publishStarted ? 'Post status unknown'
+    : network ? 'Upload interrupted' : 'Upload failed';
+  const detail = uploading ? count : publishStarted && interrupted ? 'Retry checks this post without sending it twice.'
+    : cancelled ? count : network ? (count ? count + '. ' : '') + 'Check your connection.'
+    : phase === 'failed' ? job.error || 'Try again.' : '';
+  const Icon = completed ? Check : publishing ? LoaderCircle : cancelled ? Pause : uploading ? ArrowUp : CircleAlert;
+
+  function dismiss() {
+    if (interrupted && !window.confirm(publishStarted
+      ? 'This post may already be published. Dismiss this notification?'
+      : 'Discard this post and its attachments?')) return;
+    dismissPost(id, ownerId, token);
+  }
+
+  return <div className="flex items-center gap-2 rounded-xl bg-[var(--surface)] pl-3 pr-1 text-[var(--text-primary)]">
+    <div className="relative grid h-8 w-8 shrink-0 place-items-center text-theme-accent-base" aria-hidden="true">
+      {uploading && <svg viewBox="0 0 36 36" className="absolute inset-0 h-full w-full -rotate-90" fill="none" stroke="currentColor" strokeWidth="3">
+        <circle cx="18" cy="18" r="15" opacity=".2" />
+        <circle cx="18" cy="18" r="15" pathLength="100" strokeDasharray={progress + ' 100'} strokeLinecap="round" />
+      </svg>}
+      <Icon size={uploading ? 16 : 22} className={publishing ? 'motion-safe:animate-spin' : ''} />
+    </div>
+    <div className="min-w-0 flex-1 py-2.5">
+      <div className="flex flex-wrap items-center gap-x-2 text-sm font-semibold leading-5">
+        <span role="status">{title}</span>
+        {uploading && <span role="progressbar" aria-label="Overall upload progress" aria-valuemin={0} aria-valuemax={100}
+          aria-valuenow={progress} className="text-xs tabular-nums text-[var(--text-secondary)]">{progress}%</span>}
+      </div>
+      {detail && <p className="text-xs leading-4 text-[var(--text-secondary)] [overflow-wrap:anywhere]">{detail}</p>}
+    </div>
+    {uploading && <button type="button" onClick={() => cancelPost(id, ownerId)} className="min-h-11 px-2 text-sm font-semibold">Cancel</button>}
+    {interrupted && <button type="button" onClick={() => retryPost(id, ownerId, token)}
+      className="min-h-11 min-w-11 text-sm font-semibold text-theme-accent-base">Retry</button>}
+    {completed && <Link href={job.href || '/home'} onClick={dismiss} className="grid min-h-11 min-w-11 place-items-center text-sm font-semibold text-theme-accent-base">View post</Link>}
+    {(interrupted || completed) && <button type="button" onClick={dismiss}
+      aria-label={interrupted && !publishStarted ? 'Discard post' : 'Dismiss notification'}
+      className="grid h-11 w-11 shrink-0 place-items-center text-[var(--text-secondary)]"><X size={18} /></button>}
+  </div>;
 }

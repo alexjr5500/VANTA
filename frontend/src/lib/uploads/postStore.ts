@@ -34,9 +34,15 @@ async function run(id: string, token: string) {
   const { input, uploaded } = entry;
   const bytes = input.media.reduce((sum, item) => sum + item.file.size, 0);
   const doneBytes = () => input.media.reduce((sum, item, index) => sum + (uploaded[index] ? item.file.size : 0), 0);
-  const updateProgress = (extra = 0) => patch(id, { progress: bytes ? Math.min(100, Math.round((doneBytes() + extra) / bytes * 100)) : 100, done: uploaded.filter(Boolean).length });
+  const updateProgress = (extra = 0) => {
+    const done = uploaded.filter(Boolean).length;
+    // XHR can finish sending bytes before the server confirms a file.
+    const percent = bytes ? Math.round((doneBytes() + extra) / bytes * 100) : 0;
+    patch(id, { done, progress: done === input.media.length ? 100 : Math.min(99, percent) });
+  };
   try {
     patch(id, { phase: job.publishStarted ? 'publishing' : 'uploading', error: undefined });
+    if (!job.publishStarted) updateProgress();
     for (let index = 0; index < input.media.length; index++) {
       if (controller.signal.aborted) throw new Error('Cancelled');
       if (uploaded[index]) continue;
