@@ -130,6 +130,7 @@ jobs:
           src/__tests__/gift.service.test.ts
           src/__tests__/gift-catalog.test.ts
           src/__tests__/monetization.subscription-security.test.ts
+          src/__tests__/member-space.test.ts
           src/__tests__/security.fail-closed-prerequisites.test.ts
           src/__tests__/security.admin-session-2fa.test.ts
           src/__tests__/security.admin-rbac.test.ts

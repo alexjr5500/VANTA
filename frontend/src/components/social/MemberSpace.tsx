@@ -88,7 +88,7 @@ function Workspace({ id, token }: { id: string; token: string }) {
           <Link href={'/profile/' + encodeURIComponent(data.username) + '/connections?tab=subscribers'}>
             Active subscribers<strong>{data.metrics?.members.toLocaleString()} <ChevronRight size={18} /></strong>
           </Link>
-          <div>Lifetime credits (USD)<strong>${data.metrics?.credited.toFixed(2)}</strong></div>
+          <div>Subscription credits (USD)<strong>${data.metrics?.credited.toFixed(2)}</strong></div>
         </div>
         <OfferForm initial={data.offer} busy={busy} save={offer => run(() => write(root + '/offer', offer), offer.listed ? 'Plan preview listed on your profile.' : 'Plan saved privately.')} />
       </> : <>
@@ -99,7 +99,7 @@ function Workspace({ id, token }: { id: string; token: string }) {
           <p>Access through {date(sub.currentPeriodEnd)}.</p>
           {Date.parse(sub.currentPeriodEnd) - Date.now() < 3 * 86400000 && <p>Your current period ends soon.</p>}
           {sub.autoRenew ? confirm ? <>
-            <p>Turn off renewal? You’ll keep your posts and comments access until this period ends.</p>
+            <p>Turn off renewal? You can still read posts and comment until this period ends.</p>
             <div className="ms-line"><button disabled={busy} className="ms-primary" onClick={() => void run(() => write('/api/monetization/subscribe/cancel', { creatorId: id }), 'Renewal turned off.')}>Confirm</button>
               <button onClick={() => setConfirm(false)}>Go back</button></div>
           </> : <button onClick={() => setConfirm(true)}>Turn off renewal</button> : <p>Renewal is off.</p>}
@@ -187,7 +187,7 @@ function Discussion({ token, postId }: { token: string; postId: string }) {
         e.preventDefault();
         void refresh(undefined, async () => { await apiPost(path, { body }, token, undefined, { noRetry: true }); setBody(''); });
       }}>
-        <label>Your username and subscriber status will be visible to members.
+        <label>Members can see your username and membership status.
           <textarea aria-label="Comment" maxLength={600} rows={2} value={body} onChange={e => setBody(e.target.value)} /></label>
         <button disabled={!body.trim() || busy} className="ms-primary">Comment</button>
       </form>
