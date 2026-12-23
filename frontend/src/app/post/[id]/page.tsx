@@ -26,6 +26,7 @@ import FeedPostMoreSheet from '@/components/social/FeedPostMoreSheet';
 import FeedPostShareSheet from '@/components/social/FeedPostShareSheet';
 import Skeleton from '@/components/ui/Skeleton';
 import { useAuth } from '@/context/AuthContext';
+import { canDownloadPostVideo, downloadPostVideo } from '@/lib/postVideoDownload';
 import { useToast } from '@/components/ui/Toast';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { apiDelete, apiGet, apiPost, apiPut } from '@/lib/apiClient';
@@ -69,6 +70,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
   const [post, setPost] = useState<Post | null>(null);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [openingChat, setOpeningChat] = useState(false);
   const [reposting, setReposting] = useState(false);
@@ -447,7 +449,10 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
       <AnimatePresence>
         {moreOpen && post && (
           <FeedPostMoreSheet
-            item={{ saved: savedState }}
+            item={{ ...post, saved: savedState }}
+            share={destination => { setMoreOpen(false); void share(destination); }}
+            download={canDownloadPostVideo(post) ? () => void downloadPostVideo(post, toast, setDownloadProgress) : undefined}
+            downloadProgress={downloadProgress}
             isOwn={isOwn}
             dropdown
             close={() => setMoreOpen(false)}
