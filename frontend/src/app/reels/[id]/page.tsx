@@ -8,6 +8,8 @@ import BookmarkIcon from '@/components/ui/BookmarkIcon';
 
 import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 
+import { useReelHold } from '@/lib/useReelHold';
+import { videoPosterCandidates } from '@/lib/postVideoPoster';
 import { use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -22,11 +24,13 @@ import ReelShareSheet from '@/components/social/ReelShareSheet';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
+import { reelIndexAtScroll } from '@/lib/reelPlayback';
 import { chooseReelPlaybackSource } from '@/lib/reelPlaybackSource';
 import { apiDelete, apiGet, apiPost } from '@/lib/apiClient';
 import { renderTextWithLinks } from '@/lib/linkify';
 import { cn } from '@/lib/utils';
-import { exportWatermarkedVideo, saveBlobToDevice, supportsWatermarkExport, watermarkFileName } from '@/lib/videoWatermark';
+import { downloadPostVideo } from '@/lib/postVideoDownload';
+import { supportsWatermarkExport } from '@/lib/videoWatermark';
 
 type Creator = {
   id: string;
@@ -81,7 +85,44 @@ const formatCount = (value: number) => value >= 1_000_000 ? `${(value / 1_000_00
  * Reels have no server-side share counter.
  */
 export default function ReelDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id: routeId } = use(params);
+  const { id } = use(params);
+  return <ReelSequence key={id} first={id} />;
+}
+
+function ReelSequence({ first }: { first: string }) {
+  const { token } = useAuth();
+  const [ids, setIds] = useState([first]);
+  const [active, setActive] = useState(0);
+  const [start, setStart] = useState<number | null>(0);
+  const [failed, setFailed] = useState(false);
+  const seed = useRef(`sess-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const nearEnd = active >= ids.length - 3;
+  useEffect(() => {
+    if (!nearEnd || start === null || failed) return;
+    let current = true;
+    void apiGet<{ items: { id: string }[]; nextStart?: number | null }>(
+      `/api/reels?feed=for-you&limit=20&page=${Math.floor(start / 20)}&seed=${seed.current}`,
+      token || undefined, { skipCache: true }
+    ).then(page => {
+      if (!current) return;
+      setIds(previous => Array.from(new Set([...previous, ...page.items.map(item => item.id)])));
+      setStart(page.nextStart != null && page.nextStart > start ? page.nextStart : null);
+    }).catch(() => { if (current) setFailed(true); });
+    return () => { current = false; };
+  }, [nearEnd, start, token, failed]);
+
+  return <div className="h-[var(--vanta-vh,100dvh)] snap-y snap-mandatory overflow-y-auto overscroll-contain bg-black"
+    onScroll={({ currentTarget }) => {
+      setActive(reelIndexAtScroll(currentTarget.scrollTop, currentTarget.clientHeight, ids.length));
+    }}>
+    {ids.map((routeId, index) => <section key={routeId} className="h-full snap-start snap-always">
+      {active === index && <ReelPlayer routeId={routeId} />}
+    </section>)}
+    {failed && nearEnd && <button className="fixed bottom-28 left-4 z-30 rounded-full bg-black p-3 text-white" onClick={() => setFailed(false)}>Retry loading more reels</button>}
+  </div>;
+}
+
+function ReelPlayer({ routeId }: { routeId: string }) {
   const { token, user } = useAuth();
   const router = useRouter();
   const toast = useToast();
@@ -89,6 +130,11 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const hold = useReelHold(true, () => {
+    window.clearTimeout(tapTimerRef.current);
+    lastTapRef.current = 0;
+    setMoreOpen(true);
+  });
   const [shareOpen, setShareOpen] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
   const [canExport, setCanExport] = useState(false);
@@ -174,7 +220,7 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
       void apiPost<{ counted: boolean; views: number }>(`/api/reels/${encodeURIComponent(reel.id)}/views`, { watchTime: 2 }, token)
         .then(result => setReel(current => current?.id === reel.id ? { ...current, views: result.views } : current))
         .catch(() => undefined);
-    }, 1000);
+    }, 2000);
     return () => window.clearTimeout(timer);
   }, [reel?.id, token, user?.status]);
 
@@ -227,15 +273,7 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
   const downloadBranded = async () => {
     if (blockSuspendedAction()) return;
     if (!reel || downloadProgress !== null) return;
-    setDownloadProgress(0);
-    toast.success('Preparing your VANTA video', 'Keep this page open until it finishes');
-    try {
-      const { blob, mime } = await exportWatermarkedVideo({ url: resolveMediaUrl(reel.videoUrl), handle: creator?.username || '', onProgress: setDownloadProgress });
-      await saveBlobToDevice(blob, watermarkFileName(creator?.username || '', reel.id, mime));
-      toast.success('Video saved');
-    } catch (reason: any) {
-      toast.error('Download failed', reason?.message === 'unsupported' ? 'This browser cannot export branded video' : reason?.message);
-    } finally { setDownloadProgress(null); }
+    await downloadPostVideo({ ...reel, type: 'reel', author: creator }, toast, setDownloadProgress);
   };
 
   const sendToChat = async (conversationId: string) => {
@@ -330,14 +368,14 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
   };
 
   if (loading) {
-    return <main className="relative h-[100dvh] w-full overflow-hidden bg-[var(--background)] text-white">
+    return <main className="relative h-full w-full overflow-hidden bg-[var(--background)] text-white">
       <ReelOverlayBack back={back} />
       <ReelDetailSkeleton />
     </main>;
   }
 
   if (unavailable || !reel || !creator) {
-    return <main className="relative h-[100dvh] w-full overflow-hidden bg-[#050505] text-white">
+    return <main className="relative h-full w-full overflow-hidden bg-[#050505] text-white">
       <ReelOverlayBack back={back} />
       <ReelErrorState onRetry={loadReel} />
     </main>;
@@ -345,10 +383,10 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
   const videoSrc = resolveMediaUrl(chooseReelPlaybackSource(
     reel.videoUrl, reel.hlsUrl, nativeHlsSupported, hlsFailed,
   ));
-  const posterSrc = resolveMediaUrl(reel.thumbnailUrl);
+  const posterSrc = videoPosterCandidates(resolveMediaUrl(reel.videoUrl), resolveMediaUrl(reel.thumbnailUrl))[0];
   const captionText = reel.description || reel.title || '';
 
-  return <main className="relative h-[100dvh] w-full overflow-hidden bg-[var(--background)] text-white">
+  return <main className="relative h-full w-full overflow-hidden bg-[var(--background)] text-white">
     {/* Immersive stage — edge-to-edge on mobile, centred on desktop. The video
         keeps its intrinsic aspect ratio (object-contain, never stretched). */}
     <div className="relative mx-auto h-full w-full max-w-[520px] overflow-hidden bg-[var(--background)]">
@@ -376,7 +414,8 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
       <video
         ref={videoRef}
         src={videoSrc}
-        poster={posterSrc || undefined}
+        poster={posterSrc || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%221%22 height=%221%22/%3E'}
+        {...hold}
         autoPlay
         loop
         playsInline
@@ -403,7 +442,7 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
           setVideoFailed(true);
           setVideoLoading(false);
         }}
-        className="absolute inset-0 h-full w-full object-contain"
+        className={cn("vanta-reel-video absolute inset-0 h-full w-full touch-pan-y select-none object-contain", videoLoading && progress === 0 && "opacity-0")}
         aria-label={`Reel by ${creator.username}`}
       />
 
@@ -514,6 +553,14 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
       {moreOpen && (
         <FeedPostMoreSheet
           item={{ saved: savedState }}
+          share={destination => {
+            setMoreOpen(false);
+            if (destination === 'COPY_LINK') void copyLink();
+            else if (destination === 'NATIVE') void shareNative();
+            else setShareOpen(true);
+          }}
+          download={canExport ? () => void downloadBranded() : undefined}
+          downloadProgress={downloadProgress}
           isOwn={isOwn}
           reel
           close={() => setMoreOpen(false)}

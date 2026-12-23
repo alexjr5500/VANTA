@@ -12,8 +12,8 @@ export function postVideoSource(item: Item | undefined): string | null {
     const url = String(a?.url || a?.src || '');
     if (url && (/video/i.test(String(a?.type || a?.mimeType || '')) || VIDEO_EXT.test(url))) return resolveMediaUrl(url);
   }
-  const single = String(item.media || item.mediaUrl || item.playbackUrl || '');
-  if (single && (item.type === 'video' || VIDEO_EXT.test(single))) return resolveMediaUrl(single);
+  const single = String(item.videoUrl || item.media || item.mediaUrl || item.playbackUrl || '');
+  if (single && (item.type === 'video' || item.type === 'reel' || item.videoUrl || VIDEO_EXT.test(single))) return resolveMediaUrl(single);
   return null;
 }
 
@@ -31,11 +31,11 @@ export async function downloadPostVideo(item: Item, toast: Toast, onProgress?: (
   const author = item.author || item.user || item.creator || {};
   const handle = author.username || '';
   onProgress?.(0);
-  toast.success('Preparing your VANTA video', 'Keep this page open until it finishes');
+  toast.success('Preparing video', 'Keep this page open. Export takes about as long as playback.');
   try {
     const { blob, mime } = await exportWatermarkedVideo({ url, handle, onProgress });
-    await saveBlobToDevice(blob, watermarkFileName(handle, String(item.id || 'post'), mime));
-    toast.success('Video saved');
+    const destination = await saveBlobToDevice(blob, watermarkFileName(handle, String(item.id || 'post'), mime));
+    toast.success(destination === 'native' ? 'Video saved' : 'Download started');
   } catch (reason: any) {
     toast.error('Download failed', reason?.message === 'unsupported' ? 'This browser cannot export branded video' : reason?.message);
   } finally { onProgress?.(null); }

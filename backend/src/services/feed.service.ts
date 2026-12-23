@@ -1,3 +1,4 @@
+import { postCursor, readPostCursor } from './home-post-cursor';
 import type { ReplyExtras } from "./reply-tools";
 import { replyStats } from "./reply-actions";
 import { orderedPostAttachments, postMetadataForViewer } from "./post-attachment-metadata";
@@ -219,6 +220,36 @@ export class FeedService {
       });
       const followedUserIds = following.map(f => f.followingId);
       const followingIds = [...followedUserIds, userId];
+
+      const tail = readPostCursor(cursor);
+      if (tail) {
+        const { exclude, before } = tail;
+        const rows = await prisma.post.findMany({
+          where: {
+            moderationRemovedAt: null, ...sensitiveFilter(hide), id: { notIn: exclude },
+            ...(before ? { OR: [
+              { createdAt: { lt: before.createdAt } },
+              { createdAt: before.createdAt, id: { lt: before.id } },
+            ] } : {}),
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: limit + 1,
+          include: {
+            ...WITH_AUTHOR,
+            likes: { where: { userId }, select: { id: true } },
+            saves: { where: { userId }, select: { id: true } },
+            _count: { select: { likes: true, comments: true } },
+          },
+        });
+        const page = rows.slice(0, limit);
+        const posts = await this.withAttachments(page, userId);
+        return {
+          items: posts.map(post => enrichItemAuthors({
+            ...this.formatPost(post, userId), following: followedUserIds.includes(post.authorId),
+          })),
+          nextCursor: rows.length > limit ? postCursor(exclude, page[page.length - 1]) : undefined,
+        };
+      }
 
       // 1. Live streams from followed creators (priority)
       const readFollowedStreams = async () => followingIds.length > 1
@@ -445,8 +476,8 @@ export class FeedService {
         if (cursorIndex >= 0) {
           filtered = items.slice(cursorIndex + 1);
         } else {
-          // Cursor not found in this batch - use a simple page approach
-          filtered = items.slice(0, limit);
+          // Cursor not found in this batch - continue with all posts
+          filtered = [];
         }
       }
 
@@ -459,7 +490,9 @@ export class FeedService {
 
       // Apply limit
       const pageItems = uniqueItems.slice(0, limit);
-      const nextCursor = uniqueItems.length > limit ? pageItems[pageItems.length - 1]?.id : undefined;
+      const nextCursor = uniqueItems.length > limit
+        ? pageItems[pageItems.length - 1]?.id
+        : postCursor(cursor && !filtered.length ? [] : homePosts.map(post => post.id));
 
       return {
         items: pageItems.map(enrichItemAuthors),

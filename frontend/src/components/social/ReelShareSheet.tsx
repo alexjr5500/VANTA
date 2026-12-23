@@ -88,7 +88,7 @@ export default function ReelShareSheet({ token, url, title, reposted, saved, clo
 
   return <>
     <motion.button initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close} aria-label="Close share options" className="fixed inset-0 z-[89] bg-black/60" />
-    <motion.section role="dialog" aria-modal="true" aria-label="Share reel" initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'tween', duration: 0.22 }} className="fixed bottom-[var(--vanta-kb,0px)] left-0 right-0 z-[90] mx-auto max-h-[calc(var(--vanta-vh,100dvh)-8px)] max-w-lg overflow-y-auto overscroll-contain rounded-t-2xl bg-[#1b2028] pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl">
+    <motion.section role="dialog" aria-modal="true" aria-label="Share reel" initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'tween', duration: 0.22 }} className="fixed bottom-[var(--vanta-kb,0px)] left-0 right-0 z-[90] mx-auto max-h-[calc(var(--vanta-vh,100dvh)-8px)] max-w-lg overflow-y-auto overscroll-contain rounded-t-2xl bg-[#1b2028] pb-[calc(12px+max(env(safe-area-inset-bottom,0px),var(--vanta-native-safe-bottom,0px),var(--vanta-edge-safe-bottom,0px)))] shadow-2xl">
       <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-white/20" />
       <header className="flex h-12 items-center gap-2 px-3">
         {searching ? (
@@ -128,7 +128,7 @@ export default function ReelShareSheet({ token, url, title, reposted, saved, clo
 
       {token && (
         <div className="flex gap-4 overflow-x-auto border-t border-white/[.07] px-4 pt-4 [scrollbar-width:none]">
-          {onDownload && <Target label={downloadProgress !== null ? `${Math.round(downloadProgress * 100)}%` : 'Save video'} color="bg-white/10 text-white/80" onClick={downloadProgress !== null ? () => undefined : onDownload}><Download size={21} className={downloadProgress !== null ? 'animate-pulse' : ''} /></Target>}
+          {onDownload && <Target label={downloadProgress !== null ? `${Math.round(downloadProgress * 100)}%` : 'Download video'} color="bg-white/10 text-white/80" onClick={downloadProgress !== null ? () => undefined : onDownload}><Download size={21} className={downloadProgress !== null ? 'animate-pulse' : ''} /></Target>}
           <Target label={saved ? 'Unsave' : 'Save'} color={saved ? 'bg-theme-accent-bright/10 text-theme-accent-bright' : 'bg-white/10 text-white/80'} onClick={onSave}><BookmarkIcon size={21} saved={saved} /></Target>
           <Target label="Report" color="bg-white/10 text-white/80" onClick={onReport}><Flag size={21} /></Target>
         </div>
