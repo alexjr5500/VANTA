@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useAuth } from '@/context/AuthContext';
+import DownloadManager from '@/components/social/DownloadManager';
 import DeviceAccountHost from '@/components/auth/DeviceAccountHost';
 import { deviceAccountsEligible, openDeviceAccounts } from '@/lib/deviceAccountApi';
 import { useAccountSwitchHold } from '@/lib/useAccountSwitchHold';
@@ -622,6 +623,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       persistentSettingsNav && 'vanta-settings-viewport'
     )}>
       <DeviceAccountHost key={user?.id ?? 'anonymous'} />
+      <DownloadManager />
       {!isChatPage && <BackgroundEffects />}
 
       <div className="relative z-10 flex h-full min-h-0 flex-col overflow-hidden">

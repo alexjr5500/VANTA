@@ -1,3 +1,4 @@
+import { downloadPreference, prepareDownload } from '../controllers/media-download.controller';
 import { Router } from "express";
 import { authenticateJWT, optionallyAuthenticateJWT } from "../middleware/auth.middleware";
 import {
@@ -20,6 +21,9 @@ import {
 } from "../controllers/reel.controller";
 
 const router = Router();
+router.get("/downloads/preference", authenticateJWT, downloadPreference);
+router.post("/downloads/preference", authenticateJWT, downloadPreference);
+router.get("/downloads/:kind/:id", authenticateJWT, prepareDownload);
 
 // Public routes
 router.get("/", optionallyAuthenticateJWT, getReels);

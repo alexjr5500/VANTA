@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Accessibility, ArrowLeft, Bell, ChevronRight, CircleEllipsis, Database, Globe, LockKeyhole, MessageCircle, Mic, Newspaper, Search, ShieldCheck, SlidersHorizontal, User, X } from 'lucide-react';
+import { FolderOpen, Accessibility, ArrowLeft, Bell, ChevronRight, CircleEllipsis, Database, Globe, LockKeyhole, MessageCircle, Mic, Newspaper, Search, ShieldCheck, SlidersHorizontal, User, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { deviceAccountsEligible, openDeviceAccounts } from '@/lib/deviceAccountApi';
 import { useLocalizedUiText } from '@/lib/i18n/useLocalizedUiText';
@@ -21,6 +21,7 @@ const categories = [
   { title: 'Accessibility', href: '/settings/accessibility', icon: Accessibility },
   { title: 'Appearance', href: '/settings/appearance', icon: SlidersHorizontal },
   { title: 'Languages', href: '/settings/language', icon: Globe },
+  { title: 'Media library and downloads', href: '/settings/media', icon: FolderOpen },
   { title: 'Storage and Data', href: '/settings/storage', icon: Database },
   { title: 'Additional resources', href: '/settings/about', icon: CircleEllipsis },
 ];

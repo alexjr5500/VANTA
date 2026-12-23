@@ -48,6 +48,7 @@ import GiftPickerBoundary from '@/components/social/GiftPickerBoundary';
 import { normalizeGiftCatalog } from '@/lib/giftCatalog';
 import { cn } from '@/lib/utils';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
+import { library, rankPage, signal } from '@/lib/mediaLibrary';
 import { cleanId, isVideoItem, actionEndpointFor, detailPathFor } from '@/lib/feedIdentity';
 import { useContentCreation } from '@/components/create/ContentCreationContext';
 import PullToRefresh from '@/components/ui/PullToRefresh';
@@ -252,7 +253,8 @@ export default function HomePage() {
     statusReturn = null;
     if (saved && saved.account === user.id && saved.token === token && saved.expires > Date.now()) {
       setTab(saved.tab);
-      setItems(saved.items);
+      const prefs = library(user.id);
+      setItems(saved.items.filter(item => !prefs.hidden.includes(getAuthor(item).id) && !prefs.dismissed.includes(detailPathFor(item))));
       setLive(saved.live);
       setCursor(saved.cursor);
       setHasMore(saved.hasMore);
@@ -282,6 +284,13 @@ export default function HomePage() {
     return () => window.cancelAnimationFrame(frame);
   }, [sectionReady, loading, items]);
 
+  useEffect(() => {
+    const root = pageScrollRef.current;
+    if (!root) return;
+    root.addEventListener('click', rememberStatusReturn, true);
+    return () => root.removeEventListener('click', rememberStatusReturn, true);
+  }, [rememberStatusReturn]);
+
   const fetchFeed = useCallback(async (reset = true, requestedCursor?: string, nextSeed?: string) => {
     if (!token || !sectionReady || (!reset && feedBusy.current)) return;
     const request = ++feedRequest.current;
@@ -298,7 +307,13 @@ export default function HomePage() {
       const endpoint = tab === 'following' ? '/api/feed' : '/api/feed/home';
       const data = await apiGet<any>(`${endpoint}?${query}`, token, nextSeed ? { skipCache: true } : { cacheTTL: 3000 });
       if (request !== feedRequest.current) return;
-      const next: Item[] = unwrap(data).map((item): Item => ({ ...item, liked: typeof item.liked === 'boolean' ? item.liked : typeof item.isLiked === 'boolean' ? item.isLiked : false, likes: item.likes ?? item.likesCount ?? item._count?.likes ?? 0 }));
+      const incoming: Item[] = unwrap(data).map((item): Item => ({ ...item, liked: typeof item.liked === 'boolean' ? item.liked : typeof item.isLiked === 'boolean' ? item.isLiked : false, likes: item.likes ?? item.likesCount ?? item._count?.likes ?? 0 }));
+      const prefs = library(user?.id || '');
+      const eligible = incoming.filter(item => !prefs.hidden.includes(getAuthor(item).id) && !prefs.dismissed.includes(detailPathFor(item)));
+      const next = tab === 'forYou' ? [
+        ...eligible.filter(item => item.type === 'live'),
+        ...rankPage(eligible.filter(item => item.type !== 'live'), prefs, detailPathFor, item => getAuthor(item).id),
+      ] : eligible;
       setItems(previous => {
         if (reset) return next;
         const ids = new Set(previous.map(item => item.id));
@@ -308,7 +323,7 @@ export default function HomePage() {
       setHasMore(Boolean(data?.nextCursor));
     } catch { if (request === feedRequest.current) { if (reset) setError("Couldn't load your feed."); else setLoadMoreError(true); } }
     finally { if (request === feedRequest.current) { feedBusy.current = false; setLoading(false); setLoadingMore(false); } }
-  }, [token, tab, sectionReady]);
+  }, [token, tab, sectionReady, user?.id]);
 
   // Explicit refresh: start a NEW feed session (new seed) so the discovery
   // content reorders, and refresh the story tray too.
@@ -412,6 +427,7 @@ export default function HomePage() {
     try {
       if (mode === 'like') {
         const result = await apiPost<any>(`${base}/${id}/like`, {}, token);
+        signal(user?.id || '', detailPathFor(item), getAuthor(item).id, was ? -1 : 2);
         setItems(previous => previous.map(entry => entry.id === item.id ? { ...entry, liked: typeof result?.liked === 'boolean' ? result.liked : !was, likes: Number.isFinite(Number(result?.likeCount ?? result?.likes)) ? Number(result?.likeCount ?? result?.likes) : Math.max(0, previousLikes + (was ? -1 : 1)) } : entry));
       } else if (isVideoItem(item)) {
         await apiPost(`${base}/${id}/save`, {}, token);
@@ -481,6 +497,7 @@ export default function HomePage() {
       } else {
         return;
       }
+      signal(user?.id || '', detailPathFor(target), getAuthor(target).id, 2);
       // A tracking failure must not undo a local copy or report it as failed.
       if (!isReel) void apiPost(`/api/feed/${id}/share`, { destination }, token).catch(() => {});
     } catch (reason: any) {
@@ -504,6 +521,27 @@ export default function HomePage() {
   const quote = (target: Item) => {
     if (blockSuspendedAction()) return; setRepostFor(undefined); openQuotePost({ kind: isVideoItem(target) ? 'reel' : 'post', id: cleanId(target), url: `${location.origin}${detailPathFor(target)}`, path: detailPathFor(target) }); };
   const visible = useMemo(() => { const base = items.filter(item => item.type !== 'suggested_creator'); if (tab === 'latest') return [...base].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()); return base; }, [items, tab]);
+  useEffect(() => {
+    if (!user?.id || !pageScrollRef.current || tab !== 'forYou') return;
+    const entered = new Map<Element, number>();
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const node = entry.target as HTMLElement;
+        const since = entered.get(node);
+        if (entry.isIntersecting && entry.intersectionRatio >= .35 && !document.hidden) {
+          if (!since) entered.set(node, performance.now());
+        } else if (since !== undefined) {
+          entered.delete(node);
+          const ms = performance.now() - since;
+          if (!document.hidden && ms > 180) signal(user.id, node.dataset.path!, node.dataset.author || '', ms < 750 ? -1 : ms > 6000 ? 1 : 0, ms >= 1200);
+        }
+      }
+    }, { root: pageScrollRef.current, threshold: [0, .35] });
+    const reset = () => entered.clear();
+    document.addEventListener('visibilitychange', reset);
+    pageScrollRef.current.querySelectorAll('[data-vanta-home-feed-card]').forEach(node => observer.observe(node));
+    return () => { observer.disconnect(); document.removeEventListener('visibilitychange', reset); };
+  }, [visible, user?.id, tab]);
   const discovery = sectionReady && tab !== 'following' && user?.status !== 'SUSPENDED';
   const seed = feedSeedRef.current;
   const homes = useFeedHomes(discovery ? user?.id : undefined, token || undefined, seed);
@@ -519,7 +557,7 @@ export default function HomePage() {
     />
   ) : null;
   const feedCards = insertHomeSuggestions(
-    visible.map(item => <div key={item.id} data-vanta-home-feed-card="" className="vanta-content-reveal flow-root"><div data-vanta-home-feed-paint="" className="[content-visibility:auto] [contain-intrinsic-size:auto_400px]"><FeedPostCard item={item} currentUserId={user?.id} onLike={() => optimistic(item, 'like')} onSave={() => optimistic(item, 'save')} onComment={item => { if (isVideoItem(item)) { if (token) setReelCommentsFor(item); else router.push('/login'); } else router.push(`/post/${encodeURIComponent(cleanId(item))}/reply`); }} onShare={target => { if (!blockSuspendedAction()) setRepostFor(target); }} onGift={openGift} onFollow={follow} onMore={target => { shareHandledRef.current = false; setMoreFor(target); }} compactCaption feedCompactMedia hideFollowButton/></div></div>),
+    visible.map(item => <div key={item.id} data-path={detailPathFor(item)} data-author={getAuthor(item).id} data-vanta-home-feed-card="" className="vanta-content-reveal flow-root"><div data-vanta-home-feed-paint="" className="[content-visibility:auto] [contain-intrinsic-size:auto_400px]"><FeedPostCard item={item} currentUserId={user?.id} onLike={() => optimistic(item, 'like')} onSave={() => optimistic(item, 'save')} onComment={item => { if (isVideoItem(item)) { if (token) setReelCommentsFor(item); else router.push('/login'); } else router.push(`/post/${encodeURIComponent(cleanId(item))}/reply`); }} onShare={target => { if (!blockSuspendedAction()) setRepostFor(target); }} onGift={openGift} onFollow={follow} onMore={target => { shareHandledRef.current = false; setMoreFor(target); }} compactCaption feedCompactMedia hideFollowButton/></div></div>),
     suggestions,
     seed,
     hasMore,
@@ -562,7 +600,10 @@ export default function HomePage() {
     </PullToRefresh>
     <HomeChristmasSnow scope={showChristmas && !reducedMotion ? christmasScope : null} />
     {reelCommentsFor && token && typeof document !== 'undefined' && createPortal(<CommentPanel key={cleanId(reelCommentsFor)} kind="reel" postId={cleanId(reelCommentsFor)} postAuthor={getAuthor(reelCommentsFor).id ? { ...getAuthor(reelCommentsFor), id: getAuthor(reelCommentsFor).id, username: getAuthor(reelCommentsFor).username || '' } : undefined} initialCount={Number(reelCommentsFor.comments || 0)} token={token} currentUser={user} onClose={() => setReelCommentsFor(undefined)} onCountChange={count => setItems(previous => previous.map(item => item.id === reelCommentsFor.id ? { ...item, comments: count, commentsCount: count } : item))} />, document.body)}
-    <AnimatePresence>{giftFor && token && <GiftPickerBoundary onClose={() => setGiftFor(undefined)}><GiftPicker gifts={gifts} balance={balance} recipient={getAuthor(giftFor)} token={token} videoId={isVideoItem(giftFor) ? cleanId(giftFor) : undefined} streamId={giftFor.type === 'live' ? cleanId(giftFor) : undefined} loading={giftLoading} loadError={giftError} onRetry={() => void loadGiftData()} onClose={() => setGiftFor(undefined)} onSent={(remaining, _amount, gift, quantity = 1) => { setBalance(remaining); const sentTo = giftFor; setItems(previous => previous.map(entry => entry.id === sentTo.id ? { ...entry, isGifted: true, tips: Number(entry.tips ?? entry.tipCount ?? entry.giftsReceived ?? entry.gifts ?? 0) + quantity, gifts: Number(entry.gifts ?? 0) + quantity } : entry)); toast.success('Gift sent', `You sent ${gift.name} to ${getAuthor(giftFor).fullName || getAuthor(giftFor).username}`); }}/></GiftPickerBoundary>} {repostFor && <FeedPostRepostSheet isReposted={Boolean(repostFor.isReposted)} busy={repostBusy} close={() => { if (!repostBusy) setRepostFor(undefined); }} repost={() => void repost(repostFor)} quote={() => quote(repostFor)}/>} {moreFor && <FeedPostMoreSheet item={moreFor} download={canDownloadPostVideo(moreFor) ? () => void downloadPost(moreFor) : undefined} downloadProgress={downloadingId === moreFor.id ? downloadProgress : null} downloading={Boolean(downloadingId)} share={destination => void share(destination, moreFor)} isOwn={getAuthor(moreFor).id === user?.id} close={() => setMoreFor(undefined)} openProfile={() => { const creator = getAuthor(moreFor); setMoreFor(undefined); router.push(creator.username ? `/profile/${creator.username}` : '/profile'); }} save={() => { void optimistic(moreFor, 'save'); setMoreFor(undefined); }} remove={() => requestDelete(moreFor)} />}{deletePostFor && <DeleteConfirmDialog title={`Delete this ${isVideoItem(deletePostFor) ? 'Reel' : 'Post'}?`} description={`This cannot be undone. The ${isVideoItem(deletePostFor) ? 'Reel' : 'post'} will be removed from VANTA immediately.`} confirmLabel={`Delete ${isVideoItem(deletePostFor) ? 'Reel' : 'post'}`} busy={deletePostSending} onCancel={() => { if (!deletePostSending) setDeletePostFor(undefined); }} onConfirm={() => void confirmDeletePost()} />}</AnimatePresence>
+    <AnimatePresence>{giftFor && token && <GiftPickerBoundary onClose={() => setGiftFor(undefined)}><GiftPicker gifts={gifts} balance={balance} recipient={getAuthor(giftFor)} token={token} videoId={isVideoItem(giftFor) ? cleanId(giftFor) : undefined} streamId={giftFor.type === 'live' ? cleanId(giftFor) : undefined} loading={giftLoading} loadError={giftError} onRetry={() => void loadGiftData()} onClose={() => setGiftFor(undefined)} onSent={(remaining, _amount, gift, quantity = 1) => { setBalance(remaining); const sentTo = giftFor; setItems(previous => previous.map(entry => entry.id === sentTo.id ? { ...entry, isGifted: true, tips: Number(entry.tips ?? entry.tipCount ?? entry.giftsReceived ?? entry.gifts ?? 0) + quantity, gifts: Number(entry.gifts ?? 0) + quantity } : entry)); toast.success('Gift sent', `You sent ${gift.name} to ${getAuthor(giftFor).fullName || getAuthor(giftFor).username}`); }}/></GiftPickerBoundary>} {repostFor && <FeedPostRepostSheet isReposted={Boolean(repostFor.isReposted)} busy={repostBusy} close={() => { if (!repostBusy) setRepostFor(undefined); }} repost={() => void repost(repostFor)} quote={() => quote(repostFor)}/>} {moreFor && <FeedPostMoreSheet mediaTarget={['community','live'].includes(moreFor.type) ? undefined : {
+      path: detailPathFor(moreFor), creator: getAuthor(moreFor).id,
+      dismiss: all => { statusReturn = null; setItems(previous => previous.filter(item => all ? getAuthor(item).id !== getAuthor(moreFor).id : item.id !== moreFor.id)); },
+    }} item={moreFor} download={canDownloadPostVideo(moreFor) ? () => void downloadPost(moreFor) : undefined} downloadProgress={downloadingId === moreFor.id ? downloadProgress : null} downloading={Boolean(downloadingId)} share={destination => void share(destination, moreFor)} isOwn={getAuthor(moreFor).id === user?.id} close={() => setMoreFor(undefined)} openProfile={() => { const creator = getAuthor(moreFor); setMoreFor(undefined); router.push(creator.username ? `/profile/${creator.username}` : '/profile'); }} save={() => { void optimistic(moreFor, 'save'); setMoreFor(undefined); }} remove={() => requestDelete(moreFor)} />}{deletePostFor && <DeleteConfirmDialog title={`Delete this ${isVideoItem(deletePostFor) ? 'Reel' : 'Post'}?`} description={`This cannot be undone. The ${isVideoItem(deletePostFor) ? 'Reel' : 'post'} will be removed from VANTA immediately.`} confirmLabel={`Delete ${isVideoItem(deletePostFor) ? 'Reel' : 'post'}`} busy={deletePostSending} onCancel={() => { if (!deletePostSending) setDeletePostFor(undefined); }} onConfirm={() => void confirmDeletePost()} />}</AnimatePresence>
   </div>;
 }
 
