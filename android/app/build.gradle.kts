@@ -135,8 +135,7 @@ android {
             }
         }
         release {
-            // Production Android uses the working Railway frontend. Debug and QA origins remain unchanged.
-            buildConfigField("String", "VANTA_ORIGIN", "\"https://vanta-frontend-production-26cc360d.up.railway.app\"")
+            // Inherit the Vercel production URL from defaultConfig. Only debug builds override it.
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(
