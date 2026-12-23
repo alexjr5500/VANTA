@@ -92,7 +92,7 @@ export default function PostMedia({
   const conserveFeedData = feedCompact && (constrained || prefs.lowerData);
   const original=resolveMediaUrl(src);
   const video = isVideo ?? (original ? isVideoSource(original) : false);
-  const low=hydrated&&(prefs.lowerData||!networkPolicyAllows(video?prefs.videoPolicy:prefs.imagePolicy,wifi,video?prefs.quality!=='sd':true));
+  const low=hydrated&&(constrained||prefs.lowerData||!networkPolicyAllows(video?prefs.videoPolicy:prefs.imagePolicy,wifi,video?prefs.quality!=='sd':true));
   const variant=low?reducedPublicMedia(original,video?'video':'image'):original;
   const [failedVariant,setFailedVariant]=useState('');
   const resolved=failedVariant===variant?original:variant;
@@ -200,6 +200,10 @@ export default function PostMedia({
 
           onLoadedMetadata={(event) => {
             const element = event.currentTarget;
+            if (element.closest('[data-post-player]')) {
+              const time = Number(new URLSearchParams(location.search).get('t'));
+              if (time > 0 && time < element.duration) { element.currentTime = time; return; }
+            }
             // When older uploads have no generated poster, seek a tiny amount
             // into the clip so WebView/Chromium decodes a visible preview frame
             // without downloading the whole video or autoplaying it.

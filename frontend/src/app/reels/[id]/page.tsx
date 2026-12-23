@@ -30,7 +30,12 @@ import { apiDelete, apiGet, apiPost } from '@/lib/apiClient';
 import { renderTextWithLinks } from '@/lib/linkify';
 import { cn } from '@/lib/utils';
 import { downloadPostVideo } from '@/lib/postVideoDownload';
-import { supportsWatermarkExport } from '@/lib/videoWatermark';
+import { useReelTools } from '@/lib/useReelTools';
+import ReelTimelineControl from '@/components/social/ReelTimelineControl';
+import { library, signal } from '@/lib/mediaLibrary';
+import { useContentPrefs } from '@/lib/useContentPrefs';
+import { useConfirmedWifi, useConstrainedNetwork } from '@/lib/useConstrainedNetwork';
+import { mediaAutoplay, networkPolicyAllows, reducedPublicMedia } from '@/lib/mediaNetworkPolicy';
 
 type Creator = {
   id: string;
@@ -90,39 +95,68 @@ export default function ReelDetailPage({ params }: { params: Promise<{ id: strin
 }
 
 function ReelSequence({ first }: { first: string }) {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const [ids, setIds] = useState([first]);
   const [active, setActive] = useState(0);
   const [start, setStart] = useState<number | null>(0);
   const [failed, setFailed] = useState(false);
   const seed = useRef(`sess-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const wifi = useConfirmedWifi();
+  const constrained = useConstrainedNetwork();
+  const { prefs, hydrated } = useContentPrefs();
+  const warm = hydrated && wifi && !constrained && !prefs.lowerData && networkPolicyAllows(prefs.videoPolicy, wifi, true);
+  useEffect(() => {
+    if (!warm) return;
+    let live = true;
+    for (const id of ids.slice(active+1, active+3)) {
+      void apiGet<Reel>('/api/reels/' + encodeURIComponent(id), token || undefined, { cacheTTL: 30000 })
+        .then(reel => {
+          if (!live) return;
+          const poster = videoPosterCandidates(resolveMediaUrl(reel.videoUrl), resolveMediaUrl(reel.thumbnailUrl))[0];
+          if (poster) { const preview = new Image(); preview.src = poster; }
+        }).catch(() => {});
+    }
+    return () => { live = false; };
+  }, [ids, active, warm, token]);
+  const creators = useRef(new Map<string,string>());
   const nearEnd = active >= ids.length - 3;
   useEffect(() => {
     if (!nearEnd || start === null || failed) return;
     let current = true;
-    void apiGet<{ items: { id: string }[]; nextStart?: number | null }>(
+    void apiGet<{ items: { id: string; author?: { id: string } }[]; nextStart?: number | null }>(
       `/api/reels?feed=for-you&limit=20&page=${Math.floor(start / 20)}&seed=${seed.current}`,
       token || undefined, { skipCache: true }
     ).then(page => {
       if (!current) return;
-      setIds(previous => Array.from(new Set([...previous, ...page.items.map(item => item.id)])));
+      const prefs = library(user?.id || '');
+      const allowed = page.items.filter(item => {
+        const creator = item.author?.id || '';
+        creators.current.set(item.id, creator);
+        return !prefs.hidden.includes(creator) && !prefs.dismissed.includes('/reels/' + item.id);
+      });
+      setIds(previous => Array.from(new Set([...previous, ...allowed.map(item => item.id)])));
       setStart(page.nextStart != null && page.nextStart > start ? page.nextStart : null);
     }).catch(() => { if (current) setFailed(true); });
     return () => { current = false; };
-  }, [nearEnd, start, token, failed]);
+  }, [nearEnd, start, token, failed, user?.id]);
 
   return <div className="h-[var(--vanta-vh,100dvh)] snap-y snap-mandatory overflow-y-auto overscroll-contain bg-black"
     onScroll={({ currentTarget }) => {
       setActive(reelIndexAtScroll(currentTarget.scrollTop, currentTarget.clientHeight, ids.length));
     }}>
     {ids.map((routeId, index) => <section key={routeId} className="h-full snap-start snap-always">
-      {active === index && <ReelPlayer routeId={routeId} />}
+      {active === index && <ReelPlayer routeId={routeId} dismiss={creator => {
+        const next = ids.filter(key => key !== routeId && (!creator || creators.current.get(key) !== creator));
+        setIds(next);
+        setActive(Math.max(0, Math.min(active, next.length-1)));
+      }} />}
     </section>)}
+    {!ids.length && !failed && start === null && <a href="/reels" className="block p-12 text-white">Explore more reels</a>}
     {failed && nearEnd && <button className="fixed bottom-28 left-4 z-30 rounded-full bg-black p-3 text-white" onClick={() => setFailed(false)}>Retry loading more reels</button>}
   </div>;
 }
 
-function ReelPlayer({ routeId }: { routeId: string }) {
+function ReelPlayer({ routeId, dismiss }: { routeId: string; dismiss: (creator?: string) => void }) {
   const { token, user } = useAuth();
   const router = useRouter();
   const toast = useToast();
@@ -137,8 +171,12 @@ function ReelPlayer({ routeId }: { routeId: string }) {
   });
   const [shareOpen, setShareOpen] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
-  const [canExport, setCanExport] = useState(false);
-  useEffect(() => { setCanExport(supportsWatermarkExport()); }, []);
+  const [clearScreen, setClearScreen] = useState(false);
+  const { prefs, hydrated } = useContentPrefs();
+  const wifi = useConfirmedWifi();
+  const constrained = useConstrainedNetwork();
+  const autoplay = hydrated && mediaAutoplay(prefs.autoplayPolicy, wifi, prefs.autoplay, prefs.lowerData || constrained);
+  const [reducedFailed, setReducedFailed] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportPending, setReportPending] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
@@ -147,7 +185,7 @@ function ReelPlayer({ routeId }: { routeId: string }) {
   // Immersive player state — play/pause, mute, buffering, progress, caption
   // expansion, double-tap-like pulse and the comments bottom sheet.
   const [muted, setMuted] = useState(true);
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(true);
   const [videoLoading, setVideoLoading] = useState(true);
   const [videoFailed, setVideoFailed] = useState(false);
   const [nativeHlsSupported, setNativeHlsSupported] = useState(false);
@@ -199,12 +237,13 @@ function ReelPlayer({ routeId }: { routeId: string }) {
   // (matching the GET /api/reels/:id payload); the feed uses `author`, so accept
   // either so the page behaves identically from both entry points.
   const creator = reel?.creator ?? reel?.author;
+  const tools = useReelTools(id, creator?.id || '', !!reel, () => videoRef.current);
   const isOwn = Boolean(creator && creator.id === user?.id);
 
   useEffect(() => {
     let active = true;
     setLoading(true); setUnavailable(false);
-    void apiGet<Reel>(`/api/reels/${encodeURIComponent(id)}`, token || undefined, { skipCache: true })
+    void apiGet<Reel>(`/api/reels/${encodeURIComponent(id)}`, token || undefined, retryKey ? { skipCache: true } : { cacheTTL: 30000 })
       .then(data => { if (active && data?.id) setReel(data); else if (active) setUnavailable(true); })
       .catch(error => { if (active && error?.statusCode !== 499) setUnavailable(true); })
       .finally(() => { if (active) setLoading(false); });
@@ -214,15 +253,16 @@ function ReelPlayer({ routeId }: { routeId: string }) {
   // Count the view once, after 2s of watch (the backend only credits views with
   // watchTime >= 2s), exactly like the Reels feed does.
   useEffect(() => {
-    if (user?.status === 'SUSPENDED' || !token || !reel?.id) return;
+    if (user?.status === 'SUSPENDED' || !token || !reel?.id || paused || videoLoading) return;
 
     const timer = window.setTimeout(() => {
+      if (document.hidden || videoRef.current?.paused) return;
       void apiPost<{ counted: boolean; views: number }>(`/api/reels/${encodeURIComponent(reel.id)}/views`, { watchTime: 2 }, token)
         .then(result => setReel(current => current?.id === reel.id ? { ...current, views: result.views } : current))
         .catch(() => undefined);
     }, 2000);
     return () => window.clearTimeout(timer);
-  }, [reel?.id, token, user?.status]);
+  }, [reel?.id, token, user?.status, paused, videoLoading]);
 
   const loadReel = () => setRetryKey(key => key + 1);
 
@@ -234,7 +274,10 @@ function ReelPlayer({ routeId }: { routeId: string }) {
     const before = reel;
     const nowLiked = Boolean(reel.isLiked);
     setReel({ ...reel, isLiked: !nowLiked, likesCount: Math.max(0, likeCount + (nowLiked ? -1 : 1)), likes: likeCount + (nowLiked ? -1 : 1) });
-    try { await apiPost(`/api/reels/${reel.id}/like`, {}, token); }
+    try {
+      await apiPost(`/api/reels/${reel.id}/like`, {}, token);
+      signal(user?.id || '', '/reels/' + reel.id, creator?.id || '', nowLiked ? -1 : 2);
+    }
     catch { setReel(before); }
   };
 
@@ -262,6 +305,7 @@ function ReelPlayer({ routeId }: { routeId: string }) {
     try {
       if (navigator.share) await navigator.share({ title: reel.title || 'VANTA Reel', url });
       else { await navigator.clipboard.writeText(url); toast.success('Link copied'); }
+      signal(user?.id || '', '/reels/' + reel.id, creator?.id || '', 2);
       setShareOpen(false);
     } catch (reason: any) {
       if (reason?.name !== 'AbortError') toast.error('Share failed', reason?.message);
@@ -321,6 +365,7 @@ function ReelPlayer({ routeId }: { routeId: string }) {
   const likeWithFeedback = () => {
     if (blockSuspendedAction()) return;
     if (!liked) void toggleLike();
+    navigator.vibrate?.(8);
     setLikedPulse(true);
     window.setTimeout(() => setLikedPulse(false), 520);
   };
@@ -380,13 +425,15 @@ function ReelPlayer({ routeId }: { routeId: string }) {
       <ReelErrorState onRetry={loadReel} />
     </main>;
   }
-  const videoSrc = resolveMediaUrl(chooseReelPlaybackSource(
+  const original = resolveMediaUrl(chooseReelPlaybackSource(
     reel.videoUrl, reel.hlsUrl, nativeHlsSupported, hlsFailed,
   ));
+  const videoSrc = !reducedFailed && (prefs.lowerData || constrained || prefs.quality === 'sd') ? reducedPublicMedia(resolveMediaUrl(reel.videoUrl),'video') : original;
   const posterSrc = videoPosterCandidates(resolveMediaUrl(reel.videoUrl), resolveMediaUrl(reel.thumbnailUrl))[0];
   const captionText = reel.description || reel.title || '';
 
-  return <main className="relative h-full w-full overflow-hidden bg-[var(--background)] text-white">
+  return <main data-clear={clearScreen} className="relative h-full w-full overflow-hidden bg-[var(--background)] text-white">
+    {clearScreen && <button className="absolute right-4 top-16 z-40 rounded-full bg-black/60 px-4 py-3 text-sm" onClick={() => setClearScreen(false)}>Show controls</button>}
     {/* Immersive stage — edge-to-edge on mobile, centred on desktop. The video
         keeps its intrinsic aspect ratio (object-contain, never stretched). */}
     <div className="relative mx-auto h-full w-full max-w-[520px] overflow-hidden bg-[var(--background)]">
@@ -416,24 +463,27 @@ function ReelPlayer({ routeId }: { routeId: string }) {
         src={videoSrc}
         poster={posterSrc || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%221%22 height=%221%22/%3E'}
         {...hold}
-        autoPlay
+        autoPlay={autoplay}
         loop
         playsInline
         muted={muted}
-        preload="auto"
+        preload={autoplay ? "auto" : "metadata"}
         onClick={handleVideoTap}
-        onDoubleClick={likeWithFeedback}
+        {...tools.pinch}
+        style={{ transform: `scale(${tools.zoom})` }}
+        onLoadedMetadata={event => tools.restore(event.currentTarget)}
         onPlay={event => {
           if (document.visibilityState === 'hidden') { event.currentTarget.pause(); return; }
           setPaused(false);
         }}
         onPause={() => setPaused(true)}
-        onLoadStart={() => { setVideoLoading(true); setVideoFailed(false); }}
+        onLoadStart={() => { setVideoLoading(autoplay); setVideoFailed(false); }}
         onWaiting={() => setVideoLoading(true)}
         onPlaying={() => { setVideoLoading(false); setVideoFailed(false); }}
         onCanPlay={() => setVideoLoading(false)}
-        onTimeUpdate={event => { const element = event.currentTarget; setProgress(element.duration ? (element.currentTime / element.duration) * 100 : 0); }}
+        onTimeUpdate={event => { const element = event.currentTarget; tools.tick(element); setProgress(element.duration ? (element.currentTime / element.duration) * 100 : 0); }}
         onError={() => {
+          if (videoSrc !== original) { setReducedFailed(true); return; }
           if (nativeHlsSupported && reel.hlsUrl && !hlsFailed) {
             setHlsFailed(true);
             setVideoLoading(true);
@@ -450,7 +500,7 @@ function ReelPlayer({ routeId }: { routeId: string }) {
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/70" />
 
       {/* Top overlay — back, mute, more. */}
-      <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 px-3 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+8px)]">
+      <div data-reel-controls="" className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 px-3 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+8px)]">
         <button type="button" onClick={back} aria-label="Go back" className="grid h-10 w-10 place-items-center rounded-full text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"><ArrowLeft size={21} /></button>
         <div className="flex items-center gap-1">
           <button type="button" onClick={() => setMuted(value => !value)} aria-label={muted ? 'Unmute reel' : 'Mute reel'} className="grid h-10 w-10 place-items-center rounded-full text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">{muted ? <VolumeX size={19} /> : <Volume2 size={19} />}</button>
@@ -466,7 +516,7 @@ function ReelPlayer({ routeId }: { routeId: string }) {
       )}
 
       {/* Paused affordance. */}
-      {paused && !videoFailed && !videoLoading && (
+      {paused && !videoFailed && (!videoLoading || !autoplay) && (
         <button type="button" onClick={togglePlay} aria-label="Play reel" className="absolute inset-0 z-10 m-auto grid h-14 w-14 place-items-center rounded-full bg-black/45 text-white backdrop-blur focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
           <Play size={23} fill="white" />
         </button>
@@ -493,7 +543,7 @@ function ReelPlayer({ routeId }: { routeId: string }) {
       )}
 
       {/* Bottom-left overlay — creator, caption, compact metadata. */}
-      <div className="absolute inset-x-0 bottom-0 z-20 px-4 pb-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+16px)] pr-20">
+      <div data-reel-controls="" className="absolute inset-x-0 bottom-0 z-20 px-4 pb-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+16px)] pr-20">
         <Link href={`/profile/${creator.username}`} className="flex min-w-0 items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
           <Avatar userId={creator.id} src={creator.avatar} alt={creator.username} size="sm" />
           <span className="min-w-0">
@@ -516,7 +566,7 @@ function ReelPlayer({ routeId }: { routeId: string }) {
         </div>
       </div>
       {/* Right action rail — lightweight icon actions, gold active states. */}
-      <div className="absolute bottom-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+20px)] right-2 z-20 flex flex-col items-center gap-3">
+      <div data-reel-controls="" className="absolute bottom-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+20px)] right-2 z-20 flex flex-col items-center gap-3">
         <ReelRailAction icon={<Heart className={liked ? 'fill-current' : ''} />} label={formatCount(likeCount)} ariaLabel={liked ? 'Unlike reel' : 'Like reel'} onClick={() => void toggleLike()} active={liked} />
         <ReelRailAction icon={<MessageCircle />} label={formatCount(commentCount)} ariaLabel="Open comments" onClick={openComments} />
         <ReelRailAction icon={<RefreshCw />} label={formatCount(reel.reposts || 0)} ariaLabel={reel.isReposted ? 'Remove repost' : 'Repost reel'} onClick={() => void repost()} active={Boolean(reel.isReposted)} />
@@ -525,10 +575,7 @@ function ReelPlayer({ routeId }: { routeId: string }) {
         <ReelRailAction icon={<MoreHorizontal />} label="More" ariaLabel="More reel actions" onClick={() => setMoreOpen(true)} />
       </div>
 
-      {/* Playback progress. */}
-      <div className="absolute inset-x-0 bottom-[var(--vanta-edge-safe-bottom,0px)] z-30 h-0.5 bg-white/15">
-        <span className="block h-full bg-white transition-[width] duration-100" style={{ width: `${progress}%` }} />
-      </div>
+      <ReelTimelineControl detail progress={progress} video={() => videoRef.current} />
     </div>
 
     {/* Comments — dedicated bottom sheet, opened on demand (the video is never
@@ -552,6 +599,8 @@ function ReelPlayer({ routeId }: { routeId: string }) {
     <AnimatePresence>
       {moreOpen && (
         <FeedPostMoreSheet
+          mediaTarget={{ path: '/reels/' + reel.id, creator: creator.id, video: videoRef.current,
+            clear: () => setClearScreen(true), dismiss: all => dismiss(all ? creator.id : undefined) }}
           item={{ saved: savedState }}
           share={destination => {
             setMoreOpen(false);
@@ -559,7 +608,7 @@ function ReelPlayer({ routeId }: { routeId: string }) {
             else if (destination === 'NATIVE') void shareNative();
             else setShareOpen(true);
           }}
-          download={canExport ? () => void downloadBranded() : undefined}
+          download={() => void downloadBranded()}
           downloadProgress={downloadProgress}
           isOwn={isOwn}
           reel
@@ -582,7 +631,7 @@ function ReelPlayer({ routeId }: { routeId: string }) {
           onCopy={() => void copyLink()}
           onNative={() => void shareNative()}
           onSave={() => { void toggleSave(); setShareOpen(false); }}
-          onDownload={canExport ? () => void downloadBranded() : undefined}
+          onDownload={() => void downloadBranded()}
           downloadProgress={downloadProgress}
           onReport={() => { setShareOpen(false); setReportOpen(true); }}
           onSend={sendToChat}
@@ -640,7 +689,7 @@ function ReelErrorState({ onRetry }: { onRetry: () => void }) {
 /** Floating back affordance used by the immersive loading / error states. */
 function ReelOverlayBack({ back }: { back: () => void }) {
   return (
-    <div className="absolute inset-x-0 top-0 z-20 flex items-center px-3 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+8px)]">
+    <div data-reel-controls="" className="absolute inset-x-0 top-0 z-20 flex items-center px-3 pt-[calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+8px)]">
       <button type="button" onClick={back} aria-label="Go back" className="grid h-10 w-10 place-items-center rounded-full text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"><ArrowLeft size={21} /></button>
     </div>
   );

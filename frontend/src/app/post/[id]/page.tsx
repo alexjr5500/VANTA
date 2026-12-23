@@ -335,7 +335,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
             {post.location && <p className="px-4 text-xs text-[var(--text-muted)]">{post.location}</p>}
             {!!post.taggedPeople?.length && <p className="px-4 text-xs text-[var(--text-muted)]">With {post.taggedPeople.map(person => '@' + person.username).join(', ')}</p>}
             {media && (
-              <div className="relative mx-3 min-w-0 overflow-hidden rounded-2xl bg-[var(--surface)]">
+              <div data-post-player="" className="relative mx-3 min-w-0 overflow-hidden rounded-2xl bg-[var(--surface)]">
                 {attachments.length > 1 ? (
                   <PostMediaCarousel
                     attachments={attachments}
@@ -449,6 +449,8 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
       <AnimatePresence>
         {moreOpen && post && (
           <FeedPostMoreSheet
+            mediaTarget={{ path: '/post/' + post.id, creator: post.author.id,
+              video: document.querySelector<HTMLVideoElement>('[data-post-player] video') }}
             item={{ ...post, saved: savedState }}
             share={destination => { setMoreOpen(false); void share(destination); }}
             download={canDownloadPostVideo(post) ? () => void downloadPostVideo(post, toast, setDownloadProgress) : undefined}

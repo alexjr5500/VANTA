@@ -1,4 +1,5 @@
 'use client';
+import MediaActions, { type MediaTarget } from './MediaActions';
 import ActionLinks from '@/components/social/ActionLinks';
 
 import { isVideoItem } from '@/lib/feedIdentity';
@@ -12,6 +13,7 @@ type Item = Record<string, any>;
 type Props = {
   item: Item;
   dropdown?: boolean;
+  mediaTarget?: MediaTarget;
   isOwn: boolean;
   close: () => void;
   openProfile: () => void;
@@ -38,7 +40,7 @@ type Props = {
  * actions are supplied by the caller and operate against the real backend
  * (save/bookmark, open profile, report, delete).
  */
-export default function FeedPostMoreSheet({ item, isOwn, close, openProfile, save, remove, share, download, downloadProgress = null, downloading = downloadProgress !== null, follow, followLabel, reel = false, report, dropdown = false }: Props) {
+export default function FeedPostMoreSheet({ item, mediaTarget, isOwn, close, openProfile, save, remove, share, download, downloadProgress = null, downloading = downloadProgress !== null, follow, followLabel, reel = false, report, dropdown = false }: Props) {
   const links = !reel && !isVideoItem(item) && item.repostKind !== 'reel' && item.type !== 'live' && item.type !== 'community' && item.id
     ? <ActionLinks kind="post" target={String(item.id)}/> : null;
   const saveLabel = item.saved ? 'Remove from saved' : reel ? 'Save reel' : 'Save post';
@@ -68,6 +70,7 @@ export default function FeedPostMoreSheet({ item, isOwn, close, openProfile, sav
         {links}
       </>}
       {download && <button type="button" role={role} className={button} disabled={downloading} onClick={download}><Download size={18}/><span role="status">{label}</span></button>}
+      {mediaTarget && <MediaActions target={mediaTarget} close={close} button={button}/>}
       {follow && !isOwn && <button type="button" role={role} className={button} onClick={follow}><Users size={18}/>{followLabel}</button>}
       {reel && report && <button type="button" role={role} className={button + ' text-amber-200/90'} onClick={report}><Flag size={18}/>Report reel</button>}
       {isOwn && <button type="button" role={role} className={button + ' text-rose-300'} onClick={remove}><Trash2 size={18}/>Delete</button>}

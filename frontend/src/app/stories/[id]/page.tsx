@@ -677,10 +677,13 @@ const creator = current.group.user || {};
 
   return (
     <main data-dark-surface className="relative h-[100dvh] overflow-hidden bg-[#050505] text-white">
+      {isText && /^VANTA \/(?:reels|post)\/[a-zA-Z0-9_-]+$/.test(current.story.caption || '') &&
+        <button className="absolute bottom-32 left-1/2 z-30 -translate-x-1/2 rounded-full bg-white px-5 py-3 text-sm font-semibold text-black"
+          onClick={() => router.push(String(current.story.caption).slice(6))}>Open {current.story.caption?.startsWith('VANTA /reels/') ? 'reel' : 'post'}</button>}
       {/* Media */}
       <div className="absolute inset-0 grid touch-none place-items-center bg-black" onClick={handleMediaTap} onPointerDown={handleMediaPointerDown} onPointerMove={handleMediaPointerMove} onPointerUp={handleMediaPointerUp} onPointerCancel={() => { pointerStart.current = null; releaseLongPress(); }} onPointerLeave={() => { pointerStart.current = null; releaseLongPress(); }} onContextMenu={event => { if (event.button === 2 && !isOwner) event.preventDefault(); }} role="presentation">
         {isText ? (
-          <StoryTextCanvas caption={current.story.caption} styleJson={current.story.textStyle} className="h-full w-full" />
+          <StoryTextCanvas caption={/^VANTA \/(?:reels|post)\/[a-zA-Z0-9_-]+$/.test(current.story.caption || '') ? (current.story.caption?.startsWith('VANTA /reels/') ? 'Watch this reel' : 'Read this post') : current.story.caption} styleJson={current.story.textStyle} className="h-full w-full" />
         ) : isVideo ? (
           // eslint-disable-next-line jsx-a11y/media-has-caption
           <video

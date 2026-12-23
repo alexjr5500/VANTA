@@ -18,6 +18,7 @@ export function useReelHold(active: boolean, open: () => void) {
       timer.current = window.setTimeout(() => {
         cancel();
         consumed.current = true;
+        navigator.vibrate?.(8);
         open();
       }, 500);
     },
