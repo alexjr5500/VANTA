@@ -7,6 +7,9 @@ version="${1:?Expected release versionCode required}"
 [[ "$version" =~ ^[1-9][0-9]*$ ]]
 : "${ANDROID_KEYSTORE_PATH:?}" "${ANDROID_KEYSTORE_PASSWORD:?}" "${ANDROID_KEY_ALIAS:?}"
 : "${ANDROID_HOME:?}" "${GITHUB_SHA:?}" "${GITHUB_RUN_ID:?}"
+# Verify the generated release variant before accepting a signed build.
+config=android/app/build/generated/source/buildConfig/release/com/vanta/app/BuildConfig.java
+grep -Fq 'VANTA_ORIGIN = "https://vanta-nu.vercel.app";' "$config"
 shopt -s nullglob
 apks=(android/app/build/outputs/apk/release/*.apk)
 bundles=(android/app/build/outputs/bundle/release/*.aab)

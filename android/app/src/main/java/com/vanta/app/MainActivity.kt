@@ -100,15 +100,12 @@ class MainActivity : Activity() {
     private var webPermissionsAsked: Set<String> = emptySet()
 
     companion object {
-        // Both APK variants use the same production origin from defaultConfig.
+        // Only the configured frontend gets native bridge access.
         private val VANTA_ORIGIN: String
             get() = BuildConfig.VANTA_ORIGIN
         private val VANTA_HOSTS = setOfNotNull(Uri.parse(BuildConfig.VANTA_ORIGIN).host)
-        // Marker used only by the first-party Status media input to open the secure gallery.
         private const val RAILWAY_ORIGIN = "https://vanta-frontend-production-26cc360d.up.railway.app"
-        private const val LEGACY_VERCEL_ORIGIN = "https://vanta-nu.vercel.app"
-        private val FALLBACK_ORIGIN: String
-            get() = if (VANTA_ORIGIN == RAILWAY_ORIGIN) LEGACY_VERCEL_ORIGIN else RAILWAY_ORIGIN
+        private const val WEBVIEW_ORIGIN_STATE = "vanta.webview.origin"
         private const val CONNECTION_TIMEOUT_MS = 25_000L
         private const val STATUS_MEDIA_PICKER = "application/x-vanta-status-picker"
         private const val REEL_VIDEO_PICKER = "video/x-vanta-reel-picker"
@@ -213,7 +210,7 @@ class MainActivity : Activity() {
         root.requestApplyInsets()
 
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
-        if (savedInstanceState == null) {
+        if (savedInstanceState == null || savedInstanceState.getString(WEBVIEW_ORIGIN_STATE) != VANTA_ORIGIN) {
             // A notification may cold-start the activity. Honor its validated
             // internal route instead of always opening the homepage.
             val initialNotificationRoute = notificationRoute(intent)
@@ -313,10 +310,10 @@ class MainActivity : Activity() {
     private fun publicLinkRoute(intent: Intent?): String? {
         if (intent?.action != Intent.ACTION_VIEW) return null
         val uri = intent.data ?: return null
-        // Legacy public community links may contribute only an allow-listed path.
+        // Legacy Railway community and action links may contribute only an allow-listed path.
         // The old origin must never gain access to native bridges or session data.
         val legacyInvite = !BuildConfig.DEBUG && uri.scheme == "https" &&
-            uri.host == Uri.parse(LEGACY_VERCEL_ORIGIN).host && uri.userInfo == null &&
+            uri.host == Uri.parse(RAILWAY_ORIGIN).host && uri.userInfo == null &&
             (uri.port == -1 || uri.port == 443)
         if (!isTrustedPage(uri.toString()) && !legacyInvite) return null
         val path = uri.encodedPath ?: return null
@@ -407,7 +404,7 @@ class MainActivity : Activity() {
                     setOnClickListener {
                         // Separate browser origin and login. Never add this
                         // origin to the native JS bridge allow list or pass tokens.
-                        openExternalWebsite(Uri.parse(FALLBACK_ORIGIN))
+                        openExternalWebsite(Uri.parse(RAILWAY_ORIGIN))
                     }
                 })
             }
@@ -1950,7 +1947,10 @@ class MainActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         pendingCameraUri?.let { outState.putString(CAMERA_URI_STATE, it.toString()) }
-        if (!destroying && recoveryPanel == null && ::webView.isInitialized) webView.saveState(outState)
+        if (!destroying && recoveryPanel == null && ::webView.isInitialized) {
+            outState.putString(WEBVIEW_ORIGIN_STATE, VANTA_ORIGIN)
+            webView.saveState(outState)
+        }
         super.onSaveInstanceState(outState)
     }
 
