@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { offlineScope, matchesOfflineScope, saveOfflinePreview, readOfflinePreview, queueOfflineIntent, pendingOfflineIntents, acknowledgeOfflineIntent, offlineIntentPath, clearOfflineHome, type OfflineRow } from './offlineHome';
+import { offlineScope, matchesOfflineScope, decodeOfflinePreview, saveOfflinePreview, readOfflinePreview, queueOfflineIntent, pendingOfflineIntents, acknowledgeOfflineIntent, offlineIntentPath, clearOfflineHome, type OfflineRow } from './offlineHome';
 
 const jwt = (userId: string, sessionId: string) => 'x.' + btoa(JSON.stringify({ userId, sessionId, type: 'access' })).replace(/=/g, '') + '.x';
 const adult = { id: 'a', status: 'ACTIVE', ageEligibility: 'adult' };
@@ -46,5 +46,15 @@ describe('offline home', () => {
     expect(pendingOfflineIntents(scope, now + 1)).toEqual([]);
     queueOfflineIntent(scope, row, 'repost', true, now + 2);
     expect(pendingOfflineIntents(scope, now + 86400003)).toEqual([]);
+  });
+  it('decodes only server-approved feed positions and uses fresh action bits', () => {
+    const post = { id:'post1', type:'post', author:{id:'creator',username:'creator',email:'secret'}, content:'Public text', liked:false, saved:false, mediaUrl:'private' };
+    const reel = {...post,id:'video-reel1',type:'reel'};
+    const data = {items:[post,{...post,id:'unauthorized'},reel,{...post,id:'live',type:'live'}],offlinePreviewRefs:[[0,5],[2,2],[3,0],[0,0],[99,0],[1,8],[-1,0],[1,1.5],['1',0]]};
+    expect(decodeOfflinePreview(data)).toEqual([{...row,liked:true,reposted:true},{...row,id:'reel1',kind:'reel',saved:true}]);
+    expect(decodeOfflinePreview({items:data.items})).toEqual([]);
+    expect(decodeOfflinePreview({items:data.items,offlinePreviewRefs:[],offlinePreview:[row]})).toEqual([]);
+    expect(decodeOfflinePreview({items:data.items,offlinePreviewRefs:null,offlinePreview:[row]})).toEqual([]);
+    expect(decodeOfflinePreview({offlinePreview:[{...row,mediaUrl:'secret'}]})).toEqual([row]);
   });
 });

@@ -14,7 +14,7 @@ import { prisma } from '../prisma';
 import { feedService } from '../services/feed.service';
 import { postService } from '../services/post.service';
 import { offlinePostAction, offlineReelAction } from '../controllers/offline-action.controller';
-import { buildOfflineFeedPreview } from '../services/offline-feed-preview';
+import { buildOfflineFeedPreview, buildOfflineFeedPreviewRefs } from '../services/offline-feed-preview';
 
 const req = (action: string, active: unknown) => ({ user: { userId: 'viewer' }, params: { id: 'target', action }, body: { active } }) as any;
 const response = () => { const res: any = { status: jest.fn(), json: jest.fn() }; res.status.mockReturnValue(res); return res; };
@@ -63,5 +63,29 @@ describe('offline actions', () => {
     (prisma.post.findMany as jest.Mock).mockResolvedValue([{id:'target',content:'public',author:{id:'creator',username:'name',email:'secret'},likes:[],saves:[{id:'s'}],reposts:[],attachment:'secret'}]);
     const preview = await buildOfflineFeedPreview('viewer',[{id:'target',type:'post'},{id:'private',type:'post'},{id:'room',type:'live'}]);
     expect(preview).toEqual([{id:'target',kind:'post',authorId:'creator',username:'name',text:'public',liked:false,saved:true,reposted:false}]);
+  });
+  it('only references freshly authorized matching text and authors; flags come from the DB', async () => {
+    (prisma.post.findMany as jest.Mock).mockResolvedValue([
+      {id:'target',content:'public',author:{id:'creator',username:'name'},likes:[{id:'l'}],saves:[],reposts:[{id:'r'}]},
+      {id:'edited',content:'new public text',author:{id:'creator',username:'name'},likes:[],saves:[],reposts:[]},
+      {id:'renamed',content:'public',author:{id:'creator',username:'new-name'},likes:[],saves:[],reposts:[]},
+    ]);
+    (prisma.video.findMany as jest.Mock).mockResolvedValue([{id:'reel1',description:'caption',title:'title',creator:{id:'creator',username:'name'},likes:[],saves:[{id:'s'}],reposts:[]}]);
+    const author = { id:'creator', username:'name' };
+    const refs = await buildOfflineFeedPreviewRefs('viewer', [
+      {id:'target',type:'post',content:'public',author},
+      {id:'private',type:'post',content:'private',author},
+      {id:'edited',type:'post',content:'stale text',author},
+      {id:'renamed',content:'public',author},
+      {id:'video-reel1',type:'reel',content:'caption',author},
+      {id:'live',type:'live',content:'public',author},
+    ]);
+    expect(refs).toEqual([[0,5],[4,2]]);
+    expect(prisma.post.findMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({moderationRemovedAt:null,sensitiveContent:false,author:expect.objectContaining({blockedUsers:{none:{targetId:'viewer'}},blockedBy:{none:{userId:'viewer'}},userSettings:{is:expect.objectContaining({accountType:'PUBLIC',privacyProfile:'public'})}})})}));
+    expect(prisma.video.findMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({publishStatus:'PUBLISHED',sensitiveContent:false})}));
+  });
+  it('fails closed if offline eligibility queries are unavailable', async () => {
+    (prisma.post.findMany as jest.Mock).mockRejectedValueOnce(new Error('unavailable'));
+    expect(await buildOfflineFeedPreviewRefs('viewer',[{id:'target',content:'public',author:{id:'creator',username:'name'}}])).toEqual([]);
   });
 });

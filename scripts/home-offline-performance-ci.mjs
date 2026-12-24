@@ -11,7 +11,11 @@ const user = { id:'offline-qa', username:'offline_qa', email:'offline@example.in
 const token = 'x.' + Buffer.from(JSON.stringify({userId:user.id, sessionId:'synthetic-session',type:'access',exp:Math.floor(Date.now()/1000)+3600})).toString('base64url') + '.x';
 const author={id:'fixture-author',username:'offline_author',fullName:'Fixture Author'};
 const items=Array.from({length:12},(_,i)=>({id:'fixture-post-'+i,type:'post',content:'Benchmark fixture '+i+' — '.concat('Synthetic text. '.repeat(12)),createdAt:new Date().toISOString(),author,liked:false,saved:false,isReposted:false,likes:0}));
-let liked=false, writes=0, attempts=0, bytes=0;
+let liked=false, writes=0, attempts=0, bytes=0, compactRequests=0;
+const legacyPreviewBytes=Buffer.byteLength(JSON.stringify({offlinePreview:items.map(p=>({id:p.id,kind:'post',authorId:author.id,username:author.username,text:p.content,liked:false,saved:false,reposted:false}))}));
+const compactPreviewBytes=Buffer.byteLength(JSON.stringify({offlinePreviewRefs:items.map((_,i)=>[i,0])}));
+assert.ok(compactPreviewBytes < legacyPreviewBytes / 10,'offline preview metadata must use less than 10% of legacy fixture payload');
+console.log('OFFLINE_PREVIEW_WIRE_BYTES '+JSON.stringify({legacyPreviewBytes,compactPreviewBytes}));
 const compareOnly=process.env.VANTA_HOME_COMPARE_ONLY==='true';
 const stageBrowser=process.env.VANTA_HOME_STAGE_BROWSER==='true';
 const staged=new Map();
@@ -30,7 +34,8 @@ const api = createServer(async (req,res) => {
   const url = new URL(req.url,'http://127.0.0.1:5000');
   const send=(status,value)=>{const body=JSON.stringify(value);bytes+=Buffer.byteLength(body);res.writeHead(status);res.end(body);};
   if(url.pathname==='/api/auth/me')return send(200,{user});
-  if(url.pathname==='/api/feed/home')return send(200,{items:items.map((p,i)=>({...p,liked:i===0&&liked})),...(url.searchParams.get('offlinePreview')==='1'?{offlinePreview:items.map((p,i)=>({id:p.id,kind:'post',authorId:author.id,username:author.username,text:p.content,liked:i===0&&liked,saved:false,reposted:false}))}:{})});
+  if(url.pathname==='/api/feed/home' && url.searchParams.get('offlinePreviewFormat')==='refs-v1')compactRequests++;
+  if(url.pathname==='/api/feed/home')return send(200,{items:items.map((p,i)=>({...p,liked:i===0&&liked})),...(url.searchParams.get('offlinePreview')==='1' ? url.searchParams.get('offlinePreviewFormat')==='refs-v1' ? {offlinePreviewRefs:items.map((_,i)=>[i,Number(i===0&&liked)])} : {offlinePreview:items.map((p,i)=>({id:p.id,kind:'post',authorId:author.id,username:author.username,text:p.content,liked:i===0&&liked,saved:false,reposted:false}))} : {})});
   if(req.method==='PUT'&&url.pathname==='/api/feed/fixture-post-0/offline-actions/like'){
     let raw='';for await(const chunk of req)raw+=chunk;
     const body=JSON.parse(raw); attempts++;
@@ -163,6 +168,7 @@ try {
     await cdp('Network.emulateNetworkConditions',online);
     let composer=null;
     if(stageBrowser){
+      assert.ok(compactRequests>0,'candidate must negotiate compact preview');
       await evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Share something with VANTA'));if(!b)throw Error('composer missing');b.click();return true;})()`);
       await until(()=>evaluate(`Boolean(document.querySelector('[aria-label="Create a post"] input[type=file]:not([capture])'))`),'post composer media input');
       await cdp('DOM.enable');
@@ -196,6 +202,7 @@ try {
   const cold=await measure(true);
   await cdp('Network.setCacheDisabled',{cacheDisabled:false});
   const warm=await measure(false);
+  assert.ok(compactRequests>0,'candidate must negotiate compact preview');
   await until(()=>evaluate('Boolean(JSON.parse(sessionStorage.getItem("vanta-offline-home-v1")||"null")?.snapshots?.forYou?.rows?.length)'),'eligible preview was saved');
   await cdp('Network.emulateNetworkConditions',{...online,offline:true});
   await until(()=>evaluate(`Boolean(document.querySelector('[aria-label="Offline feed"]'))`),'offline view');

@@ -32,6 +32,32 @@ export function sanitizeOfflineRows(value: unknown): OfflineRow[] {
     return [{ id: row.id, kind: row.kind, authorId: row.authorId, username: row.username.slice(0, 80), text: row.text.slice(0, 500), liked: row.liked, saved: row.saved, reposted: row.reposted }];
   });
 }
+/** Decode only explicit server-authorized references into the same response.
+ * Never infer eligibility from an online item's public-looking fields. An
+ * invalid or empty refs array does not fall back to broader feed content. */
+export function decodeOfflinePreview(data: unknown): OfflineRow[] {
+  if (!data || typeof data !== 'object') return [];
+  const response = data as { items?: unknown; offlinePreviewRefs?: unknown; offlinePreview?: unknown };
+  // Old API servers return the original sanitized rows during rolling deploys.
+  if (!Object.prototype.hasOwnProperty.call(response, 'offlinePreviewRefs')) return sanitizeOfflineRows(response.offlinePreview);
+  if (!Array.isArray(response.offlinePreviewRefs) || !Array.isArray(response.items)) return [];
+  const items = response.items;
+  const seen = new Set<number>();
+  const rows = response.offlinePreviewRefs.slice(0, 12).flatMap(ref => {
+    if (!Array.isArray(ref) || ref.length !== 2) return [];
+    const [index, mask] = ref;
+    if (!Number.isInteger(index) || index < 0 || index >= 12 || index >= items.length ||
+        !Number.isInteger(mask) || mask < 0 || mask > 7 || seen.has(index)) return [];
+    seen.add(index);
+    const item = items[index];
+    if (!item || typeof item !== 'object') return [];
+    const kind = item.type === 'reel' ? 'reel' : item.type === 'post' || !item.type ? 'post' : null;
+    if (!kind || typeof item.id !== 'string' || (kind === 'reel' && !item.id.startsWith('video-'))) return [];
+    return [{ id: kind === 'reel' ? item.id.slice(6) : item.id, kind, authorId: item.author?.id,
+      username: item.author?.username, text: item.content, liked: !!(mask & 1), saved: !!(mask & 2), reposted: !!(mask & 4) }];
+  });
+  return sanitizeOfflineRows(rows);
+}
 const validIntent = (i: OfflineIntent, now: number) => !!i && safeId(i.id) && ['post', 'reel'].includes(i.kind) &&
   ['like', 'save', 'repost'].includes(i.action) && typeof i.active === 'boolean' && typeof i.revision === 'string' &&
   Number.isFinite(i.expires) && i.expires > now && i.expires <= now + INTENT_TTL;

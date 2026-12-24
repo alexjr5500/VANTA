@@ -24,7 +24,7 @@ import { createPortal } from 'react-dom';
 import { useAuth } from '@/context/AuthContext';
 import { apiDelete, apiGet, apiPost, apiPut } from '@/lib/apiClient';
 import { ApiError } from '@/lib/api';
-import { offlineScope, matchesOfflineScope, saveOfflinePreview, readOfflinePreview, pendingOfflineIntents, queueOfflineIntent, acknowledgeOfflineIntent, offlineIntentPath, clearOfflineHome, type OfflineRow, type OfflineAction } from '@/lib/offlineHome';
+import { offlineScope, matchesOfflineScope, decodeOfflinePreview, saveOfflinePreview, readOfflinePreview, pendingOfflineIntents, queueOfflineIntent, acknowledgeOfflineIntent, offlineIntentPath, clearOfflineHome, type OfflineRow, type OfflineAction } from '@/lib/offlineHome';
 import { startVisiblePolling } from '@/lib/visiblePolling';
 import { useContentPrefs } from '@/lib/useContentPrefs';
 import { useConstrainedNetwork } from '@/lib/useConstrainedNetwork';
@@ -331,7 +331,7 @@ export default function HomePage() {
     try {
       const query = new URLSearchParams({ limit: '12' });
       if (requestedCursor) query.set('cursor', requestedCursor);
-      if (reset && scope) query.set('offlinePreview', '1');
+      if (reset && scope) { query.set('offlinePreview', '1'); query.set('offlinePreviewFormat', 'refs-v1'); }
       // Only the mixed home feed is seed-rotated; the Following tab is chronological.
       const seedToUse = nextSeed ?? feedSeedRef.current;
       if (tab !== 'following') query.set('seed', seedToUse);
@@ -339,7 +339,7 @@ export default function HomePage() {
       const data = await apiGet<any>(`${endpoint}?${query}`, token, nextSeed ? { skipCache: true } : { cacheTTL: 3000 });
       if (request !== feedRequest.current) return;
       if (reset && scope && matchesOfflineScope(getAccessToken(), scope)) {
-        saveOfflinePreview(scope, tab, data?.offlinePreview);
+        saveOfflinePreview(scope, tab, decodeOfflinePreview(data));
         refreshOfflineState();
       }
       const incoming: Item[] = unwrap(data).map((item): Item => ({ ...item, liked: typeof item.liked === 'boolean' ? item.liked : typeof item.isLiked === 'boolean' ? item.isLiked : false, likes: item.likes ?? item.likesCount ?? item._count?.likes ?? 0 }));

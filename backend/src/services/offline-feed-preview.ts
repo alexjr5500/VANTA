@@ -40,3 +40,22 @@ export async function buildOfflineFeedPreview(viewerId: string, items: readonly 
     return [];
   }
 }
+
+/** Compact transport: positions refer to the same response's immutable feed
+ * items, not to arbitrary client-selected IDs. Reuse text only if it matches
+ * the freshly authorized database preview exactly (within the retained limit).
+ * An edited/stale cached row, missing author, or unsupported item is omitted.
+ * The three action bits always come from the fresh viewer-specific query. */
+export async function buildOfflineFeedPreviewRefs(viewerId: string, items: readonly { id?: string; type?: string; content?: unknown; author?: { id?: unknown; username?: unknown } }[] = []): Promise<[number, number][]> {
+  const rows = await buildOfflineFeedPreview(viewerId, items);
+  const eligible = new Map(rows.map(row => [`${row.kind}:${row.id}`, row] as const));
+  return items.slice(0, 12).flatMap((item, index): [number, number][] => {
+    const kind = item.type === "reel" ? "reel" : item.type === "post" || !item.type ? "post" : null;
+    if (typeof item.id !== "string" || !kind || (kind === "reel" && !item.id.startsWith("video-"))) return [];
+    const id = kind === "reel" ? item.id.slice(6) : item.id;
+    const row = eligible.get(`${kind}:${id}`);
+    if (!row || item.author?.id !== row.authorId || item.author?.username !== row.username ||
+        typeof item.content !== "string" || item.content.slice(0, 500) !== row.text) return [];
+    return [[index, Number(row.liked) | (Number(row.saved) << 1) | (Number(row.reposted) << 2)]];
+  });
+}
