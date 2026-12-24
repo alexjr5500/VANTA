@@ -77,16 +77,21 @@ suite('Flag-enabled private post staging on disposable PostgreSQL + real disk', 
       for(const key of keys){if(prior[key]===undefined)delete process.env[key];else process.env[key]=prior[key];}
     }
   });
-  const api=(endpoint:string,method='GET',identity=owner,body?:unknown)=>fetch(base+'/api/upload/chunk'+endpoint,{method,headers:{'x-qa-user':identity,'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  const api=(endpoint:string,method='GET',identity=owner,body?:unknown)=>fetch(base+'/api/upload/chunk'+endpoint,{method,headers:{'x-qa-user':identity,'content-type':'application/json','connection':'close'},...(body===undefined?{}:{body:JSON.stringify(body)})});
   async function init(fileSize=png.length){
     const r=await api('/init','POST',owner,{fileName:'fixture.png',fileSize,mimeType:'image/png',category:'post-image',recordId:'draft-stage-'+randomUUID()});
     expect(r.status).toBe(201);
     return (await r.json()).sessionId as string;
   }
-  function part(id:string,index:number,data:Buffer,identity=owner){
+  async function part(id:string,index:number,data:Buffer,identity=owner){
     const form=new FormData();
     form.append('sessionId',id);form.append('index',String(index));form.append('chunk',new Blob([Uint8Array.from(data)]),'part');
-    return fetch(base+'/api/upload/chunk/part',{method:'POST',headers:{'x-qa-user':identity},body:form});
+    // An early HTTP denial may close its socket while bytes are being sent.
+    // Do not reuse that connection for the next legitimate request.
+    const response=await fetch(base+'/api/upload/chunk/part',{method:'POST',headers:{'x-qa-user':identity,'connection':'close'},body:form});
+    const status=response.status;
+    await response.arrayBuffer();
+    return {status};
   }
   const dir=(id:string)=>join(root,'.chunks','post-drafts',id);
   const complete=(id:string,identity=owner)=>api('/complete','POST',identity,{sessionId:id});
@@ -95,7 +100,7 @@ suite('Flag-enabled private post staging on disposable PostgreSQL + real disk', 
     const initial=await mockDb.uploadSession.findUniqueOrThrow({where:{id}});
     expect(initial.expiresAt.getTime()-initial.createdAt.getTime()).toBeLessThanOrEqual(1800000);
     const first=png.subarray(0,staging.UPLOAD_CHUNK_SIZE),second=png.subarray(staging.UPLOAD_CHUNK_SIZE);
-    expect((await part(id,0,first,other)).status).toBe(400);
+    expect((await part(id,0,first.subarray(0,32),other)).status).toBe(400);
     await expect(stat(dir(id))).rejects.toMatchObject({code:'ENOENT'});
     expect((await part(id,0,first)).status).toBe(200);
     expect((await api('/'+id,'GET',other)).status).toBe(400);
@@ -128,6 +133,7 @@ suite('Flag-enabled private post staging on disposable PostgreSQL + real disk', 
     expect((await fetch(base+result.url)).status).toBe(200);
   },45000);
   test('abort, expired active and orphan bytes are removed; valid, finalizing and legacy bytes remain',async()=>{
+    const countBefore=await mockDb.uploadedFile.count();
     const data=png.subarray(0,1024);
     const cancel=await init(data.length),expired=await init(data.length),active=await init(data.length),finalizing=await init(data.length);
     for(const id of [cancel,expired,active,finalizing])expect((await part(id,0,data)).status).toBe(200);
@@ -144,7 +150,7 @@ suite('Flag-enabled private post staging on disposable PostgreSQL + real disk', 
     for(const d of [dir(active),dir(finalizing),legacy])expect(await readdir(d)).toContain('000000.part');
     expect((await mockDb.uploadSession.findUniqueOrThrow({where:{id:expired}})).status).toBe('CANCELLED');
     expect((await mockDb.uploadSession.findUniqueOrThrow({where:{id:finalizing}})).status).toBe('FINALIZING');
-    expect(await mockDb.uploadedFile.count()).toBe(1);
+    expect(await mockDb.uploadedFile.count()).toBe(countBefore);
     expect((await part(expired,0,data)).status).toBe(400);
   },45000);
 });
