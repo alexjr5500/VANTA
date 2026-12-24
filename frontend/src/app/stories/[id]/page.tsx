@@ -768,7 +768,7 @@ const creator = current.group.user || {};
             {storyMenuOpen && (
               <>
                 <button type="button" aria-label="Close story options" className="fixed inset-0 z-30 cursor-default" onClick={() => { setStoryMenuOpen(false); resumeStory('menu'); }} />
-                <div className="absolute right-0 top-12 z-40 min-w-44 overflow-hidden rounded-xl border border-white/[0.08] bg-[#1F2630] p-1.5 shadow-[0_16px_48px_rgba(0,0,0,.55)]">
+                <div data-vanta-origin-menu className="absolute right-0 top-12 z-40 min-w-44 overflow-hidden rounded-xl border border-white/[0.08] bg-[#1F2630] p-1.5 shadow-[0_16px_48px_rgba(0,0,0,.55)]">
                   <button type="button" onClick={() => { pauseStory('share'); setStoryMenuOpen(false); resumeStory('menu'); setShareOpen(true); }} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-white/90 transition hover:bg-white/[0.06]">
                     <Share2 size={15}/> Share
                   </button>

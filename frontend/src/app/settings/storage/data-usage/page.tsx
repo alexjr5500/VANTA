@@ -32,7 +32,7 @@ export default function DataUsagePage(){
     </div>
     <p className="text-xs text-[var(--text-secondary)]">Wi-Fi only requires a confirmed Wi-Fi connection. Reduced-quality versions are available for supported public media; other media may require the original file.</p>
     {saveError&&<p role="alert" className="text-sm text-red-400">{saveError}</p>}
-    <dialog ref={dialog} onCancel={()=>setOpen(null)} onClose={()=>setOpen(null)} aria-label={heading} className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto w-full max-w-lg rounded-t-2xl border border-[var(--border)] bg-[var(--surface)] p-4 pb-[max(16px,env(safe-area-inset-bottom))] text-[var(--text-primary)] backdrop:bg-black/60">
+    <dialog data-vanta-origin-menu ref={dialog} onCancel={()=>setOpen(null)} onClose={()=>setOpen(null)} aria-label={heading} className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto w-full max-w-lg rounded-t-2xl border border-[var(--border)] bg-[var(--surface)] p-4 pb-[max(16px,env(safe-area-inset-bottom))] text-[var(--text-primary)] backdrop:bg-black/60">
       <div className="flex items-center justify-between border-b border-[var(--border)] pb-2"><h2 className="font-semibold">{heading}</h2><button type="button" aria-label="Close" onClick={()=>setOpen(null)} className="grid h-11 w-11 place-items-center"><X size={20}/></button></div>
       {choices.map(o=><label key={o.value} className="flex min-h-14 items-center justify-between gap-3 text-sm"><span>{o.label}</span><input type="radio" name="network-policy" checked={open!==null&&prefs[open]===o.value} onChange={()=>{if(open)set(open,o.value);setOpen(null);}} className="h-5 w-5 accent-[var(--settings-accent)]"/></label>)}
     </dialog>

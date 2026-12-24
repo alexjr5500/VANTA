@@ -31,7 +31,7 @@ export default function ChannelSelectionBar({ count, allSelected, canCopy, onClo
       {onShare ? <button type="button" onClick={onShare} aria-label="Open sharing panel" className="vanta-channel-selection-control"><Forward size={20}/></button> : <button type="button" onClick={onShareText} disabled={!canCopy} aria-label="Share selected post text" className="vanta-channel-selection-control"><Share2 size={19}/></button>}
       <details className="vanta-channel-selection-overflow relative">
         <summary aria-label="More selection actions" className="vanta-channel-selection-control"><MoreVertical size={21}/></summary>
-        <div className="vanta-channel-selection-menu">
+        <div data-vanta-origin-menu className="vanta-channel-selection-menu">
           {onSummarize && <button type="button" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); onSummarize(); }}><Sparkles size={17}/>Summarize</button>}
           {onAsk && <button type="button" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); onAsk(); }}><MessageCircle size={17}/>Ask V-Ai</button>}
           {onBookmark && <button type="button" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); onBookmark(); }}><Bookmark size={17}/>Add Bookmark</button>}

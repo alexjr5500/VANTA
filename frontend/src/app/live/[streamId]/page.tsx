@@ -1547,7 +1547,7 @@ const sendComment = useCallback(async () => {
               exit={{ y: 60, opacity: 0 }}
               transition={{ type: 'spring', damping: 28, stiffness: 320 }}
               onClick={(e) => e.stopPropagation()}
-              role="dialog" aria-modal="true" aria-label="More options" className={cn(chrome.sheetPanel, "relative mx-auto w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/10 bg-[#101013] px-4 pb-[calc(var(--vanta-visible-safe-bottom,env(safe-area-inset-bottom))+12px)] pt-2 text-white shadow-2xl")}
+              role="dialog" aria-modal="true" data-vanta-origin-menu aria-label="More options" className={cn(chrome.sheetPanel, "relative mx-auto w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/10 bg-[#101013] px-4 pb-[calc(var(--vanta-visible-safe-bottom,env(safe-area-inset-bottom))+12px)] pt-2 text-white shadow-2xl")}
             >
               <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20" />
               <div className="flex items-center justify-between">

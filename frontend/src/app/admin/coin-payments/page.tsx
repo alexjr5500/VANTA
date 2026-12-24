@@ -255,7 +255,7 @@ export default function CoinPaymentsPage() {
             </div>
             {/* Detail + refund */}
             {selected && (
-              <motion.div
+              <motion.div data-vanta-origin-menu
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
                 className="vc-panel mt-4 p-4"

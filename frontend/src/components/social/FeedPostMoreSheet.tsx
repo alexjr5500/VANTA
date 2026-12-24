@@ -55,7 +55,7 @@ export default function FeedPostMoreSheet({ item, mediaTarget, isOwn, close, ope
     <motion.button initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       onClick={close} aria-label="Close post options"
       className={`fixed inset-0 z-50 ${dropdown ? 'cursor-default bg-transparent' : 'bg-black/70'}`} />
-    <motion.section role={dropdown ? 'menu' : 'dialog'} aria-modal={dropdown ? undefined : true}
+    <motion.section data-vanta-origin-menu role={dropdown ? 'menu' : 'dialog'} aria-modal={dropdown ? undefined : true}
       aria-label={reel ? 'Reel options' : 'Post options'}
       initial={{ opacity: 0, y: offset }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: offset }}
       className={dropdown

@@ -546,7 +546,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       className={isStory ? undefined : media.length ? 'w-full shrink-0' : 'contents'}
                     />
 
-                    {!isStory && christmas && hasFramePhoto && <button type="button" disabled={isSubmitting || editingMedia} onClick={() => setFrame(value => !value)}
+                    {!isStory && christmas && hasFramePhoto && <button type="button" disabled={isSubmitting || editingMedia} aria-pressed={frame} onClick={() => setFrame(value => !value)}
                       className="min-h-11 self-start rounded-lg border border-[var(--border)] px-3 text-sm font-medium">
                       {frame ? 'Remove frame' : 'Add Christmas frame'}
                     </button>}
