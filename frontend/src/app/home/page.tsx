@@ -22,7 +22,9 @@ import { useRouter } from 'next/navigation';
 import SuspensionFeedNotice from '@/components/SuspensionFeedNotice';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/context/AuthContext';
-import { apiDelete, apiGet, apiPost } from '@/lib/apiClient';
+import { apiDelete, apiGet, apiPost, apiPut } from '@/lib/apiClient';
+import { ApiError } from '@/lib/api';
+import { offlineScope, matchesOfflineScope, saveOfflinePreview, readOfflinePreview, pendingOfflineIntents, queueOfflineIntent, acknowledgeOfflineIntent, offlineIntentPath, clearOfflineHome, type OfflineRow, type OfflineAction } from '@/lib/offlineHome';
 import { startVisiblePolling } from '@/lib/visiblePolling';
 import { useContentPrefs } from '@/lib/useContentPrefs';
 import { useConstrainedNetwork } from '@/lib/useConstrainedNetwork';
@@ -198,7 +200,7 @@ function FeedSkeleton() {
 }
 
 export default function HomePage() {
-  const { token, user } = useAuth();
+  const { token, user, getAccessToken, revalidateAccount } = useAuth();
   const { events, key: celebrationAccountKey } = useCelebrations();
   const { reducedMotion, highContrast } = useAccessibility();
   const christmas = events.find(event => event.kind === 'christmas');
@@ -230,6 +232,27 @@ export default function HomePage() {
   const [loadMoreError, setLoadMoreError] = useState(false);
   const [error, setError] = useState('');
   const [online, setOnline] = useState(true);
+  const scope = offlineScope(token, user);
+  const [offlineRows, setOfflineRows] = useState<OfflineRow[]>([]);
+  const [offlineViewKey, setOfflineViewKey] = useState('');
+  const currentOfflineKey = scope && JSON.stringify([scope, tab]);
+  const previewRows = currentOfflineKey && offlineViewKey === currentOfflineKey ? offlineRows : [];
+  const [offlinePending, setOfflinePending] = useState(0);
+  const [syncingOffline, setSyncingOffline] = useState(false);
+  const syncLock = useRef(false);
+  const nextSyncAt = useRef(0);
+  const refreshOfflineState = useCallback(() => {
+    if (!scope || !matchesOfflineScope(getAccessToken(), scope)) { setOfflineViewKey(''); setOfflineRows([]); setOfflinePending(0); return; }
+    const prefs = library(user?.id || '');
+    setOfflineRows(readOfflinePreview(scope, tab).filter(row => !prefs.hidden.includes(row.authorId) && !prefs.dismissed.includes(row.kind === 'reel' ? '/reels/' + row.id : '/post/' + row.id)));
+    setOfflinePending(pendingOfflineIntents(scope).length);
+    setOfflineViewKey(JSON.stringify([scope, tab]));
+  }, [scope, tab, user?.id, getAccessToken]);
+  useEffect(() => {
+    refreshOfflineState();
+    const timer = window.setInterval(refreshOfflineState, 10_000);
+    return () => window.clearInterval(timer);
+  }, [refreshOfflineState, online]);
   const { prefs: mediaPrefs, hydrated: mediaPrefsReady } = useContentPrefs();
   const constrainedNetwork = useConstrainedNetwork();
   const paginationMargin = feedPaginationMargin(mediaPrefsReady, mediaPrefs.lowerData, constrainedNetwork);
@@ -299,6 +322,7 @@ export default function HomePage() {
 
   const fetchFeed = useCallback(async (reset = true, requestedCursor?: string, nextSeed?: string) => {
     if (!token || !sectionReady || (!reset && feedBusy.current)) return;
+    if (!navigator.onLine) { if (reset) setLoading(false); return; }
     const request = ++feedRequest.current;
     feedBusy.current = true;
     reset ? setLoading(true) : setLoadingMore(true);
@@ -307,12 +331,17 @@ export default function HomePage() {
     try {
       const query = new URLSearchParams({ limit: '12' });
       if (requestedCursor) query.set('cursor', requestedCursor);
+      if (reset && scope) query.set('offlinePreview', '1');
       // Only the mixed home feed is seed-rotated; the Following tab is chronological.
       const seedToUse = nextSeed ?? feedSeedRef.current;
       if (tab !== 'following') query.set('seed', seedToUse);
       const endpoint = tab === 'following' ? '/api/feed' : '/api/feed/home';
       const data = await apiGet<any>(`${endpoint}?${query}`, token, nextSeed ? { skipCache: true } : { cacheTTL: 3000 });
       if (request !== feedRequest.current) return;
+      if (reset && scope && matchesOfflineScope(getAccessToken(), scope)) {
+        saveOfflinePreview(scope, tab, data?.offlinePreview);
+        refreshOfflineState();
+      }
       const incoming: Item[] = unwrap(data).map((item): Item => ({ ...item, liked: typeof item.liked === 'boolean' ? item.liked : typeof item.isLiked === 'boolean' ? item.isLiked : false, likes: item.likes ?? item.likesCount ?? item._count?.likes ?? 0 }));
       const prefs = library(user?.id || '');
       const eligible = incoming.filter(item => !prefs.hidden.includes(getAuthor(item).id) && !prefs.dismissed.includes(detailPathFor(item)));
@@ -329,7 +358,7 @@ export default function HomePage() {
       setHasMore(Boolean(data?.nextCursor));
     } catch { if (request === feedRequest.current) { if (reset) setError("Couldn't load your feed."); else setLoadMoreError(true); } }
     finally { if (request === feedRequest.current) { feedBusy.current = false; setLoading(false); setLoadingMore(false); } }
-  }, [token, tab, sectionReady, user?.id]);
+  }, [token, tab, sectionReady, user?.id, scope, getAccessToken, refreshOfflineState]);
 
   // Explicit refresh: start a NEW feed session (new seed) so the discovery
   // content reorders, and refresh the story tray too.
@@ -394,7 +423,7 @@ export default function HomePage() {
   useEffect(() => {
     const reconnect = () => {
       if (document.hidden || feedBusy.current) return;
-      if (error && !items.length) void fetchFeed(true);
+      if (!items.length) void fetchFeed(true);
       else if (loadMoreError) setLoadMoreError(false);
     };
     const resumeVisible = () => { if (navigator.onLine && !document.hidden) reconnect(); };
@@ -421,6 +450,71 @@ export default function HomePage() {
     return () => { observer.disconnect(); document.removeEventListener('visibilitychange', updateVisibility); };
   }, [cursor, fetchFeed, hasMore, loading, loadingMore, loadMoreError, online, paginationMargin]);
 
+  // Outbox targets only explicit, idempotent desired-state PUT operations. No gifts,
+  // purchases, messages or other actions are eligible for automatic replay.
+  const syncOffline = useCallback(async (manual = false) => {
+    if (!scope || syncLock.current || !navigator.onLine || document.hidden ||
+        (!manual && Date.now() < nextSyncAt.current) || !pendingOfflineIntents(scope).length) return;
+    if (!matchesOfflineScope(getAccessToken(), scope)) return;
+    syncLock.current = true;
+    nextSyncAt.current = Date.now() + 15_000;
+    setSyncingOffline(true);
+    let changed = false;
+    try {
+      const verified = await revalidateAccount();
+      const current = getAccessToken();
+      if (offlineScope(current, verified) !== scope) return;
+      for (const intent of pendingOfflineIntents(scope)) {
+        const access = getAccessToken();
+        if (!access || !matchesOfflineScope(access, scope) || !navigator.onLine || document.hidden) break;
+        // Latest revision wins; never replay a superseded action from the list.
+        if (!pendingOfflineIntents(scope).some(i => i.revision === intent.revision)) continue;
+        try {
+          const path = offlineIntentPath(intent);
+          const response = await apiPut<Record<string, unknown>>(path, { active: intent.active }, access);
+          if (!matchesOfflineScope(getAccessToken(), scope)) break;
+          const field = intent.action === 'like' ? 'liked' : intent.action === 'save' ? 'saved' : 'reposted';
+          if (response?.[field] !== intent.active) break;
+          acknowledgeOfflineIntent(scope, intent, true);
+          changed = true;
+        } catch (reason) {
+          if (!matchesOfflineScope(getAccessToken(), scope)) break;
+          // A retired/deleted/denied target is terminal. An ambiguous or
+          // transient failure stays queued for the next explicit-state retry.
+          if (reason instanceof ApiError && [400, 403, 404].includes(reason.statusCode)) {
+            acknowledgeOfflineIntent(scope, intent);
+            toast.error('Offline action not applied', 'The post or permission is no longer available.');
+            changed = true;
+          } else break;
+        }
+      }
+    } catch { /* wait for the next online/focus/manual recovery */ }
+    finally {
+      syncLock.current = false;
+      setSyncingOffline(false);
+      if (matchesOfflineScope(getAccessToken(), scope)) {
+        refreshOfflineState();
+        if (changed && navigator.onLine && !document.hidden) void fetchFeed(true);
+      }
+    }
+  }, [scope, getAccessToken, revalidateAccount, refreshOfflineState, fetchFeed, toast]);
+  useEffect(() => {
+    const run = () => { if (navigator.onLine && !document.hidden) void syncOffline(); };
+    run();
+    const timer = window.setInterval(run, 15_000);
+    window.addEventListener('online', run);
+    window.addEventListener('focus', run);
+    document.addEventListener('visibilitychange', run);
+    return () => { window.clearInterval(timer); window.removeEventListener('online', run); window.removeEventListener('focus', run); document.removeEventListener('visibilitychange', run); };
+  }, [syncOffline]);
+  const queueOffline = (row: OfflineRow, action: OfflineAction, active: boolean) => {
+    if (navigator.onLine || !scope || !matchesOfflineScope(getAccessToken(), scope)) return;
+    if (!queueOfflineIntent(scope, row, action, active)) {
+      toast.error('Could not queue action', 'Offline storage is unavailable, expired or full.');
+      return;
+    }
+    refreshOfflineState();
+  };
   // Delete a post/reel from the â€¢â€¢â€¢ menu (own content only). Removes the item
   // from the local feed immediately after the server confirms.
   const confirmDeletePost = async () => {
@@ -447,9 +541,15 @@ export default function HomePage() {
   const requestDelete = (item: Item) => {
     if (blockSuspendedAction()) return; setMoreFor(undefined); setDeletePostFor(item); };
 
+  const hasQueuedAction = (target: Item, action: OfflineAction) => {
+    if (!scope || !matchesOfflineScope(getAccessToken(), scope)) return false;
+    const pending = pendingOfflineIntents(scope).some(i => i.id === cleanId(target) && i.kind === (isVideoItem(target) ? 'reel' : 'post') && i.action === action);
+    if (pending) toast.error('Action is waiting to sync', 'Retry synchronization or clear the pending actions first.');
+    return pending;
+  };
   const optimistic = async (item: Item, mode: 'like' | 'save') => {
     if (blockSuspendedAction()) return;
-    if (!token || item.type === 'live') return;
+    if (!token || item.type === 'live' || hasQueuedAction(item, mode)) return;
     const id = cleanId(item);
     const actionKey = `${mode}:${id}`;
     if (pendingActionsRef.current.has(actionKey)) return;
@@ -542,7 +642,7 @@ export default function HomePage() {
   };
   const repost = async (target: Item) => {
     if (blockSuspendedAction()) return;
-    if (!token || repostLock.current) return;
+    if (!token || repostLock.current || hasQueuedAction(target, 'repost')) return;
     repostLock.current = true;
     setRepostBusy(true);
     try {
@@ -578,7 +678,7 @@ export default function HomePage() {
     pageScrollRef.current.querySelectorAll('[data-vanta-home-feed-card]').forEach(node => observer.observe(node));
     return () => { observer.disconnect(); document.removeEventListener('visibilitychange', reset); };
   }, [visible, user?.id, tab]);
-  const discovery = sectionReady && tab !== 'following' && user?.status !== 'SUSPENDED';
+  const discovery = online && sectionReady && tab !== 'following' && user?.status !== 'SUSPENDED';
   const seed = feedSeedRef.current;
   const homes = useFeedHomes(discovery ? user?.id : undefined, token || undefined, seed);
   const suggestions = discovery && token && user?.id ? (
@@ -614,14 +714,14 @@ export default function HomePage() {
     <div className="w-full min-w-0 px-0 pb-28 pt-1">
       <main className="mx-auto w-full max-w-[670px] min-w-0 px-3 sm:px-2 lg:px-0">
         <div className="mb-5 hidden items-center justify-between "><div><p className="text-xs font-semibold uppercase tracking-[.18em] text-[#666]">Home</p><h1 className="mt-1 text-xl font-semibold text-[#f5f5f5]">What&apos;s happening on VANTA</h1></div><button type="button" onClick={() => void refreshFeed()} aria-label="Refresh feed" className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/[.08] text-[#8a8a8a] transition hover:bg-white/[.05] hover:text-white"><RefreshCw size={16}/></button></div>
-        <StoryTray scrollRef={pageScrollRef} onBeforeOpen={rememberStatusReturn} onCreate={() => {
+        {online && <StoryTray scrollRef={pageScrollRef} onBeforeOpen={rememberStatusReturn} onCreate={() => {
           if (blockSuspendedAction()) return;
           if (navigator.userAgent.includes('VANTAAndroid')) openStatusFilePicker(openStoryModal);
           else openStoryModal();
-        }} refreshKey={storyRefreshKey} compact className="mb-2" />
+        }} refreshKey={storyRefreshKey} compact className="mb-2" />}
         {/* Keep upload actions below the sticky tray that owns the system inset. */}
         <PostPublishProgress />
-        <LiveStrip streams={live} openStream={stream => router.push(`/live/${cleanId(stream)}`)} openAll={() => router.push('/live')}/>
+        {online && <LiveStrip streams={live} openStream={stream => router.push(`/live/${cleanId(stream)}`)} openAll={() => router.push('/live')}/>}
         <HomeFeedNavigation tab={tab} onChange={setTab} onOption={option => {
           if (option === 'latest') setTab('latest');
           else if (option === 'vai') router.push('/creator/v-ai');
@@ -629,8 +729,26 @@ export default function HomePage() {
         }} />
         {user?.status === 'SUSPENDED' && <SuspensionFeedNotice />}
         <button type="button" onClick={openPostModal} className="mb-4 hidden w-full items-center gap-3 rounded-lg border border-white/[.08] bg-[#0d0d0f] px-4 py-3 text-left text-sm text-[#666] transition hover:border-white/[.14] hover:bg-[#151517] hover:text-[#b8b8b8] "><Avatar src={user?.avatar || user?.avatarUrl || (user?.profile as any)?.avatar || (user?.profile as any)?.avatarUrl} alt={user?.username || 'You'} size="md"/><span className="flex-1">Share something with VANTA...</span><span className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[.08] text-[#b8b8b8]"><ImageIcon size={17}/></span></button>
-        {!online && <div className="mb-4 flex items-center gap-2 rounded-lg border border-white/[.08] bg-[var(--surface)] px-3 py-2.5 text-xs text-[#b8b8b8]"><WifiOff size={14}/>You are offline. Some actions are unavailable.</div>}
-        {loading && !items.length ? <FeedSkeleton/> : error && !items.length ? <ErrorState retry={() => fetchFeed(true)}/> : !visible.length && !hasMore ? <EmptyFeed discover={() => router.push('/discover')}/> : <div className="space-y-2">{feedCards}<div ref={sentinel} className="flex justify-center py-6">{loadingMore && <Loader2 className="animate-spin text-[#666]"/>}{loadMoreError && <button type="button" onClick={() => void fetchFeed(false, cursor)} className="rounded-lg px-4 py-2 text-xs text-theme-accent-base hover:bg-white/[.05]">Couldn&apos;t load more posts. Retry</button>}{!hasMore && !loading && !loadMoreError && <span className="text-xs text-[#666]">You&apos;re all caught up.</span>}</div></div>}
+        {!online && <section aria-label="Offline feed" className="mb-4 space-y-3">
+          <div className="rounded-lg bg-[var(--surface)] px-3 py-3 text-sm text-[var(--text-secondary)]">
+            <p className="flex items-center gap-2 font-semibold"><WifiOff size={16}/> Offline feed</p>
+            <p className="mt-1 text-xs">Recent public text previews only. Content may have changed. Likes, saves and reposts sync when you reconnect; media and other actions require a connection.</p>
+            {currentOfflineKey && offlineViewKey === currentOfflineKey && offlinePending > 0 && <p className="mt-2 text-xs" role="status">{offlinePending} pending actions (up to 24 hours in this tab)</p>}
+            {scope && <button type="button" className="mt-2 text-xs underline" onClick={() => { clearOfflineHome(); refreshOfflineState(); }}>Clear previews and pending actions</button>}
+          </div>
+          {!previewRows.length && <p className="px-3 text-sm text-[var(--text-secondary)]">No recent offline previews available. Reconnect to refresh your feed.</p>}
+          {previewRows.map(row => <article key={row.kind + ':' + row.id} className="border-b border-[var(--border)] px-3 py-3">
+            <p className="text-sm font-semibold">@{row.username}</p>
+            <p className="mt-2 whitespace-pre-wrap break-words text-sm">{row.text || 'Media available when online'}</p>
+            <div className="mt-3 flex gap-5 text-sm">
+              <button type="button" aria-pressed={row.liked} onClick={() => queueOffline(row, 'like', !row.liked)} className="flex items-center gap-1"><Heart size={17}/>{row.liked ? 'Liked' : 'Like'}</button>
+              <button type="button" aria-pressed={row.saved} onClick={() => queueOffline(row, 'save', !row.saved)} className="flex items-center gap-1"><Bookmark size={17}/>{row.saved ? 'Saved' : 'Save'}</button>
+              <button type="button" aria-pressed={row.reposted} onClick={() => queueOffline(row, 'repost', !row.reposted)} className="flex items-center gap-1"><Share2 size={17}/>{row.reposted ? 'Reposted' : 'Repost'}</button>
+            </div>
+          </article>)}
+        </section>}
+        {online && currentOfflineKey && offlineViewKey === currentOfflineKey && offlinePending > 0 && <div role="status" className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-[var(--surface)] px-3 py-2 text-xs"><span>{offlinePending} pending offline actions</span><button type="button" disabled={syncingOffline} onClick={() => void syncOffline(true)} className="underline">{syncingOffline ? 'Syncing…' : 'Retry sync'}</button><button type="button" disabled={syncingOffline} onClick={() => { if (!syncLock.current) { clearOfflineHome(); refreshOfflineState(); } }} className="underline">Clear pending</button></div>}
+        {online && (loading && !items.length ? <FeedSkeleton/> : error && !items.length ? <ErrorState retry={() => fetchFeed(true)}/> : !visible.length && !hasMore ? <EmptyFeed discover={() => router.push('/discover')}/> : <div className="space-y-2">{feedCards}<div ref={sentinel} className="flex justify-center py-6">{loadingMore && <Loader2 className="animate-spin text-[#666]"/>}{loadMoreError && <button type="button" onClick={() => void fetchFeed(false, cursor)} className="rounded-lg px-4 py-2 text-xs text-theme-accent-base hover:bg-white/[.05]">Couldn&apos;t load more posts. Retry</button>}{!hasMore && !loading && !loadMoreError && <span className="text-xs text-[#666]">You&apos;re all caught up.</span>}</div></div>)}
       </main>
       </div>
     </PullToRefresh>

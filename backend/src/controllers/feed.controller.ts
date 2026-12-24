@@ -8,6 +8,7 @@ import { cacheService, CACHE_KEYS } from "../services/cache.service";
 import { parseReplyAudience } from "../security/replyAudience";
 import { parseAttachmentMetadata, validatePostTags } from "../services/post-attachment-metadata";
 import { notificationService } from "../services/notification.service";
+import { buildOfflineFeedPreview } from "../services/offline-feed-preview";
 
 const parseLimit = (value: unknown, defaultLimit = 20) => {
   const parsed = typeof value === "string" ? parseInt(value, 10) : NaN;
@@ -23,7 +24,7 @@ export const getFeed = async (req: AuthRequest, res: Response): Promise<void> =>
     const cursor = typeof req.query.cursor === "string" ? req.query.cursor : undefined;
     const limit = parseLimit(req.query.limit, 20);
     const feed = await feedService.getFeed(userId, cursor, limit);
-    res.status(200).json(feed);
+    res.status(200).json(req.query.offlinePreview === "1" && !cursor ? { ...feed, offlinePreview: await buildOfflineFeedPreview(userId, feed.items) } : feed);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
     res.status(400).json({ error: message });
@@ -43,7 +44,7 @@ export const getHomeFeed = async (req: AuthRequest, res: Response): Promise<void
     const rawSeed = typeof req.query.seed === "string" ? req.query.seed : undefined;
     const seed = rawSeed && /^[a-zA-Z0-9_-]{1,64}$/.test(rawSeed) ? rawSeed : undefined;
     const feed = await feedService.getHomeFeed(userId, cursor, limit, seed);
-    res.status(200).json(feed);
+    res.status(200).json(req.query.offlinePreview === "1" && !cursor ? { ...feed, offlinePreview: await buildOfflineFeedPreview(userId, feed.items) } : feed);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
     res.status(400).json({ error: message });

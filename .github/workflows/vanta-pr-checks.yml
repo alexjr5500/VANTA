@@ -44,6 +44,16 @@ jobs:
         run: node scripts/suspended-appeal-browser-ci.mjs
       - name: Test actual celebrations admin and seasonal user UI in isolated Chromium
         run: node scripts/celebrations-browser-ci.mjs
+      - name: Benchmark Home and exercise offline replay in isolated Chromium
+        run: node scripts/home-offline-performance-ci.mjs
+      - name: Upload synthetic Home benchmark
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: home-performance-benchmark
+          path: qa-home-performance/benchmark.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload synthetic celebration screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -196,6 +206,7 @@ jobs:
           src/__tests__/feed.video-publication.test.ts
           src/__tests__/replyAudience.test.ts
           src/__tests__/post.service.test.ts
+          src/__tests__/offline-action.test.ts
           src/ai/__tests__/privacy.middleware.test.ts
           src/__tests__/v-ai.controller.test.ts
           src/__tests__/v-ai-provider.test.ts

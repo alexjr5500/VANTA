@@ -32,11 +32,11 @@ export class PostService {
   }
 
   async unsavePost(userId: string, postId: string) {
-    await prisma.postSave.deleteMany({
+    const removed = await prisma.postSave.deleteMany({
       where: { userId, postId },
     });
 
-    emitSocialEventToUser(userId, "social:bookmark-updated", { postId, saved: false });
+    if (removed.count) emitSocialEventToUser(userId, "social:bookmark-updated", { postId, saved: false });
     return { saved: false, message: "Post unsaved successfully" };
   }
 
@@ -105,9 +105,15 @@ export class PostService {
   }
 
   // Toggle a repost of a normal post. Reposts show on the reposter's profile Reposts tab.
-  async repostPost(postId: string, userId: string, ensure = false) {
+  async repostPost(postId: string, userId: string, ensure = false, remove = false) {
     const post = await prisma.post.findUnique({ where: { id: postId, moderationRemovedAt: null }, select: { id: true } });
     if (!post) throw new Error("Post not found");
+    if (remove) {
+      const removed = await prisma.postRepost.deleteMany({ where: { userId, postId } });
+      const reposts = await prisma.postRepost.count({ where: { postId } });
+      if (removed.count) emitSocialEvent("social:post-updated", { postId, reposts });
+      return { reposted: false, reposts };
+    }
     if (ensure) {
       const added = await prisma.postRepost.createMany({ data: [{ userId, postId }], skipDuplicates: true });
       const reposts = await prisma.postRepost.count({ where: { postId } });

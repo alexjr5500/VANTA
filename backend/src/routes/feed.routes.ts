@@ -1,5 +1,6 @@
 import { profileReplies, replyAction, replyPoll, scheduledReplies } from "../controllers/reply-actions.controller";
 import { Router } from "express";
+import { offlinePostAction } from "../controllers/offline-action.controller";
 import { authenticateJWT } from "../middleware/auth.middleware";
 import {
   getFeed,
@@ -47,6 +48,7 @@ router.delete("/:id", deletePost);
 router.put("/:id/like", likePost);
 router.put("/:id/save", savePost);
 router.put("/:id/repost", repostPost);
+router.put("/:id/offline-actions/:action", offlinePostAction);
 router.post("/:id/like", likePost);
 router.post("/:id/share", sharePost);
 router.post("/:id/repost", repostPost);
