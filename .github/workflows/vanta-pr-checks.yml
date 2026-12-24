@@ -71,6 +71,71 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  home-release-comparison:
+    name: Previous production versus candidate Home benchmark and flag-enabled composer
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: Test explicitly enabled frontend staging flag
+        env:
+          NEXT_PUBLIC_PRIVATE_POST_STAGING_ENABLED: 'true'
+        run: npm --prefix frontend run test -- src/lib/uploads/postDraftStage.test.ts
+      - name: Build candidate with private staging only in this disposable runner
+        env:
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:5000
+          NEXT_PUBLIC_SOCKET_URL: http://127.0.0.1:5000
+          NEXT_PUBLIC_PRIVATE_POST_STAGING_ENABLED: 'true'
+        run: npm --prefix frontend run build
+      - name: Candidate Home benchmark and private composer
+        env:
+          VANTA_HOME_COMPARE_ONLY: 'true'
+          VANTA_HOME_STAGE_BROWSER: 'true'
+          VANTA_HOME_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/home-offline-performance-ci.mjs
+      - name: Check out verified previous Vercel production commit
+        uses: actions/checkout@v4
+        with:
+          ref: a4bf657258bda8a48273f002025f325ce026956b
+          path: qa-baseline
+      - name: Build previous production release against identical local fixture
+        working-directory: qa-baseline
+        env:
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:5000
+          NEXT_PUBLIC_SOCKET_URL: http://127.0.0.1:5000
+          NEXT_PUBLIC_PRIVATE_POST_STAGING_ENABLED: 'false'
+        run: |
+          npm ci
+          npm --prefix frontend run build
+      - name: Run identical baseline Home benchmark (no candidate-only composer)
+        working-directory: qa-baseline
+        env:
+          VANTA_HOME_COMPARE_ONLY: 'true'
+          VANTA_HOME_REF: a4bf657258bda8a48273f002025f325ce026956b
+        run: node ../scripts/home-offline-performance-ci.mjs
+      - name: Compare five trials per network and retain raw measurements
+        run: node scripts/home-performance-compare-results.mjs qa-baseline/qa-home-performance/comparison.json qa-home-performance/comparison.json qa-home-performance/release-comparison.json
+      - name: Upload comparative benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: home-release-comparison
+          path: |
+            qa-home-performance/comparison.json
+            qa-home-performance/release-comparison.json
+            qa-baseline/qa-home-performance/comparison.json
+          if-no-files-found: ignore
+          retention-days: 14
+
   backend-tests:
     name: Backend security regression tests
     runs-on: ubuntu-latest
@@ -314,6 +379,11 @@ jobs:
         env:
           VANTA_MESSAGE_SHARE_CI_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
         run: npm --prefix backend run test -- --runInBand src/__tests__/message-share.postgres.integration.test.ts
+      - name: Exercise private draft staging with real PostgreSQL and disk, no production data
+        env:
+          VANTA_POST_STAGING_CI_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test
+          PRIVATE_POST_STAGING_ENABLED: 'true'
+        run: npm --prefix backend run test -- --runInBand src/__tests__/post-staging.postgres.integration.test.ts
       - name: Verify withdrawal replay registry migration
         env:
           DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_queue_test

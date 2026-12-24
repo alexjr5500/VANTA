@@ -44,6 +44,7 @@ import searchRoutes from './routes/search.routes';
 import uploadRoutes from './routes/upload.routes';
 import privateMediaRoutes from './routes/private-media.routes';
 import { privateMediaStaticGuard } from './services/private-media.service';
+import { privateChunkStaticGuard } from './middleware/private-chunk-static.middleware';
 import reelRoutes from './routes/reel.routes';
 import communityRoutes from './routes/community.routes';
 import channelRoutes from './routes/channel.routes';
@@ -385,12 +386,7 @@ const publicDir = path.resolve(__dirname, '../public');
 // Message attachments are never served from the public static directory.
 // Authorized readers use the short-lived, participant-bound /api/media route.
 // Never route private draft chunks through either public static mount.
-app.use('/uploads', (req, res, next) => {
-  try {
-    if (decodeURIComponent(req.path).split(/[\\/]/).includes('.chunks')) { res.status(404).end(); return; }
-    next();
-  } catch { res.status(404).end(); }
-});
+app.use('/uploads', privateChunkStaticGuard);
 app.use('/uploads', privateMediaStaticGuard);
 app.use('/uploads', express.static(uploadStorageDir, {
   dotfiles: 'deny',

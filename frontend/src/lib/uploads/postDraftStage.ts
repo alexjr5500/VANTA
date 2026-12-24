@@ -74,6 +74,9 @@ export class PostDraftStage {
 
   /** Do not cancel/reset an ambiguous completion; retry the exact session. */
   async finalizeAfterSubmit(signal: AbortSignal): Promise<Saved | null> {
+    // A changed login is a hard stop, never a fallback authorization for
+    // uploading an older account's staged file under a new session.
+    this.token();
     const pause = () => this.controller?.abort();
     if (signal.aborted) throw new Error('Cancelled');
     signal.addEventListener('abort', pause, { once: true });
@@ -87,6 +90,7 @@ export class PostDraftStage {
           await this.prepare();
         } catch (reason) {
           if (signal.aborted) throw reason;
+          this.token(); // Fence the fallback even if the login changed mid-transfer.
           // No completion has been attempted: the normal upload is a safe
           // fallback when staging is disabled, expired or unavailable.
           await this.discard();
