@@ -24,6 +24,9 @@ import { createPortal } from 'react-dom';
 import { useAuth } from '@/context/AuthContext';
 import { apiDelete, apiGet, apiPost } from '@/lib/apiClient';
 import { startVisiblePolling } from '@/lib/visiblePolling';
+import { useContentPrefs } from '@/lib/useContentPrefs';
+import { useConstrainedNetwork } from '@/lib/useConstrainedNetwork';
+import { feedPaginationMargin } from '@/lib/networkBudget';
 import { createSocket } from '@/lib/socketClient';
 import { useToast } from '@/components/ui/Toast';
 import { openHomeProfilePostShare } from '@/lib/homeProfilePostShare';
@@ -227,6 +230,9 @@ export default function HomePage() {
   const [loadMoreError, setLoadMoreError] = useState(false);
   const [error, setError] = useState('');
   const [online, setOnline] = useState(true);
+  const { prefs: mediaPrefs, hydrated: mediaPrefsReady } = useContentPrefs();
+  const constrainedNetwork = useConstrainedNetwork();
+  const paginationMargin = feedPaginationMargin(mediaPrefsReady, mediaPrefs.lowerData, constrainedNetwork);
   const [giftFor, setGiftFor] = useState<Item>();
   const [reelCommentsFor, setReelCommentsFor] = useState<Item>();
   const [repostFor, setRepostFor] = useState<Item>();
@@ -383,7 +389,37 @@ export default function HomePage() {
       onValue: result => setLive(unwrap(result)),
     });
   }, [token]);
-  useEffect(() => { const element = sentinel.current; if (!element) return; const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting && hasMore && !loading && !loadingMore && !loadMoreError) void fetchFeed(false, cursor); }, { rootMargin: '500px' }); observer.observe(element); return () => observer.disconnect(); }, [cursor, fetchFeed, hasMore, loading, loadingMore, loadMoreError]);
+  // Retry an unsuccessful initial load when connectivity returns. Keep the
+  // already displayed feed/scroll position; pagination resumes at its sentinel.
+  useEffect(() => {
+    const reconnect = () => {
+      if (document.hidden || feedBusy.current) return;
+      if (error && !items.length) void fetchFeed(true);
+      else if (loadMoreError) setLoadMoreError(false);
+    };
+    const resumeVisible = () => { if (navigator.onLine && !document.hidden) reconnect(); };
+    window.addEventListener('online', reconnect);
+    document.addEventListener('visibilitychange', resumeVisible);
+    return () => {
+      window.removeEventListener('online', reconnect);
+      document.removeEventListener('visibilitychange', resumeVisible);
+    };
+  }, [error, items.length, loadMoreError, fetchFeed]);
+
+  useEffect(() => {
+    const element = sentinel.current;
+    if (!element || !online || !hasMore || loading || loadingMore || loadMoreError || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting && navigator.onLine && !document.hidden) void fetchFeed(false, cursor);
+    }, { rootMargin: paginationMargin });
+    const updateVisibility = () => {
+      observer.disconnect();
+      if (!document.hidden && navigator.onLine) observer.observe(element);
+    };
+    updateVisibility();
+    document.addEventListener('visibilitychange', updateVisibility);
+    return () => { observer.disconnect(); document.removeEventListener('visibilitychange', updateVisibility); };
+  }, [cursor, fetchFeed, hasMore, loading, loadingMore, loadMoreError, online, paginationMargin]);
 
   // Delete a post/reel from the â€¢â€¢â€¢ menu (own content only). Removes the item
   // from the local feed immediately after the server confirms.
