@@ -19,6 +19,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { cn } from '@/lib/utils';
+import { copyVantaUid, formatVantaUid, isVantaUid } from '@/lib/vantaUid';
 import { useAuth } from '@/context/AuthContext';
 import {
   getUsers, suspendUser, banUser, restoreUser, unbanUser, deleteUser,
@@ -30,7 +31,7 @@ import {
 import {
   Users, Search, Shield, Ban, RotateCcw,
   ChevronLeft, ChevronRight, RefreshCw, Trash2,
-  History, X, ExternalLink, MoreHorizontal, BadgeCheck, CircleSlash, Loader2,
+  History, X, ExternalLink, MoreHorizontal, BadgeCheck, CircleSlash, Loader2, Copy,
 } from 'lucide-react';
 import ConsolePanel from '@/components/console/Panel';
 import StatusBadge, { statusToneFor, type StatusTone } from '@/components/console/StatusBadge';
@@ -134,6 +135,16 @@ const inputClass =
 // ============================================================================
 
 /** User cell identity — avatar when present, otherwise initial on a neutral tile. */
+function AdminUid({ uid, onNotice }: { uid?: string | null; onNotice: (value: string) => void }) {
+  if (!isVantaUid(uid)) return <span className="text-xs text-console-text-3">Unavailable</span>;
+  return <div className="flex flex-wrap items-center gap-2">
+    <span className="select-text whitespace-nowrap font-mono text-sm font-semibold text-console-text">{formatVantaUid(uid)}</span>
+    <button type="button" aria-label="Copy VANTA UID" className="vc-focus flex min-h-11 items-center gap-1 rounded px-1 text-xs font-semibold text-console-gold" onClick={() => {
+      void copyVantaUid(uid).then(() => onNotice('UID copied')).catch(() => onNotice('Could not copy UID. Try again.'));
+    }}><Copy size={14} aria-hidden />Copy</button>
+  </div>;
+}
+
 function UserIdentity({ user, size = 'md' }: { user: UserRecord; size?: 'md' | 'sm' }) {
   const box = size === 'md' ? 'h-8 w-8 text-xs' : 'h-7 w-7 text-[11px]';
   const [broken, setBroken] = useState(false);
@@ -1153,7 +1164,7 @@ function UsersContent() {
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search username, @handle, display name, or email…"
+              placeholder="Search username, UID, name or email…"
               autoComplete="off"
               spellCheck={false}
               className={cn(inputClass, 'py-2.5 pl-9 pr-16')}
@@ -1175,7 +1186,7 @@ function UsersContent() {
               ) : null}
             </span>
             <span id="admin-user-search-hint" className="sr-only">
-              Exact username matches are listed first. A leading @ is ignored.
+              Enter the full 12-digit VANTA UID for an exact match. Use @ for numeric usernames.
             </span>
           </div>
 
@@ -1246,7 +1257,7 @@ function UsersContent() {
             description={
               hasFilters
                 ? search
-                  ? `Nothing matched “${search}” with the current filters. Try the username without the @, or clear the filters.`
+                  ? `Nothing matched “${search}” with the current filters. Try a full UID or username, or clear the filters.`
                   : 'Try adjusting the status, role, or verification filters.'
                 : 'Once users register they will appear here.'
             }
@@ -1260,6 +1271,7 @@ function UsersContent() {
                   <tr className="border-b border-console-border text-[10px] uppercase tracking-wider text-console-text-3">
                     <th scope="col" className="px-3 py-2.5 font-semibold">User</th>
                     <th scope="col" className="px-3 py-2.5 font-semibold">Username</th>
+                    <th scope="col" className="px-3 py-2.5 font-semibold">VANTA UID</th>
                     <th scope="col" className="px-3 py-2.5 font-semibold">Account status</th>
                     <th scope="col" className="px-3 py-2.5 font-semibold">Verification</th>
                     <th scope="col" className="px-3 py-2.5 font-semibold">Joined</th>
@@ -1291,6 +1303,7 @@ function UsersContent() {
                       <td className="px-3 py-3">
                         <span className="font-mono text-[11px] text-console-text-2">@{u.username}</span>
                       </td>
+                      <td className="whitespace-nowrap px-3 py-3"><AdminUid uid={u.uid} onNotice={setNotice} /></td>
                       <td className="px-3 py-3">
                         <StatusBadge
                           tone={statusToneFor(u.status) as StatusTone}
@@ -1337,6 +1350,7 @@ function UsersContent() {
                     </div>
                     <ActionMenu actions={actionsFor(u)} label={`Actions for @${u.username}`} />
                   </div>
+                  <div className="mt-3"><p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wide text-console-text-3">VANTA UID</p><AdminUid uid={u.uid} onNotice={setNotice} /></div>
                   <div className="mt-2.5 flex flex-wrap items-center gap-2">
                     <StatusBadge
                       tone={statusToneFor(u.status) as StatusTone}

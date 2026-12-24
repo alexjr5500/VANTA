@@ -1,3 +1,4 @@
+import { describe, expect, test } from "vitest";
 import {parseWebLinkMode,shouldUseSameTab} from './externalLinkPreferences';
 describe('external link preference',()=>{
  test('defaults to new tab',()=>{expect(parseWebLinkMode(null)).toBe('new_tab');expect(parseWebLinkMode('unknown')).toBe('new_tab');});

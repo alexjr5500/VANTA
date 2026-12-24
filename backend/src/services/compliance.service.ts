@@ -276,6 +276,7 @@ class ComplianceService {
           avatar: true, country: true, city: true, verified: true, premium: true,
           role: true, status: true, lastLoginAt: true, coins: true, earnings: true,
           createdAt: true, profile: true, creatorOffer: true,
+          vantaUid: { select: { uid: true } },
           wallet: { select: {
             id: true, coinBalance: true, earningsBalance: true, lifetimeEarnings: true,
             totalCoinsPurchased: true, totalCoinsReceived: true, totalCoinsSent: true,
@@ -291,7 +292,7 @@ class ComplianceService {
       const exportData = {
         exportedAt: new Date().toISOString(), platform: 'VANTA',
         account: {
-          id: user.id, username: user.username, email: user.email, phone: user.phone,
+          id: user.id, uid: user.vantaUid?.uid ?? null, username: user.username, email: user.email, phone: user.phone,
           fullName: user.fullName, bio: user.bio, gender: user.gender, age: user.age,
           dateOfBirth: user.dateOfBirth, interestedIn: user.interestedIn, avatar: user.avatar,
           country: user.country, city: user.city, verified: user.verified, premium: user.premium,
