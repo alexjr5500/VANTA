@@ -26,6 +26,7 @@ import { NotificationProvider } from "@/context/NotificationContext";
 import { ChatUnreadProvider } from "@/context/ChatUnreadContext";
 import { CallProvider } from "@/context/CallContext";
 import { PushProvider } from "@/context/PushContext";
+import NotificationOnboarding from "@/components/notifications/NotificationOnboarding";
 
 export const metadata: Metadata = {
   // Keep the installed iOS web app status-bar region opaque, not translucent.
@@ -166,6 +167,7 @@ export default async function RootLayout({
                           <div id="main-content" tabIndex={-1}>
                             <ErrorBoundary>
                               <CelebrationProvider><AppLayout>{children}</AppLayout></CelebrationProvider>
+                              <NotificationOnboarding />
                             </ErrorBoundary>
                           </div>
                         </ContentCreationProvider>

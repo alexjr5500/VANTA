@@ -1,0 +1,72 @@
+.vanta-notification-onboarding {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  background: var(--background);
+  color: var(--text-primary);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.vanta-notification-onboarding::backdrop { background: var(--background); }
+.vanta-notification-onboarding-inner {
+  box-sizing: border-box;
+  width: min(100%, 450px);
+  min-height: 100%;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  padding: max(28px, var(--vanta-edge-safe-top, env(safe-area-inset-top, 0px))) 24px max(16px, var(--vanta-visible-safe-bottom, env(safe-area-inset-bottom, 0px)));
+}
+.vanta-notification-onboarding-heading { text-align: center; }
+.vanta-notification-onboarding-heading h1 { margin-top: 18px; font-size: clamp(25px, 7vw, 32px); line-height: 1.12; font-weight: 700; letter-spacing: -.035em; }
+.vanta-notification-onboarding-heading p { margin: 12px auto 0; max-width: 320px; font-size: 15px; line-height: 1.5; color: var(--text-secondary); }
+.vanta-notification-preview { height: 190px; position: relative; isolation: isolate; margin: 2px auto 0; width: min(100%, 342px); }
+.vanta-notification-preview-card {
+  position: absolute; display: flex; align-items: center; gap: 12px;
+  min-height: 74px; border-radius: 16px; padding: 12px 14px;
+  background: var(--surface); color: var(--text-primary);
+  animation: vanta-notification-enter 420ms cubic-bezier(.2,.7,.2,1) both;
+}
+.vanta-notification-preview-card div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.vanta-notification-preview-card strong { font-size: 13px; font-weight: 650; line-height: 1.3; }
+.vanta-notification-preview-card small { font-size: 11px; color: var(--text-secondary); line-height: 1.3; }
+.vanta-notification-preview-icon, .vanta-notification-choice-icon {
+  width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 12px;
+  background: var(--surface-hover); color: var(--active);
+}
+.vanta-notification-preview-back { inset: 116px 26px auto; z-index: 1; opacity: .76; animation-delay: 120ms; }
+.vanta-notification-preview-middle { inset: 58px 13px auto; z-index: 2; background: var(--surface-secondary); animation-delay: 60ms; }
+.vanta-notification-preview-front { inset: 0 0 auto; z-index: 3; background: var(--surface-hover); }
+.vanta-notification-preview-front .vanta-notification-preview-icon { background: var(--surface); }
+@keyframes vanta-notification-enter { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); } }
+.vanta-notification-onboarding-choices { min-width: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 14px; }
+.vanta-notification-onboarding-choices legend { padding: 0; margin-bottom: 16px; font-size: 15px; font-weight: 650; }
+.vanta-notification-choice { display: grid; grid-template-columns: 42px 1fr 24px; align-items: center; gap: 12px; min-height: 62px; cursor: pointer; }
+.vanta-notification-choice strong { display: block; font-size: 15px; line-height: 1.3; font-weight: 650; }
+.vanta-notification-choice small { display: block; margin-top: 4px; font-size: 12px; line-height: 1.45; color: var(--text-secondary); }
+.vanta-notification-choice input { width: 22px; height: 22px; accent-color: var(--active); cursor: pointer; }
+.vanta-notification-choice input:focus-visible { outline: 2px solid var(--active); outline-offset: 4px; }
+.vanta-notification-onboarding-actions { margin-top: auto; display: flex; flex-direction: column; gap: 12px; text-align: center; }
+.vanta-notification-onboarding-actions p { color: var(--text-secondary); font-size: 12px; line-height: 1.45; }
+.vanta-notification-onboarding-actions .vanta-notification-onboarding-error { color: var(--text-primary); font-weight: 600; }
+.vanta-notification-onboarding-actions button { border: 0; border-radius: 999px; min-height: 48px; font-size: 15px; font-weight: 650; }
+.vanta-notification-onboarding-actions button:focus-visible { outline: 2px solid var(--active); outline-offset: 3px; }
+.vanta-notification-onboarding-actions button:disabled { opacity: .55; cursor: wait; }
+.vanta-notification-onboarding-next { background: var(--active); color: var(--active-foreground); }
+.vanta-notification-onboarding-skip { color: var(--text-primary); background: transparent; }
+@media (max-height: 670px) {
+  .vanta-notification-onboarding-inner { gap: 18px; padding-top: max(16px, var(--vanta-edge-safe-top, env(safe-area-inset-top, 0px))); }
+  .vanta-notification-onboarding-heading h1 { margin-top: 12px; }
+  .vanta-notification-preview { height: 168px; }
+  .vanta-notification-preview-card { min-height: 68px; padding-block: 10px; }
+  .vanta-notification-preview-middle { top: 50px; }
+  .vanta-notification-preview-back { top: 100px; }
+}
+@media (prefers-reduced-motion: reduce) { .vanta-notification-preview-card { animation: none; } }

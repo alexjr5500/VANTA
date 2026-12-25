@@ -18,11 +18,12 @@ type NativeWindow = Window & {
   __VANTA_NATIVE_PUSH_STATE__?: NativePushState;
   __VANTA_NATIVE_FCM_TOKEN__?: string;
   __VANTA_NATIVE_SETTINGS__?: { nonce?: string };
-  VantaNativeSettings?: { openNotificationSettings?: (nonce: string) => void };
+  VantaNativeSettings?: { openNotificationSettings?: (nonce: string) => void; requestNotificationPermission?: (nonce: string) => boolean };
 };
 
 interface PushContextValue {
   supported: boolean;
+  nativePermissionPromptAvailable: boolean;
   status: PushStatus;
   permission: PushPermissionState;
   deviceId: string | null;
@@ -121,10 +122,18 @@ export function PushProvider({ children }: { children: ReactNode }) {
             if (!ok) { publish('network-error'); return { ok: false, reason: 'unregister-failed' }; }
           }
           publish(native.permission === 'denied' ? 'permission-denied' : 'permission-pending');
-          if (intent === 'enable' && native.permission === 'denied') {
+          if (intent === 'enable') {
             const w = window as NativeWindow;
             const nonce = w.__VANTA_NATIVE_SETTINGS__?.nonce;
-            if (nonce) w.VantaNativeSettings?.openNotificationSettings?.(nonce);
+            if (native.permission === 'denied') {
+              if (nonce) w.VantaNativeSettings?.openNotificationSettings?.(nonce);
+            } else if (native.permissionPrompt && nonce && current()) {
+              // Android grants/denies asynchronously. The bridge publishes the
+              // authoritative state and the existing passive flow registers FCM
+              // only after permission is actually granted.
+              const requested = w.VantaNativeSettings?.requestNotificationPermission?.(nonce);
+              if (requested) return { ok: false, reason: 'native-permission-requested' };
+            }
           }
           return { ok: false, reason: native.permission === 'denied' ? 'permission-denied' : 'native-state-pending' };
         }
@@ -252,7 +261,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
   }, [passive]);
 
   const value: PushContextValue = {
-    supported, status, permission, deviceId, configIssue, busy,
+    supported, nativePermissionPromptAvailable: native.permissionPrompt === true, status, permission, deviceId, configIssue, busy,
     refresh: () => sync('refresh'),
     enablePush: () => sync('enable'),
     disablePush: () => sync('disable'),
