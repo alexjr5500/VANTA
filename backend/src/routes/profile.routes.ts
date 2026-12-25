@@ -1,5 +1,6 @@
 import { profileConnections } from '../services/profile-connections';
 import { Router } from 'express';
+import { getMyVantaUid } from '../controllers/uid.controller';
 import { getPeopleSuggestions } from '../services/people-suggestions.service';
 import type { AuthRequest } from '../middleware/auth.middleware';
 import {
@@ -59,6 +60,7 @@ router.use(authenticateJWT);
 
 // Own profile
 router.get('/me', getProfile);
+router.get('/me/uid', getMyVantaUid);
 router.get('/me/posts', getProfilePosts);
 router.get('/me/media', getProfileMedia);
 router.get('/me/replies', getProfileReplies);
