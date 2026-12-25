@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {execFileSync, spawn} from 'node:child_process';
-import {mkdir, writeFile} from 'node:fs/promises';
+import {mkdir, writeFile, mkdtemp, readFile, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 
 const pkg='com.vanta.app.ageqa', activity=pkg+'/com.vanta.app.MainActivity';
 const origin='http://127.0.0.1:3000', out='qa-notification-evidence';
@@ -16,7 +18,8 @@ const author={id:'fixture-author',username:'fixture_author',fullName:'Fixture Au
 const posts=[{id:'fixture-post-1',type:'post',content:'Synthetic notification QA feed',createdAt:new Date().toISOString(),author,liked:false,saved:false,isReposted:false,likes:0}];
 let prefs={...defaults}, writes=[], registrations=[], unregisters=0;
 const trace=[];
-let app,ws,cdpId=0;
+let app,ws,cdpId=0,browser,browserProfile;
+const previewOnly=process.env.VANTA_NOTIFICATION_BROWSER_PREVIEW==='true';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const adb=(...args)=>execFileSync('adb',args,{encoding:'utf8',timeout:30000,maxBuffer:8*1024*1024}).trim();
 const readBody=async req=>{let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>64000)throw Error('Oversized fixture request');}return JSON.parse(raw||'{}');};
@@ -101,6 +104,7 @@ async function assertNoSystemPrompt(label){
 }
 const systemPrompt=xml=>/permission_allow_button|permission_deny_button/.test(xml);
 async function screenshot(label){
+  if(previewOnly){const result=await cdp('Page.captureScreenshot',{format:'png'});await writeFile(out+'/'+label+'.png',Buffer.from(result.data,'base64'));return;}
   const png=execFileSync('adb',['exec-out','screencap','-p'],{timeout:30000,maxBuffer:16*1024*1024});
   assert(png.length>1000,'Screenshot is empty');
   await writeFile(out+'/'+label+'.png',png);
@@ -152,11 +156,39 @@ async function restartAndCheck(expected,label){
   assert(!await dialogOpen(),'Onboarding repeated after '+label);
   await assertNoSystemPrompt('OS prompt repeated after '+label);
 }
+async function browserPreview(){
+  browserProfile=await mkdtemp(join(tmpdir(),'vanta-notification-visual-'));
+  browser=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1','--remote-debugging-port=0','--user-data-dir='+browserProfile,'about:blank'],{stdio:'ignore'});
+  const port=await until(async()=>(await readFile(join(browserProfile,'DevToolsActivePort'),'utf8')).split('\n')[0],'Chrome debugging');
+  const tab=await until(async()=>(await(await fetch('http://127.0.0.1:'+port+'/json/list')).json()).find(p=>p.type==='page'),'Chrome tab');
+  ws=new WebSocket(tab.webSocketDebuggerUrl);await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true});});
+  await cdp('Page.enable');
+  await cdp('Emulation.setDeviceMetricsOverride',{width:393,height:852,deviceScaleFactor:2,mobile:true});
+  await cdp('Emulation.setUserAgentOverride',{userAgent:'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36 VANTAAndroid'});
+  await cdp('Page.addScriptToEvaluateOnNewDocument',{source:'if(location.origin==='+JSON.stringify(origin)+'){window.__VANTA_NATIVE_SETTINGS__={nonce:"synthetic-browser-preview"};window.__VANTA_NATIVE_PUSH_STATE__={permission:"default",permissionPrompt:true,token:'+JSON.stringify(fcm)+',ownerAwarePush:true,ownerSafeDelivery:true};window.VantaNativeSettings={requestNotificationPermission(){throw Error("Native permission is not testable in browser preview");}};}'});
+  await cdp('Page.navigate',{url:origin+'/login'});
+  await until(()=>evaluate('location.pathname==="/login"&&document.readyState==="complete"'),'browser login');
+  assert(!await dialogOpen());
+  await evaluate('localStorage.setItem("vanta_token",'+JSON.stringify(token)+');localStorage.setItem("vanta_user",'+JSON.stringify(JSON.stringify(user))+');true');
+  await cdp('Page.navigate',{url:origin+'/home'});
+  await until(dialogOpen,'actual candidate dialog in mobile Chromium');
+  await until(()=>evaluate('!document.querySelector(".vanta-notification-onboarding-next")?.disabled'),'Next enabled');
+  await sleep(750);await screenshot('browser-preview-all');
+  await evaluate('document.querySelector(\'input[value="important"]\').click()');
+  assert(await evaluate('document.querySelector(\'input[value="important"]\').checked'));
+  await screenshot('browser-preview-important');
+  await evaluate('document.querySelector(".vanta-notification-onboarding-skip").click()');
+  await until(async()=>!await dialogOpen(),'browser preview skip');
+  assert.equal(await choice(),'skipped');assert.equal(writes.length,0);assert.equal(registrations.length,0);
+  console.log('VANTA_NOTIFICATION_BROWSER_VISUAL_PASSED: real frontend, mock native bridge, skip only; no OS permission claim');
+}
 try{
   await mkdir(out,{recursive:true});
   await new Promise((resolve,reject)=>{api.once('error',reject);api.listen(5000,'127.0.0.1',resolve);});
   app=spawn('npm',['--prefix','frontend','run','start','--','--hostname','127.0.0.1','--port','3000'],{stdio:'inherit',detached:true});
   await until(async()=>(await fetch(origin+'/login')).ok,'Next production build startup',90000);
+  if(previewOnly){await browserPreview();}
+  else {
   await fresh('allow');
   await tap('input[value="important"]');
   assert(await evaluate('document.querySelector(\'input[value="important"]\').checked'));
@@ -187,13 +219,16 @@ try{
   await screenshot('04-feed-after-skip-restart');
   trace.push({flow:'skip',realOsGrant:false,accountPresetConfirmed:false,syntheticDeviceRegistered:false,noRepeat:true});
   console.log('VANTA_ANDROID_NOTIFICATION_QA_PASSED '+JSON.stringify(trace));
+  }
 } catch(error){
-  console.error('VANTA_ANDROID_NOTIFICATION_QA_FAILED',error.message);
-  await screenshot('failure').catch(()=>{});
+  console.error(previewOnly?'VANTA_NOTIFICATION_BROWSER_VISUAL_FAILED':'VANTA_ANDROID_NOTIFICATION_QA_FAILED',error.message);
+  await screenshot(previewOnly?'browser-preview-failure':'failure').catch(()=>{});
   throw error;
 } finally {
-  await writeFile(out+'/results.json',JSON.stringify({candidate:'308e28b915c000c37e3199a649d1d165b203efa1',synthetic:true,flows:trace},null,2));
+  if(!previewOnly)await writeFile(out+'/results.json',JSON.stringify({candidate:'308e28b915c000c37e3199a649d1d165b203efa1',synthetic:true,flows:trace},null,2));
   ws?.close();
+  if(browser?.pid&&browser.exitCode===null)browser.kill('SIGTERM');
+  if(browserProfile)await rm(browserProfile,{recursive:true,force:true,maxRetries:3,retryDelay:200}).catch(()=>{});
   if(app?.pid)try{process.kill(-app.pid,'SIGTERM');}catch{}
   api.closeAllConnections();
   await new Promise(r=>api.close(r));
