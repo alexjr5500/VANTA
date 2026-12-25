@@ -76,7 +76,7 @@ export default function DirectConversationInfo(p: Props) {
         </section>
         <section className="vanta-direct-info-card p-3" aria-label="Notifications">
           <h3 className="px-2 pb-2 text-sm font-semibold">Notifications</h3>
-          <button type="button" role="switch" aria-checked={!p.muted} disabled={muteBusy} onClick={() => void mute()} className="vanta-direct-info-row w-full text-left"><span className="vanta-direct-info-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl">{p.muted ? <BellOff size={19}/> : <Bell size={19}/>}</span><span className="flex-1"><span className="block text-sm font-medium">Message notifications</span><span className="vanta-direct-info-muted text-xs">{p.muted ? 'Muted' : 'Enabled'}</span></span><span className="vanta-direct-info-switch" data-on={!p.muted}><span/></span></button>
+          <button type="button" role="switch" aria-checked={!p.muted} disabled={muteBusy} onClick={() => void mute()} className="vanta-direct-info-row w-full text-left"><span className="vanta-direct-info-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl">{p.muted ? <BellOff size={19}/> : <Bell size={19}/>}</span><span className="flex-1"><span className="block text-sm font-medium">Message notifications</span><span className="vanta-direct-info-muted text-xs">{p.muted ? 'Muted' : 'Enabled'}</span></span><span className="vanta-direct-info-switch" data-on={!p.muted}><span data-vanta-toggle-thumb/></span></button>
         </section>
         <section className="vanta-direct-info-card p-3" aria-label="Privacy and safety">
           <h3 className="px-2 pb-2 text-sm font-semibold">Privacy &amp; safety</h3>

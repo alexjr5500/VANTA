@@ -219,7 +219,7 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
           <p className="mt-1 text-center text-[11px] leading-4 text-[var(--text-secondary)]">V-Ai can make mistakes.</p>
         </div>
       </footer></>}
-      {showHistory&&<div className="absolute inset-0 z-30 flex"><button type="button" tabIndex={-1} aria-label="Dismiss chat history" className="absolute inset-0 bg-black/60" onClick={()=>setShowHistory(false)}/><aside ref={drawer} id="vai-history" role="dialog" aria-modal="true" aria-label="Conversation history" className="relative flex h-full w-[85%] max-w-[340px] flex-col border-r border-[var(--border)] bg-[var(--surface)] p-3" style={{paddingTop:'max(12px,var(--vanta-edge-safe-top,env(safe-area-inset-top,0px)))',paddingBottom:'max(12px,var(--vanta-visible-safe-bottom,env(safe-area-inset-bottom,0px)))'}}>
+      {showHistory&&<div className="absolute inset-0 z-30 flex"><button type="button" tabIndex={-1} aria-label="Dismiss chat history" className="absolute inset-0 bg-black/60" onClick={()=>setShowHistory(false)}/><aside data-vanta-origin-menu ref={drawer} id="vai-history" role="dialog" aria-modal="true" aria-label="Conversation history" className="relative flex h-full w-[85%] max-w-[340px] flex-col border-r border-[var(--border)] bg-[var(--surface)] p-3" style={{paddingTop:'max(12px,var(--vanta-edge-safe-top,env(safe-area-inset-top,0px)))',paddingBottom:'max(12px,var(--vanta-visible-safe-bottom,env(safe-area-inset-bottom,0px)))'}}>
         <div className="flex items-center justify-between"><h2 className="font-semibold">Your chats</h2><button type="button" data-vanta-back-close aria-label="Close chat history" onClick={()=>setShowHistory(false)} className="grid h-11 w-11 place-items-center rounded-full"><X size={22}/></button></div>
         <button type="button" disabled={busy} className="mt-2 flex min-h-11 items-center gap-2 rounded-xl bg-theme-accent-base/15 px-3 text-sm text-theme-accent-base disabled:opacity-40" onClick={newChat}><Plus size={20}/>New chat</button>
         <label className="mt-3 flex items-center gap-2 rounded-xl border border-[var(--border)] px-3"><Search size={17}/><input type="search" aria-label="Search chat drafts" placeholder="Search chats" className="min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none" value={query} onChange={e=>setQuery(e.target.value)}/></label>
@@ -234,7 +234,7 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
     </div>
   );
   return <div className="grid min-w-0 gap-3 min-[1200px]:grid-cols-[230px_minmax(0,1fr)]">
-    <aside aria-label="Conversation history" className={`vc-panel min-w-0 space-y-3 p-3 ${showHistory ? 'block' : 'hidden'} min-[1200px]:block`}>
+    <aside data-vanta-origin-menu aria-label="Conversation history" className={`vc-panel min-w-0 space-y-3 p-3 ${showHistory ? 'block' : 'hidden'} min-[1200px]:block`}>
       <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Chats</h2><button className={iconButton + " min-[1200px]:hidden"} aria-label="Close chat history" onClick={() => setShowHistory(false)}><X size={18}/></button></div>
       <button className="vc-focus flex min-h-11 w-full items-center gap-2 rounded-lg bg-console-gold-soft px-3 text-sm text-console-gold" onClick={newChat}><Plus size={18}/> New chat</button>
       <label className="flex items-center gap-2 rounded-lg border border-console-border px-2"><Search size={16}/><input className="min-h-11 min-w-0 flex-1 bg-transparent text-sm outline-none" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search chats" aria-label="Search chat drafts"/></label>
@@ -279,7 +279,7 @@ export default function VAiWorkspace({ token = '', inference = false, models = [
           <div className="flex flex-wrap items-center gap-1">
             {!groq && <button className={iconButton} aria-label="Select attachments locally" disabled={inference || busy || editId !== null} onClick={() => fileInput.current?.click()}><Paperclip size={19}/></button>}
             {!groq && <label className="flex items-center gap-1 text-xs text-console-text-2">Tools<select aria-label="AI tool selector" className="min-h-11 max-w-[130px] rounded-lg bg-console-bg2" defaultValue="chat"><option value="chat">Chat</option><option disabled>Image generation</option><option disabled>Deep research</option><option disabled>Voice</option><option disabled>Files</option></select></label>}
-            <button className={iconButton} disabled={!draft.text} aria-label="Preview formatting" onClick={() => setPreview(v => !v)}><FileText size={18}/></button>
+            <button className={iconButton} disabled={!draft.text} aria-label="Preview formatting" aria-pressed={preview} onClick={() => setPreview(v => !v)}><FileText size={18}/></button>
             <button className={iconButton} disabled={!draft.text} aria-label="Copy draft" onClick={() => void copy()}><Copy size={17}/></button>
             <div className="ml-auto flex gap-1">
               <button className={iconButton} disabled={!inference || busy || Boolean(draft.text) || draft.messages.at(-1)?.role !== "assistant"} onClick={() => void generate(true)} title="Regenerate response" aria-label={inference ? "Regenerate response" : "Regenerate response (unavailable)"}><RotateCcw size={18}/></button>

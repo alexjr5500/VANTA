@@ -44,7 +44,7 @@ export default function AccountSwitcher({ open, accounts, activeId, busy, loadin
   }, [open]);
   useEffect(() => { if (!busy) setSwitchingId(null); }, [busy]);
   return (
-    <dialog ref={ref} aria-labelledby="account-switch-heading"
+    <dialog data-vanta-origin-menu ref={ref} aria-labelledby="account-switch-heading"
       onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}
       className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto rounded-[28px] border-0 bg-[var(--surface)] px-6 py-5 text-[var(--foreground)] shadow-none backdrop:bg-black/60 sm:px-7 sm:py-6">
       <div className="mb-5 flex items-center justify-between border-b border-[var(--border-strong)] pb-3">

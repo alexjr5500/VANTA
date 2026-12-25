@@ -271,7 +271,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               onClick={() => setDrawerOpen(false)}
             />
             <motion.aside
-              ref={drawerRef}
+              data-vanta-origin-menu ref={drawerRef}
               role="dialog"
               aria-modal="true"
               id="admin-navigation-drawer"

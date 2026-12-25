@@ -159,7 +159,7 @@ function HomeFeedNavigation({ tab, onChange, onOption }: { tab: FeedTab; onChang
         <button ref={triggerRef} type="button" aria-label="Feed options" aria-expanded={open} aria-controls="home-feed-options" className={cn(tabStyle(false), 'gap-1 min-w-11 px-3')} onClick={() => setOpen(value => !value)}>
           <SlidersHorizontal size={17} aria-hidden="true" />
         </button>
-        <div id="home-feed-options" hidden={!open} className="absolute right-0 top-full mt-1 w-44 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1 text-[var(--text-primary)] shadow-none">
+        <div data-vanta-origin-menu id="home-feed-options" hidden={!open} className="absolute right-0 top-full mt-1 w-44 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1 text-[var(--text-primary)] shadow-none">
           <p className="px-3 py-2 text-xs font-semibold text-[var(--text-secondary)]">Feed options</p>
           {HOME_FEED_OPTIONS.map(([id, label]) => (
             <button key={id} type="button" aria-pressed={tab === id} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm hover:bg-[var(--background)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]" onClick={() => { onOption(id); setOpen(false); triggerRef.current?.focus(); }}>

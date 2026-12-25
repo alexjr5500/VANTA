@@ -311,7 +311,7 @@ export default function NotificationsPage() {
         </div>
       </header>
 
-      {categoryOpen && activityTab !== 'mentions' && <VantaPopup title="Notification category" onClose={() => setCategoryOpen(false)}>
+      {categoryOpen && activityTab !== 'mentions' && <VantaPopup title="Notification category" originMenu onClose={() => setCategoryOpen(false)}>
         <div className="space-y-1" role="group" aria-label="Activity categories">
           {filters.map(filter => {
             const Icon = filter.id === 'all' ? Bell : filter.id === 'likes' ? Heart : filter.id === 'comments' ? MessageCircle : filter.id === 'follows' ? UserPlus : filter.id === 'live' ? Radio : filter.id === 'gifts' ? Gift : ShieldCheck;

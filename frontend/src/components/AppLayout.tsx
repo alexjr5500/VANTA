@@ -149,7 +149,7 @@ const MobileMenu = memo(function MobileMenu({
             onClick={onClose}
           />
           <motion.aside
-            ref={drawerRef}
+            data-vanta-origin-menu ref={drawerRef}
             role="dialog"
             aria-modal="true"
             aria-label="VANTA navigation"

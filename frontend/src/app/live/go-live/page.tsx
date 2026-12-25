@@ -1661,7 +1661,7 @@ function GoLiveContent() {
               exit={{ y: 60, opacity: 0 }}
               transition={{ type: 'spring', damping: 28, stiffness: 320 }}
               onClick={(e) => e.stopPropagation()}
-              role="dialog" aria-modal="true" aria-label={sheetTitle(sheet)} className={cn(chrome.sheetPanel, "relative mx-auto w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/10 bg-[#101013] px-4 pb-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+12px)] pt-3 text-white shadow-xl")}
+              data-vanta-origin-menu role="dialog" aria-modal="true" aria-label={sheetTitle(sheet)} className={cn(chrome.sheetPanel, "relative mx-auto w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/10 bg-[#101013] px-4 pb-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+12px)] pt-3 text-white shadow-xl")}
             >
               <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20" />
               <div className="flex items-center justify-between">
@@ -1793,7 +1793,7 @@ function GoLiveContent() {
                     <div className="mt-3 flex items-center justify-between rounded-xl bg-black/20 px-3 py-2.5">
                       <div><p className="text-sm font-semibold text-white">Allow guest requests</p><p className="mt-0.5 text-[10px] text-white/45">{allowGuests ? 'Viewers can request to join' : 'New guest requests are disabled'}</p></div>
                       <button type="button" role="switch" aria-checked={allowGuests} onClick={() => updateAllowGuests(!allowGuests)} className={cn('relative h-6 w-11 shrink-0 rounded-full transition-colors', allowGuests ? 'bg-theme-accent-classic' : 'bg-white/20')}>
-                        <span className={cn('absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform', allowGuests ? 'translate-x-[22px]' : 'translate-x-0.5')} />
+                        <span data-vanta-toggle-thumb className={cn('absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform', allowGuests ? 'translate-x-[22px]' : 'translate-x-0.5')} />
                       </button>
                     </div>
                   </div>

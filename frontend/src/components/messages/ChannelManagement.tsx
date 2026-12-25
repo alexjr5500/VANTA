@@ -42,7 +42,7 @@ export function ChannelSubscribers({members,ownerId,currentUserId,count,busy,can
   const owner=member?.userId===ownerId||member?.role==='OWNER';
   const elevated=owner||['ADMIN','MODERATOR'].includes(member?.role||'');
   const editable=Boolean(member&&!owner&&member.userId!==currentUserId);
-  if(member) return <div className="space-y-3 py-3">
+  if(member) return <div data-vanta-origin-menu className="space-y-3 py-3">
     <button type="button" onClick={()=>setSelected(null)} className="vanta-channel-accent flex min-h-11 items-center gap-2 text-sm"><ArrowLeft size={17}/>All subscribers</button>
     <div className="vanta-channel-panel flex min-w-0 items-center gap-3 rounded-2xl border p-4"><Avatar src={member.user?.avatar} alt={member.user?.username||'Member'} size="xl"/><div className="min-w-0"><h3 className="break-words text-lg font-semibold">{member.user?.fullName||member.user?.username||'Member'}</h3>{member.user?.username&&<p className="vanta-channel-muted break-all text-sm">@{member.user.username}</p>}<p className="vanta-channel-accent mt-1 text-xs">{owner?'Channel owner':elevated?member.role==='MODERATOR'?'Moderator':'Administrator':'Subscriber'}</p></div></div>
     <div className="vanta-channel-panel space-y-2 rounded-2xl border p-3">
