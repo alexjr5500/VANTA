@@ -1,0 +1,93 @@
+name: Isolated notification onboarding Android QA
+on:
+  push:
+    branches: [qa/notification-onboarding-506]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: vanta-notification-506-emulator
+  cancel-in-progress: true
+jobs:
+  android:
+    name: Android 34 real permission dialog and VANTA onboarding
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:5000
+      NEXT_PUBLIC_SOCKET_URL: http://127.0.0.1:5000
+      NEXT_PUBLIC_DEVICE_ACCOUNT_PREVIEW: 'false'
+      NEXT_PUBLIC_DEVICE_ACCOUNT_SWITCH_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: npm ci
+      - name: Build exact candidate frontend with loopback fixture API
+        run: npm --prefix frontend run build
+      - name: Enable synthetic token and WebView inspection only in local QA APK
+        run: |
+          python3 scripts/notification-android-qa-prepare.py
+      - name: Install emulator and build the isolated debug-only APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager="$(find /usr/local/lib/android/sdk/cmdline-tools -type f -name sdkmanager | head -n 1)"
+          test -x "$sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" --install 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools' 'emulator' 'system-images;android-34;google_apis;x86_64'
+          (cd android && gradle --no-daemon --stacktrace -PvantaAgeReviewLocalQa=true :app:assembleDebug)
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          config=android/app/build/generated/source/buildConfig/debug/com/vanta/app/BuildConfig.java
+          grep -F 'VANTA_ORIGIN = "http://127.0.0.1:3000"' "$config"
+          grep -F 'AGE_REVIEW_LOCAL_QA = true' "$config"
+      - name: Start disposable Android emulator and exercise authentic permission flows
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager="$(find /usr/local/lib/android/sdk/cmdline-tools -type f -name sdkmanager | head -n 1)"
+          avdmanager="$(dirname "$sdkmanager")/avdmanager"
+          echo no | "$avdmanager" create avd --force --name notification_qa --package 'system-images;android-34;google_apis;x86_64' --device pixel_2
+          emulator="$ANDROID_HOME/emulator/emulator"
+          "$emulator" -avd notification_qa -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none > /tmp/notification-emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true; adb kill-server || true' EXIT
+          timeout 180 adb wait-for-device
+          for i in $(seq 1 120); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]; then break; fi
+            kill -0 "$emulator_pid"
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell wm size 1080x2400
+          adb shell wm density 440
+          adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+          adb reverse tcp:3000 tcp:3000
+          adb reverse tcp:5000 tcp:5000
+          node scripts/notification-android-qa.mjs
+      - name: Upload actual WebView and Android permission screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vanta-notification-506-android-evidence
+          path: qa-notification-evidence/
+          if-no-files-found: ignore
+          retention-days: 7

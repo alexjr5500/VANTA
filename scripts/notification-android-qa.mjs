@@ -1,0 +1,193 @@
+// Runs the actual VANTA frontend and Android WebView against a loopback-only
+// synthetic API. No real user account, production token, or push provider.
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {execFileSync, spawn} from 'node:child_process';
+import {mkdir, writeFile} from 'node:fs/promises';
+
+const pkg='com.vanta.app.ageqa', activity=pkg+'/com.vanta.app.MainActivity';
+const origin='http://127.0.0.1:3000', out='qa-notification-evidence';
+const user={id:'notification-qa',username:'notification_qa',fullName:'Notification QA',email:'notification@example.invalid',status:'ACTIVE',ageEligibility:'adult',role:'USER'};
+const claims={userId:user.id,sessionId:'synthetic-notification-session',type:'access',exp:Math.floor(Date.now()/1000)+3600};
+const token='e30.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.synthetic';
+const fcm='synthetic-notification-qa-fcm-token';
+const defaults={pushAlerts:true,chatAlerts:true,chatRequestAlerts:true,mentionsAlerts:true,likesAlerts:true,commentsAlerts:true,followersAlerts:true,groupAlerts:true,channelAlerts:true,liveAlerts:true,liveInteractionsAlerts:true,birthdayAlerts:true,anniversaryAlerts:true,emailAlerts:true,muteSocialAlerts:false,followingOnlySocialAlerts:false};
+const author={id:'fixture-author',username:'fixture_author',fullName:'Fixture Author'};
+const posts=[{id:'fixture-post-1',type:'post',content:'Synthetic notification QA feed',createdAt:new Date().toISOString(),author,liked:false,saved:false,isReposted:false,likes:0}];
+let prefs={...defaults}, writes=[], registrations=[], unregisters=0;
+const trace=[];
+let app,ws,cdpId=0;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const adb=(...args)=>execFileSync('adb',args,{encoding:'utf8',timeout:30000,maxBuffer:8*1024*1024}).trim();
+const readBody=async req=>{let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>64000)throw Error('Oversized fixture request');}return JSON.parse(raw||'{}');};
+const api=createServer(async(req,res)=>{
+  res.setHeader('Access-Control-Allow-Origin',origin);
+  res.setHeader('Access-Control-Allow-Methods','GET, PUT, POST, PATCH, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers',req.headers['access-control-request-headers']||'Authorization, Content-Type');
+  res.setHeader('Access-Control-Allow-Credentials','true');
+  res.setHeader('Content-Type','application/json');
+  res.setHeader('Cache-Control','no-store');
+  const path=new URL(req.url,'http://127.0.0.1:5000').pathname;
+  const send=(status,body)=>{res.writeHead(status);res.end(JSON.stringify(body));};
+  if(req.method==='OPTIONS'){res.writeHead(204);res.end();return;}
+  try{
+    const auth=req.headers.authorization==='Bearer '+token;
+    if(path==='/api/auth/me')return auth?send(200,{user}):send(401,{error:'No synthetic session'});
+    if(path==='/api/settings/notifications'){
+      if(!auth)return send(401,{error:'No synthetic session'});
+      if(req.method==='GET')return send(200,prefs);
+      if(req.method==='PUT'){
+        const body=await readBody(req);
+        if(!Object.entries(body).every(([k,v])=>k in defaults&&typeof v==='boolean'))return send(400,{error:'Unexpected preference'});
+        prefs={...prefs,...body};writes.push(body);return send(200,{preferences:prefs});
+      }
+    }
+    if(path==='/api/push/config')return send(200,{success:true,config:{providers:{fcm:true,webpush:false}}});
+    if(path==='/api/push/devices'){
+      if(!auth)return send(401,{error:'No synthetic session'});
+      if(req.method==='POST'){
+        const body=await readBody(req);
+        if(body.token!==fcm||body.provider!=='fcm'||body.platform!=='android')return send(400,{error:'Not a synthetic Android registration'});
+        registrations.push({...body,important:!prefs.likesAlerts});return send(200,{device:{id:'synthetic-android-device',isActive:true,platform:'android',provider:'fcm'}});
+      }
+      if(req.method==='DELETE'){unregisters++;return send(200,{success:true,removed:true});}
+      if(req.method==='GET')return send(200,{devices:registrations.length?[{id:'synthetic-android-device',isActive:true}]:[]});
+    }
+    if(path==='/api/feed/home')return send(200,{items:posts});
+    if(path==='/api/settings/celebrations/active')return send(200,{celebrations:[],serverNow:new Date().toISOString()});
+    if(path.includes('unread'))return send(200,{count:0,unreadCount:0});
+    if(path==='/api/settings/privacy')return send(200,{density:'comfortable',language:'en'});
+    if(/^\/api\/(feed|profiles|reels|live|communities|stories|notifications|chat)/.test(path))return send(200,{data:[],count:0});
+    return send(404,{error:'Not part of synthetic fixture'});
+  }catch{if(!res.headersSent)return send(400,{error:'Invalid fixture input'});res.end();}
+});
+
+async function until(check,label,timeout=60000){
+  const start=Date.now();let last;
+  while(Date.now()-start<timeout){try{const value=await check();if(value)return value;}catch(e){last=e;}await sleep(300);}
+  throw Error('Timed out: '+label+(last?' ('+last.message+')':''));
+}
+function cdp(method,params={}){
+  const id=++cdpId;
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{ws.removeEventListener('message',receive);reject(Error('CDP '+method));},20000);
+    function receive(event){const message=JSON.parse(event.data);if(message.id!==id)return;clearTimeout(timer);ws.removeEventListener('message',receive);message.error?reject(Error(method+': '+message.error.message)):resolve(message.result);}
+    ws.addEventListener('message',receive);ws.send(JSON.stringify({id,method,params}));
+  });
+}
+async function evaluate(expression){
+  const value=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
+  if(value.exceptionDetails)throw Error('WebView evaluation: '+JSON.stringify(value.exceptionDetails.exception?.description));
+  return value.result.value;
+}
+async function attach(){
+  ws?.close();
+  const pid=await until(()=>adb('shell','pidof',pkg).split(/\s+/)[0],'activity PID');
+  adb('forward','tcp:9222','localabstract:webview_devtools_remote_'+pid);
+  const tab=await until(async()=>{const list=await(await fetch('http://127.0.0.1:9222/json/list')).json();return list.find(t=>t.type==='page'&&t.url?.startsWith(origin));},'actual WebView CDP');
+  ws=new WebSocket(tab.webSocketDebuggerUrl);await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true});});
+  await cdp('Page.enable');
+}
+function screenXml(){
+  adb('shell','uiautomator','dump','/sdcard/vanta-notification-qa.xml');
+  return adb('shell','cat','/sdcard/vanta-notification-qa.xml');
+}
+const systemPrompt=xml=>/permission_allow_button|permission_deny_button/.test(xml);
+async function screenshot(label){
+  const png=execFileSync('adb',['exec-out','screencap','-p'],{timeout:30000,maxBuffer:16*1024*1024});
+  assert(png.length>1000,'Screenshot is empty');
+  await writeFile(out+'/'+label+'.png',png);
+}
+async function systemChoice(kind){
+  const id='permission_'+kind+'_button';
+  const xml=await until(()=>{const value=screenXml();return value.includes(id)?value:null;},'Android system '+kind+' button');
+  const node=xml.match(new RegExp('<node[^>]*resource-id="[^"]*'+id+'"[^>]*>'))?.[0];
+  const bounds=node?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+  assert(bounds,'Actual Android permission button bounds absent');
+  await screenshot('system-'+kind);
+  adb('shell','input','tap',String(Math.round((+bounds[1]+ +bounds[3])/2)),String(Math.round((+bounds[2]+ +bounds[4])/2)));
+}
+async function tap(selector){
+  const rect=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return null;e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+  assert(rect,'Missing tappable element: '+selector);
+  await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[rect]});
+  await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+}
+const dialogOpen=()=>evaluate('!!document.querySelector("dialog.vanta-notification-onboarding[open]")');
+const nativeState=()=>evaluate('window.__VANTA_NATIVE_PUSH_STATE__?.permission||null');
+const choice=()=>evaluate('localStorage.getItem("vanta_notification_onboarding_v1:notification-qa")');
+const actualGrant=()=>/android\.permission\.POST_NOTIFICATIONS: granted=true/.test(adb('shell','dumpsys','package',pkg));
+async function fresh(label){
+  ws?.close();adb('shell','am','force-stop',pkg);adb('shell','pm','clear',pkg);
+  prefs={...defaults};writes=[];registrations=[];unregisters=0;
+  adb('shell','am','start','-n',activity);await attach();
+  await until(()=>evaluate('location.pathname==="/login"&&document.readyState==="complete"'),'unauthenticated login');
+  await until(async()=>await nativeState()==='default','fresh Android permission state');
+  assert(!await dialogOpen(),'Onboarding appeared on login');
+  assert(!systemPrompt(screenXml()),'OS permission prompt appeared before sign-in');
+  assert(!actualGrant(),'Permission already granted after fresh install');
+  if(label==='allow')await screenshot('01-login-no-prompt');
+  await evaluate('localStorage.setItem("vanta_token",'+JSON.stringify(token)+');localStorage.setItem("vanta_user",'+JSON.stringify(JSON.stringify(user))+');true');
+  await cdp('Page.navigate',{url:origin+'/home'});
+  await until(dialogOpen,'VANTA onboarding after authentication');
+  await until(()=>evaluate('!document.querySelector(".vanta-notification-onboarding-next")?.disabled'),'Next enabled');
+  assert(!systemPrompt(screenXml()),'OS prompt appeared before deliberate opt-in');
+  assert.equal(writes.length,0,'Preferences changed without choice');
+  assert.equal(registrations.length,0,'Device registered before permission');
+  await sleep(500);
+  await screenshot('02-'+label+'-onboarding');
+}
+async function restartAndCheck(expected,label){
+  ws?.close();adb('shell','am','force-stop',pkg);adb('shell','am','start','-n',activity);await attach();
+  await until(()=>evaluate('["/home","/reels"].includes(location.pathname)&&document.readyState==="complete"'),'reopened authenticated feed');
+  await until(async()=>await nativeState()===expected,'reopened OS permission state');
+  await sleep(2000);
+  assert(!await dialogOpen(),'Onboarding repeated after '+label);
+  assert(!systemPrompt(screenXml()),'OS prompt repeated after '+label);
+}
+try{
+  await mkdir(out,{recursive:true});
+  await new Promise((resolve,reject)=>{api.once('error',reject);api.listen(5000,'127.0.0.1',resolve);});
+  app=spawn('npm',['--prefix','frontend','run','start','--','--hostname','127.0.0.1','--port','3000'],{stdio:'inherit',detached:true});
+  await until(async()=>(await fetch(origin+'/login')).ok,'Next production build startup',90000);
+  await fresh('allow');
+  await tap('input[value="important"]');
+  assert(await evaluate('document.querySelector(\'input[value="important"]\').checked'));
+  await screenshot('03-important-selected');
+  await tap('.vanta-notification-onboarding-next');
+  await systemChoice('allow');
+  await until(async()=>await nativeState()==='granted'&&actualGrant(),'real OS grant');
+  await until(()=>registrations.length>0,'server-confirmed synthetic device registration');
+  assert.equal(writes.length,1);assert.equal(writes[0].likesAlerts,false);assert.equal(writes[0].chatAlerts,true);assert.equal(registrations[0].important,true);
+  assert.equal(await choice(),'important');
+  await restartAndCheck('granted','allow');
+  trace.push({flow:'allow important',realOsGrant:true,accountPresetConfirmed:true,syntheticDeviceRegistered:true,noRepeat:true});
+  await fresh('deny');
+  await tap('.vanta-notification-onboarding-next');
+  await systemChoice('deny');
+  await until(async()=>await nativeState()==='denied','real OS denial');
+  assert(!actualGrant());assert.equal(writes.length,1);assert.equal(writes[0].likesAlerts,true);assert.equal(registrations.length,0);
+  assert.equal(await choice(),'all');
+  await restartAndCheck('denied','deny');
+  assert.equal(registrations.length,0);
+  trace.push({flow:'deny all',realOsGrant:false,accountPresetConfirmed:true,syntheticDeviceRegistered:false,noRepeat:true});
+  await fresh('skip');
+  await tap('.vanta-notification-onboarding-skip');
+  await until(async()=>!await dialogOpen(),'Not now dismissal');
+  assert.equal(await choice(),'skipped');assert.equal(await nativeState(),'default');assert(!actualGrant());assert.equal(writes.length,0);assert.equal(registrations.length,0);assert(!systemPrompt(screenXml()));
+  await restartAndCheck('default','skip');
+  assert.equal(writes.length,0);assert.equal(registrations.length,0);
+  await screenshot('04-feed-after-skip-restart');
+  trace.push({flow:'skip',realOsGrant:false,accountPresetConfirmed:false,syntheticDeviceRegistered:false,noRepeat:true});
+  console.log('VANTA_ANDROID_NOTIFICATION_QA_PASSED '+JSON.stringify(trace));
+} catch(error){
+  console.error('VANTA_ANDROID_NOTIFICATION_QA_FAILED',error.message);
+  await screenshot('failure').catch(()=>{});
+  throw error;
+} finally {
+  await writeFile(out+'/results.json',JSON.stringify({candidate:'308e28b915c000c37e3199a649d1d165b203efa1',synthetic:true,flows:trace},null,2));
+  ws?.close();
+  if(app?.pid)try{process.kill(-app.pid,'SIGTERM');}catch{}
+  api.closeAllConnections();
+  await new Promise(r=>api.close(r));
+}
