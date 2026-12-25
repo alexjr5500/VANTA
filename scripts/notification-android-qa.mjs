@@ -20,6 +20,8 @@ let prefs={...defaults}, writes=[], registrations=[], unregisters=0;
 const trace=[];
 let app,ws,cdpId=0,browser,browserProfile;
 const previewOnly=process.env.VANTA_NOTIFICATION_BROWSER_PREVIEW==='true';
+const onlyFlow=process.env.VANTA_NOTIFICATION_FLOW||null;
+assert(!onlyFlow||['allow','deny','skip'].includes(onlyFlow),'Unknown flow');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const adb=(...args)=>execFileSync('adb',args,{encoding:'utf8',timeout:30000,maxBuffer:8*1024*1024}).trim();
 const readBody=async req=>{let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>64000)throw Error('Oversized fixture request');}return JSON.parse(raw||'{}');};
@@ -113,7 +115,7 @@ async function attach(){
 }
 async function diagnostics(label){
   console.error('QA diagnostics for '+label+'; process present='+Boolean(appPid()));
-  for(const [name,args] of [['activity',['shell','dumpsys','activity','activities']],['crash',['logcat','-b','crash','-d','-t','200']],['recent',['logcat','-d','-t','250','ActivityTaskManager:I','ActivityManager:I','AndroidRuntime:E','chromium:E','*:S']]]){
+  for(const [name,args] of [['activity',['shell','dumpsys','activity','activities']],['crash',['logcat','-b','crash','-d','-t','200']],['exit-info',['shell','dumpsys','activity','exit-info',pkg]],['recent',['logcat','-d','-b','main','-b','system','-t','5000','ActivityTaskManager:I','ActivityManager:I','AndroidRuntime:E','chromium:E','lmkd:I','*:S']]]){
     try{await writeFile(out+'/'+label+'-'+name+'.txt',adb(...args));}catch{}
   }
   await screenshot(label+'-failure').catch(()=>{});
@@ -125,11 +127,17 @@ function screenXml(){
   assert(xml.includes('<hierarchy'),'Empty Android UI hierarchy');
   return xml;
 }
-async function assertNoSystemPrompt(label){
-  const xml=await until(()=>screenXml(),label+' hierarchy',30000);
-  assert(!systemPrompt(xml),label);
+function focusedWindow(){
+  const windows=adb('shell','dumpsys','window','windows');
+  return windows.split('\n').find(line=>line.includes('mCurrentFocus='))||'';
 }
-const systemPrompt=xml=>/permission_allow_button|permission_deny_button/.test(xml);
+const grantWindow=(focus)=>/permissioncontroller.*GrantPermissionsActivity/i.test(focus);
+async function assertNoSystemPrompt(label){
+  // Read the real focused window without attaching the flaky UiAutomation
+  // accessibility service to the app WebView. Require foreground app.
+  const focus=await until(()=>{const f=focusedWindow();return grantWindow(f)||f.includes(activity)?f:null;},label+' focused window',30000);
+  assert(!grantWindow(focus)&&focus.includes(activity),label+': '+focus);
+}
 async function screenshot(label){
   if(previewOnly){const result=await cdp('Page.captureScreenshot',{format:'png'});await writeFile(out+'/'+label+'.png',Buffer.from(result.data,'base64'));return;}
   const png=execFileSync('adb',['exec-out','screencap','-p'],{timeout:30000,maxBuffer:16*1024*1024});
@@ -138,7 +146,9 @@ async function screenshot(label){
 }
 async function systemChoice(kind){
   const id='permission_'+kind+'_button';
-  const xml=await until(()=>{const value=screenXml();return value.includes(id)?value:null;},'Android system '+kind+' button');
+  const focus=await until(()=>{const f=focusedWindow();return grantWindow(f)?f:null;},'Android PermissionController grant window');
+  console.log('Real Android permission window focused: '+focus.trim());
+  const xml=await until(()=>{const value=screenXml();return value.includes(id)?value:null;},'Android system '+kind+' button',15000);
   const node=xml.match(new RegExp('<node[^>]*resource-id="[^"]*'+id+'"[^>]*>'))?.[0];
   const bounds=node?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
   assert(bounds,'Actual Android permission button bounds absent');
@@ -226,6 +236,7 @@ try{
   else {
   const failures=[];
   async function runFlow(label,fn){
+    if(onlyFlow&&onlyFlow!==label)return;
     try{await fn();console.log('QA flow passed: '+label);}
     catch(error){failures.push({label,error:error.message});console.error('QA flow failed: '+label+': '+error.message);await diagnostics(label);}
   }
@@ -278,7 +289,7 @@ try{
   await screenshot(previewOnly?'browser-preview-failure':'failure').catch(()=>{});
   throw error;
 } finally {
-  if(!previewOnly)await writeFile(out+'/results.json',JSON.stringify({candidate:'308e28b915c000c37e3199a649d1d165b203efa1',synthetic:true,flows:trace},null,2));
+  if(!previewOnly)await writeFile(out+'/results.json',JSON.stringify({candidate:'308e28b915c000c37e3199a649d1d165b203efa1',synthetic:true,onlyFlow,flows:trace},null,2));
   ws?.close();
   if(browser?.pid&&browser.exitCode===null)browser.kill('SIGTERM');
   if(browserProfile)await rm(browserProfile,{recursive:true,force:true,maxRetries:3,retryDelay:200}).catch(()=>{});
