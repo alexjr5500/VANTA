@@ -71,11 +71,15 @@ async function until(check,label,timeout=60000){
   throw Error('Timed out: '+label+(last?' ('+last.message+')':''));
 }
 function cdp(method,params={}){
-  const id=++cdpId;
+  const id=++cdpId,socket=ws;
   return new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>{ws.removeEventListener('message',receive);reject(Error('CDP '+method));},20000);
-    function receive(event){const message=JSON.parse(event.data);if(message.id!==id)return;clearTimeout(timer);ws.removeEventListener('message',receive);message.error?reject(Error(method+': '+message.error.message)):resolve(message.result);}
-    ws.addEventListener('message',receive);ws.send(JSON.stringify({id,method,params}));
+    if(!socket||socket.readyState!==WebSocket.OPEN)return reject(Error('CDP socket is not open'));
+    const timer=setTimeout(()=>finish(Error('CDP '+method)),8000);
+    function finish(error,result){clearTimeout(timer);socket.removeEventListener('message',receive);socket.removeEventListener('close',closed);socket.removeEventListener('error',closed);error?reject(error):resolve(result);}
+    function receive(event){const message=JSON.parse(event.data);if(message.id!==id)return;finish(message.error?Error(method+': '+message.error.message):null,message.result);}
+    function closed(){finish(Error('CDP socket closed: '+method));}
+    socket.addEventListener('message',receive);socket.addEventListener('close',closed);socket.addEventListener('error',closed);
+    socket.send(JSON.stringify({id,method,params}));
   });
 }
 async function evaluate(expression){
@@ -83,13 +87,36 @@ async function evaluate(expression){
   if(value.exceptionDetails)throw Error('WebView evaluation: '+JSON.stringify(value.exceptionDetails.exception?.description));
   return value.result.value;
 }
+function appPid(){try{return adb('shell','pidof',pkg).split(/\s+/)[0]||null;}catch{return null;}}
+async function stopApp(){
+  ws?.close();ws=null;
+  try{adb('forward','--remove','tcp:9222');}catch{}
+  adb('shell','am','force-stop',pkg);
+  await until(()=>!appPid(),'previous Android process stopped',15000);
+  await sleep(1000);
+}
+async function launch(){
+  const launchResult=adb('shell','am','start','-W','-n',activity);
+  console.log('QA activity launch: '+launchResult.replace(/\n/g,' | '));
+  assert(!/Error:|Exception/.test(launchResult),'Android activity launch failed');
+}
 async function attach(){
-  ws?.close();
-  const pid=await until(()=>adb('shell','pidof',pkg).split(/\s+/)[0],'activity PID');
+  ws?.close();ws=null;
+  const pid=await until(appPid,'activity PID',15000);
+  try{adb('forward','--remove','tcp:9222');}catch{}
   adb('forward','tcp:9222','localabstract:webview_devtools_remote_'+pid);
-  const tab=await until(async()=>{const list=await(await fetch('http://127.0.0.1:9222/json/list')).json();return list.find(t=>t.type==='page'&&t.url?.startsWith(origin));},'actual WebView CDP');
-  ws=new WebSocket(tab.webSocketDebuggerUrl);await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true});});
-  await cdp('Page.enable');
+  const tab=await until(async()=>{const list=await(await fetch('http://127.0.0.1:9222/json/list',{signal:AbortSignal.timeout(3000)})).json();return list.find(t=>t.type==='page'&&t.url?.startsWith(origin));},'actual WebView CDP',25000);
+  ws=new WebSocket(tab.webSocketDebuggerUrl);
+  await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('CDP connection timed out')),5000);ws.addEventListener('open',()=>{clearTimeout(timer);resolve();},{once:true});ws.addEventListener('error',()=>{clearTimeout(timer);reject(Error('CDP connection error'));},{once:true});});
+  await cdp('Page.enable');await evaluate('document.readyState');
+  console.log('QA WebView attached, Android PID '+pid);
+}
+async function diagnostics(label){
+  console.error('QA diagnostics for '+label+'; process present='+Boolean(appPid()));
+  for(const [name,args] of [['activity',['shell','dumpsys','activity','activities']],['crash',['logcat','-b','crash','-d','-t','200']],['recent',['logcat','-d','-t','250','ActivityTaskManager:I','ActivityManager:I','AndroidRuntime:E','chromium:E','*:S']]]){
+    try{await writeFile(out+'/'+label+'-'+name+'.txt',adb(...args));}catch{}
+  }
+  await screenshot(label+'-failure').catch(()=>{});
 }
 function screenXml(){
   adb('shell','rm','-f','/sdcard/vanta-notification-qa.xml');
@@ -129,9 +156,9 @@ const nativeState=()=>evaluate('window.__VANTA_NATIVE_PUSH_STATE__?.permission||
 const choice=()=>evaluate('localStorage.getItem("vanta_notification_onboarding_v1:notification-qa")');
 const actualGrant=()=>/android\.permission\.POST_NOTIFICATIONS: granted=true/.test(adb('shell','dumpsys','package',pkg));
 async function fresh(label){
-  ws?.close();adb('shell','am','force-stop',pkg);adb('shell','pm','clear',pkg);
+  await stopApp();adb('shell','pm','clear',pkg);
   prefs={...defaults};writes=[];registrations=[];unregisters=0;
-  adb('shell','am','start','-n',activity);await attach();
+  await launch();await attach();
   await until(()=>evaluate('location.pathname==="/login"&&document.readyState==="complete"'),'unauthenticated login');
   await until(async()=>await nativeState()==='default','fresh Android permission state');
   assert(!await dialogOpen(),'Onboarding appeared on login');
@@ -149,8 +176,16 @@ async function fresh(label){
   await screenshot('02-'+label+'-onboarding');
 }
 async function restartAndCheck(expected,label){
-  ws?.close();adb('shell','am','force-stop',pkg);adb('shell','am','start','-n',activity);await attach();
-  await until(()=>evaluate('["/home","/reels"].includes(location.pathname)&&document.readyState==="complete"'),'reopened authenticated feed');
+  // Let OS permission result handling and durable storage settle first.
+  await sleep(1500);
+  await stopApp();await launch();
+  await until(async()=>{
+    if(!appPid())throw Error('Android activity process exited after restart');
+    try{
+      if(!ws||ws.readyState!==WebSocket.OPEN)await attach();
+      return await evaluate('["/home","/reels"].includes(location.pathname)&&document.readyState==="complete"');
+    }catch(error){ws?.close();ws=null;throw error;}
+  },'reopened authenticated feed',90000);
   await until(async()=>await nativeState()===expected,'reopened OS permission state');
   await sleep(2000);
   assert(!await dialogOpen(),'Onboarding repeated after '+label);
@@ -189,6 +224,12 @@ try{
   await until(async()=>(await fetch(origin+'/login')).ok,'Next production build startup',90000);
   if(previewOnly){await browserPreview();}
   else {
+  const failures=[];
+  async function runFlow(label,fn){
+    try{await fn();console.log('QA flow passed: '+label);}
+    catch(error){failures.push({label,error:error.message});console.error('QA flow failed: '+label+': '+error.message);await diagnostics(label);}
+  }
+  await runFlow('allow',async()=>{
   await fresh('allow');
   await tap('input[value="important"]');
   assert(await evaluate('document.querySelector(\'input[value="important"]\').checked'));
@@ -199,25 +240,37 @@ try{
   await until(()=>registrations.length>0,'server-confirmed synthetic device registration');
   assert.equal(writes.length,1);assert.equal(writes[0].likesAlerts,false);assert.equal(writes[0].chatAlerts,true);assert.equal(registrations[0].important,true);
   assert.equal(await choice(),'important');
+  const result={flow:'allow important',realOsGrant:true,accountPresetConfirmed:true,syntheticDeviceRegistered:true,noRepeat:null};
+  trace.push(result);
   await restartAndCheck('granted','allow');
-  trace.push({flow:'allow important',realOsGrant:true,accountPresetConfirmed:true,syntheticDeviceRegistered:true,noRepeat:true});
+  result.noRepeat=true;
+  });
+  await runFlow('deny',async()=>{
   await fresh('deny');
   await tap('.vanta-notification-onboarding-next');
   await systemChoice('deny');
   await until(async()=>await nativeState()==='denied','real OS denial');
   assert(!actualGrant());assert.equal(writes.length,1);assert.equal(writes[0].likesAlerts,true);assert.equal(registrations.length,0);
   assert.equal(await choice(),'all');
+  const result={flow:'deny all',realOsGrant:false,accountPresetConfirmed:true,syntheticDeviceRegistered:false,noRepeat:null};
+  trace.push(result);
   await restartAndCheck('denied','deny');
   assert.equal(registrations.length,0);
-  trace.push({flow:'deny all',realOsGrant:false,accountPresetConfirmed:true,syntheticDeviceRegistered:false,noRepeat:true});
+  result.noRepeat=true;
+  });
+  await runFlow('skip',async()=>{
   await fresh('skip');
   await tap('.vanta-notification-onboarding-skip');
   await until(async()=>!await dialogOpen(),'Not now dismissal');
   assert.equal(await choice(),'skipped');assert.equal(await nativeState(),'default');assert(!actualGrant());assert.equal(writes.length,0);assert.equal(registrations.length,0);await assertNoSystemPrompt('OS prompt appeared after skip');
+  const result={flow:'skip',realOsGrant:false,accountPresetConfirmed:false,syntheticDeviceRegistered:false,noRepeat:null};
+  trace.push(result);
   await restartAndCheck('default','skip');
   assert.equal(writes.length,0);assert.equal(registrations.length,0);
   await screenshot('04-feed-after-skip-restart');
-  trace.push({flow:'skip',realOsGrant:false,accountPresetConfirmed:false,syntheticDeviceRegistered:false,noRepeat:true});
+  result.noRepeat=true;
+  });
+  if(failures.length)throw Error(JSON.stringify(failures));
   console.log('VANTA_ANDROID_NOTIFICATION_QA_PASSED '+JSON.stringify(trace));
   }
 } catch(error){
