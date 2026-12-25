@@ -6,7 +6,7 @@ import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { isVideoMediaSource, videoPosterCandidates } from '@/lib/postVideoPoster';
 import { useConstrainedNetwork,useConfirmedWifi } from '@/lib/useConstrainedNetwork';
 import {useContentPrefs} from '@/lib/useContentPrefs';
-import {networkPolicyAllows,reducedPublicMedia} from '@/lib/mediaNetworkPolicy';
+import {networkPolicyAllows,reducedPublicMedia,compactPostImagePreview} from '@/lib/mediaNetworkPolicy';
 
 /** One attachment of a VANTA multi-media post (API shape from /api/feed). */
 export interface PostAttachment {
@@ -67,6 +67,42 @@ type PostMediaProps = {
 
 /** Regex used to tell video sources apart from plain images. */
 export const isVideoSource = isVideoMediaSource;
+
+/** Keep the existing fixed feed geometry and accessible full image. Both
+ * requests stay lazy; the tiny decorative preview disappears on full load or
+ * error and is never a prerequisite for displaying the actual photo. */
+function CompactPostImage({src, preview, alt, onDoubleClick, onError, className}: {
+  src: string; preview: string; alt: string; onDoubleClick?: () => void;
+  onError: () => void; className?: string;
+}) {
+  const [settled, setSettled] = useState(false);
+  const [failedPreview, setFailedPreview] = useState('');
+  return (
+    <div className="relative mx-auto aspect-[16/9] w-full overflow-hidden bg-black">
+      {!settled && preview && failedPreview !== preview && (
+        <img
+          src={preview}
+          alt=""
+          aria-hidden="true"
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailedPreview(preview)}
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover blur-sm"
+        />
+      )}
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        onLoad={() => setSettled(true)}
+        onError={() => { setSettled(true); onError(); }}
+        onDoubleClick={onDoubleClick}
+        className={`absolute inset-0 h-full w-full object-cover ${className ?? ''}`}
+      />
+    </div>
+  );
+}
 
 export default function PostMedia({
   src,
@@ -255,17 +291,15 @@ export default function PostMedia({
   // their natural proportions. Cropping is confined to the Home feed frame.
   if (feedCompact) {
     return (
-      <div className="relative mx-auto aspect-[16/9] w-full overflow-hidden bg-black">
-        <img
-          src={resolved}
-          onError={()=>{if(resolved!==original)setFailedVariant(variant);}}
-          alt={alt}
-          loading="lazy"
-          decoding="async"
-          onDoubleClick={onDoubleClick}
-          className={`absolute inset-0 h-full w-full object-cover ${className ?? ''}`}
-        />
-      </div>
+      <CompactPostImage
+        key={resolved}
+        src={resolved}
+        preview={compactPostImagePreview(original, hydrated && !low && !conserveFeedData && resolved === original)}
+        alt={alt}
+        onDoubleClick={onDoubleClick}
+        onError={() => { if (resolved !== original) setFailedVariant(variant); }}
+        className={className}
+      />
     );
   }
 

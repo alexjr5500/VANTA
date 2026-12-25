@@ -2,8 +2,9 @@
 import { apiPost, apiUpload, apiDelete, invalidateCache } from '@/lib/apiClient';
 import { detailPathFor } from '@/lib/feedIdentity';
 import type { ReplyAudience } from '@/lib/replyAudience';
+import type { PostDraftStage } from './postDraftStage';
 
-export type PostMediaInput = { file: File; type: 'image' | 'video'; altText?: string };
+export type PostMediaInput = { file: File; type: 'image' | 'video'; altText?: string; stage?: PostDraftStage };
 export type PostPublishInput = { ownerId: string; content: string; replyAudience: ReplyAudience; media: PostMediaInput[]; taggedUserIds: string[]; location: string };
 export type PostJob = { id: string; ownerId: string; phase: 'uploading' | 'publishing' | 'failed' | 'cancelled' | 'completed'; progress: number; total: number; done: number; error?: string; href?: string; publishStarted: boolean };
 type Saved = { id: string; url: string };
@@ -47,12 +48,16 @@ async function run(id: string, token: string) {
       if (controller.signal.aborted) throw new Error('Cancelled');
       if (uploaded[index]) continue;
       const item = input.media[index];
-      const form = new FormData();
-      form.append('file', item.file);
-      form.append('category', item.type === 'image' ? 'post-image' : 'post-video');
-      const saved = await apiUpload<Saved>('/api/upload', form, token, 'POST', percent => {
-        if (!controller.signal.aborted) updateProgress(item.file.size * percent / 100);
-      }, controller.signal);
+      let saved = item.stage ? await item.stage.finalizeAfterSubmit(controller.signal) : null;
+      if (!saved) {
+        if (controller.signal.aborted) throw new Error('Cancelled');
+        const form = new FormData();
+        form.append('file', item.file);
+        form.append('category', item.type === 'image' ? 'post-image' : 'post-video');
+        saved = await apiUpload<Saved>('/api/upload', form, token, 'POST', percent => {
+          if (!controller.signal.aborted) updateProgress(item.file.size * percent / 100);
+        }, controller.signal);
+      }
       if (!saved.id || !saved.url) throw new Error('Upload response did not contain a media reference.');
       uploaded[index] = saved;
       updateProgress();
@@ -93,7 +98,10 @@ export function dismissPost(id: string, ownerId: string, token: string) {
   const job = jobs.find(j => j.id === id && j.ownerId === ownerId);
   if (!job || ['uploading', 'publishing'].includes(job.phase) || work.get(id)?.controller) return;
   // Never delete possibly linked media after an uncertain publish.
-  if (!job.publishStarted) work.get(id)?.uploaded.forEach(item => { if (item) void apiDelete('/api/upload/files/' + item.id, token).catch(() => undefined); });
+  if (!job.publishStarted) {
+    work.get(id)?.uploaded.forEach(item => { if (item) void apiDelete('/api/upload/files/' + item.id, token).catch(() => undefined); });
+    work.get(id)?.input.media.forEach(item => { if (item.stage) void item.stage.discard(); });
+  }
   work.delete(id);
   jobs = jobs.filter(j => j.id !== id); emit();
 }

@@ -31,6 +31,10 @@ import { assertVerificationUploadAvailable } from "./cloudinary-storage-config";
 
 export const UPLOAD_CHUNK_SIZE = 5 * 1024 * 1024; // 5 MiB per part
 const CHUNK_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // sessions expire after 24h
+const POST_STAGE_TTL_MS = 30 * 60 * 1000;
+const postStageRoot = path.join(uploadStorageDir, ".chunks", "post-drafts");
+const isPostStage = (recordId?: string | null) => /^draft-stage-[a-f0-9-]{36}$/.test(recordId ?? "");
+let stageSweepOffset = 0;
 const ALL_ALLOWED = [
   ...ALLOWED_IMAGE_TYPES,
   ...ALLOWED_VIDEO_TYPES,
@@ -58,7 +62,40 @@ const sanitizeChunkFilename = (originalName: string): string => {
   return `${safeBase}${extension}`;
 };
 
-const chunkStagingDir = (sessionId: string): string => path.join(uploadStorageDir, ".chunks", sessionId);
+const chunkStagingDir = (sessionId: string, recordId?: string | null): string =>
+  path.join(isPostStage(recordId) ? postStageRoot : path.join(uploadStorageDir, ".chunks"), sessionId);
+
+/** Bounded private draft cleanup. Never remove a finalizing session or any
+ * finalized/public asset. Missing rows (e.g. account erasure) are orphans. */
+export async function sweepExpiredPostStages(now = new Date()): Promise<number> {
+  if (!fs.existsSync(postStageRoot)) return 0;
+  if (fs.lstatSync(postStageRoot).isSymbolicLink()) throw new Error("Unexpected draft staging path");
+  const entries = fs.readdirSync(postStageRoot, { withFileTypes: true }).filter(entry => entry.isDirectory() && validSessionId(entry.name));
+  if (!entries.length) return 0;
+  const count = Math.min(50, entries.length);
+  let removed = 0;
+  for (let n = 0; n < count; n++) {
+    const id = entries[(stageSweepOffset + n) % entries.length].name;
+    const dir = path.join(postStageRoot, id);
+    try {
+      const session = await prisma.uploadSession.findUnique({ where: { id } });
+      if (!fs.existsSync(dir) || !fs.lstatSync(dir).isDirectory()) continue;
+      if (!session) {
+        if (fs.statSync(dir).mtimeMs > now.getTime() - POST_STAGE_TTL_MS) continue;
+      } else {
+        if (!isPostStage(session.recordId) || session.status === "FINALIZING" || session.expiresAt > now) continue;
+        if (session.status === "ACTIVE") {
+          const claim = await prisma.uploadSession.updateMany({ where: { id, status: "ACTIVE", expiresAt: { lte: now } }, data: { status: "CANCELLED" } });
+          if (!claim.count) continue;
+        } else if (!["CANCELLED", "FAILED", "COMPLETE"].includes(session.status)) continue;
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
+      removed++;
+    } catch { /* retry on next bounded sweep */ }
+  }
+  stageSweepOffset = (stageSweepOffset + count) % entries.length;
+  return removed;
+}
 
 function validSessionId(value: unknown): value is string {
   return typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
@@ -88,7 +125,7 @@ const chunksDiskStorage = multer.diskStorage({
       const session = await requireOwnedActiveSession(req.user?.userId, req.body?.sessionId);
       const index = chunkIndex(req.body?.index);
       if (!Number.isSafeInteger(index) || index >= session.totalChunks) throw new Error("Invalid chunk index.");
-      const dir = chunkStagingDir(session.id);
+      const dir = chunkStagingDir(session.id, session.recordId);
       fs.mkdirSync(dir, { recursive: true });
       req.chunkStagingIndex = index;
       cb(null, dir);
@@ -142,6 +179,15 @@ export class ChunkUploadService {
     const mimeType = normalizeMime(String(input.mimeType || ""));
     const category = String(input.category || "generic").slice(0, 50);
     const fileSize = Math.floor(Number(input.fileSize) || 0);
+    const postStage = isPostStage(input.recordId);
+    if (postStage) {
+      if (process.env.PRIVATE_POST_STAGING_ENABLED !== "true" || input.recordType ||
+          (category !== "post-image" && category !== "post-video") ||
+          !mimeType.startsWith(category === "post-image" ? "image/" : "video/") ||
+          fileSize > 100 * 1024 * 1024) throw new Error("Private post staging is unavailable.");
+      const active = await prisma.uploadSession.count({ where: { userId, recordId: { startsWith: "draft-stage-" }, status: { in: ["ACTIVE", "FINALIZING"] }, expiresAt: { gt: new Date() } } });
+      if (active >= 10) throw new Error("Private draft upload limit reached.");
+    }
     assertVerificationUploadAvailable(category, input.recordType);
 
     if (!ALL_ALLOWED.includes(mimeType)) {
@@ -168,7 +214,7 @@ export class ChunkUploadService {
         totalChunks,
         recordType: input.recordType || null,
         recordId: input.recordId || null,
-        expiresAt: new Date(Date.now() + CHUNK_SESSION_TTL_MS),
+        expiresAt: new Date(Date.now() + (postStage ? POST_STAGE_TTL_MS : CHUNK_SESSION_TTL_MS)),
       },
     });
     return session;
@@ -179,7 +225,7 @@ export class ChunkUploadService {
     const session = await requireOwnedActiveSession(userId, sessionId);
     const index = chunkIndex(indexRaw);
     if (!Number.isSafeInteger(index) || index >= session.totalChunks) throw new Error("Invalid chunk index.");
-    const chunkDir = chunkStagingDir(sessionId);
+    const chunkDir = chunkStagingDir(sessionId, session.recordId);
     const name = path.basename(file?.path || "");
     const match = /^(\d{6})\.[a-f0-9]{24}\.pending$/.exec(name);
     if (!file?.path || !match || Number(match[1]) !== index ||
@@ -218,7 +264,7 @@ export class ChunkUploadService {
     if (!session || session.userId !== userId) {
       throw new Error("Upload session not found.");
     }
-    const chunkDir = chunkStagingDir(sessionId);
+    const chunkDir = chunkStagingDir(sessionId, session.recordId);
     const receivedIndexes: number[] = [];
     if (fs.existsSync(chunkDir)) {
       for (const name of fs.readdirSync(chunkDir)) {
@@ -230,6 +276,7 @@ export class ChunkUploadService {
     return {
       sessionId,
       status: session.status,
+      expiresAt: session.expiresAt.toISOString(),
       totalChunks: session.totalChunks,
       chunkSize: session.chunkSize,
       fileSize: session.fileSize,
@@ -297,7 +344,7 @@ export class ChunkUploadService {
       throw new Error("This upload session is closed. Please start a new upload.");
     }
 
-    const chunkDir = chunkStagingDir(sessionId);
+    const chunkDir = chunkStagingDir(sessionId, session.recordId);
     if (!fs.existsSync(chunkDir)) {
       throw new Error("No upload chunks have been received yet.");
     }
@@ -388,7 +435,7 @@ export class ChunkUploadService {
     });
     if (claim.count !== 1) return { cancelled: false };
     try {
-      fs.rmSync(chunkStagingDir(sessionId), { recursive: true, force: true });
+      fs.rmSync(chunkStagingDir(sessionId, session.recordId), { recursive: true, force: true });
     } catch {
       // best-effort cleanup
     }

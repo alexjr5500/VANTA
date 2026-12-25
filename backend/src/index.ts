@@ -44,6 +44,7 @@ import searchRoutes from './routes/search.routes';
 import uploadRoutes from './routes/upload.routes';
 import privateMediaRoutes from './routes/private-media.routes';
 import { privateMediaStaticGuard } from './services/private-media.service';
+import { privateChunkStaticGuard } from './middleware/private-chunk-static.middleware';
 import reelRoutes from './routes/reel.routes';
 import communityRoutes from './routes/community.routes';
 import channelRoutes from './routes/channel.routes';
@@ -384,8 +385,11 @@ const publicDir = path.resolve(__dirname, '../public');
 // API JSON responses keep helmet's safe same-origin default.
 // Message attachments are never served from the public static directory.
 // Authorized readers use the short-lived, participant-bound /api/media route.
+// Never route private draft chunks through either public static mount.
+app.use('/uploads', privateChunkStaticGuard);
 app.use('/uploads', privateMediaStaticGuard);
 app.use('/uploads', express.static(uploadStorageDir, {
+  dotfiles: 'deny',
   etag: true,
   acceptRanges: true, // Range/byte requests: <video> seeking & progressive play
   setHeaders: (res, filePath) => {
@@ -808,6 +812,10 @@ async function startServer() {
       } catch (error) { console.warn('[ChatMediaExpiry] Sweep failed; will retry:', error); }
     };
     backgroundDrain.schedule(expireChatMedia, 5 * 60_000);
+    backgroundDrain.schedule(async () => {
+      try { const { sweepExpiredPostStages } = await import('./services/chunk-upload.service'); await sweepExpiredPostStages(); }
+      catch { console.warn('[PostDraftStage] Cleanup will retry'); }
+    }, 60_000);
     backgroundDrain.schedule(async () => {
       try {
         const { publishScheduledReplies } = await import('./services/scheduled-replies');

@@ -9,6 +9,7 @@ import { beginPilotSwitch, recoverPendingPilotSwitch, PENDING_DEVICE_SWITCH, pil
 import { LoaderCircle } from 'lucide-react';
 import { ProfileSkeleton } from '@/components/profile/v2/ProfileSkeleton';
 import { consistentSession, sameSessionIdentity } from '@/lib/sessionSnapshot';
+import { clearOfflineHome } from '@/lib/offlineHome';
 import { authGetMe, authRefreshToken, authLogout } from '@/lib/authApi';
 import type { AuthUser } from '@/lib/authApi';
 import { ApiError } from '@/lib/api';
@@ -132,7 +133,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       if (DEVICE_ACCOUNT_PREVIEW) {
         if (event.storageArea !== localStorage || (event.key !== null && ![TOKEN_STORAGE_KEY, REFRESH_TOKEN_STORAGE_KEY, USER_STORAGE_KEY, PENDING_DEVICE_SWITCH].includes(event.key))) return;
         if (localStorage.getItem(PENDING_DEVICE_SWITCH)) {
-          sessionGeneration.current++; loggingOut.current = true;
+          clearOfflineHome(); sessionGeneration.current++; loggingOut.current = true;
           cancelAllRequests(); disconnectAllSockets(); invalidateCache();
           setCrossTabReloading(true); window.location.reload(); return;
         }
@@ -153,13 +154,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         }
         // A different session or incoherent write must never render the old
         // application tree with new credentials. Stop all old work and reload.
-        sessionGeneration.current++; loggingOut.current = true;
+        clearOfflineHome(); sessionGeneration.current++; loggingOut.current = true;
         cancelAllRequests(); disconnectAllSockets(); invalidateCache();
         setCrossTabReloading(true);
         window.location.reload();
         return;
       }
       if (event.key === TOKEN_STORAGE_KEY) {
+        if (!sameSessionIdentity(tokenRef.current, event.newValue)) clearOfflineHome();
         setToken(event.newValue);
         tokenRef.current = event.newValue;
       } else if (event.key === REFRESH_TOKEN_STORAGE_KEY) {
@@ -217,6 +219,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   // Clear session
   const clearSession = useCallback(async (alreadyFenced = false) => {
+    clearOfflineHome();
     if (!alreadyFenced) await fencePush().catch(() => {});
     sessionGeneration.current++;
     needsRefresh.current = false;
@@ -454,6 +457,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   // Login
   const login = useCallback(async (userData: AuthUser, accessToken: string, newRefreshToken?: string) => {
     if (signOutPending.current) throw new Error('Sign-out is still being secured. Try again shortly.');
+    clearOfflineHome();
     sessionGeneration.current++;
     loggingOut.current = false;
     needsRefresh.current = false;
@@ -491,7 +495,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const source = userRef.current?.id;
     if (!DEVICE_ACCOUNT_SWITCH_PILOT || !source || loggingOut.current || source === targetId) throw new Error('Switch unavailable');
     await beginPilotSwitch(source, targetId, () => {
-      sessionGeneration.current++; loggingOut.current = true;
+      clearOfflineHome(); sessionGeneration.current++; loggingOut.current = true;
       cancelAllRequests(); disconnectAllSockets(); invalidateCache();
       setSwitchingAccount(true);
       setCrossTabReloading(true);
@@ -503,6 +507,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     if (loggingOut.current) return;
     loggingOut.current = true;
     signOutPending.current = true;
+    clearOfflineHome();
     setSigningOut(true);
     // Hide private content immediately. For a managed roster, choose the next
     // account before navigating; never send a valid multi-account roster through
@@ -659,7 +664,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   useEffect(() => {
     if (user?.status === 'SUSPENDED') disconnectAllSockets();
-  }, [user?.status]);
+    if (user && (user.status !== 'ACTIVE' || user.ageEligibility !== 'adult')) clearOfflineHome();
+  }, [user?.status, user?.ageEligibility]);
 
   // Set up token refresh interval
   useEffect(() => {

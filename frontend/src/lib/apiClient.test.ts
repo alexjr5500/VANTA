@@ -167,3 +167,24 @@ describe('messaging mutation retry safety', () => {
     } finally { vi.unstubAllGlobals(); }
   });
 });
+
+
+describe('social toggle retry safety', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it.each([
+    '/api/feed/post-1/like', '/api/feed/post-1/save', '/api/feed/post-1/repost',
+    '/api/reels/reel-1/like', '/api/reels/reel-1/save', '/api/reels/reel-1/repost',
+    '/api/feed/post-1/comments/reply-1/like', '/api/reels/reel-1/comments/reply-1/like',
+  ])('does not replay %s after a potentially committed request', async path => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(503, { error: 'Gateway unavailable' }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(apiPost(path, {}, 'token')).rejects.toMatchObject({ statusCode: 503 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it('does not replay a like when the network drops before a response', async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('Network disconnected'));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(apiPost('/api/feed/post-1/like', {}, 'token')).rejects.toMatchObject({ statusCode: 500 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

@@ -8,6 +8,7 @@ datasource db {
 }
 
 model User {
+  vantaUid        UserUid?
   creatorOffer CreatorOffer?
   memberUpdates MemberUpdate[]
   memberComments MemberComment[]
@@ -350,6 +351,13 @@ model TrustedDevice {
   @@unique([userId, deviceId])
   @@index([deviceId])
   @@index([userId, expiresAt])
+}
+
+// Shareable identifier lives separately so general User selections never expose it.
+model UserUid {
+  userId String @id
+  uid    String @unique @db.VarChar(12)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 }
 
 model Profile {

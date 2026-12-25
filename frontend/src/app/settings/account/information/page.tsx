@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ChevronRight, Mail, Pencil, User, X } from 'lucide-react';
+import { ChevronRight, Copy, Mail, Pencil, Share2, User, X } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import Avatar from '@/components/ui/Avatar';
+import { copyVantaUid, formatVantaUid, isVantaUid, shareVantaUid } from '@/lib/vantaUid';
 import { SettingsGroup, SettingsLink } from '@/components/settings/SettingsUI';
 import { useAuth } from '@/context/AuthContext';
 import { apiGet, apiPost, apiPut } from '@/lib/apiClient';
@@ -30,6 +32,9 @@ function AccountInformationContent({ token }: { token: string | null }) {
   const [revision, setRevision] = useState(0);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState('');
+  const [uidRecord, setUidRecord] = useState<{ uid: string; token: string } | null>(null);
+  const [uidError, setUidError] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const alive = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
@@ -49,6 +54,41 @@ function AccountInformationContent({ token }: { token: string | null }) {
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [token, revision]);
+
+  useEffect(() => {
+    setUidRecord(null);
+    setUidError(false);
+    setSharing(false);
+    if (!token) return;
+    const controller = new AbortController();
+    apiGet<{ uid: string }>('/api/profiles/me/uid', token, { skipCache: true, signal: controller.signal })
+      .then(result => {
+        if (controller.signal.aborted) return;
+        if (!isVantaUid(result?.uid)) throw new Error('UID unavailable');
+        setUidRecord({ uid: result.uid, token });
+      })
+      .catch(() => { if (!controller.signal.aborted) setUidError(true); });
+    return () => controller.abort();
+  }, [token, revision]);
+
+  const uid = uidRecord?.token === token ? uidRecord?.uid : undefined;
+  const uidAction = async (action: 'copy' | 'share') => {
+    if (!uid || !token || token !== getAccessToken() || sharing) return;
+    setSharing(true);
+    setNotice('');
+    try {
+      if (action === 'copy') {
+        await copyVantaUid(uid);
+        if (alive.current && token === getAccessToken()) setNotice('UID copied');
+      } else await shareVantaUid(uid);
+    } catch (reason) {
+      if ((reason as Error)?.name !== 'AbortError' && alive.current && token === getAccessToken()) {
+        setNotice(action === 'copy' ? 'Could not copy UID. Try again.' : 'Could not share UID. Use Copy instead.');
+      }
+    } finally {
+      if (alive.current && token === getAccessToken()) setSharing(false);
+    }
+  };
 
   const username = profile?.username || user?.username || '';
   const email = profile?.email ?? user?.email ?? '';
@@ -70,6 +110,34 @@ function AccountInformationContent({ token }: { token: string | null }) {
   return (
     <div className="space-y-2 pb-24">
       <PageHeader sticky bleed title="Account information" back="/settings/account" />
+      <section className="space-y-3 px-2 pb-4 pt-4" aria-labelledby="vanta-uid-label">
+        {user && <div className="mb-5 flex items-center gap-3">
+          <Avatar src={user.avatarUrl || user.avatar} userId={user.id} size="lg" fallback={username.slice(0, 1)} />
+          <div className="min-w-0">
+            <p className="truncate text-base font-semibold">{user.fullName || username}</p>
+            <p className="truncate text-sm text-[var(--text-secondary)]">@{username}</p>
+          </div>
+        </div>}
+        <h2 id="vanta-uid-label" className="text-sm font-semibold text-[var(--text-secondary)]">{tr('VANTA UID')}</h2>
+        <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-3">
+          {uid ? <>
+            <div className="flex flex-wrap items-center justify-between gap-x-2">
+              <span className="select-text whitespace-nowrap text-xl font-semibold tabular-nums tracking-wide">{formatVantaUid(uid)}</span>
+              <button type="button" onClick={() => void uidAction('copy')} disabled={sharing} className="flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[var(--settings-accent-text)] disabled:opacity-50">
+                <Copy size={17} aria-hidden="true" />{tr('Copy')}
+              </button>
+            </div>
+            <p className="text-xs text-[var(--text-secondary)]">{tr('Your permanent account identifier.')}</p>
+          </> : <p role="status" className="py-2 text-sm text-[var(--text-secondary)]">
+            {tr(uidError ? 'VANTA UID unavailable.' : token ? 'Loading UID…' : 'Sign in to see your UID.')}
+            {uidError && <button type="button" className="ml-2 min-h-11 underline" onClick={() => setRevision(value => value + 1)}>{tr('Try again')}</button>}
+          </p>}
+        </div>
+        {uid && <button type="button" onClick={() => void uidAction('share')} disabled={sharing} className="flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--settings-accent-text)] disabled:opacity-50">
+          <Share2 size={18} aria-hidden="true" />{tr('Share UID')}
+        </button>}
+        <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{tr('Your UID stays the same even if you change your username. Share it without showing your email or phone number.')}</p>
+      </section>
       <SettingsGroup>
         <button type="button" className={rowClass} disabled={!token || !user || !username} onClick={() => open('username')}>
           <User size={21} strokeWidth={1.8} className="shrink-0 text-[var(--text-primary)]" aria-hidden="true" />

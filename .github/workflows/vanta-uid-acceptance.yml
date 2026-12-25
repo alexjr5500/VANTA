@@ -1,0 +1,57 @@
+name: VANTA UID acceptance
+
+on:
+  pull_request:
+    paths:
+      - 'backend/prisma/**'
+      - 'backend/src/controllers/uid.controller.ts'
+      - 'backend/src/controllers/admin.controller.ts'
+      - 'backend/src/services/admin-user-search.ts'
+      - 'backend/src/routes/profile.routes.ts'
+      - 'backend/src/__tests__/vanta-uid*.test.ts'
+      - '.github/workflows/vanta-uid-acceptance.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend/prisma/**'
+      - 'backend/src/controllers/uid.controller.ts'
+      - 'backend/src/controllers/admin.controller.ts'
+      - 'backend/src/services/admin-user-search.ts'
+      - 'backend/src/routes/profile.routes.ts'
+      - 'backend/src/__tests__/vanta-uid*.test.ts'
+      - '.github/workflows/vanta-uid-acceptance.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  uid:
+    name: UID migration, privacy and collision acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: vanta_uid_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_uid_test
+      VANTA_UID_TEST_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_uid_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm --prefix backend install
+      - working-directory: backend
+        run: npx prisma generate
+      - run: npm --prefix backend run test -- --runInBand src/__tests__/vanta-uid.test.ts src/__tests__/vanta-uid.postgres.integration.test.ts src/__tests__/admin-user-search.test.ts
