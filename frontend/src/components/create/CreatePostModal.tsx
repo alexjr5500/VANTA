@@ -18,6 +18,7 @@ import VantaPopup from '@/components/ui/VantaPopup';
 import { apiPost, invalidateCache } from '@/lib/apiClient';
 import { useRouter } from 'next/navigation';
 import { enqueuePost } from '@/lib/uploads/postStore';
+import { canStagePostFile, PostDraftStage, PRIVATE_POST_STAGING } from '@/lib/uploads/postDraftStage';
 import Avatar from '@/components/ui/Avatar';
 import QuoteEmbed from '@/components/social/QuoteEmbed';
 import ReplyAudienceSheet from './ReplyAudienceSheet';
@@ -38,7 +39,7 @@ interface CreatePostModalProps {
 }
 
 export default function CreatePostModal({ open, initialIntent = 'post', onClose }: CreatePostModalProps) {
-  const { user, token } = useAuth();
+  const { user, token, getAccessToken } = useAuth();
   const router = useRouter();
   const submitting = useRef(false);
   const { closeAll, postPrefill, quoteTarget, christmasOwner } = useContentCreation();
@@ -48,6 +49,8 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   const [intent, setIntent] = useState(initialIntent);
   const quoteUrl = quoteTarget && intent !== 'story' ? quoteTarget.url : '';
   const [media, setMedia] = useState<MediaFile[]>([]);
+  const draftStages = useRef(new Map<File, PostDraftStage>());
+  const [, updateStagingStatus] = useState(0);
   const [visibility, setVisibility] = useState<'public' | 'followers'>('public');
   const [replyAudience, setReplyAudience] = useState<ReplyAudience>('EVERYONE');
   const [showReplyAudience, setShowReplyAudience] = useState(false);
@@ -65,6 +68,24 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
   const [error, setError] = useState<string | null>(null);
   const isStory = intent === 'story';
   const [storyKind, setStoryKind] = useState<'media' | 'text'>('media');
+  useEffect(() => {
+    if (!PRIVATE_POST_STAGING) return;
+    const selected = open && !isStory && token && user?.status === 'ACTIVE' && user.ageEligibility === 'adult'
+      ? media.filter(item => !item.error && !item.uploading && !(christmas && frame && item.type === 'image') && canStagePostFile(item.file, item.type)).slice(0, 2)
+      : [];
+    const files = new Set(selected.map(item => item.file));
+    for (const [file, stage] of draftStages.current) if (!files.has(file)) { draftStages.current.delete(file); void stage.discard(); }
+    if (!token) return;
+    for (const item of selected) if (!draftStages.current.has(item.file)) {
+      const stage = new PostDraftStage(item.file, item.type, token, getAccessToken);
+      draftStages.current.set(item.file, stage);
+      void stage.prepare().catch(() => {}).finally(() => { if (draftStages.current.get(item.file) === stage) updateStagingStatus(n => n + 1); });
+    }
+  }, [open, isStory, token, user?.status, user?.ageEligibility, media, christmas, frame, getAccessToken]);
+  useEffect(() => () => {
+    for (const stage of draftStages.current.values()) void stage.discard();
+    draftStages.current.clear();
+  }, []);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const counterId = useId();
   const emojiPickerRef = useRef<HTMLDivElement>(null);
@@ -259,7 +280,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
         const attachments = [];
         for (const item of media) {
           const file = christmas && frame && item.type === 'image' ? await addChristmasFrame(item.file) : item.file;
-          attachments.push({ file, type: item.type, altText: item.altText });
+          attachments.push({ file, type: item.type, altText: item.altText, stage: file === item.file ? draftStages.current.get(file) : undefined });
         }
         enqueuePost({
           ownerId: user.id,
@@ -269,6 +290,9 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
           taggedUserIds: taggedPeople.map(person => person.id),
           location: location.trim(),
         }, token);
+        // Ownership transfers only after enqueue succeeds; modal cleanup must
+        // not cancel a stage now owned by the background publish job.
+        for (const attachment of attachments) if (attachment.stage) draftStages.current.delete(attachment.file);
         router.push('/home');
       }
 
@@ -546,6 +570,7 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                       className={isStory ? undefined : media.length ? 'w-full shrink-0' : 'contents'}
                     />
 
+                    {!isStory && PRIVATE_POST_STAGING && media.length > 0 && <p className="text-xs text-[var(--text-secondary)]" role="status">Private preparation: {media.filter(item => draftStages.current.get(item.file)?.ready).length} ready. Remaining files upload when you post.</p>}
                     {!isStory && christmas && hasFramePhoto && <button type="button" disabled={isSubmitting || editingMedia} onClick={() => setFrame(value => !value)}
                       className="min-h-11 self-start rounded-lg border border-[var(--border)] px-3 text-sm font-medium">
                       {frame ? 'Remove frame' : 'Add Christmas frame'}
