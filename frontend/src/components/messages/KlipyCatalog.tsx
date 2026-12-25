@@ -35,9 +35,10 @@ export default function KlipyCatalog({ token, kind, query, disabled, fallback, o
     {!current ? <p role="status" className="py-5 text-center text-sm opacity-70">Loading {kind === 'gif' ? 'GIFs' : 'stickers'}…</p> : current.state === 'error' ? <>
       <p role="status" className="p-2 text-center text-sm">Library temporarily unavailable. <button type="button" className="underline" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>{fallback}
     </> : <>
-      <div className={kind === 'gif' ? 'vanta-expression-gif-grid' : 'vanta-expression-sticker-grid'}>{current.items.map(item => <button type="button" key={item.id} disabled={disabled} aria-label={'Send ' + item.name} title={item.name} onClick={() => onSelect(item)} className="vanta-chat-expression-option vanta-expression-media disabled:opacity-50">
+      <div className={kind === 'gif' ? 'vanta-expression-gif-grid' : 'vanta-expression-sticker-grid'}>{current.items.map(item => <button type="button" key={item.kind+item.id} disabled={disabled} aria-label={'Send ' + item.name} title={item.name} onClick={() => onSelect(item)} className="vanta-chat-expression-option vanta-expression-media disabled:opacity-50">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={item.preview} referrerPolicy="no-referrer" alt="" loading="lazy" width={120} height={120} />
+        {item.attribution && <span className="block truncate text-[10px]">{item.attribution}</span>}
       </button>)}</div>
       {!current.items.length && <p role="status" className="py-5 text-center text-sm opacity-70">No matching results</p>}
       <div className="flex items-center justify-between px-3 py-2 text-xs">
