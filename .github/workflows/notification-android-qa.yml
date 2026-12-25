@@ -57,6 +57,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          command -v adb
+          adb version
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
           sdkmanager="$(find /usr/local/lib/android/sdk/cmdline-tools -type f -name sdkmanager | head -n 1)"
@@ -65,10 +70,10 @@ jobs:
           emulator="$ANDROID_HOME/emulator/emulator"
           "$emulator" -avd notification_qa -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none > /tmp/notification-emulator.log 2>&1 &
           emulator_pid=$!
-          trap 'kill "$emulator_pid" 2>/dev/null || true; adb kill-server || true' EXIT
+          trap 'tail -n 60 /tmp/notification-emulator.log || true; kill "$emulator_pid" 2>/dev/null || true; adb kill-server || true' EXIT
           timeout 180 adb wait-for-device
           for i in $(seq 1 120); do
-            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]; then break; fi
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == "1" ]]; then break; fi
             kill -0 "$emulator_pid"
             sleep 2
           done

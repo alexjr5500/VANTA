@@ -89,8 +89,15 @@ async function attach(){
   await cdp('Page.enable');
 }
 function screenXml(){
+  adb('shell','rm','-f','/sdcard/vanta-notification-qa.xml');
   adb('shell','uiautomator','dump','/sdcard/vanta-notification-qa.xml');
-  return adb('shell','cat','/sdcard/vanta-notification-qa.xml');
+  const xml=adb('shell','cat','/sdcard/vanta-notification-qa.xml');
+  assert(xml.includes('<hierarchy'),'Empty Android UI hierarchy');
+  return xml;
+}
+async function assertNoSystemPrompt(label){
+  const xml=await until(()=>screenXml(),label+' hierarchy',30000);
+  assert(!systemPrompt(xml),label);
 }
 const systemPrompt=xml=>/permission_allow_button|permission_deny_button/.test(xml);
 async function screenshot(label){
@@ -124,14 +131,14 @@ async function fresh(label){
   await until(()=>evaluate('location.pathname==="/login"&&document.readyState==="complete"'),'unauthenticated login');
   await until(async()=>await nativeState()==='default','fresh Android permission state');
   assert(!await dialogOpen(),'Onboarding appeared on login');
-  assert(!systemPrompt(screenXml()),'OS permission prompt appeared before sign-in');
+  await assertNoSystemPrompt('OS permission prompt appeared before sign-in');
   assert(!actualGrant(),'Permission already granted after fresh install');
   if(label==='allow')await screenshot('01-login-no-prompt');
   await evaluate('localStorage.setItem("vanta_token",'+JSON.stringify(token)+');localStorage.setItem("vanta_user",'+JSON.stringify(JSON.stringify(user))+');true');
   await cdp('Page.navigate',{url:origin+'/home'});
   await until(dialogOpen,'VANTA onboarding after authentication');
   await until(()=>evaluate('!document.querySelector(".vanta-notification-onboarding-next")?.disabled'),'Next enabled');
-  assert(!systemPrompt(screenXml()),'OS prompt appeared before deliberate opt-in');
+  await assertNoSystemPrompt('OS prompt appeared before deliberate opt-in');
   assert.equal(writes.length,0,'Preferences changed without choice');
   assert.equal(registrations.length,0,'Device registered before permission');
   await sleep(500);
@@ -143,7 +150,7 @@ async function restartAndCheck(expected,label){
   await until(async()=>await nativeState()===expected,'reopened OS permission state');
   await sleep(2000);
   assert(!await dialogOpen(),'Onboarding repeated after '+label);
-  assert(!systemPrompt(screenXml()),'OS prompt repeated after '+label);
+  await assertNoSystemPrompt('OS prompt repeated after '+label);
 }
 try{
   await mkdir(out,{recursive:true});
@@ -174,7 +181,7 @@ try{
   await fresh('skip');
   await tap('.vanta-notification-onboarding-skip');
   await until(async()=>!await dialogOpen(),'Not now dismissal');
-  assert.equal(await choice(),'skipped');assert.equal(await nativeState(),'default');assert(!actualGrant());assert.equal(writes.length,0);assert.equal(registrations.length,0);assert(!systemPrompt(screenXml()));
+  assert.equal(await choice(),'skipped');assert.equal(await nativeState(),'default');assert(!actualGrant());assert.equal(writes.length,0);assert.equal(registrations.length,0);await assertNoSystemPrompt('OS prompt appeared after skip');
   await restartAndCheck('default','skip');
   assert.equal(writes.length,0);assert.equal(registrations.length,0);
   await screenshot('04-feed-after-skip-restart');
