@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import IntentPrompt from '@/components/social/IntentPrompt';
 
 
@@ -441,7 +440,6 @@ export default function CreatorHubPage({ username }: { username?: string }) {
     <div className={`profile-sticky-nav ${tabsPinned ? 'is-pinned' : ''}`}>
     <div className="profile-compact-identity" aria-hidden={!tabsPinned}><strong>{profile.fullName || profile.displayName || profile.username}</strong><span>{formatCount(profile.stats?.posts ?? profile.stats?.totalPosts ?? profile.counts?.posts ?? profile._count?.posts)} posts</span></div>
     <nav className="profile-tabs" aria-label="Profile content">{TABS.filter(item => !item.ownOnly || own).map(({ id, label, icon: Icon }) => <button key={id} className={tab === id ? 'active' : ''} aria-label={label} aria-current={tab === id ? 'page' : undefined} onClick={() => { if (id !== tab) { setContentLoading(true); setContentError(''); setTab(id); } }}><Icon size={16} strokeWidth={tab === id ? 2.4 : 1.9} /><span className="tab-label">{label}</span></button>)}</nav></div>
-    {tab === 'reposts' && token && profile.id && <ProfileReplies key={profile.id + ':' + user?.id} owner={profile.id} token={token} own={Boolean(own)}/>}
     <section className="profile-content" aria-live="polite">{contentLoading || loadedEndpoint !== endpoint ? <ContentSkeleton /> : contentError ? <ContentError message={contentError} retry={() => setContentRetry(value => value + 1)} /> : <><ProfileContent tab={tab} rows={content[tab]} profile={profile} own={own} router={router} currentUserId={user?.id} onLike={item => void togglePost(item, 'like')} onSave={item => void togglePost(item, 'save')} onComment={item => router.push(tab === 'reels' || (tab === 'reposts' && item.repostKind === 'reel') ? `/reels/${encodeURIComponent(cleanPostId(item))}` : `/post/${encodeURIComponent(cleanPostId(item))}/reply`)} onGift={item => void openGift(item)} onDelete={item => void deletePost(item)} onShare={setRepostFor} onShareLink={item => { void navigator.clipboard?.writeText(`${location.origin}/${item.repostKind === 'reel' ? 'reels' : 'post'}/${cleanPostId(item)}`).then(() => toast.success('Link copied')).catch(() => toast.error('Could not copy link')); }} onFollow={() => { void follow(); }} onMore={target => { shareHandledRef.current = false; setMoreFor(target); }} onCreate={own ? openPostModal : undefined} />{nextCursor[tab] && <div className="profile-load-more"><button className="profile-button" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Load more'}</button></div>}</>}</section>
     <AnimatePresence>{giftFor && token && <GiftPicker gifts={gifts} balance={balance} recipient={{ id: profile.id, username: profile.username, fullName: profile.fullName || profile.displayName || profile.username, avatar }} token={token} videoId={giftFor.id !== profile.id && (tab === 'reels' || giftFor.repostKind === 'reel') ? cleanPostId(giftFor) : undefined} initialGift={null} onClose={() => { giftRequestRef.current += 1; setGiftFor(undefined); }} onSent={(remaining, _amount, _gift, quantity = 1) => { setBalance(remaining); const sent = giftFor; if (sent && sent.id !== profile.id) patchRow(cleanPostId(sent), { isGifted: true, tips: Number(sent.tips ?? sent.tipCount ?? sent.giftsReceived ?? sent.gifts ?? 0) + quantity, gifts: Number(sent.gifts ?? 0) + quantity }); }} />}{repostFor && token && <FeedPostRepostSheet isReposted={Boolean(repostFor.isReposted)} busy={repostBusy} close={() => { if (!repostBusy) setRepostFor(undefined); }} repost={() => void repostPost(repostFor)} quote={() => quotePost(repostFor)} />}{moreFor && token && <FeedPostMoreSheet mediaTarget={{ path: detailPathFor(moreFor), creator: profile.id }} item={moreFor} download={canDownloadPostVideo(moreFor) ? () => void downloadPost(moreFor) : undefined} downloadProgress={downloadingId === moreFor.id ? downloadProgress : null} downloading={Boolean(downloadingId)} share={destination => void sharePost(destination, moreFor)} isOwn={creatorOf(moreFor).id === user?.id} close={() => setMoreFor(undefined)} openProfile={() => { const creator = creatorOf(moreFor); setMoreFor(undefined); router.push(creator.username ? `/profile/${creator.username}` : '/profile'); }} save={() => { void togglePost(moreFor, 'save'); setMoreFor(undefined); }} remove={() => deletePost(moreFor)} />}</AnimatePresence>
     {profileShareOpen && <ShareLinkPopup title="Share profile" name={'@' + profile.username} endpoint={`/api/profiles/public/${encodeURIComponent(profile.username)}/share`} token={token || undefined} onClose={() => setProfileShareOpen(false)} />}
@@ -473,46 +471,4 @@ function ConfirmDialog({ username, onCancel, onConfirm }: { username: string; on
 
 function DeleteDialog({ label, onCancel, onConfirm }: { label: string; onCancel: () => void; onConfirm: () => void }) {
   return <DeleteConfirmDialog title={`Delete this ${label.toLowerCase()}?`} description={`This cannot be undone. The ${label.toLowerCase()} will be removed from your profile.`} confirmLabel={`Delete ${label.toLowerCase()}`} onCancel={onCancel} onConfirm={onConfirm} />;
-}
-type ProfileReply = { id: string; postId: string; user: { username: string }; content: string };
-
-function ProfileReplies({ owner, token, own }: { owner: string; token: string; own: boolean }) {
-  const [mode, setMode] = useState<'save' | 'repost' | null>(null);
-  const [rows, setRows] = useState<ProfileReply[]>([]);
-  const [cursor, setCursor] = useState<string>();
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('ready');
-  const request = useRef(0);
-  const load = async (action: 'save' | 'repost', after?: string) => {
-    const current = ++request.current;
-    setMode(action);
-    if (!after) { setRows([]); setCursor(undefined); }
-    setState('loading');
-    try {
-      const data = await apiGet<{ items: ProfileReply[]; nextCursor?: string }>(
-        '/api/feed/profile-replies/' + encodeURIComponent(owner) + '/' + action + (after ? '?cursor=' + encodeURIComponent(after) : ''),
-        token, { skipCache: true });
-      if (current !== request.current) return;
-      setRows(prev => after ? [...prev, ...data.items] : data.items);
-      setCursor(data.nextCursor); setState('ready');
-    } catch { if (current === request.current) setState('error'); }
-  };
-  return <section className="px-3 py-2 text-sm" aria-label="Reply collections">
-    <div className="flex gap-4">
-      {(['repost', 'save'] as const).map(action => (action === 'repost' || own) && <button key={action}
-        className="min-h-11 font-semibold aria-expanded:text-theme-accent-warm" aria-expanded={mode === action}
-        onClick={() => { if (mode === action) { request.current++; setMode(null); } else void load(action); }}>
-        {action === 'save' ? 'Saved replies · Private' : 'Reposted replies'}
-      </button>)}
-    </div>
-    {mode && <>
-      {rows.map(row => <Link className="block py-3" key={row.id}
-        href={'/post/' + encodeURIComponent(row.postId) + '?reply=' + encodeURIComponent(row.id)}>
-        <strong>@{row.user.username}</strong>
-        <p className="line-clamp-3 break-words">{row.content || 'View attachment'}</p>
-      </Link>)}
-      {state === 'loading' ? <p role="status">Loading…</p> :
-        state === 'error' || cursor ? <button className="min-h-11 text-theme-accent-warm" onClick={() => void load(mode, cursor)}>{state === 'error' ? 'Retry' : 'Show more'}</button> :
-        !rows.length ? <p className="py-3 opacity-70">{mode === 'save' ? 'No saved replies yet.' : 'No reposted replies yet.'}</p> : null}
-    </>}
-  </section>;
 }
