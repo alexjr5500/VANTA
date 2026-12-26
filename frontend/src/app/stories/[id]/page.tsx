@@ -677,10 +677,13 @@ const creator = current.group.user || {};
 
   return (
     <main data-dark-surface className="relative h-[100dvh] overflow-hidden bg-[#050505] text-white">
+      {isText && /^VANTA \/(?:reels|post)\/[a-zA-Z0-9_-]+$/.test(current.story.caption || '') &&
+        <button className="absolute bottom-32 left-1/2 z-30 -translate-x-1/2 rounded-full bg-white px-5 py-3 text-sm font-semibold text-black"
+          onClick={() => router.push(String(current.story.caption).slice(6))}>Open {current.story.caption?.startsWith('VANTA /reels/') ? 'reel' : 'post'}</button>}
       {/* Media */}
       <div className="absolute inset-0 grid touch-none place-items-center bg-black" onClick={handleMediaTap} onPointerDown={handleMediaPointerDown} onPointerMove={handleMediaPointerMove} onPointerUp={handleMediaPointerUp} onPointerCancel={() => { pointerStart.current = null; releaseLongPress(); }} onPointerLeave={() => { pointerStart.current = null; releaseLongPress(); }} onContextMenu={event => { if (event.button === 2 && !isOwner) event.preventDefault(); }} role="presentation">
         {isText ? (
-          <StoryTextCanvas caption={current.story.caption} styleJson={current.story.textStyle} className="h-full w-full" />
+          <StoryTextCanvas caption={/^VANTA \/(?:reels|post)\/[a-zA-Z0-9_-]+$/.test(current.story.caption || '') ? (current.story.caption?.startsWith('VANTA /reels/') ? 'Watch this reel' : 'Read this post') : current.story.caption} styleJson={current.story.textStyle} className="h-full w-full" />
         ) : isVideo ? (
           // eslint-disable-next-line jsx-a11y/media-has-caption
           <video
@@ -742,7 +745,7 @@ const creator = current.group.user || {};
       <header className="absolute inset-x-0 top-0 z-20 flex items-center gap-3 px-4 pb-4 pt-[max(1.25rem,calc(var(--vanta-edge-safe-top,env(safe-area-inset-top))+1.25rem))]">
         <button type="button" onClick={() => creator.username && router.push(`/profile/${creator.username}`)} aria-label="Open profile" className="flex min-w-0 items-center gap-3 text-left">
           <span className="relative">
-            <Avatar src={creator.avatar} alt={creator.username || 'Story owner'} size="sm" />
+            <Avatar userId={creator.id} name={creator.fullName || creator.username} src={creator.avatar} alt={creator.username || 'Story owner'} size="sm" />
             {current.story && !current.story.viewed && (
               <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#050505] bg-theme-accent-base" aria-hidden="true" />
             )}
@@ -765,7 +768,7 @@ const creator = current.group.user || {};
             {storyMenuOpen && (
               <>
                 <button type="button" aria-label="Close story options" className="fixed inset-0 z-30 cursor-default" onClick={() => { setStoryMenuOpen(false); resumeStory('menu'); }} />
-                <div className="absolute right-0 top-12 z-40 min-w-44 overflow-hidden rounded-xl border border-white/[0.08] bg-[#1F2630] p-1.5 shadow-[0_16px_48px_rgba(0,0,0,.55)]">
+                <div data-vanta-origin-menu className="absolute right-0 top-12 z-40 min-w-44 overflow-hidden rounded-xl border border-white/[0.08] bg-[#1F2630] p-1.5 shadow-[0_16px_48px_rgba(0,0,0,.55)]">
                   <button type="button" onClick={() => { pauseStory('share'); setStoryMenuOpen(false); resumeStory('menu'); setShareOpen(true); }} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-white/90 transition hover:bg-white/[0.06]">
                     <Share2 size={15}/> Share
                   </button>
@@ -842,7 +845,7 @@ const creator = current.group.user || {};
             <div className="overflow-y-auto px-5">
               {viewersLoading ? <p role="status" className="py-10 text-center text-sm">Loading viewers…</p> : viewersError ? <button type="button" onClick={() => void openViewers()} className="my-5 min-h-11 w-full text-theme-accent-bright">Couldn't load viewers. Retry</button> : viewers.length ? viewers.map(viewer => (
                 <article key={viewer.id} className="flex items-center gap-3 border-b border-white/[.06] py-3">
-                  <Avatar src={viewer.user.avatar} alt={viewer.user.username} size="md"/>
+                  <Avatar userId={viewer.user.id} name={viewer.user.fullName || viewer.user.username} src={viewer.user.avatar} alt={viewer.user.username} size="md"/>
                   <div className="min-w-0 flex-1"><b className="block truncate text-sm">{viewer.user.fullName || viewer.user.username}</b><p className="truncate text-xs text-[#c8c8cc]/55">@{viewer.user.username}</p></div>
                   <time className="text-[11px] text-[#c8c8cc]/45">{new Date(viewer.viewedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</time>
                 </article>
@@ -927,7 +930,7 @@ const creator = current.group.user || {};
               ) : comments.length ? (
                 comments.map(comment => (
                   <article key={comment.id} className="flex items-start gap-3 border-b border-white/[.06] py-3">
-                    <Avatar src={comment.user.avatar} alt={comment.user.username} size="sm"/>
+                    <Avatar userId={comment.user.id} name={comment.user.fullName || comment.user.username} src={comment.user.avatar} alt={comment.user.username} size="sm"/>
                     <div className="min-w-0 flex-1">
                       <p className="text-sm"><b className="mr-1">@{comment.user.username}</b><span className="break-words text-white/90">{renderTextWithLinks(comment.content, 'linkify', { mentions: true, hashtags: true })}</span></p>
                       <time className="text-[11px] text-[#c8c8cc]/45">{new Date(comment.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</time>

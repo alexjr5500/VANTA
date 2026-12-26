@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useAuth } from '@/context/AuthContext';
+import DownloadManager from '@/components/social/DownloadManager';
 import DeviceAccountHost from '@/components/auth/DeviceAccountHost';
 import { deviceAccountsEligible, openDeviceAccounts } from '@/lib/deviceAccountApi';
 import { useAccountSwitchHold } from '@/lib/useAccountSwitchHold';
@@ -148,7 +149,7 @@ const MobileMenu = memo(function MobileMenu({
             onClick={onClose}
           />
           <motion.aside
-            ref={drawerRef}
+            data-vanta-origin-menu ref={drawerRef}
             role="dialog"
             aria-modal="true"
             aria-label="VANTA navigation"
@@ -186,6 +187,7 @@ const MobileMenu = memo(function MobileMenu({
                   <Avatar
                     src={user.profile?.avatarUrl || user.avatarUrl || user.avatar}
                     userId={user.id}
+                    name={user.fullName || user.username}
                     alt={user.username || 'User'}
                     size="md"
                     status="online"
@@ -303,7 +305,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const persistentSettingsNav = isSettingsPage(pathname || '');
   const isCreatorStudio = pathname === '/creator' || Boolean(pathname?.startsWith('/creator/'));
   const isVAiPage = pathname === '/creator/v-ai';
-  const persistentBottomNav = persistentSettingsNav || isCreatorStudio;
+  const isConnections = /^\/profile\/[^/]+\/connections\/?$/.test(pathname || '');
+  const persistentBottomNav = persistentSettingsNav || isCreatorStudio || isConnections;
   // Settings must not inherit the previous feed's hidden navigation state.
   const hideBottomNav = !persistentBottomNav && bottomNavHidden;
 
@@ -621,6 +624,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       persistentSettingsNav && 'vanta-settings-viewport'
     )}>
       <DeviceAccountHost key={user?.id ?? 'anonymous'} />
+      <DownloadManager />
       {!isChatPage && <BackgroundEffects />}
 
       <div className="relative z-10 flex h-full min-h-0 flex-col overflow-hidden">
@@ -715,6 +719,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           status={chatCalls.status}
           callType={chatCalls.callType}
           peerName={chatCalls.peerName}
+          peerId={chatCalls.peerId}
           peerAvatar={chatCalls.peerAvatar}
           onAnswer={() => void chatCalls.acceptCall()}
           onDecline={chatCalls.declineCall}
@@ -726,6 +731,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             reconnecting={chatCalls.reconnecting}
             callType={chatCalls.callType}
             peerName={chatCalls.peerName}
+          peerId={chatCalls.peerId}
             peerAvatar={chatCalls.peerAvatar}
             localStream={chatCalls.localStream}
             remoteStream={chatCalls.remoteStream}
@@ -755,7 +761,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           user={user}
         />
 
-        {(isHomePage || isDiscoverPage || pathname === '/profile' || (pathname?.startsWith('/profile/') && !isEditProfilePage && !persistentSettingsNav)) && (
+        {!isConnections && (isHomePage || isDiscoverPage || pathname === '/profile' || (pathname?.startsWith('/profile/') && !isEditProfilePage && !persistentSettingsNav)) && (
           <button id="vanta-create-trigger" type="button" onClick={openCreateHub} aria-label="Create" aria-haspopup="dialog" aria-expanded={createHubOpen} aria-controls={createHubOpen ? "vanta-create-hub" : undefined} tabIndex={createHubOpen ? -1 : 0} style={{ bottom: 'calc(5.25rem + var(--vanta-native-safe-bottom, env(safe-area-inset-bottom)))' }} className="vanta-floating-action fixed right-4 z-40 grid h-[52px] w-[52px] place-items-center">
             <Plus size={25} strokeWidth={2.5} />
           </button>
@@ -772,7 +778,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               'z-40 w-full border-t border-white/[0.10] bg-[var(--nav-surface)] pb-[var(--vanta-native-safe-bottom,env(safe-area-inset-bottom,0px))] shadow-none',
               // In Settings the navigation owns its real height as a flex sibling
               // of main. The scroll viewport ends above it without a guessed spacer.
-              persistentSettingsNav ? 'relative shrink-0 vanta-settings-nav' : isCreatorStudio ? 'relative shrink-0 vanta-creator-bottom-nav' : 'fixed inset-x-0 bottom-[var(--vanta-kb,0px)] will-change-transform'
+              persistentSettingsNav ? 'relative shrink-0 vanta-settings-nav' : isCreatorStudio ? 'relative shrink-0 vanta-creator-bottom-nav' : isConnections ? 'relative shrink-0' : 'fixed inset-x-0 bottom-[var(--vanta-kb,0px)] will-change-transform'
             )}
             aria-label="Mobile navigation"
             aria-hidden={hideBottomNav || undefined}

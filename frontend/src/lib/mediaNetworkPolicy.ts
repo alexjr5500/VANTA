@@ -25,3 +25,11 @@ export function reducedPublicMedia(source:string,kind:'image'|'video'):string{
     return url.origin+'/'+match[1]+'/'+kind+'/upload/'+(kind==='image'?'c_limit,w_640,q_auto:low':'c_limit,w_640,q_auto:low')+'/'+match[2];
   }catch{return source;}
 }
+
+/** Tiny preview for a versioned, public VANTA post photo. Never send private,
+ * signed, externally hosted or already-transformed URLs to a new CDN endpoint. */
+export function compactPostImagePreview(source: string, eligible: boolean): string {
+  if (!eligible) return '';
+  const match = /^https:\/\/res\.cloudinary\.com\/([A-Za-z0-9_-]+)\/image\/upload\/(v\d+\/vanta\/post-image\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:jpe?g|png|webp|avif))$/.exec(source);
+  return match ? `https://res.cloudinary.com/${match[1]}/image/upload/c_limit,w_32,h_32,q_30,f_webp/${match[2]}` : '';
+}

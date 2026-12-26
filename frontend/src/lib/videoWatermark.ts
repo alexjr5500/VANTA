@@ -116,20 +116,57 @@ export async function exportWatermarkedVideo(opts: {
   if (!supportsWatermarkExport()) throw new Error('unsupported');
   const w = window as any;
   const handle = sanitizeHandle(opts.handle);
-  const res = await fetch(opts.url, { signal: opts.signal });
-  if (!res.ok) throw new Error('Could not load the video');
-  const source = await res.blob();
-  const objectUrl = URL.createObjectURL(source);
-  const video = document.createElement('video');
-  video.playsInline = true;
-  video.preload = 'auto';
-  video.src = objectUrl;
+  // Resume during the initiating gesture. Some mobile browsers suspend new
+  // contexts created after an asynchronous network request.
   const audioCtx: AudioContext = new (w.AudioContext || w.webkitAudioContext)();
+  const video = document.createElement('video');
+  const controller = new AbortController();
+  let objectUrl = '';
+  let raf = 0;
+  let cleanup = () => {};
+  let timer: ReturnType<typeof setTimeout>;
+  let fail!: (reason: Error) => void;
+  const interrupted = new Promise<never>((_, reject) => { fail = reject; });
+  const abort = () => fail(new DOMException('Aborted', 'AbortError'));
+  const heartbeat = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fail(new Error('Video preparation stalled. Please try again.')), 30_000);
+  };
+  heartbeat();
+  opts.signal?.addEventListener('abort', abort);
   try {
-    await new Promise<void>((resolve, reject) => {
+    opts.signal?.throwIfAborted();
+    await Promise.race([audioCtx.resume(), interrupted]);
+    const res = await Promise.race([fetch(opts.url, { signal: controller.signal }), interrupted]);
+    if (!res.ok) throw new Error('Could not load the video');
+    heartbeat();
+    // Slow networks can take minutes. Reset the stall timer on each chunk
+    // without buffering a second copy of the source in JavaScript.
+    const length = Number(res.headers.get('content-length'));
+    let received = 0;
+    let reported = 0;
+    const body = res.body && typeof TransformStream !== 'undefined'
+      ? new Response(res.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, output) {
+            heartbeat();
+            received += chunk.byteLength;
+            const percent = length > 0 ? Math.min(4, Math.floor(5 * received / length)) : 1;
+            if (percent > reported) opts.onProgress?.(percent / 100);
+            reported = percent;
+            output.enqueue(chunk);
+          },
+        })), { headers: { 'Content-Type': res.headers.get('content-type') || 'video/mp4' } })
+      : res;
+    const source = await Promise.race([body.blob(), interrupted]);
+    objectUrl = URL.createObjectURL(source);
+    video.playsInline = true;
+    video.preload = 'auto';
+    heartbeat();
+    await Promise.race([new Promise<void>((resolve) => {
       video.onloadedmetadata = () => resolve();
-      video.onerror = () => reject(new Error('Could not read the video'));
-    });
+      video.onerror = () => fail(new Error('Could not read the video'));
+      video.src = objectUrl;
+    }), interrupted]);
     const width = video.videoWidth;
     const height = video.videoHeight;
     if (!width || !height) throw new Error('Could not read the video size');
@@ -140,6 +177,7 @@ export async function exportWatermarkedVideo(opts: {
     if (!ctx) throw new Error('unsupported');
 
     const stream = canvas.captureStream(30);
+    cleanup = () => stream.getTracks().forEach(track => track.stop());
     const audioDest = audioCtx.createMediaStreamDestination();
     // Routed only to the recorder (not the speakers), so the export is silent to the user.
     audioCtx.createMediaElementSource(video).connect(audioDest);
@@ -149,35 +187,54 @@ export async function exportWatermarkedVideo(opts: {
     const recorder: MediaRecorder = new w.MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 5_000_000 });
     const chunks: Blob[] = [];
     recorder.ondataavailable = (e: BlobEvent) => { if (e.data?.size) chunks.push(e.data); };
-    const done = new Promise<Blob>((resolve, reject) => {
+    const done = new Promise<Blob>((resolve) => {
       recorder.onstop = () => resolve(new Blob(chunks, { type: mime.split(';')[0] }));
-      recorder.onerror = () => reject(new Error('Recording failed'));
+      recorder.onerror = () => fail(new Error('Recording failed'));
     });
 
-    let raf = 0;
+    cleanup = () => {
+      if (recorder.state !== 'inactive') recorder.stop();
+      stream.getTracks().forEach(track => track.stop());
+    };
+    let lastTime = -1;
+    let lastPercent = 0;
     const duration = Number.isFinite(video.duration) ? video.duration : 0;
     const paint = () => {
       ctx.drawImage(video, 0, 0, width, height);
       drawWatermark(ctx, width, height, video.currentTime, handle);
-      if (duration > 0) opts.onProgress?.(Math.min(1, video.currentTime / duration));
+      if (video.currentTime > lastTime + 0.25) {
+        lastTime = video.currentTime;
+        heartbeat();
+        const percent = duration ? Math.min(99, 5 + Math.floor(94 * lastTime / duration)) : 5;
+        if (percent !== lastPercent) opts.onProgress?.(percent / 100);
+        lastPercent = percent;
+      }
       raf = requestAnimationFrame(paint);
     };
     const finish = () => { cancelAnimationFrame(raf); if (recorder.state !== 'inactive') recorder.stop(); };
-    opts.signal?.addEventListener('abort', () => { video.pause(); finish(); });
+
     video.onended = finish;
 
-    await audioCtx.resume();
+    heartbeat();
     recorder.start(250);
-    await video.play();
+    await Promise.race([video.play(), interrupted]);
     paint();
-    const blob = await done;
+    const blob = await Promise.race([done, interrupted]);
     if (opts.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     if (!blob.size) throw new Error('Export produced an empty file');
     opts.onProgress?.(1);
     return { blob, mime: blob.type || mime.split(';')[0] };
   } finally {
+    clearTimeout(timer!);
+    opts.signal?.removeEventListener('abort', abort);
+    controller.abort();
+    cancelAnimationFrame(raf);
+    cleanup();
     video.pause();
-    URL.revokeObjectURL(objectUrl);
+    video.onerror = null;
+    video.removeAttribute('src');
+    video.load();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
     void audioCtx.close().catch(() => undefined);
   }
 }

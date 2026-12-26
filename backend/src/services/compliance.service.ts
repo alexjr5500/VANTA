@@ -275,7 +275,8 @@ class ComplianceService {
           bio: true, gender: true, age: true, dateOfBirth: true, interestedIn: true,
           avatar: true, country: true, city: true, verified: true, premium: true,
           role: true, status: true, lastLoginAt: true, coins: true, earnings: true,
-          createdAt: true, profile: true,
+          createdAt: true, profile: true, creatorOffer: true,
+          vantaUid: { select: { uid: true } },
           wallet: { select: {
             id: true, coinBalance: true, earningsBalance: true, lifetimeEarnings: true,
             totalCoinsPurchased: true, totalCoinsReceived: true, totalCoinsSent: true,
@@ -291,19 +292,22 @@ class ComplianceService {
       const exportData = {
         exportedAt: new Date().toISOString(), platform: 'VANTA',
         account: {
-          id: user.id, username: user.username, email: user.email, phone: user.phone,
+          id: user.id, uid: user.vantaUid?.uid ?? null, username: user.username, email: user.email, phone: user.phone,
           fullName: user.fullName, bio: user.bio, gender: user.gender, age: user.age,
           dateOfBirth: user.dateOfBirth, interestedIn: user.interestedIn, avatar: user.avatar,
           country: user.country, city: user.city, verified: user.verified, premium: user.premium,
           role: user.role, status: user.status, lastLoginAt: user.lastLoginAt,
           coins: user.coins, earnings: user.earnings, createdAt: user.createdAt,
         },
-        profile: user.profile, wallet: user.wallet,
+        profile: user.profile, wallet: user.wallet, creatorOffer: user.creatorOffer,
         settings: { userSettings: user.userSettings, notificationPrefs: user.notificationPrefs, vAiMemory: user.vAiMemory },
       };
 
       const datasets = [
         { file: 'photos.json', delegate: 'photo', where: { userId } },
+        { file: 'subscriber_posts.json', delegate: 'memberUpdate', where: { creatorId: userId } },
+        { file: 'subscriber_comments.json', delegate: 'memberComment', where: { authorId: userId } },
+        { file: 'creator_subscriptions.json', delegate: 'creatorSubscription', where: { subscriberId: userId } },
         { file: 'posts.json', delegate: 'post', where: { authorId: userId } },
         { file: 'videos.json', delegate: 'video', where: { creatorId: userId } },
         { file: 'stories.json', delegate: 'story', where: { userId } },
@@ -639,6 +643,9 @@ For questions about your data, contact privacy@vanta.app
 
           // Remove authored social content while retaining the groups,
           // channels and communities themselves for their other members.
+          await tx.memberComment.deleteMany({ where: { authorId: userId } });
+          await tx.memberUpdate.deleteMany({ where: { creatorId: userId } });
+          await tx.creatorOffer.deleteMany({ where: { creatorId: userId } });
           await tx.post.deleteMany({ where: { authorId: userId } });
           await tx.video.deleteMany({ where: { creatorId: userId } });
           await tx.story.deleteMany({ where: { userId } });

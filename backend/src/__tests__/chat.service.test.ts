@@ -41,6 +41,26 @@ describe('ChatService security and persistence', () => {
     (db.$transaction as jest.Mock).mockImplementation((callback: any) => callback(db));
   });
 
+  it('stores a KLIPY reference without uploads and enforces group media permissions', async () => {
+    const previous = process.env;
+    process.env = {...previous, KLIPY_DIRECT_ENABLED:'true', KLIPY_CLIENT_APP_KEY:'synthetic-client', KLIPY_CUSTOMER_ID_SECRET:'b'.repeat(64), NODE_ENV:'test'};
+    try {
+      const ref = JSON.stringify({kind:'gif',id:'123',slug:'test-gif'});
+      (db.conversation.findUnique as jest.Mock).mockResolvedValue({id:'conversation',type:'GROUP',participants:[{userId:'sender',role:'MEMBER'}]});
+      (db.message.create as jest.Mock).mockImplementation(({data}:any)=>Promise.resolve({id:'m',...data,attachments:[]}));
+      (db.conversation.update as jest.Mock).mockResolvedValue({});
+      await service.sendMessage('conversation','sender',ref,'KLIPY');
+      expect(db.message.create).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({type:'KLIPY',content:ref,attachments:{create:[]}})}));
+      expect(db.uploadedFile.findMany).not.toHaveBeenCalled();
+      expect(db.uploadedFile.updateMany).not.toHaveBeenCalled();
+      await expect(service.sendMessage('conversation','sender',ref,'KLIPY',[{fileId:'file'}])).rejects.toThrow('unavailable or invalid');
+      (db.conversation.findUnique as jest.Mock).mockResolvedValue({id:'conversation',type:'GROUP',permissions:'{"sendMedia":false}',participants:[{userId:'sender',role:'MEMBER'}]});
+      await expect(service.sendMessage('conversation','sender',ref,'KLIPY')).rejects.toThrow('cannot send media');
+      process.env.KLIPY_DIRECT_ENABLED='false';
+      await expect(service.sendMessage('conversation','sender',ref,'KLIPY')).rejects.toThrow('unavailable or invalid');
+    } finally {process.env=previous;}
+  });
+
   it('looks up a specific conversation only within the caller membership', async () => {
     (db.conversation.findMany as jest.Mock).mockResolvedValue([]);
     await expect(service.getConversations('viewer',1,'ignored','target')).resolves.toEqual({conversations:[],nextCursor:null});

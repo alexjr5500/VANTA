@@ -19,6 +19,16 @@ export function normalizeAdminUserSearch(raw: unknown): string {
 }
 
 /**
+ * A pasted full UID is an exact lookup, never a substring search. A leading
+ * @ always means a username, including a numeric username.
+ */
+export function parseAdminUidSearch(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const term = raw.trim();
+  return /^(?:[1-9]\d{11}|[1-9]\d{3} \d{4} \d{4})$/.test(term) ? term.replace(/ /g, '') : null;
+}
+
+/**
  * Prisma where-clause fragments for the legacy `verified` filter, extended
  * with badge-aware semantics:
  *  - 'true'  → legacy verified flag OR an ACTIVE (non-expired) badge row.

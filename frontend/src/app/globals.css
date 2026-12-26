@@ -5688,3 +5688,25 @@ html.light [data-vanta-console-theme="adaptive"] :is(.vc-input, .vc-select) opti
 html.light [data-vanta-console-theme="adaptive"] .vc-table tbody tr:hover {
   background: var(--vc-surface-2);
 }
+
+[data-clear="true"] [data-reel-controls],
+[data-clear="true"] input[aria-label="Seek reel"] { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .vanta-reel-video { transition: opacity 160ms ease; }
+}
+
+/* Shared mobile bottom sheets, excluding full-screen and centered dialogs. */
+@media (max-width: 767px) {
+  :is([role="dialog"],[aria-modal="true"])[class*="rounded-t-"]:not([class~="inset-0"]) {
+    border-top-left-radius: var(--radius-sheet,16px);
+    border-top-right-radius: var(--radius-sheet,16px);
+    border-bottom: 0;
+    box-shadow: none;
+    overscroll-behavior-y: contain;
+    scroll-padding-block: 12px calc(12px + var(--vanta-native-safe-bottom,env(safe-area-inset-bottom,0px)));
+  }
+  [role="dialog"][class*="rounded-t-"][class*="bottom-"]:not([class*="safe-bottom"]):not([class*="safe-area"]):not([class~="inset-0"]):not(.vanta-direct-chat-attachment-sheet) {
+    margin-bottom: max(var(--vanta-edge-safe-bottom,0px),var(--vanta-native-safe-bottom,0px),env(safe-area-inset-bottom,0px));
+  }
+  [role="dialog"][class*="rounded-t-"] > button:not([class*="absolute"]) { min-height: 44px; }
+}

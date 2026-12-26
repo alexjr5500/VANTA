@@ -6,6 +6,7 @@ import "./vanta-page-polish.css";
 import "./auth.css";
 import "@/components/landing/landing.css";
 import "@/components/profile/v2/creator-hub.css";
+import InteractionMotion from "@/components/InteractionMotion";
 import AppLayout from "@/components/AppLayout";
 import SuspensionActionDialog from "@/components/SuspensionActionDialog";
 import { AuthProvider } from "@/context/AuthContext";
@@ -25,6 +26,7 @@ import { NotificationProvider } from "@/context/NotificationContext";
 import { ChatUnreadProvider } from "@/context/ChatUnreadContext";
 import { CallProvider } from "@/context/CallContext";
 import { PushProvider } from "@/context/PushContext";
+import NotificationOnboarding from "@/components/notifications/NotificationOnboarding";
 
 export const metadata: Metadata = {
   // Keep the installed iOS web app status-bar region opaque, not translucent.
@@ -147,6 +149,7 @@ export default async function RootLayout({
         />
       </head>
       <body className="bg-[var(--background)] text-[var(--foreground)] min-h-dvh flex flex-col antialiased">
+        <InteractionMotion />
         <I18nProvider>
           <AccessibilityProvider>
             <ThemeProvider>
@@ -164,6 +167,7 @@ export default async function RootLayout({
                           <div id="main-content" tabIndex={-1}>
                             <ErrorBoundary>
                               <CelebrationProvider><AppLayout>{children}</AppLayout></CelebrationProvider>
+                              <NotificationOnboarding />
                             </ErrorBoundary>
                           </div>
                         </ContentCreationProvider>

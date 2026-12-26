@@ -9,7 +9,7 @@ import type { VerificationType } from '@/types/verification';
 import type { SharedAttachment, SharedLink } from '@/lib/directChatArchive';
 
 type Props = {
-  name: string; avatar?: string; username?: string; verified?: boolean; verificationType?: VerificationType | null;
+  name: string; userId?: string; avatar?: string; username?: string; verified?: boolean; verificationType?: VerificationType | null;
   presence: string; online: boolean; muted: boolean; canBlock: boolean; canCall: boolean;
   media: SharedAttachment[]; files: SharedAttachment[]; links: SharedLink[];
   hasMore: boolean; loading: boolean; failed: boolean; loadingOlder: boolean;
@@ -45,7 +45,7 @@ export default function DirectConversationInfo(p: Props) {
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <div className="mx-auto w-full max-w-xl space-y-3 px-4 pb-6 pt-4">
         <div className="flex flex-col items-center gap-2 text-center">
-          <Avatar src={p.avatar} alt={p.name} size="xl" wrapperClassName="!h-20 !w-20" className="!h-20 !w-20"/>
+          <Avatar userId={p.userId} src={p.avatar} alt={p.name} size="xl" wrapperClassName="!h-20 !w-20" className="!h-20 !w-20"/>
           <h3 className="flex max-w-full items-center gap-1.5 break-words text-xl font-bold">{p.name}{p.verified && p.verificationType && <VerificationBadge verified type={p.verificationType} size="sm"/>}</h3>
           {p.username && <p className="vanta-direct-info-muted break-all text-sm">@{p.username}</p>}
           <p className="vanta-direct-info-muted flex items-center gap-1.5 text-xs">{p.online && <span className="h-2 w-2 rounded-full bg-emerald-500"/>}{p.presence}</p>
@@ -76,7 +76,7 @@ export default function DirectConversationInfo(p: Props) {
         </section>
         <section className="vanta-direct-info-card p-3" aria-label="Notifications">
           <h3 className="px-2 pb-2 text-sm font-semibold">Notifications</h3>
-          <button type="button" role="switch" aria-checked={!p.muted} disabled={muteBusy} onClick={() => void mute()} className="vanta-direct-info-row w-full text-left"><span className="vanta-direct-info-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl">{p.muted ? <BellOff size={19}/> : <Bell size={19}/>}</span><span className="flex-1"><span className="block text-sm font-medium">Message notifications</span><span className="vanta-direct-info-muted text-xs">{p.muted ? 'Muted' : 'Enabled'}</span></span><span className="vanta-direct-info-switch" data-on={!p.muted}><span/></span></button>
+          <button type="button" role="switch" aria-checked={!p.muted} disabled={muteBusy} onClick={() => void mute()} className="vanta-direct-info-row w-full text-left"><span className="vanta-direct-info-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl">{p.muted ? <BellOff size={19}/> : <Bell size={19}/>}</span><span className="flex-1"><span className="block text-sm font-medium">Message notifications</span><span className="vanta-direct-info-muted text-xs">{p.muted ? 'Muted' : 'Enabled'}</span></span><span className="vanta-direct-info-switch" data-on={!p.muted}><span data-vanta-toggle-thumb/></span></button>
         </section>
         <section className="vanta-direct-info-card p-3" aria-label="Privacy and safety">
           <h3 className="px-2 pb-2 text-sm font-semibold">Privacy &amp; safety</h3>

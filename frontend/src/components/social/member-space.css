@@ -1,0 +1,33 @@
+.member-space {
+  max-width: 720px;
+  margin-inline: auto;
+  padding: 8px 0 96px;
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.member-space h1 { font-size: clamp(22px, 5vw, 30px); font-weight: 750; letter-spacing: -.025em; }
+.member-space h2 { font-size: 18px; font-weight: 700; }
+.member-space :is(section,article) { padding: 22px 0; border-top: 1px solid color-mix(in srgb,currentColor 12%,transparent); }
+.member-space :is(p,small,label) { color: var(--text-secondary); font-size: 14px; }
+.member-space p { margin-block: 8px; }
+.member-space :is(a,button) { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.member-space button { min-height: 42px; }
+.member-space button:disabled { opacity: .55; }
+.member-space button.ms-primary { background: var(--vanta-gold); color: #101722; border-radius: 99px; padding: 9px 18px; justify-self: start; }
+.member-space .ms-line { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.member-space .ms-line a { text-decoration: underline; text-underline-offset: 4px; }
+.member-space .ms-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding-block: 26px; }
+.member-space .ms-stats > * { color: var(--text-secondary); font-weight: 500; font-size: 13px; }
+.member-space .ms-stats strong { display: flex; align-items: center; gap: 6px; font-size: 24px; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.member-space form { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; margin-top: 16px; }
+.member-space :is(input[type=number],textarea) {
+  display: block; width: 100%; margin-top: 6px; padding: 11px 13px;
+  background: var(--surface); color: var(--text-primary); font-size: 16px;
+  border: 1px solid color-mix(in srgb,currentColor 20%,transparent); border-radius: 10px;
+}
+.member-space input[type=number] { max-width: 200px; }
+.member-space input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--vanta-gold); }
+.member-space .ms-body { white-space: pre-wrap; margin-block: 8px; color: var(--text-primary); }
+.member-space :focus-visible { outline: 2px solid var(--vanta-gold); outline-offset: 2px; }

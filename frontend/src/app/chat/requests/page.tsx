@@ -20,7 +20,7 @@ const secondary = 'flex min-h-11 min-w-0 items-center justify-center gap-2 round
 
 function PeerIdentity({ peer }: { peer: Peer }) {
   return <Link href={'/profile/' + encodeURIComponent(peer.username)} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]">
-    <Avatar src={peer.avatar} alt={peer.username} fallback={peer.username} size="lg" />
+    <Avatar userId={peer.id} src={peer.avatar} alt={peer.username} size="lg" />
     <span className="min-w-0 break-all text-sm font-semibold">@{peer.username}</span>
   </Link>;
 }

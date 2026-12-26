@@ -6,11 +6,11 @@ import MonetizationGate from '@/components/wallet/MonetizationGate';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Search, Loader2, Check, AlertCircle, User, ArrowRight, Sparkles } from 'lucide-react';
+import { X, Search, Loader2, Check, AlertCircle, ArrowRight, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { apiGet, apiPost } from '@/lib/apiClient';
-import { resolveMediaUrl } from '@/lib/mediaUrl';
+import Avatar from '@/components/ui/Avatar';
 import VantaCoinIcon from '@/components/ui/VantaCoinIcon';
 import VerificationBadge from '@/components/ui/VerificationBadge';
 import type { VerificationType } from '@/types/verification';
@@ -384,13 +384,7 @@ function SendCoinsModalContent({ open, balance, hideBalance = false, transferBud
                               : 'border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.05] hover:border-white/[0.12]'
                           )}
                         >
-                          <div className="w-10 h-10 rounded-xl bg-white/[0.06] border border-white/[0.08] flex items-center justify-center overflow-hidden shrink-0">
-                            {u.avatar ? (
-                              <img src={resolveMediaUrl(u.avatar)} alt={u.username} className="w-full h-full object-cover" />
-                            ) : (
-                              <User size={16} className="text-[var(--text-secondary)]" />
-                            )}
-                          </div>
+                          <Avatar userId={u.id} name={u.fullName || u.username} src={u.avatar} alt={u.username} size="md" />
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-medium text-[var(--text-primary)] truncate">
                               {u.fullName || u.username}
@@ -417,13 +411,7 @@ function SendCoinsModalContent({ open, balance, hideBalance = false, transferBud
                   <button type="button" onClick={() => { setStep('recipient'); setError(''); }} className="min-h-11 text-sm font-semibold text-[var(--vanta-gold-bright)]">Change recipient</button>
                   {/* Selected recipient */}
                   <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08]">
-                    <div className="w-10 h-10 rounded-xl bg-white/[0.06] border border-white/[0.08] flex items-center justify-center overflow-hidden shrink-0">
-                      {selectedUser.avatar ? (
-                        <img src={resolveMediaUrl(selectedUser.avatar)} alt={selectedUser.username} className="w-full h-full object-cover" />
-                      ) : (
-                        <User size={16} className="text-[var(--text-secondary)]" />
-                      )}
-                    </div>
+                    <Avatar userId={selectedUser.id} name={selectedUser.fullName || selectedUser.username} src={selectedUser.avatar} alt={selectedUser.username} size="md" />
                     <div>
                       <p className="text-sm font-medium text-[var(--text-primary)]">{selectedUser.fullName || selectedUser.username}</p>
                       <p className="text-[10px] text-[var(--text-secondary)]">@{selectedUser.username}</p>

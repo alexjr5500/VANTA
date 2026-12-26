@@ -69,7 +69,7 @@ function GiftPickerContent({ gifts, balance, recipient, token, streamId, videoId
       className={live ? "fixed inset-x-0 bottom-[var(--vanta-kb,0px)] z-[80] mx-auto flex h-[min(66dvh,calc(var(--vanta-vh,100dvh)-12px))] w-full max-w-lg flex-col overflow-y-auto overscroll-contain rounded-t-[26px] border-x border-t border-[var(--border-strong)] bg-[var(--background)] shadow-xl" : "fixed inset-x-0 bottom-[var(--vanta-kb,0px)] z-[80] mx-auto flex h-[min(690px,var(--vanta-vh,100dvh))] max-h-[calc(var(--vanta-vh,100dvh)_-_20px)] w-full max-w-[520px] flex-col overflow-hidden rounded-t-[28px] border-x border-t border-[var(--border-strong)] bg-[var(--background)] shadow-[0_-24px_90px_rgba(0,0,0,.6)] sm:max-w-[540px] md:inset-y-0 md:left-1/2 md:my-auto md:h-[min(740px,calc(var(--vanta-vh,100dvh)_-_100px))] md:max-h-none md:max-w-[580px] md:-translate-x-1/2 md:rounded-[28px]"}
     >
       <header className={`relative flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--background-secondary)] px-3.5 py-3 sm:px-4 ${live ? "" : "backdrop-blur-xl"}`}>
-        <Avatar src={recipient.avatar} alt={recipient.username} size="sm" />
+        <Avatar userId={recipient.id} name={recipient.fullName || recipient.username} src={recipient.avatar} alt={recipient.username} size="sm" />
         <div className="min-w-0 flex-1">
           <h2 id="gift-title" className="truncate text-[15px] font-bold leading-tight tracking-tight text-[var(--text-primary)]">{live ? "Send a live gift" : "Send a Gift"}</h2>
           <p className="mt-0.5 truncate text-[11px] leading-tight text-[var(--text-secondary)]">

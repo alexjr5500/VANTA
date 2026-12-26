@@ -209,6 +209,7 @@ export default function GoLiveModal({ open, onClose }: GoLiveModalProps) {
                     {/* Camera/Mic controls — gold when enabled, rose when off */}
                     <div className="absolute bottom-3 right-3 flex items-center gap-2">
                       <button
+                        aria-pressed={micEnabled}
                         onClick={() => setMicEnabled(!micEnabled)}
                         className={cn(
                           'grid h-9 w-9 place-items-center rounded-full border backdrop-blur-md transition-all active:scale-95',
@@ -219,6 +220,7 @@ export default function GoLiveModal({ open, onClose }: GoLiveModalProps) {
                         {micEnabled ? <Mic size={14} /> : <MicOff size={14} />}
                       </button>
                       <button
+                        aria-pressed={cameraEnabled}
                         onClick={() => setCameraEnabled(!cameraEnabled)}
                         className={cn(
                           'grid h-9 w-9 place-items-center rounded-full border backdrop-blur-md transition-all active:scale-95',
@@ -273,7 +275,7 @@ export default function GoLiveModal({ open, onClose }: GoLiveModalProps) {
 
                     <AnimatePresence>
                       {showCategoryDropdown && (
-                        <motion.div
+                        <motion.div data-vanta-origin-menu
                           initial={{ opacity: 0, y: -10 }}
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, y: -10 }}

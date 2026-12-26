@@ -128,7 +128,7 @@ export default function PostGallery({ remaining, onClose, onBrowse, onCamera, on
           className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-semibold text-[var(--text-primary)] disabled:opacity-50">
           <span className="truncate">{albums.find(([id]) => id === album)?.[1] || 'Recents'}</span><ChevronDown size={17} className="shrink-0 text-[var(--text-secondary)]"/>
         </button>
-        {albumPickerOpen && <VantaPopup title="Media folders" onClose={() => setAlbumPickerOpen(false)}>
+        {albumPickerOpen && <VantaPopup title="Media folders" originMenu onClose={() => setAlbumPickerOpen(false)}>
           <div className="space-y-1">
             {[['', 'Recents'], ...albums].map(([id, name]) => <button key={id} type="button" aria-pressed={album === id} onClick={() => { setAlbum(id); setAlbumPickerOpen(false); }}
               className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm ${album === id ? 'bg-[var(--active-soft)] text-[var(--active)]' : 'hover:bg-[var(--surface-hover)]'}`}>

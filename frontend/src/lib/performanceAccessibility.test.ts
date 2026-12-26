@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseBooleanPreference, parseChoicePreference } from './accessibilityPreferences';
-import { isConstrainedNetwork } from './networkBudget';
+import { isConstrainedNetwork, feedPaginationMargin } from './networkBudget';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -20,6 +20,12 @@ describe('performance and accessibility policies', () => {
     expect(isConstrainedNetwork({ effectiveType: '4g', saveData: true })).toBe(true);
     expect(isConstrainedNetwork({ effectiveType: '4g' })).toBe(false);
     expect(isConstrainedNetwork()).toBe(false);
+  });
+  it('avoids speculative feed pagination until network and preferences permit it', () => {
+    expect(feedPaginationMargin(false, false, false)).toBe('0px');
+    expect(feedPaginationMargin(true, true, false)).toBe('0px');
+    expect(feedPaginationMargin(true, false, true)).toBe('0px');
+    expect(feedPaginationMargin(true, false, false)).toBe('500px');
   });
   it('keeps preference writes behind hydration and targets the actual skip destination', () => {
     const context = read('context/AccessibilityContext.tsx');

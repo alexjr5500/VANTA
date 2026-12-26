@@ -6,6 +6,7 @@ jest.mock('../prisma', () => ({
   prisma: {
     uploadSession: {
       create: jest.fn(),
+      count: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn(),
       updateMany: jest.fn(),
@@ -72,6 +73,27 @@ describe('ChunkUploadService', () => {
   });
 
   describe('initChunkSession', () => {
+    it('rejects private draft staging when disabled and creates short-lived sessions when enabled', async () => {
+      const old = process.env.PRIVATE_POST_STAGING_ENABLED;
+      const input = { fileName: 'draft.jpg', fileSize: 100, mimeType: 'image/jpeg', category: 'post-image', recordId: 'draft-stage-12345678-1234-1234-1234-123456789abc' };
+      try {
+        delete process.env.PRIVATE_POST_STAGING_ENABLED;
+        await expect(chunkUploadService.initChunkSession('user-1', input)).rejects.toThrow();
+        expect(db.uploadSession.create).not.toHaveBeenCalled();
+        process.env.PRIVATE_POST_STAGING_ENABLED = 'true';
+        (db.uploadSession.count as jest.Mock).mockResolvedValue(0);
+        (db.uploadSession.create as jest.Mock).mockImplementation(async ({ data }: any) => ({ ...baseSession, ...data }));
+        await chunkUploadService.initChunkSession('user-1', input);
+        const data = (db.uploadSession.create as jest.Mock).mock.calls[0][0].data;
+        expect(data.recordId).toBe(input.recordId);
+        expect(data.expiresAt.getTime() - Date.now()).toBeLessThanOrEqual(30 * 60 * 1000);
+        expect(data.expiresAt.getTime()).toBeGreaterThan(Date.now());
+      } finally {
+        if (old === undefined) delete process.env.PRIVATE_POST_STAGING_ENABLED;
+        else process.env.PRIVATE_POST_STAGING_ENABLED = old;
+      }
+    });
+
     it('rejects verification documents before creating a session', async () => {
       await expect(chunkUploadService.initChunkSession('user-1', {
         fileName: 'synthetic.pdf', fileSize: 100, mimeType: 'application/pdf', category: 'verification',

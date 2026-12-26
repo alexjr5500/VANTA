@@ -98,17 +98,15 @@ class MainActivity : Activity() {
     // just because another arrived while the Android prompt was showing.
     private val pendingWebPermissions = mutableListOf<android.webkit.PermissionRequest>()
     private var webPermissionsAsked: Set<String> = emptySet()
+    private var notificationPermissionInFlight = false
 
     companion object {
-        // Both APK variants use the same production origin from defaultConfig.
+        // Only the configured frontend gets native bridge access.
         private val VANTA_ORIGIN: String
             get() = BuildConfig.VANTA_ORIGIN
         private val VANTA_HOSTS = setOfNotNull(Uri.parse(BuildConfig.VANTA_ORIGIN).host)
-        // Marker used only by the first-party Status media input to open the secure gallery.
         private const val RAILWAY_ORIGIN = "https://vanta-frontend-production-26cc360d.up.railway.app"
-        private const val LEGACY_VERCEL_ORIGIN = "https://vanta-nu.vercel.app"
-        private val FALLBACK_ORIGIN: String
-            get() = if (VANTA_ORIGIN == RAILWAY_ORIGIN) LEGACY_VERCEL_ORIGIN else RAILWAY_ORIGIN
+        private const val WEBVIEW_ORIGIN_STATE = "vanta.webview.origin"
         private const val CONNECTION_TIMEOUT_MS = 25_000L
         private const val STATUS_MEDIA_PICKER = "application/x-vanta-status-picker"
         private const val REEL_VIDEO_PICKER = "video/x-vanta-reel-picker"
@@ -118,6 +116,8 @@ class MainActivity : Activity() {
         private const val CAMERA_URI_STATE = "vanta.pending.camera.uri"
         private const val LOCATION_PERMISSION_REQUEST = 4109
         private const val WEB_MEDIA_PERMISSION_REQUEST = 4110
+        private const val NOTIFICATION_PERMISSION_REQUEST = 4111
+        private const val NOTIFICATION_PERMISSION_ASKED = "notification_permission_asked"
         private const val STATUS_GALLERY_PERMISSION_REQUEST = 4112
     }
 
@@ -213,11 +213,11 @@ class MainActivity : Activity() {
         root.requestApplyInsets()
 
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
-        if (savedInstanceState == null) {
+        if (savedInstanceState == null || savedInstanceState.getString(WEBVIEW_ORIGIN_STATE) != VANTA_ORIGIN) {
             // A notification may cold-start the activity. Honor its validated
             // internal route instead of always opening the homepage.
-            val initialNotificationRoute = notificationRoute(intent)
-            webView.loadUrl(VANTA_ORIGIN + (publicLinkRoute(intent) ?: initialNotificationRoute ?: ""))
+            val initialRoute = incomingRoute(intent)
+            webView.loadUrl(VANTA_ORIGIN + (initialRoute ?: ""))
         } else {
             webView.restoreState(savedInstanceState) ?: webView.loadUrl(VANTA_ORIGIN)
         }
@@ -232,9 +232,7 @@ class MainActivity : Activity() {
             }
         }
         VantaCallNotifications.createChannel(this)
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4111)
-        }
+        // Notification permission is requested only after an explicit in-app opt-in.
         if (!(BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA)) FirebaseMessaging.getInstance().setNotificationDelegationEnabled(false).addOnCompleteListener {
             publishNativeFcmToken()
         }
@@ -275,11 +273,18 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val route = publicLinkRoute(intent) ?: notificationRoute(intent)
+        val route = incomingRoute(intent)
         if (!route.isNullOrBlank() && route.startsWith("/") && !route.startsWith("//")) {
             val target = webView
             target.post {
-                if (!destroying && target === webView && recoveryPanel == null) target.loadUrl(VANTA_ORIGIN + route)
+                if (destroying || isFinishing || target !== webView) return@post
+                // A new validated App Link can recover a failed previous navigation.
+                if (intent?.action == Intent.ACTION_VIEW) {
+                    recoveryPanel?.let { (it.parent as? ViewGroup)?.removeView(it) }
+                    recoveryPanel = null
+                    target.visibility = View.VISIBLE
+                }
+                if (recoveryPanel == null) target.loadUrl(VANTA_ORIGIN + route)
             }
         }
     }
@@ -309,30 +314,14 @@ class MainActivity : Activity() {
         return route?.takeIf { it.startsWith("/") && !it.startsWith("//") && !it.contains('\\') && it.none { char -> char.isISOControl() } }
     }
 
-    // Only an allow-listed HTTPS route can enter the WebView.
+    // ACTION_VIEW cannot fall through to notification extras when its URL is invalid.
+    private fun incomingRoute(intent: Intent?): String? =
+        if (intent?.action == Intent.ACTION_VIEW) publicLinkRoute(intent) else notificationRoute(intent)
+
+    // Only a validated public path may cross into the configured WebView origin.
     private fun publicLinkRoute(intent: Intent?): String? {
         if (intent?.action != Intent.ACTION_VIEW) return null
-        val uri = intent.data ?: return null
-        // Legacy public community links may contribute only an allow-listed path.
-        // The old origin must never gain access to native bridges or session data.
-        val legacyInvite = !BuildConfig.DEBUG && uri.scheme == "https" &&
-            uri.host == Uri.parse(LEGACY_VERCEL_ORIGIN).host && uri.userInfo == null &&
-            (uri.port == -1 || uri.port == 443)
-        if (!isTrustedPage(uri.toString()) && !legacyInvite) return null
-        val path = uri.encodedPath ?: return null
-        if (path.startsWith("/intent/")) {
-            if (uri.scheme != "https" || uri.fragment != null) return null
-            val query = uri.encodedQuery ?: return null
-            val allowed = when (path) {
-                "/intent/follow" -> Regex("username=[A-Za-z0-9_-]{3,30}")
-                "/intent/join" -> Regex("communityId=(?!invite-)[A-Za-z0-9_-]{1,128}")
-                "/intent/like", "/intent/repost", "/intent/bookmark", "/intent/reply", "/intent/share" ->
-                    Regex("postId=[A-Za-z0-9_-]{1,128}")
-                else -> return null
-            }
-            return if (allowed.matches(query)) "$path?$query" else null
-        }
-        return path.takeIf { Regex("^/communities/[A-Za-z0-9_-]{1,128}/?$").matches(it) }
+        return intent.dataString?.let { PublicAppLink.resolve(it) }
     }
 
     private fun cancelConnectionDeadline() {
@@ -407,7 +396,12 @@ class MainActivity : Activity() {
                     setOnClickListener {
                         // Separate browser origin and login. Never add this
                         // origin to the native JS bridge allow list or pass tokens.
-                        openExternalWebsite(Uri.parse(FALLBACK_ORIGIN))
+                        // Exclude VANTA itself: the backup site's root is now also an App Link.
+                        val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(RAILWAY_ORIGIN))
+                            .addCategory(Intent.CATEGORY_BROWSABLE)
+                        val chooser = Intent.createChooser(browserIntent, "Open backup website")
+                            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this@MainActivity, MainActivity::class.java)))
+                        runCatching { startActivity(chooser) }
                     }
                 })
             }
@@ -740,6 +734,19 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun notificationPermissionState(): String {
+        // Recording an attempt must not publish a denial while the OS dialog is open.
+        if (notificationPermissionInFlight) return "default"
+        val allowed = androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() &&
+            (Build.VERSION.SDK_INT < 33 || hasPermission(Manifest.permission.POST_NOTIFICATIONS))
+        if (allowed) return "granted"
+        if (Build.VERSION.SDK_INT >= 33 &&
+            !hasPermission(Manifest.permission.POST_NOTIFICATIONS) &&
+            !nativeSettings.getBoolean(NOTIFICATION_PERMISSION_ASKED, false) &&
+            !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) return "default"
+        return "denied"
+    }
+
     private fun publishNativeFcmToken(tokenOverride: String? = null) {
         if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA) return
         if (isDestroyed || isFinishing || !::webView.isInitialized || webView.url.isNullOrBlank() || !isTrustedPage(webView.url)) return
@@ -748,11 +755,10 @@ class MainActivity : Activity() {
         val target = webView
         target.post {
             if (isDestroyed || isFinishing || target !== webView || !galleryPageTrusted || !isTrustedPage(target.url)) return@post
-            val allowed = androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() &&
-                (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
             val payload = JSONObject().apply {
                 put("token", token ?: JSONObject.NULL)
-                put("permission", if (allowed) "granted" else "denied")
+                put("permission", notificationPermissionState())
+                put("permissionPrompt", true)
                 put("nativeCalls", true)
                 put("ownerAwarePush", true)
                 // Older APKs do not advertise this stronger receive-path guarantee.
@@ -773,7 +779,10 @@ class MainActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         when (requestCode) {
-            4111 -> publishNativeFcmToken()
+            NOTIFICATION_PERMISSION_REQUEST -> {
+                notificationPermissionInFlight = false
+                publishNativeFcmToken()
+            }
             LOCATION_PERMISSION_REQUEST -> {
                 val granted = grantResults.indices.any { index ->
                     grantResults[index] == PackageManager.PERMISSION_GRANTED &&
@@ -1499,6 +1508,36 @@ class MainActivity : Activity() {
             }
         }
 
+        // Only VANTA's trusted first-party feed or notification settings can
+        // initiate this runtime permission request, using the current bridge nonce.
+        @JavascriptInterface
+        fun requestNotificationPermission(nonce: String?): Boolean {
+            if (nonce != nativeSettingsNonce || !galleryPageTrusted) return false
+            runOnUiThread {
+                if (destroying || isFinishing || !galleryPageTrusted || !::webView.isInitialized ||
+                    !isTrustedPage(webView.url)) return@runOnUiThread
+                val path = Uri.parse(webView.url).path
+                if (path !in setOf("/home", "/reels", "/settings/notifications")) return@runOnUiThread
+                if (notificationPermissionInFlight) return@runOnUiThread
+                if (Build.VERSION.SDK_INT >= 33 && notificationPermissionState() == "default") {
+                    // Record the explicit attempt so a dismissal/denial never
+                    // loops the runtime prompt on a future cold start.
+                    if (!nativeSettings.edit().putBoolean(NOTIFICATION_PERMISSION_ASKED, true).commit()) return@runOnUiThread
+                    notificationPermissionInFlight = true
+                    runCatching {
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQUEST)
+                    }.onFailure {
+                        notificationPermissionInFlight = false
+                        nativeSettings.edit().remove(NOTIFICATION_PERMISSION_ASKED).apply()
+                        publishNativeFcmToken()
+                    }
+                } else {
+                    publishNativeFcmToken()
+                }
+            }
+            return true
+        }
+
         @JavascriptInterface
         fun openNotificationSettings(nonce: String?) {
             if (nonce != nativeSettingsNonce || !galleryPageTrusted) return
@@ -1950,7 +1989,10 @@ class MainActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         pendingCameraUri?.let { outState.putString(CAMERA_URI_STATE, it.toString()) }
-        if (!destroying && recoveryPanel == null && ::webView.isInitialized) webView.saveState(outState)
+        if (!destroying && recoveryPanel == null && ::webView.isInitialized) {
+            outState.putString(WEBVIEW_ORIGIN_STATE, VANTA_ORIGIN)
+            webView.saveState(outState)
+        }
         super.onSaveInstanceState(outState)
     }
 

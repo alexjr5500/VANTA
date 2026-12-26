@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 /** VANTA-styled modal, shared by the composer, gallery and sharing surfaces. */
-export default function VantaPopup({ title, onClose, children, placement }: { placement?: 'bottom'; title: string; onClose: () => void; children: ReactNode }) {
+export default function VantaPopup({ title, onClose, children, placement, originMenu }: { originMenu?: boolean; placement?: 'bottom'; title: string; onClose: () => void; children: ReactNode }) {
   const [mounted, setMounted] = useState(false);
   const panel = useRef<HTMLElement>(null);
   const close = useRef(onClose);
@@ -40,7 +40,7 @@ export default function VantaPopup({ title, onClose, children, placement }: { pl
   return createPortal(
     <div data-vanta-popup className="fixed inset-0 z-[9999] flex items-center justify-center overflow-y-auto overscroll-contain p-4 pt-[max(16px,var(--vanta-edge-safe-top,env(safe-area-inset-top)))] pb-[max(16px,var(--vanta-visible-safe-bottom,env(safe-area-inset-bottom)))]">
       <button type="button" className="fixed inset-0 bg-black/65 backdrop-blur-[2px]" aria-label="Dismiss popup" tabIndex={-1} onClick={onClose}/>
-      <section style={placement === 'bottom' ? { marginTop: 'auto', marginBottom: 0 } : undefined} ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="relative my-auto max-h-[calc(var(--vanta-vh,100dvh)-48px)] w-full max-w-sm overflow-y-auto rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] p-4 text-[var(--text-primary)] shadow-2xl outline-none">
+      <section data-vanta-origin-menu={originMenu ? "" : undefined} style={placement === 'bottom' ? { marginTop: 'auto', marginBottom: 0 } : undefined} ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="relative my-auto max-h-[calc(var(--vanta-vh,100dvh)-48px)] w-full max-w-sm overflow-y-auto rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] p-4 text-[var(--text-primary)] shadow-2xl outline-none">
         <header className="mb-3 flex items-center justify-between gap-3">
           <h2 id={titleId} className="min-w-0 break-words text-base font-semibold">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"><X size={20}/></button>

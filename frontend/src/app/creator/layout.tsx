@@ -227,7 +227,7 @@ export default function CreatorLayout({ children }: { children: React.ReactNode 
       {drawerOpen && (
         <div className="absolute inset-0 z-50 min-[1024px]:hidden">
           <button type="button" tabIndex={-1} aria-label="Dismiss studio navigation" className="absolute inset-0 bg-black/70" onClick={() => setDrawerOpen(false)} />
-          <aside ref={drawerRef} id="studio-drawer" role="dialog" aria-modal="true" aria-label="Creator Studio navigation"
+          <aside data-vanta-origin-menu ref={drawerRef} id="studio-drawer" role="dialog" aria-modal="true" aria-label="Creator Studio navigation"
             className="absolute inset-y-0 left-0 flex w-[min(300px,calc(100%_-_40px))] max-w-full flex-col border-r border-console-border bg-console-bg2">
             <div className="vanta-creator-header flex shrink-0 items-center justify-between border-b border-console-border px-4">
               <Link href="/creator" onClick={() => setDrawerOpen(false)} className="vc-focus flex items-center gap-2.5 rounded">

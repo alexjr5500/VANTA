@@ -4,7 +4,7 @@ import { moderationService, walletService, userService, adminService, adService,
 import { AuthenticatedRequest, auditLog } from '../security';
 import { canManageRole } from '../security/rbac';
 import { BADGE_USER_SELECT, isBadgeRowActive } from '../services/public-verification';
-import { normalizeAdminUserSearch, buildVerifiedFilters } from '../services/admin-user-search';
+import { normalizeAdminUserSearch, parseAdminUidSearch, buildVerifiedFilters } from '../services/admin-user-search';
 import { isVerificationPlanKey, VERIFICATION_PLAN_KEYS } from '../services/verification.service';
 import { appealService, AppealError } from '../services/appeal.service';
 import { followerRewardService, FollowerRewardError } from '../services/follower-reward.service';
@@ -74,10 +74,12 @@ export const getUsers = async (req: AuthenticatedRequest, res: Response): Promis
 };
 
 export const getUserManagement = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  res.set('Cache-Control', 'private, no-store');
   try {
     const limit = parseAdminQueryInt(req.query.limit, 25, 1, 100);
     const offset = parseAdminQueryInt(req.query.offset, 0, 0, 1000000);
     const page = parseAdminQueryInt(req.query.page, 1, 1, 100000);
+    const uidSearch = parseAdminUidSearch(req.query.search);
     const search = normalizeAdminUserSearch(req.query.search as string);
     const status = req.query.status as string;
     const role = req.query.role as string;
@@ -112,6 +114,7 @@ export const getUserManagement = async (req: AuthenticatedRequest, res: Response
       bannedAt: true,
       bannedReason: true,
       verificationBadge: BADGE_USER_SELECT.verificationBadge,
+      vantaUid: { select: { uid: true } },
     };
 
     const serializeRow = (u: any) => {
@@ -120,6 +123,8 @@ export const getUserManagement = async (req: AuthenticatedRequest, res: Response
       return {
         ...u,
         verificationBadge: undefined,
+        vantaUid: undefined,
+        uid: u.vantaUid?.uid ?? null,
         lastLoginAt: u.lastLoginAt ? u.lastLoginAt.toISOString() : null,
         createdAt: u.createdAt.toISOString(),
         suspendedAt: u.suspendedAt ? u.suspendedAt.toISOString() : null,
@@ -134,7 +139,15 @@ export const getUserManagement = async (req: AuthenticatedRequest, res: Response
     let rows: any[] = [];
     let total = 0;
 
-    if (!search) {
+    if (uidSearch) {
+      const where = { AND: [...filters, { vantaUid: { is: { uid: uidSearch } } }] };
+      const [users, count] = await Promise.all([
+        prisma.user.findMany({ where, select: userSelect, skip, take: limit }),
+        prisma.user.count({ where }),
+      ]);
+      rows = users;
+      total = count;
+    } else if (!search) {
       const [users, count] = await Promise.all([
         prisma.user.findMany({
           where: { AND: filters },

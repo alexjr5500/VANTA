@@ -170,7 +170,7 @@ export default function NotificationSettingsPage() {
           : push.status === 'permission-denied'
             ? (nativeAndroid ? 'Android notifications are blocked. Tap to open Android notification settings.' : 'Notifications are blocked in your browser settings. Enable them, then tap to retry.')
             : push.status === 'permission-pending'
-              ? (nativeAndroid ? 'Waiting for Android notification permission and device registration. If this persists, update or reopen VANTA.' : 'Tap to allow notifications on this browser.')
+              ? (nativeAndroid ? 'Tap to allow Android notifications on this device. Registration completes after permission is granted.' : 'Tap to allow notifications on this browser.')
               : push.status === 'enabled'
                 ? 'This device receives notifications even when VANTA is closed or locked.'
                 : 'Push status unknown — tap to re-check.';
@@ -179,7 +179,7 @@ export default function NotificationSettingsPage() {
     deviceActionLock.current = true;
     try {
       const result = await (action === 'enable' ? push.enablePush() : action === 'disable' ? push.disablePush() : push.refresh());
-      if (!result.ok && !['permission-denied', 'permission-pending', 'native-state-pending', 'native-token-pending', 'in-flight', 'state-changed'].includes(result.reason || '')) {
+      if (!result.ok && !['permission-denied', 'permission-pending', 'native-state-pending', 'native-permission-requested', 'native-token-pending', 'in-flight', 'state-changed'].includes(result.reason || '')) {
         toast.error('Could not update device notifications', 'Check your connection and try again.');
       }
       // The persisted toggle and inline description are the sole success

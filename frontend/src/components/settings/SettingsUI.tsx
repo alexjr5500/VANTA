@@ -160,6 +160,7 @@ export function SettingsToggle({
         )}
       >
         <span
+          data-vanta-toggle-thumb
           className={cn(
             'absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-[#fff] shadow-sm transition-transform duration-200 motion-reduce:transition-none',
             checked ? 'translate-x-[20px]' : 'translate-x-0'
@@ -427,7 +428,7 @@ export function SelectRow({
       </button>
 
       {open && !disabled && (
-          <div>
+          <div data-vanta-origin-menu>
             <div className="space-y-1.5 px-4 pb-3">
               {options.map((option) => {
                 const selected = option.value === value;

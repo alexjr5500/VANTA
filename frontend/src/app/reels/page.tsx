@@ -1,8 +1,15 @@
 'use client';
 
+import { useReelTools } from '@/lib/useReelTools';
+import ReelTimelineControl from '@/components/social/ReelTimelineControl';
+import { library, signal } from '@/lib/mediaLibrary';
 import PostTimestamp from '@/components/social/PostTimestamp';
 
 
+import { useReelHold } from '@/lib/useReelHold';
+import { videoPosterCandidates } from '@/lib/postVideoPoster';
+import FeedPostMoreSheet from '@/components/social/FeedPostMoreSheet';
+import { downloadPostVideo } from '@/lib/postVideoDownload';
 import { blockSuspendedAction } from '@/lib/suspensionActions';
 import { useConstrainedNetwork,useConfirmedWifi } from '@/lib/useConstrainedNetwork';
 import {mediaAutoplay,networkPolicyAllows,reducedPublicMedia} from '@/lib/mediaNetworkPolicy';
@@ -121,6 +128,7 @@ export default function ReelsPage() {
   const toast = useToast();
   const { openReelUploader } = useContentCreation();
   const [feed, setFeed] = useState<Feed>('for-you');
+  const [clearScreen, setClearScreen] = useState(false);
   const [reels, setReels] = useState<Reel[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -136,9 +144,15 @@ export default function ReelsPage() {
   const networkSaveData = useConstrainedNetwork();
   const wifi=useConfirmedWifi();
   const lowerData = contentPrefs.lowerData || networkSaveData;
-  const preferReduced=contentPrefsReady&&(contentPrefs.lowerData||!networkPolicyAllows(contentPrefs.videoPolicy,wifi,contentPrefs.quality!=='sd'));
+  const fast = contentPrefsReady && wifi && !lowerData && networkPolicyAllows(contentPrefs.videoPolicy,wifi,true);
+  const preferReduced=contentPrefsReady&&(networkSaveData||contentPrefs.lowerData||!networkPolicyAllows(contentPrefs.videoPolicy,wifi,contentPrefs.quality!=='sd'));
   const [commentsFor, setCommentsFor] = useState<Reel | null>(null);
   const [shareFor, setShareFor] = useState<Reel | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
+  const download = (target: Reel) => {
+    if (blockSuspendedAction() || downloadProgress !== null) return;
+    void downloadPostVideo({ ...target, type: 'reel', media: target.videoUrl }, toast, setDownloadProgress);
+  };
   const [moreFor, setMoreFor] = useState<Reel | null>(null);
   const [deleteReelFor, setDeleteReelFor] = useState<Reel | null>(null);
   const [deleteReelSending, setDeleteReelSending] = useState(false);
@@ -189,11 +203,13 @@ export default function ReelsPage() {
         { skipCache: true }
       );
       if (requestId !== loadRequest.current) return;
-      const items = (Array.isArray(result) ? result : result.items || []).map(reel => ({
+      const prefs = library(user?.id || '');
+      const items = (Array.isArray(result) ? result : result.items || []).filter(item => !prefs.hidden.includes(item.author?.id) &&
+        !prefs.dismissed.includes('/reels/' + item.id)).map(reel => ({
         ...reel,
         videoUrl: resolveMediaUrl(reel.videoUrl),
         hlsUrl: resolveMediaUrl(reel.hlsUrl) || undefined,
-        thumbnailUrl: resolveMediaUrl(reel.thumbnailUrl) || undefined,
+        thumbnailUrl: videoPosterCandidates(resolveMediaUrl(reel.videoUrl), resolveMediaUrl(reel.thumbnailUrl))[0],
         author: { ...reel.author, isFollowing: reel.author?.isFollowing ?? reel.isFollowing },
       }));
       if (append) {
@@ -219,7 +235,7 @@ export default function ReelsPage() {
     } finally {
       if (requestId === loadRequest.current && !background) setLoading(false);
     }
-  }, [feed, token]);
+  }, [feed, token, user?.id]);
 
   // Pull-to-refresh: rotate the session seed so the request brings in a fresh
   // shuffle of Reels, and reload WITHOUT the full-screen loading state so the
@@ -418,6 +434,7 @@ export default function ReelsPage() {
     let fromY = 0;
 
     const onStart = (event: TouchEvent) => {
+      if (event.touches.length !== 1 || event.target instanceof HTMLInputElement) { gesture = startFeedSwipe(); return; }
       const touch = event.touches[0];
       if (!touch) return;
       fromX = touch.clientX;
@@ -425,6 +442,7 @@ export default function ReelsPage() {
       gesture = startFeedSwipe();
     };
     const onMove = (event: TouchEvent) => {
+      if (event.touches.length !== 1 || event.target instanceof HTMLInputElement) { gesture = startFeedSwipe(); return; }
       const touch = event.touches[0];
       if (!touch) return;
       const next = trackFeedSwipe(gesture, touch.clientX - fromX, touch.clientY - fromY);
@@ -501,6 +519,7 @@ export default function ReelsPage() {
     patch(reel.id, action === 'like' ? { isLiked: !was, likes: Math.max(0, reel.likes + (was ? -1 : 1)) } : { isSaved: !was });
     try {
       const result = await apiPost<{ liked?: boolean; saved?: boolean; likes?: number; likeCount?: number }>(`/api/reels/${reel.id}/${action}`, {}, token);
+      if (action === 'like') signal(user?.id || '', '/reels/' + reel.id, reel.author.id, was ? -1 : 2);
       patch(reel.id, action === 'like' ? { isLiked: typeof result.liked === 'boolean' ? result.liked : !was, likes: Number.isFinite(Number(result.likes ?? result.likeCount)) ? Number(result.likes ?? result.likeCount) : Math.max(0, reel.likes + (was ? -1 : 1)) } : { isSaved: typeof result.saved === 'boolean' ? result.saved : !was });
     } catch (reason: any) {
       patch(reel.id, action === 'like' ? { isLiked: was, likes: reel.likes } : { isSaved: was });
@@ -672,6 +691,7 @@ export default function ReelsPage() {
         const result = await apiPost<{ shares: number }>(`/api/reels/${reel.id}/share`, {}, token);
         patch(reel.id, { shares: result.shares });
       }
+      signal(user?.id || '', '/reels/' + reel.id, reel.author.id, 2);
       setShareFor(null);
     } catch (reason: any) {
       if (reason?.name !== 'AbortError') toast.error('Unable to share this Reel', reason?.message);
@@ -738,8 +758,8 @@ export default function ReelsPage() {
   if (!reels.length) return <State title={feed === 'following' ? 'Your Following feed is empty.' : 'Nothing to watch yet.'} copy={feed === 'following' ? 'Follow creators to see their Reels here.' : 'Follow creators or share your first Reel with VANTA.'} action={feed === 'following' ? 'Discover Creators' : 'Create Reel'} secondaryAction={feed === 'following' ? 'Create Reel' : 'Discover Creators'} onAction={feed === 'following' ? () => router.push('/discover') : openReelUploader} onSecondary={feed === 'following' ? openReelUploader : () => router.push('/discover')} />;
 
   return (
-    <div data-dark-surface className="relative h-[var(--vanta-vh,100dvh)] overflow-hidden bg-[#050505] text-[#f5f5f5] [--reel-page-height:var(--vanta-vh,100dvh)]">
-      <header className="vanta-reels-edge-header pointer-events-none fixed left-0 right-0 top-0 z-30 flex h-14 items-center justify-center bg-black/35 px-16 backdrop-blur-sm">
+    <div data-clear={clearScreen} data-dark-surface className="relative h-[var(--vanta-vh,100dvh)] overflow-hidden bg-[#050505] text-[#f5f5f5] [--reel-page-height:var(--vanta-vh,100dvh)]">
+      <header data-reel-controls="" className="vanta-reels-edge-header pointer-events-none fixed left-0 right-0 top-0 z-30 flex h-14 items-center justify-center bg-black/35 px-16 backdrop-blur-sm">
         <div className="pointer-events-auto flex items-center gap-5" role="tablist" aria-label="Reel feeds">
           {(['for-you', 'following', 'trending'] as Feed[]).map(tab => (
             <button key={tab} type="button" role="tab" aria-selected={feed === tab} onClick={() => setFeed(tab)} className={cn('relative h-10 text-xs font-semibold text-white/55 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-accent-base', feed === tab && 'text-theme-accent-soft')}>
@@ -751,6 +771,7 @@ export default function ReelsPage() {
         <span className="absolute right-4 hidden text-[10px] uppercase text-white/35 ">{active + 1} / {reels.length}</span>
       </header>
 
+      {clearScreen && <button className="fixed right-4 top-16 z-40 rounded-full bg-black/60 px-4 py-3 text-sm" onClick={() => setClearScreen(false)}>Show controls</button>}
       <PullToRefresh
         scrollRef={reelsViewport}
         onRefresh={refreshReels}
@@ -765,7 +786,7 @@ export default function ReelsPage() {
             index={index}
             active={active === index}
             preferReduced={preferReduced}
-            preload={shouldMountReelVideo(index, active, visiblePage, lowerData) ? reelPreload(index, active, lowerData, visiblePage, playingId === activeId) : null}
+            preload={shouldMountReelVideo(index, active, visiblePage, lowerData, fast) ? reelPreload(index, active, lowerData, visiblePage, playingId === activeId, fast) : null}
             muted={muted}
             shouldPlay={active === index && shouldPlay}
             blocked={blockedId === reel.id}
@@ -816,10 +837,29 @@ export default function ReelsPage() {
             onNative={() => void share(liveReel, 'native')}
             onSave={() => { void toggle(liveReel, 'save'); setShareFor(null); }}
             onReport={() => { setReportFor(liveReel); setShareFor(null); }}
+            onDownload={() => download(liveReel)}
+            downloadProgress={downloadProgress}
             onSend={sendToChat}
           />;
         })()}
-        {moreFor && <MorePanel reel={moreFor} isOwn={Boolean(user && ((user.id && String(moreFor.author.id) === String(user.id)) || (user.username && moreFor.author.username?.toLowerCase() === user.username.toLowerCase())))} share={() => { setMoreFor(null); setShareFor(moreFor); }} save={() => { void toggle(moreFor, 'save'); setMoreFor(null); }} follow={() => { void follow(moreFor); setMoreFor(null); }} profile={() => router.push(`/profile/${moreFor.author.username}`)} report={() => { setReportFor(moreFor); setMoreFor(null); }} remove={() => { setDeleteReelFor(moreFor); setMoreFor(null); }} close={() => setMoreFor(null)} />}
+        {moreFor && <FeedPostMoreSheet mediaTarget={{
+          path: '/reels/' + moreFor.id, creator: moreFor.author.id, video: videos.current[moreFor.id],
+          clear: () => setClearScreen(true),
+          dismiss: all => {
+            const keep = reels.filter(item => all ? item.author.id !== moreFor.author.id : item.id !== moreFor.id);
+            const next = Math.max(0, Math.min(keep.length - 1, active));
+            setReels(keep);
+            setActive(next);
+            requestAnimationFrame(() => { const root = reelsViewport.current; if (root) root.scrollTop = next * root.clientHeight; });
+          },
+        }} reel item={{ saved: moreFor.isSaved }}
+          download={() => download(moreFor)}
+          downloadProgress={downloadProgress}
+           isOwn={Boolean(user && ((user.id && String(moreFor.author.id) === String(user.id)) || (user.username && moreFor.author.username?.toLowerCase() === user.username.toLowerCase())))} share={destination => {
+            setMoreFor(null);
+            if (destination === 'MESSAGE') setShareFor(moreFor);
+            else void share(moreFor, destination === 'COPY_LINK' ? 'copy' : 'native');
+          }} save={() => { void toggle(moreFor, 'save'); setMoreFor(null); }} followLabel={moreFor.author.following || moreFor.author.isFollowing || moreFor.isFollowing ? "Unfollow creator" : "Follow creator"} follow={() => { void follow(moreFor); setMoreFor(null); }} openProfile={() => router.push(`/profile/${moreFor.author.username}`)} report={() => { setReportFor(moreFor); setMoreFor(null); }} remove={() => { setDeleteReelFor(moreFor); setMoreFor(null); }} close={() => setMoreFor(null)} />}
         {deleteReelFor && <DeleteReelDialog reel={deleteReelFor} sending={deleteReelSending} onCancel={() => setDeleteReelFor(null)} onConfirm={() => void confirmDeleteReel()} />}
         {reportFor && <ReportPanel reel={reportFor} pending={!!pending[`report:${reportFor.id}`]} submit={category => void report(reportFor, category)} close={() => setReportFor(null)} />}
         {giftFor && token && <GiftPickerBoundary onClose={() => setGiftFor(null)}><GiftPicker gifts={gifts} balance={giftBalance} recipient={giftFor.author} token={token} videoId={giftFor.id} loading={giftLoading} loadError={giftError} onRetry={() => void loadGiftData()} onClose={() => setGiftFor(null)} onSent={(remaining, _amount, gift, quantity = 1) => { setGiftBalance(remaining); patch(giftFor.id, { gifts: (giftFor.gifts || 0) + quantity, isGifted: true }); toast.success('Gift sent', `You sent ${gift.name} to ${giftFor.author.fullName || giftFor.author.username}`); }} /></GiftPickerBoundary>}
@@ -886,6 +926,8 @@ function ReelCard({ reel, isOwn, index, active, preferReduced, preload, muted, s
     videos.current[reel.id] = node;
   }, [reel.id, videos]);
 
+  const hold = useReelHold(active, () => { clearTap(); onMore(); });
+  const tools = useReelTools(reel.id, reel.author.id, active, () => videos.current[reel.id]);
   const handlePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (!activeRef.current || !event.isPrimary || event.button !== 0) { clearTap(); return; }
     pointer.current = { x: event.clientX, y: event.clientY, at: performance.now(), id: event.pointerId };
@@ -903,6 +945,7 @@ function ReelCard({ reel, isOwn, index, active, preferReduced, preload, muted, s
       clearTap();
       if (!reel.isLiked && !likePending) onEnsureLike();
       if (reel.isLiked || !likePending) {
+        navigator.vibrate?.(8);
         setLikedPulse(true);
         if (pulseTimer.current) window.clearTimeout(pulseTimer.current);
         pulseTimer.current = window.setTimeout(() => setLikedPulse(false), 650);
@@ -985,13 +1028,15 @@ function ReelCard({ reel, isOwn, index, active, preferReduced, preload, muted, s
                 setVideoError(message);
                 if (process.env.NODE_ENV !== 'production') console.error('[Reels] media load failed', { reelId: reel.id, src: event.currentTarget.currentSrc || reel.videoUrl, mediaError });
               }}
+              style={{ transform: `scale(${tools.zoom})` }}
+              onLoadedMetadata={event => tools.restore(event.currentTarget)}
               onLoadedData={() => { setHasFrame(true); setVideoLoading(false); onReady(reel.id); }}
               onCanPlay={() => { setHasFrame(true); setVideoLoading(false); onReady(reel.id); }}
               onWaiting={() => { setVideoLoading(true); onStopped(reel.id); }}
               onPlaying={() => { setHasFrame(true); setVideoLoading(false); onPlaying(reel.id); }}
               onPause={() => onStopped(reel.id)}
               onStalled={() => { if (!hasFrame) setVideoLoading(true); }}
-              onTimeUpdate={event => { const video = event.currentTarget; setProgress(video.duration ? (video.currentTime / video.duration) * 100 : 0); }}
+              onTimeUpdate={event => { const video = event.currentTarget; tools.tick(video); setProgress(video.duration ? (video.currentTime / video.duration) * 100 : 0); }}
               className={cn("vanta-reel-video pointer-events-none absolute inset-0 z-[1] h-full w-full object-contain", !hasFrame && "opacity-0")}
               aria-label={`Reel by ${reel.author.username}`}
             />
@@ -999,19 +1044,19 @@ function ReelCard({ reel, isOwn, index, active, preferReduced, preload, muted, s
           <div className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-t from-black/90 via-transparent to-black/35" />
 
           {active && videoLoading && !videoFailed && shouldPlay && !blocked && <div className="pointer-events-none absolute inset-0 z-[3] grid place-items-center"><Loader2 className="animate-spin text-theme-accent-bright" size={24} /></div>}
-          {active && !videoFailed && <button type="button" aria-label={shouldPlay && !blocked ? "Pause Reel" : "Play Reel"} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={clearTap} onPointerLeave={() => { if (pointer.current) clearTap(); }} onClick={event => { if (event.detail === 0) onPlayToggle(); }} className="absolute inset-0 z-[4] grid touch-pan-y place-items-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-theme-accent-bright">{(!shouldPlay || blocked) && <span className="grid h-12 w-12 place-items-center rounded-full bg-black/55 text-theme-accent-bright"><Play size={22} fill="currentColor" /></span>}</button>}
+          {active && !videoFailed && <button type="button" aria-label={shouldPlay && !blocked ? "Pause Reel" : "Play Reel"} {...hold} {...tools.pinch} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={clearTap} onPointerLeave={() => { hold.onPointerLeave(); if (pointer.current) clearTap(); }} onClick={event => { if (event.detail === 0) onPlayToggle(); }} className="absolute inset-0 z-[4] grid touch-pan-y place-items-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-theme-accent-bright">{(!shouldPlay || blocked) && <span className="grid h-12 w-12 place-items-center rounded-full bg-black/55 text-theme-accent-bright"><Play size={22} fill="currentColor" /></span>}</button>}
           {videoFailed && <div className="absolute inset-0 z-20 grid place-items-center bg-black/75 px-8 text-center"><div><Clapperboard className="mx-auto text-white/40" /><h3 className="mt-4 font-semibold">Unable to load Reel</h3><p className="mt-1 max-w-xs text-xs leading-5 text-white/45">{videoError || 'The video could not be played.'}</p><button type="button" onClick={retry} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-white/15 px-4 py-2 text-sm"><RefreshCw size={15} />Retry</button></div></div>}
 
-          <div className="vanta-reels-edge-top-actions absolute right-3 top-16 z-10 flex gap-2">
+          <div data-reel-controls="" className="vanta-reels-edge-top-actions absolute right-3 top-16 z-10 flex gap-2">
             <button type="button" onClick={() => void fullscreen()} className="grid h-9 w-9 place-items-center rounded-full bg-black/45 text-white backdrop-blur" aria-label="Enter fullscreen"><Maximize size={16} /></button>
           </div>
 
           <AnimatePresence>{likedPulse && <motion.div initial={{ opacity: 0, scale: .5 }} animate={{ opacity: 1, scale: [0.5, 1.2, 1] }} exit={{ opacity: 0, scale: 1.25 }} className="pointer-events-none absolute inset-0 z-20 grid place-items-center"><Heart size={84} fill="rgb(var(--theme-accent-light-rgb))" stroke="var(--vanta-gold)" /></motion.div>}</AnimatePresence>
 
-          <div className="absolute bottom-[calc(1.25rem_+_var(--vanta-native-reel-action-offset,calc(4rem_+_env(safe-area-inset-bottom))))] left-4 right-20 z-10">
+          <div data-reel-controls="" className="absolute bottom-[calc(1.25rem_+_var(--vanta-native-reel-action-offset,calc(4rem_+_env(safe-area-inset-bottom))))] left-4 right-20 z-10">
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={onCreator} className="flex min-w-0 items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
-                <Avatar userId={reel.author.id} src={reel.author.avatar} alt={reel.author.username} size="sm" />
+                <Avatar userId={reel.author.id} name={reel.author.fullName || reel.author.username} src={reel.author.avatar} alt={reel.author.username} size="sm" />
                 <span className="min-w-0"><span className="flex items-center gap-1 text-sm font-semibold"><span className="truncate">{reel.author.fullName || reel.author.username}</span>{reel.author.verified && reel.author.verificationType && <VerificationBadge verified type={reel.author.verificationType} size="sm" />}</span><small className="block truncate text-[11px] text-white/60">@{reel.author.username}</small></span>
               </button>
               {!isOwn && <button type="button" disabled={followPending} onClick={onFollow} className={cn('min-w-[76px] rounded-md border px-3 py-1.5 text-xs font-semibold transition', followed ? 'border-white/15 bg-white/10 text-white/75' : 'border-white/50 text-white', followPending && 'opacity-60')}>
@@ -1022,7 +1067,7 @@ function ReelCard({ reel, isOwn, index, active, preferReduced, preload, muted, s
             {((reel.description?.length || reel.title?.length || 0) > 110 || /(?:https?:\/\/|www\.)/i.test(reel.description || reel.title || '')) && <button type="button" onClick={() => setExpanded(value => !value)} className="mt-0.5 text-xs text-white/60">{expanded ? 'less' : 'more'}</button>}
           </div>
 
-          <div className="absolute bottom-[calc(1.5rem_+_var(--vanta-native-reel-action-offset,calc(4rem_+_env(safe-area-inset-bottom))))] right-3 z-10 flex flex-col items-center gap-3 ">
+          <div data-reel-controls="" className="absolute bottom-[calc(1.5rem_+_var(--vanta-native-reel-action-offset,calc(4rem_+_env(safe-area-inset-bottom))))] right-3 z-10 flex flex-col items-center gap-3 ">
             <div className="flex flex-col items-center gap-0.5 text-[10px] leading-3 text-white/65" aria-label={`${reel.views} views`}><span className="grid h-7 w-10 place-items-center"><Eye size={18} /></span><span>{formatCount(reel.views)}</span></div>
             <Action icon={<Heart className={reel.isLiked ? 'fill-theme-accent-light text-theme-accent-base' : 'text-[#8a8a8a]'} />} label={formatCount(reel.likes)} ariaLabel={reel.isLiked ? 'Unlike Reel' : 'Like Reel'} onClick={onLike} active={reel.isLiked} />
             <Action icon={<MessageCircle />} label={formatCount(reel.comments)} ariaLabel="Open comments" onClick={onComment} />
@@ -1031,7 +1076,7 @@ function ReelCard({ reel, isOwn, index, active, preferReduced, preload, muted, s
             <Action icon={<MoreHorizontal />} label="More" ariaLabel="More Reel actions" onClick={onMore} />
           </div>
 
-          <div className="absolute inset-x-0 bottom-[var(--vanta-native-reel-action-offset,calc(4rem_+_env(safe-area-inset-bottom)))] z-20 h-0.5 bg-white/15"><span className="block h-full bg-theme-accent-base shadow-[0_0_8px_rgb(var(--theme-accent-base-rgb)/.5)] transition-[width] duration-100" style={{ width: `${progress}%` }} /></div>
+          {active && <ReelTimelineControl progress={progress} video={() => videos.current[reel.id]} />}
         </div>
 
       </div>
@@ -1096,7 +1141,7 @@ function CommentsPanel({ reel, items, loading, text, sending, currentUserId, set
         ) : items.length ? items.map(item => (
           <article key={item.id} className="flex gap-3 py-3">
             <Link href={item.user?.username ? `/profile/${encodeURIComponent(item.user.username)}` : '/profile'} aria-label={`Open ${item.user?.username ? '@' + item.user.username : 'commenter'} profile`} className="h-9 w-9 shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-accent-base">
-              <Avatar userId={item.user?.id} src={item.user?.avatar} alt={item.user?.username || ''} size="sm" />
+              <Avatar userId={item.user?.id} name={item.user?.fullName || item.user?.username} src={item.user?.avatar} alt={item.user?.username || ''} size="sm" />
             </Link>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -1148,11 +1193,6 @@ function CommentsPanel({ reel, items, loading, text, sending, currentUserId, set
   </>, document.body);
 }
 
-function MorePanel({ reel, isOwn, share, save, follow, profile, report, remove, close }: { reel: Reel; isOwn: boolean; share: () => void; save: () => void; follow: () => void; profile: () => void; report: () => void; remove: () => void; close: () => void }) {
-  const followed = !!(reel.author.following || reel.author.isFollowing || reel.isFollowing);
-  return <Dialog title="More" close={close}><div className="space-y-1.5"><MenuButton icon={<Share2 size={17} />} label={`Share Reel · ${formatCount(reel.shares || 0)}`} onClick={share} /><MenuButton icon={<User size={17} />} label="View creator profile" onClick={profile} /><MenuButton icon={<BookmarkIcon size={17} saved={Boolean(reel.isSaved)} />} label={reel.isSaved ? 'Remove from saved' : 'Save Reel'} onClick={save} />{isOwn ? <MenuButton icon={<Trash2 size={17} />} label="Delete Reel" onClick={remove} /> : <MenuButton icon={followed ? <X size={17} /> : <Check size={17} />} label={followed ? 'Unfollow creator' : 'Follow creator'} onClick={follow} />}<MenuButton icon={<Flag size={17} />} label="Report Reel" onClick={report} /></div></Dialog>;
-}
-
 function DeleteReelDialog({ sending, onCancel, onConfirm }: { reel: Reel; sending: boolean; onCancel: () => void; onConfirm: () => void }) {
   return <DeleteConfirmDialog title="Delete this Reel?" description="This cannot be undone. The Reel will be removed from VANTA immediately." confirmLabel="Delete Reel" busy={sending} onCancel={onCancel} onConfirm={onConfirm} />;
 }
@@ -1164,10 +1204,6 @@ function ReportPanel({ reel, pending, submit, close }: { reel: Reel; pending: bo
 
 function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   return <><motion.button initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close} aria-label={`Close ${title}`} className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm" /><motion.section initial={{ opacity: 0, y: 18, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 18, scale: .98 }} role="dialog" aria-modal="true" aria-label={title} className="fixed bottom-[var(--vanta-kb,0px)] left-0 right-0 z-[60] mx-auto max-h-[calc(var(--vanta-vh,100dvh)-8px)] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-2xl border border-white/[0.08] bg-[#1F2630] p-4 pb-[max(1rem,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))] shadow-2xl"><header className="mb-3 flex items-center justify-between"><h2 className="font-semibold">{title}</h2><button type="button" onClick={close} className="grid h-9 w-9 place-items-center rounded-lg text-white/50 hover:bg-white/[.06]" aria-label="Close"><X size={18} /></button></header>{children}</motion.section></>;
-}
-
-function MenuButton({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
-  return <button type="button" onClick={onClick} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm text-white/85 transition hover:bg-white/[.06] active:bg-white/[.08]">{icon}{label}</button>;
 }
 
 function State({ title, copy, action, secondaryAction, onAction, onSecondary, loading = false, error = false }: { title: string; copy: string; action?: string; secondaryAction?: string; onAction?: () => void; onSecondary?: () => void; loading?: boolean; error?: boolean }) {

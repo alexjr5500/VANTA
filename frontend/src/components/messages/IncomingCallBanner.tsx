@@ -28,6 +28,7 @@ export interface IncomingCallBannerProps {
   callType: CallType;
   peerName: string;
   peerAvatar?: string | null;
+  peerId?: string | null;
   onAnswer: () => void;
   onDecline: () => void;
 }
@@ -37,6 +38,7 @@ export default function IncomingCallBanner({
   callType,
   peerName,
   peerAvatar,
+  peerId,
   onAnswer,
   onDecline,
 }: IncomingCallBannerProps) {
@@ -137,7 +139,7 @@ export default function IncomingCallBanner({
               {/* Caller avatar */}
               <div className="relative flex h-10 w-10 shrink-0 items-center justify-center">
                 <span className="absolute -inset-[2px] rounded-full bg-[var(--active-border)]" aria-hidden="true" />
-                <Avatar src={peerAvatar} alt={peerName || 'Caller'} size="md" wrapperClassName="!h-full !w-full" className="ring-2 ring-[var(--surface)]" />
+                <Avatar userId={peerId} src={peerAvatar} alt={peerName || 'Caller'} size="md" wrapperClassName="!h-full !w-full" className="ring-2 ring-[var(--surface)]" />
                 <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-[var(--success)] ring-2 ring-[var(--background)]" aria-hidden="true" />
               </div>
 

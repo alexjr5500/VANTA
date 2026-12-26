@@ -1,9 +1,8 @@
 import { API_BASE_URL } from './api';
 
 /**
- * The single canonical default avatar for VANTA accounts that genuinely have no
- * profile picture. A self-contained SVG data URI so it renders identically on
- * every page, every browser and every device without an extra network request.
+ * Legacy placeholder retained only for recognizing old stored/default references.
+ * Avatar components now render personalized initials instead of this silhouette.
  */
 export const DEFAULT_AVATAR =
   'data:image/svg+xml;utf8,' +
@@ -107,4 +106,10 @@ export function resolveMediaUrl(value?: string | null): string {
   } catch {
     return uploadPath;
   }
+}
+
+/** Resolve a real avatar; do not treat the retired default silhouette as a photo. */
+export function resolveAvatarUrl(value?: string | null): string {
+  const resolved = resolveMediaUrl(value);
+  return resolved === DEFAULT_AVATAR ? '' : resolved;
 }

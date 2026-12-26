@@ -199,7 +199,7 @@ export default function StoryTray({
                   {!showGroup && <span aria-hidden="true" className="flex -space-x-3 motion-safe:transition-all">
                     {otherGroups.slice(0, 3).map(group => (
                       <span key={group.user.id} className="rounded-full ring-2 ring-[var(--header-surface)]">
-                        <StoryCircle userId={group.user.id} src={group.user.avatar} alt="" active={group.hasUnviewed} size="xs" />
+                        <StoryCircle userId={group.user.id} name={group.user.fullName || group.user.username} src={group.user.avatar} alt="" active={group.hasUnviewed} size="xs" />
                       </span>
                     ))}
                   </span>}

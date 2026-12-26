@@ -26,6 +26,7 @@ import FeedPostMoreSheet from '@/components/social/FeedPostMoreSheet';
 import FeedPostShareSheet from '@/components/social/FeedPostShareSheet';
 import Skeleton from '@/components/ui/Skeleton';
 import { useAuth } from '@/context/AuthContext';
+import { canDownloadPostVideo, downloadPostVideo } from '@/lib/postVideoDownload';
 import { useToast } from '@/components/ui/Toast';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { apiDelete, apiGet, apiPost, apiPut } from '@/lib/apiClient';
@@ -69,6 +70,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
   const [post, setPost] = useState<Post | null>(null);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [openingChat, setOpeningChat] = useState(false);
   const [reposting, setReposting] = useState(false);
@@ -287,6 +289,8 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
                 aria-label={`View ${post.author.username}'s profile`}
               >
                 <Avatar
+                  userId={post.author.id}
+                  name={post.author.fullName || post.author.username}
                   src={post.author.avatar}
                   alt={post.author.username}
                   size="md"
@@ -333,7 +337,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
             {post.location && <p className="px-4 text-xs text-[var(--text-muted)]">{post.location}</p>}
             {!!post.taggedPeople?.length && <p className="px-4 text-xs text-[var(--text-muted)]">With {post.taggedPeople.map(person => '@' + person.username).join(', ')}</p>}
             {media && (
-              <div className="relative mx-3 min-w-0 overflow-hidden rounded-2xl bg-[var(--surface)]">
+              <div data-post-player="" className="relative mx-3 min-w-0 overflow-hidden rounded-2xl bg-[var(--surface)]">
                 {attachments.length > 1 ? (
                   <PostMediaCarousel
                     attachments={attachments}
@@ -416,6 +420,8 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
               enableAttachments
               postId={id}
               postAuthor={post.author}
+              sourceText={visibleText || ''}
+              sourceImage={media && !isVideoSource(media) ? media : attachments[0]?.poster}
               initialCount={commentCount}
               token={token}
               currentUser={user}
@@ -445,7 +451,12 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
       <AnimatePresence>
         {moreOpen && post && (
           <FeedPostMoreSheet
-            item={{ saved: savedState }}
+            mediaTarget={{ path: '/post/' + post.id, creator: post.author.id,
+              video: document.querySelector<HTMLVideoElement>('[data-post-player] video') }}
+            item={{ ...post, saved: savedState }}
+            share={destination => { setMoreOpen(false); void share(destination); }}
+            download={canDownloadPostVideo(post) ? () => void downloadPostVideo(post, toast, setDownloadProgress) : undefined}
+            downloadProgress={downloadProgress}
             isOwn={isOwn}
             dropdown
             close={() => setMoreOpen(false)}

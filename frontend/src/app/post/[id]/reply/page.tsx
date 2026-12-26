@@ -194,7 +194,7 @@ export default function DirectPostReplyPage({ params }: { params: Promise<{ id: 
           <div className="flex gap-3">
             <div className="flex w-12 shrink-0 flex-col items-center">
               <Link href={`/profile/${encodeURIComponent(author.username)}`} aria-label={`View ${author.username}'s profile`}>
-                <Avatar src={author.avatar} alt={author.username} size="lg" verified={author.verified} verificationType={author.verificationType} />
+                <Avatar userId={author.id} name={author.fullName || author.username} src={author.avatar} alt={author.username} size="lg" verified={author.verified} verificationType={author.verificationType} />
               </Link>
               <div aria-hidden="true" className="my-2 min-h-7 w-[2px] flex-1 rounded-full bg-white/[0.16]" />
             </div>
@@ -222,7 +222,7 @@ export default function DirectPostReplyPage({ params }: { params: Promise<{ id: 
           </div>
 
           <form id="vanta-post-reply-form" onSubmit={event => void submit(event)} className="flex min-h-[180px] items-start gap-3">
-            <Avatar src={avatar} alt={user?.username || 'You'} size="lg" />
+            <Avatar userId={user?.id} name={user?.fullName || user?.username} src={avatar} alt={user?.username || 'You'} size="lg" />
             <div className="min-w-0 flex-1">
               <label htmlFor="vanta-reply-text" className="sr-only">Post your reply</label>
               <MentionTextarea

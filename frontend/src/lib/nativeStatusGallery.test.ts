@@ -44,3 +44,13 @@ describe('native Status gallery permission and media responses', () => {
     expect(parseNativeGallery('null', origin, nonce)).toEqual({ status: 'error', items: [] });
   });
 });
+
+it('keeps valid video duration metadata optional for older gallery bridges', () => {
+  const video = { id: 'v7', name: 'clip.mp4', mimeType: 'video/mp4', size: 2000,
+    thumbnailUrl: prefix + 'thumb/v7', mediaUrl: prefix + 'full/v7' };
+  const parse = (durationMs?: unknown) => parseNativeGallery(
+    JSON.stringify({ status: 'ready', items: [{ ...video, durationMs }] }), origin, nonce
+  ).items[0];
+  expect(parse(12345)).toEqual({ ...video, durationMs: 12345 });
+  for (const bad of [undefined, -1, 0, '1234', 2.5]) expect(parse(bad)).toEqual(video);
+});

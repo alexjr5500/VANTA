@@ -132,7 +132,7 @@ export default function PersistentVAiWorkspace({token,models}:{token:string;mode
   });
   const copy=async(text:string)=>{try{await navigator.clipboard.writeText(text);setNotice('Copied.');}catch{setNotice('Select and copy the text manually.');}};
   return <div className="grid min-w-0 gap-3 min-[1200px]:grid-cols-[250px_minmax(0,1fr)]">
-    <aside aria-label="Conversation history" className={`vc-panel min-w-0 space-y-3 p-3 ${sidebar?'block':'hidden'} min-[1200px]:block`}>
+    <aside data-vanta-origin-menu aria-label="Conversation history" className={`vc-panel min-w-0 space-y-3 p-3 ${sidebar?'block':'hidden'} min-[1200px]:block`}>
       <div className="flex items-center justify-between"><h2 className="font-semibold">Chats</h2><button className={btn+' min-[1200px]:hidden'} onClick={()=>setSidebar(false)} aria-label="Close history"><X size={18}/></button></div>
       <button className="vc-focus flex min-h-11 w-full items-center gap-2 rounded-lg bg-console-gold-soft px-3 text-sm text-console-gold" disabled={busy||unsaved} onClick={newChat}><Plus size={18}/> New chat</button>
       <label className="flex items-center gap-2 rounded-lg border border-console-border px-2"><Search size={16}/><input className="min-h-11 min-w-0 flex-1 bg-transparent text-sm outline-none" maxLength={120} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search chats" aria-label="Search saved conversations"/></label>

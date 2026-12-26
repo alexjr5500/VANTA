@@ -1,13 +1,13 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { cn, getInitials } from '@/lib/utils';
-import { resolveMediaUrl } from '@/lib/mediaUrl';
-import { mediaUrlsMatch, PROFILE_MEDIA_EVENT, type ProfileMediaUpdate } from '@/lib/profileMedia';
-import { useEffect, useState } from 'react';
+import { cn } from '@/lib/utils';
+import Avatar from './Avatar';
 
 interface UserAvatarProps {
   src?: string | null;
+  userId?: string;
+  name?: string | null;
   alt?: string;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
   status?: 'online' | 'offline' | 'idle' | null;
@@ -17,15 +17,6 @@ interface UserAvatarProps {
   viewed?: boolean;
   onClick?: () => void;
 }
-
-const sizeMap = {
-  xs: 'w-6 h-6 text-[9px]',
-  sm: 'w-8 h-8 text-[10px]',
-  md: 'w-10 h-10 text-xs',
-  lg: 'w-12 h-12 text-sm',
-  xl: 'w-16 h-16 text-lg',
-  '2xl': 'w-20 h-20 text-xl',
-};
 
 const statusSizeMap = {
   xs: 'w-1.5 h-1.5 border',
@@ -38,6 +29,8 @@ const statusSizeMap = {
 
 export default function UserAvatar({
   src,
+  userId,
+  name,
   alt = '',
   size = 'md',
   status = null,
@@ -47,23 +40,6 @@ export default function UserAvatar({
   viewed = false,
   onClick,
 }: UserAvatarProps) {
-  const initials = getInitials(alt || '?');
-  const [resolvedSrc, setResolvedSrc] = useState(src ? resolveMediaUrl(src) : '');
-
-  useEffect(() => {
-    setResolvedSrc(src ? resolveMediaUrl(src) : '');
-  }, [src]);
-
-  useEffect(() => {
-    const handleProfileMediaUpdate = (event: Event) => {
-      const update = (event as CustomEvent<ProfileMediaUpdate>).detail;
-      if (!update || !mediaUrlsMatch(resolvedSrc, update.previousAvatar)) return;
-      setResolvedSrc(update.avatar ? resolveMediaUrl(update.avatar) : '');
-    };
-    window.addEventListener(PROFILE_MEDIA_EVENT, handleProfileMediaUpdate);
-    return () => window.removeEventListener(PROFILE_MEDIA_EVENT, handleProfileMediaUpdate);
-  }, [resolvedSrc]);
-
   return (
     <motion.div
       className={cn('relative inline-flex shrink-0', onClick && 'cursor-pointer', className)}
@@ -84,24 +60,12 @@ export default function UserAvatar({
         </div>
       )}
 
-      <div
-        className={cn(
-          'relative overflow-hidden rounded-full flex items-center justify-center font-bold text-white',
-          sizeMap[size],
-          story && 'm-[3px]',
-          !resolvedSrc && 'bg-gradient-to-br from-theme-accent-classic to-[#c8c8cc]'
-        )}
-      >
-        {resolvedSrc ? (
-          <img src={resolvedSrc} alt={alt} className="h-full w-full object-cover" onError={() => setResolvedSrc('')} />
-        ) : (
-          <span>{initials}</span>
-        )}
+      <Avatar src={src} userId={userId} name={name} alt={alt} size={size}
+        wrapperClassName={story ? 'm-[3px]' : undefined} className="border-0" />
 
-        {premium && (
-          <div className="absolute inset-0 rounded-full bg-gradient-to-t from-theme-accent-award/10 to-transparent pointer-events-none" />
-        )}
-      </div>
+      {premium && (
+        <div className="absolute inset-0 rounded-full bg-gradient-to-t from-theme-accent-award/10 to-transparent pointer-events-none" />
+      )}
 
       {premium && (
         <div className="absolute -bottom-0.5 -right-0.5 flex items-center justify-center w-3.5 h-3.5 rounded-full bg-gradient-to-br from-theme-accent-award to-theme-accent-award-deep shadow-lg shadow-theme-accent-award/30">

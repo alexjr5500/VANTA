@@ -8,6 +8,10 @@ datasource db {
 }
 
 model User {
+  vantaUid        UserUid?
+  creatorOffer CreatorOffer?
+  memberUpdates MemberUpdate[]
+  memberComments MemberComment[]
   savedChatPosts SavedChatPost[]
   postPublicationReceipts PostPublicationReceipt[]
   issuedCommunityInvitations CommunityInvitation[] @relation("CommunityInviteIssuer")
@@ -89,8 +93,11 @@ model User {
   following         Follow[]                 @relation("Follower")
   posts             Post[]                   @relation("UserPosts")
   postLikes         PostLike[]
+  replyVotes        ReplyVote[]
+  scheduledReplies  ScheduledReply[]
   postComments      PostComment[]
   postCommentLikes  PostCommentLike[]
+  replyActions      ReplyAction[]
   postSaves         PostSave[]
   videos            Video[]                  @relation("CreatorVideos")
   reelShares        ReelShare[]
@@ -344,6 +351,13 @@ model TrustedDevice {
   @@unique([userId, deviceId])
   @@index([deviceId])
   @@index([userId, expiresAt])
+}
+
+// Shareable identifier lives separately so general User selections never expose it.
+model UserUid {
+  userId String @id
+  uid    String @unique @db.VarChar(12)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 }
 
 model Profile {
@@ -812,6 +826,7 @@ model Post {
   pinned     Boolean       @default(false)
   likes      PostLike[]
   comments   PostComment[]
+  scheduledReplies ScheduledReply[]
   saves      PostSave[]
   reposts    PostRepost[]
   shareCount Int           @default(0)
@@ -881,6 +896,12 @@ model PostComment {
   parent    PostComment?      @relation("PostCommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
   replies   PostComment[]     @relation("PostCommentReplies")
   likes     PostCommentLike[]
+  actions   ReplyAction[]
+  place     String?
+  pollOptions String[] @default([])
+  pollEndsAt DateTime?
+  votes     ReplyVote[]
+  scheduledChildren ScheduledReply[]
   createdAt DateTime          @default(now())
   updatedAt DateTime          @updatedAt
 
@@ -888,6 +909,54 @@ model PostComment {
   @@index([userId, createdAt])
   @@index([parentId, createdAt])
   @@index([moderationRemovedAt])
+}
+
+model ReplyVote {
+  commentId String
+  userId String
+  choice Int
+  comment PostComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([commentId, userId])
+  @@index([commentId, choice])
+  @@index([userId])
+}
+
+model ScheduledReply {
+  id String @id @default(cuid())
+  userId String
+  postId String
+  parentId String?
+  content String
+  place String?
+  pollOptions String[] @default([])
+  pollHours Int?
+  sendAt DateTime
+  attempts Int @default(0)
+  retryAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  parent PostComment? @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([sendAt, attempts])
+  @@index([userId, postId, sendAt])
+  @@index([postId])
+  @@index([parentId])
+}
+
+model ReplyAction {
+  id        String      @id @default(cuid())
+  userId    String
+  commentId String
+  kind      String
+  createdAt DateTime    @default(now())
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comment   PostComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, commentId, kind])
+  @@index([commentId, kind])
+  @@index([userId, kind, createdAt, id])
 }
 
 model PostCommentLike {
@@ -1243,6 +1312,7 @@ model StreamFollower {
 }
 
 model UserSettings {
+  allowVideoDownloads Boolean @default(true)
   id                String   @id @default(cuid())
   userId            String   @unique
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -4256,4 +4326,37 @@ model SavedChatPost {
   @@unique([userId, messageId, kind])
   @@index([userId, kind, createdAt])
   @@index([messageId])
+}
+
+// Separate from the public Post / Comment tables so discovery, search,
+// notifications and share endpoints cannot accidentally serialize paid posts.
+model CreatorOffer {
+  creatorId String @id
+  creator User @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  price Int
+  description String
+  listed Boolean @default(false)
+  updatedAt DateTime @updatedAt
+}
+
+model MemberUpdate {
+  id String @id @default(cuid())
+  creatorId String
+  creator User @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  body String
+  createdAt DateTime @default(now())
+  comments MemberComment[]
+  @@index([creatorId, id])
+}
+
+model MemberComment {
+  id String @id @default(cuid())
+  updateId String
+  update MemberUpdate @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  authorId String
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body String
+  createdAt DateTime @default(now())
+  @@index([updateId, id])
+  @@index([authorId])
 }

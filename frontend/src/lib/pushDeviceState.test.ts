@@ -35,6 +35,13 @@ describe('native notification state', () => {
     expect(next.managedOwnerMode).toBe(true);
     expect(sameNativePushState(old,next)).toBe(false);
   });
+  it('negotiates explicit permission prompting only on updated Android builds', () => {
+    const legacy = parseNativePushState({ token, permission: 'default' });
+    const updated = parseNativePushState({ token, permission: 'default', permissionPrompt: true });
+    expect(updated.permissionPrompt).toBe(true);
+    expect(parseNativePushState({ token, permissionPrompt: 'true' }).permissionPrompt).toBeUndefined();
+    expect(sameNativePushState(legacy, updated)).toBe(false);
+  });
   it('persists opt-out per account, including across reads, and supports explicit re-enable', () => {
     const data = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => data.set(key, value), removeItem: (key: string) => data.delete(key) });

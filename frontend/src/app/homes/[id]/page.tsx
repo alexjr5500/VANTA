@@ -539,7 +539,7 @@ export default function HomeDetailPage() {
               <h2 className="text-xs font-semibold uppercase tracking-[.16em] text-white/40">Property contact</h2>
               <div className="mt-2 flex items-center gap-3">
                 <button type="button" onClick={() => owner?.username && router.push('/profile/' + owner.username)} disabled={!owner?.username} className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full bg-white/[.06] disabled:cursor-default" aria-label={owner?.username ? "View " + ownerName + "'s profile" : 'Property owner'}>
-                  <Avatar src={owner?.avatar} alt={ownerName} size="lg" />
+                  <Avatar userId={owner?.id} name={owner?.fullName || owner?.username} src={owner?.avatar} alt={ownerName} size="lg" />
                 </button>
                 <div className="min-w-0"><div className="flex items-center gap-1.5"><p className="truncate text-sm font-semibold text-white">{ownerName}</p>{verif.type !== 'NONE' && <VerificationBadge type={verif.type} verified size="sm" showTooltip />}</div><p className="mt-1 text-xs text-white/45">{verif.label}</p></div>
               </div>

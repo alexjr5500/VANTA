@@ -180,7 +180,7 @@ export default function BookmarksPage() {
                 )}
                 <div className="flex items-center justify-between mt-2">
                   <div className="flex items-center gap-2">
-                    <Avatar src={bookmark.author?.avatar} alt={bookmark.author?.name || 'User'} size="xs" />
+                    <Avatar userId={bookmark.author?.id} src={bookmark.author?.avatar} alt={bookmark.author?.name || 'User'} size="xs" />
                     <span className="text-[10px] text-white/40">{bookmark.author?.name || 'Unknown'}</span>
                   </div>
                   <PostTimestamp value={bookmark.createdAt} className="text-[10px] text-[var(--text-muted)]" />

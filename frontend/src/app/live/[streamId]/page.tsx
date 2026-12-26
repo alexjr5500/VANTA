@@ -1249,7 +1249,7 @@ const sendComment = useCallback(async () => {
       <header className={chrome.header}>
         <div className="flex min-w-0 items-center gap-2">
           <button type="button" onClick={() => router.push(`/profile/${stream.host.username}`)} aria-label={`View ${stream.host.username}'s profile`} className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-white/10 bg-black/65 p-1.5 text-left focus-visible:outline focus-visible:outline-theme-accent-classic">
-            <span className="shrink-0"><Avatar userId={stream.host.id} src={stream.host.avatar} alt={stream.host.username} size="sm" /></span>
+            <span className="shrink-0"><Avatar userId={stream.host.id} name={stream.host.fullName || stream.host.username} src={stream.host.avatar} alt={stream.host.username} size="sm" /></span>
             <span className="min-w-0 flex-1 pr-1">
               <span className="flex min-w-0 items-center gap-1"><span className="truncate text-sm font-bold text-white">@{stream.host.username}</span>{stream.host.verified && stream.host.verificationType && <VerificationBadge type={stream.host.verificationType} size="xs" />}</span>
               <span className="flex items-center gap-1.5 text-[10px] font-semibold tabular-nums text-white/70"><span className="rounded bg-theme-accent-classic px-1.5 py-0.5 text-[9px] font-extrabold text-black">LIVE</span>{streamClock || '0:00'}</span>
@@ -1397,7 +1397,7 @@ const sendComment = useCallback(async () => {
                 ) : (
                   viewersList.map((v) => (
                     <div key={`${v.id}-${v.username}`} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-white/[0.04]">
-                      <Avatar src={v.avatar} alt={v.username} size="sm" />
+                      <Avatar userId={v.id} src={v.avatar} alt={v.username} size="sm" />
                       <span className="truncate text-sm text-white/90">{v.username}</span>
                       {v.id === stream.host.id && <span className="ml-auto rounded-full bg-theme-accent-classic/15 px-2 py-0.5 text-[10px] font-semibold text-theme-accent-light">Host</span>}
                     </div>
@@ -1547,7 +1547,7 @@ const sendComment = useCallback(async () => {
               exit={{ y: 60, opacity: 0 }}
               transition={{ type: 'spring', damping: 28, stiffness: 320 }}
               onClick={(e) => e.stopPropagation()}
-              role="dialog" aria-modal="true" aria-label="More options" className={cn(chrome.sheetPanel, "relative mx-auto w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/10 bg-[#101013] px-4 pb-[calc(var(--vanta-visible-safe-bottom,env(safe-area-inset-bottom))+12px)] pt-2 text-white shadow-2xl")}
+              role="dialog" aria-modal="true" data-vanta-origin-menu aria-label="More options" className={cn(chrome.sheetPanel, "relative mx-auto w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/10 bg-[#101013] px-4 pb-[calc(var(--vanta-visible-safe-bottom,env(safe-area-inset-bottom))+12px)] pt-2 text-white shadow-2xl")}
             >
               <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20" />
               <div className="flex items-center justify-between">

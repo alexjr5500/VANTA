@@ -63,6 +63,18 @@ describe('message sharing security', () => {
     await expect(shareMediaFile('viewer','post','other','forward')).rejects.toThrow('Attachment unavailable');
     expect(db.uploadedFile.findFirst).not.toHaveBeenCalled();
   });
+  it('forwards only KLIPY references, respects media permissions and blocks legacy copies', async () => {
+    const content=JSON.stringify({kind:'gif',id:'7',slug:'example-gif'});
+    db.message.findMany.mockResolvedValue([post({type:'KLIPY',content})]);
+    const refs=await prepareMessageShare('viewer',['post'],'forward');
+    expect(refs[0]).toMatchObject({content,type:'KLIPY',media:[]});
+    await expect(prepareMessageShare('viewer',['post'],'story')).rejects.toThrow('cannot be shared');
+    db.conversation.findUnique.mockResolvedValue({type:'GROUP',permissions:'{"sendMedia":false}',participants:[{userId:'viewer',role:'MEMBER'}]});
+    await expect(validateForwardDestination('viewer','dest',refs)).rejects.toThrow('cannot send media');
+    db.message.findMany.mockResolvedValue([mediaPost()]);
+    db.uploadedFile.findMany.mockResolvedValue([{...file,originalName:'vanta-klipy-gif-7.gif'}]);
+    await expect(prepareMessageShare('viewer',['post'],'forward')).rejects.toThrow('Legacy KLIPY');
+  });
   it('validates destination posting permission and direct-contact restrictions before upload', async () => {
     const posts = await prepareMessageShare('viewer',['post'],'forward');
     db.conversation.findUnique.mockResolvedValue({type:'CHANNEL',participants:[{userId:'viewer',role:'MEMBER'}]});

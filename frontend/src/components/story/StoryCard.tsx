@@ -53,6 +53,7 @@ export default function StoryCard({
             <StoryCircle
               src={user.avatar}
               userId={user.id}
+              name={user.fullName || user.username}
               alt="Your Story"
               active={hasUnviewed}
               showDot
@@ -100,6 +101,7 @@ export default function StoryCard({
         <StoryCircle
           src={user.avatar}
               userId={user.id}
+              name={user.fullName || user.username}
           alt={user.username || 'Story'}
           active={hasUnviewed}
           showDot

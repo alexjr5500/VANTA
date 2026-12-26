@@ -28,7 +28,7 @@ export default function ActionLinks({ kind, target }: { kind: 'follow' | 'join' 
       className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 font-medium hover:bg-white/[.06]">
       <Link2 size={17}/>Copy {kind === 'post' ? 'action' : kind} link
     </button>
-    {open && <div className="flex flex-wrap gap-1 px-2">{choices.map(action =>
+    {open && <div data-vanta-origin-menu className="flex flex-wrap gap-1 px-2">{choices.map(action =>
       <button key={action} type="button" onClick={() => void copy(action)} aria-label={'Copy ' + action + ' link'}
         className="min-h-11 rounded-lg bg-white/[.07] px-3">{labels[action]}</button>)}</div>}
     {fallback && <input aria-label="Select and copy action link" readOnly value={fallback} onFocus={event => event.target.select()} className="w-full bg-transparent p-2"/>}

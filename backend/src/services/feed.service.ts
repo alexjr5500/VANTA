@@ -1,3 +1,6 @@
+import { postCursor, readPostCursor } from './home-post-cursor';
+import type { ReplyExtras } from "./reply-tools";
+import { replyStats } from "./reply-actions";
 import { orderedPostAttachments, postMetadataForViewer } from "./post-attachment-metadata";
 import {prioritizeLanguages,viewerContentLanguages} from './content-language-ranking';
 import { sensitiveFilter, hideSensitiveForViewer } from "./sensitive-content.service";
@@ -38,7 +41,7 @@ const WITH_AUTHOR = {
   },
 } as const;
 
-const COMMENT_USER = {
+export const COMMENT_USER = {
   id: true,
   username: true,
   fullName: true,
@@ -94,7 +97,7 @@ export function seededShuffle<T>(items: T[], seed: string): T[] {
   return arr;
 }
 
-const formatComment = (comment: any) => {
+export const formatComment = (comment: any) => {
   let media: Array<{ fileId: string; url: string; type: "IMAGE" | "VIDEO" }> = [];
   try {
     const parsed = typeof comment.media === "string" ? JSON.parse(comment.media) : comment.media;
@@ -217,6 +220,36 @@ export class FeedService {
       });
       const followedUserIds = following.map(f => f.followingId);
       const followingIds = [...followedUserIds, userId];
+
+      const tail = readPostCursor(cursor);
+      if (tail) {
+        const { exclude, before } = tail;
+        const rows = await prisma.post.findMany({
+          where: {
+            moderationRemovedAt: null, ...sensitiveFilter(hide), id: { notIn: exclude },
+            ...(before ? { OR: [
+              { createdAt: { lt: before.createdAt } },
+              { createdAt: before.createdAt, id: { lt: before.id } },
+            ] } : {}),
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: limit + 1,
+          include: {
+            ...WITH_AUTHOR,
+            likes: { where: { userId }, select: { id: true } },
+            saves: { where: { userId }, select: { id: true } },
+            _count: { select: { likes: true, comments: true } },
+          },
+        });
+        const page = rows.slice(0, limit);
+        const posts = await this.withAttachments(page, userId);
+        return {
+          items: posts.map(post => enrichItemAuthors({
+            ...this.formatPost(post, userId), following: followedUserIds.includes(post.authorId),
+          })),
+          nextCursor: rows.length > limit ? postCursor(exclude, page[page.length - 1]) : undefined,
+        };
+      }
 
       // 1. Live streams from followed creators (priority)
       const readFollowedStreams = async () => followingIds.length > 1
@@ -443,8 +476,8 @@ export class FeedService {
         if (cursorIndex >= 0) {
           filtered = items.slice(cursorIndex + 1);
         } else {
-          // Cursor not found in this batch - use a simple page approach
-          filtered = items.slice(0, limit);
+          // Cursor not found in this batch - continue with all posts
+          filtered = [];
         }
       }
 
@@ -457,7 +490,9 @@ export class FeedService {
 
       // Apply limit
       const pageItems = uniqueItems.slice(0, limit);
-      const nextCursor = uniqueItems.length > limit ? pageItems[pageItems.length - 1]?.id : undefined;
+      const nextCursor = uniqueItems.length > limit
+        ? pageItems[pageItems.length - 1]?.id
+        : postCursor(cursor && !filtered.length ? [] : homePosts.map(post => post.id));
 
       return {
         items: pageItems.map(enrichItemAuthors),
@@ -729,25 +764,29 @@ export class FeedService {
     return { success: true };
   }
 
-  async likePost(postId: string, userId: string, ensure = false) {
+  async likePost(postId: string, userId: string, ensure = false, remove = false) {
     const post = await prisma.post.findUnique({ where: { id: postId, moderationRemovedAt: null }, select: { authorId: true } });
     if (!post) throw new Error("Post not found");
 
     const result = await prisma.$transaction(async (tx) => {
-      if (ensure) {
+      if (remove) {
+        const removed = await tx.postLike.deleteMany({ where: { userId, postId } });
+        if (!removed.count) return null;
+      } else if (ensure) {
         const added = await tx.postLike.createMany({ data: [{ userId, postId }], skipDuplicates: true });
         if (!added.count) return null;
       }
-      const existing = ensure ? null : await tx.postLike.findUnique({ where: { userId_postId: { userId, postId } } });
+      const existing = ensure || remove ? null : await tx.postLike.findUnique({ where: { userId_postId: { userId, postId } } });
       if (existing) await tx.postLike.delete({ where: { id: existing.id } });
-      else if (!ensure) await tx.postLike.create({ data: { userId, postId } });
+      else if (!ensure && !remove) await tx.postLike.create({ data: { userId, postId } });
+      const liked = !remove && !existing;
       const likeCount = await tx.postLike.count({ where: { postId } });
       const authorLikes = await tx.postLike.count({ where: { post: { authorId: post.authorId, moderationRemovedAt: null } } });
-      await tx.interactionEvent.create({ data: { userId, eventType: existing ? "POST_UNLIKE" : "POST_LIKE", targetType: "POST", targetId: postId } });
-      return { liked: !existing, likeCount, authorLikes, authorId: post.authorId };
+      await tx.interactionEvent.create({ data: { userId, eventType: liked ? "POST_LIKE" : "POST_UNLIKE", targetType: "POST", targetId: postId } });
+      return { liked, likeCount, authorLikes, authorId: post.authorId };
     });
 
-    if (!result) return { liked: true, likeCount: await prisma.postLike.count({ where: { postId } }) };
+    if (!result) return { liked: !remove, likeCount: await prisma.postLike.count({ where: { postId } }) };
     // Invalidate feed caches as likes changed
     await cacheService.delPattern(`feed:*`);
     await cacheService.delPattern(`homefeed:*`);
@@ -762,8 +801,9 @@ export class FeedService {
     return result;
   }
 
-  async commentOnPost(postId: string, userId: string, content: string, parentId?: string, mediaFileIds: string[] = []) {
+  async commentOnPost(postId: string, userId: string, content: string, parentId?: string, mediaFileIds: string[] = [], extras: ReplyExtras = {}, scheduleId?: string) {
     const cleanContent = normalizeComment(content || "");
+    if (extras.pollOptions && !cleanContent) throw new Error("Add a poll question");
     const uniqueMediaIds = [...new Set(mediaFileIds)].slice(0, 4);
     if (!cleanContent && uniqueMediaIds.length === 0) throw new Error("Write a comment or attach at least one image or video.");
     if (cleanContent.length > COMMENT_MAX_LENGTH) throw new Error(`Comments must be between 1 and ${COMMENT_MAX_LENGTH} characters`);
@@ -828,8 +868,25 @@ export class FeedService {
     });
 
     const comment = await prisma.$transaction(async tx => {
+      if (scheduleId) {
+        // Cancellation and competing workers race for this row. Rollback restores it.
+        const claimed = await tx.scheduledReply.deleteMany({
+          where: { id: scheduleId, userId, postId, sendAt: { lte: new Date() } },
+        });
+        if (claimed.count !== 1) throw new Error("Schedule no longer pending");
+        const recipients = [post.authorId, ...(parent ? [parent.userId] : [])];
+        const blocked = await tx.blockedUser.findFirst({ where: { OR: [
+          { userId, targetId: { in: recipients } }, { targetId: userId, userId: { in: recipients } },
+        ] } });
+        if (blocked || await tx.user.count({ where: { id: { in: recipients }, status: { not: "ACTIVE" } } })) {
+          throw new Error("Reply unavailable");
+        }
+      }
       const created = await tx.postComment.create({
-        data: { postId, userId, content: cleanContent, parentId, media: orderedMedia.length ? JSON.stringify(orderedMedia) : null },
+        data: { postId, userId, content: cleanContent, parentId,
+          place: extras.place, pollOptions: extras.pollOptions,
+          pollEndsAt: extras.pollHours ? new Date(Date.now() + extras.pollHours * 3600000) : undefined,
+          media: orderedMedia.length ? JSON.stringify(orderedMedia) : null },
         include: { user: { select: COMMENT_USER }, _count: { select: { likes: true, replies: true } } },
       });
       await tx.interactionEvent.create({ data: {
@@ -870,19 +927,22 @@ export class FeedService {
     return { comment: enriched, commentCount };
   }
 
-  async getPostComments(postId: string, userId: string, cursor?: string, limit: number = 20, sort: "newest" | "top" = "newest", search?: string) {
+  async getPostComments(postId: string, userId: string, cursor?: string, limit: number = 20, sort: "newest" | "top" | "relevant" = "newest", search?: string) {
     const blocked = await prisma.blockedUser.findMany({ where: { OR: [{ userId }, { targetId: userId }] }, select: { userId: true, targetId: true } });
     const excludedUsers = blocked.map(entry => entry.userId === userId ? entry.targetId : entry.userId);
     const comments = await prisma.postComment.findMany({
       where: { postId, parentId: null, moderationRemovedAt: null, post: { moderationRemovedAt: null }, userId: { notIn: excludedUsers }, ...(search ? { content: { contains: search } } : {}) },
-      orderBy: sort === "top" ? [{ likes: { _count: "desc" } }, { createdAt: "desc" }] : { createdAt: "desc" },
+      orderBy: sort === "relevant"
+        ? [{ replies: { _count: "desc" } }, { likes: { _count: "desc" } }, { createdAt: "desc" }, { id: "desc" }]
+        : sort === "top" ? [{ likes: { _count: "desc" } }, { createdAt: "desc" }, { id: "desc" }]
+        : [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       include: {
         user: { select: COMMENT_USER },
         likes: { where: { userId }, select: { id: true } },
         replies: {
-          where: { moderationRemovedAt: null },
+          where: { moderationRemovedAt: null, userId: { notIn: excludedUsers } },
           orderBy: { createdAt: "asc" },
           take: 3,
           include: {
@@ -898,7 +958,11 @@ export class FeedService {
     const hasMore = comments.length > limit;
     if (hasMore) comments.pop();
     const nextCursor = hasMore ? comments[comments.length - 1]?.id : undefined;
-    return { items: comments.map((comment: any) => ({ ...formatComment(comment), replies: comment.replies.map(formatComment) })), nextCursor };
+    const stats = await replyStats(userId, comments.flatMap(c => [c.id, ...c.replies.map(r => r.id)]));
+    return { items: comments.map(c => ({
+      ...formatComment(c), engagement: stats.get(c.id),
+      replies: c.replies.map(r => ({ ...formatComment(r), engagement: stats.get(r.id) })),
+    })), nextCursor };
   }
 
   async getCommentReplies(postId: string, commentId: string, userId: string, cursor?: string, limit = 20) {
@@ -914,13 +978,15 @@ export class FeedService {
     const hasMore = replies.length > limit;
     if (hasMore) replies.pop();
     const nextCursor = hasMore ? replies[replies.length - 1]?.id : undefined;
-    return { items: replies.map(formatComment), nextCursor };
+    const stats = await replyStats(userId, replies.map(r => r.id));
+    return { items: replies.map(r => ({ ...formatComment(r), engagement: stats.get(r.id) })), nextCursor };
   }
 
   async updateComment(commentId: string, userId: string, content: string) {
     const existing = await prisma.postComment.findUnique({ where: { id: commentId, moderationRemovedAt: null }, include: { post: { select: { moderationRemovedAt: true } } } });
     if (!existing || existing.post?.moderationRemovedAt) throw new Error("Comment not found");
     if (existing.userId !== userId) throw new Error("Unauthorized");
+    if (existing.pollEndsAt) throw new Error("Poll questions cannot be edited");
     const cleanContent = normalizeComment(content);
     if (!cleanContent || cleanContent.length > COMMENT_MAX_LENGTH) throw new Error(`Comments must be between 1 and ${COMMENT_MAX_LENGTH} characters`);
     const comment = await prisma.postComment.update({ where: { id: commentId }, data: { content: cleanContent }, include: { user: { select: COMMENT_USER }, _count: { select: { likes: true, replies: true } } } });

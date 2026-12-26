@@ -1,3 +1,5 @@
+import * as members from '../services/member-space';
+import { prisma } from '../prisma';
 import { Router, Request, Response } from 'express';
 import { monetizationService } from '../services/monetization.service';
 import { giftService } from '../services/gift.service';
@@ -152,12 +154,39 @@ router.get('/earnings', authenticateJWT, async (req: AuthRequest, res: Response)
 // SUBSCRIPTIONS
 // ==========================================
 
-// POST /api/monetization/subscribe - Subscribe to a creator
+// Authenticate each operation, including pagination. Never cache paid content.
+function memberAction(run: (viewer: string, req: AuthRequest) => Promise<unknown>) {
+  return async (req: AuthRequest, res: Response) => {
+    res.set('Cache-Control', 'private, no-store');
+    const viewer = req.user?.userId;
+    if (!viewer) { res.sendStatus(401); return; }
+    try {
+      const account = await prisma.user.findUnique({ where: { id: viewer }, select: { status: true } });
+      if (account?.status !== 'ACTIVE') { res.sendStatus(403); return; }
+      res.json(await run(viewer, req));
+    } catch (err) {
+      if (err instanceof members.SpaceError) res.status(err.status).json({ error: err.message });
+      else res.status(503).json({ error: 'Membership service unavailable.' });
+    }
+  };
+}
+const after = (req: AuthRequest) => typeof req.query.cursor === 'string' ? req.query.cursor.slice(0, 128) : undefined;
+router.get('/members/space/:id', authenticateJWT, memberAction((viewer, req) =>
+  members.space(viewer, String(req.params.id), after(req), req.query.summary === '1')));
+router.post('/members/offer', authenticateJWT, memberAction((viewer, req) => members.saveOffer(viewer, req.body)));
+router.post('/members/posts', authenticateJWT, memberAction((viewer, req) => members.publishUpdate(viewer, req.body?.body)));
+router.delete('/members/posts/:id', authenticateJWT, memberAction((viewer, req) => members.remove(viewer, String(req.params.id), 'post')));
+router.get('/members/posts/:id/comments', authenticateJWT, memberAction((viewer, req) =>
+  members.comments(viewer, String(req.params.id), after(req))));
+router.post('/members/posts/:id/comments', authenticateJWT, memberAction((viewer, req) =>
+  members.comment(viewer, String(req.params.id), req.body?.body)));
+router.delete('/members/comments/:id', authenticateJWT, memberAction((viewer, req) => members.remove(viewer, String(req.params.id), 'comment')));
+
 // POST /api/monetization/subscribe/cancel - Cancel subscription
 router.post('/subscribe/cancel', authenticateJWT, async (req: AuthRequest, res: Response) => {
   try {
     const { creatorId } = req.body;
-    if (!creatorId) return res.status(400).json({ error: 'creatorId required' });
+    if (typeof creatorId !== 'string' || !creatorId) return res.status(400).json({ error: 'creatorId required' });
     const result = await monetizationService.cancelSubscription(req.user!.userId, creatorId);
     res.json(result);
   } catch (error: any) {

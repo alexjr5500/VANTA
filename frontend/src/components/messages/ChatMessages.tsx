@@ -112,7 +112,7 @@ export default function ChatMessages({ messages, currentUserId, onLoadMore, hasM
                   {/* Avatar */}
                   {showAvatar ? (
                     <div className="shrink-0 mb-1">
-                      <Avatar src={msg.sender.avatar} alt={msg.sender.name} size="xs" />
+                      <Avatar userId={msg.sender.id} src={msg.sender.avatar} alt={msg.sender.name} size="xs" />
                     </div>
                   ) : (
                     <div className="w-6 shrink-0" />

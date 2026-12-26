@@ -115,6 +115,46 @@ try {
     return value.result.value;
   }
 
+  // Observe the real Web Animations calls of the production UI, without
+  // changing the animation engine or intercepting any user action.
+  async function captureInteractionMotion() {
+    await evaluate(`(() => {
+      window.__vantaQaMotion = [];
+      if (window.__vantaQaMotionInstalled) return true;
+      window.__vantaQaMotionInstalled = true;
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function(frames, options) {
+        if (Array.isArray(frames) && frames.some(frame => frame.scale)) {
+          window.__vantaQaMotion.push({
+            thumb: this.hasAttribute('data-vanta-toggle-thumb'),
+            menu: this.hasAttribute('data-vanta-origin-menu'),
+            id: this.id,
+            label: this.getAttribute('aria-label'),
+            frames: frames.map(frame => ({scale: frame.scale, origin: frame.transformOrigin})),
+            duration: typeof options === 'number' ? options : options?.duration
+          });
+        }
+        return animate.call(this, frames, options);
+      };
+      return true;
+    })()`);
+  }
+  const motionRecords = () => evaluate('window.__vantaQaMotion || []');
+  async function openMotionMenu(trigger, panel, label, reduced = false) {
+    await captureInteractionMotion();
+    await evaluate(`(() => { const b = document.querySelector(${JSON.stringify(trigger)}); if (!b) throw Error('Missing menu trigger'); b.focus(); b.click(); return true; })()`);
+    await until(() => evaluate(`(() => {const el=document.querySelector(${JSON.stringify(panel)});return !!el && !el.hidden && el.getClientRects().length>0})()`), label + ' opens');
+    if (reduced) {
+      await sleep(650);
+      assert.equal((await motionRecords()).filter(row => row.menu).length, 0, label + ' respects reduced motion');
+    } else {
+      await until(async () => (await motionRecords()).some(row => row.menu && row.frames.some(frame => frame.origin)), label + ' uses origin-aware motion');
+      const entry = (await motionRecords()).find(row => row.menu && row.frames.some(frame => frame.origin));
+      assert.match(entry.frames[0].origin, /^\d+(?:\.\d+)?% \d+(?:\.\d+)?%$/);
+      assert.equal(entry.duration,190);
+      assert.equal(entry.frames.at(-1).scale,'1 1');
+    }
+  }
   await cdp('Page.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument',{source:'if(location.origin === '+JSON.stringify(origin)+'){localStorage.setItem("vanta_token","synthetic-celebration-session");localStorage.setItem("vanta_user",'+JSON.stringify(JSON.stringify(user))+');localStorage.setItem("vanta_accent","gold");}'});
   await cdp('Emulation.setDeviceMetricsOverride',{width:393,height:852,deviceScaleFactor:1,mobile:true});
@@ -182,6 +222,11 @@ try {
     const christmasHome = '[data-vanta-page="home"][data-vanta-home-christmas="on"]';
     const snowLayer = '[data-vanta-home-snow]';
     await until(()=>evaluate('Boolean(document.querySelector('+JSON.stringify(christmasHome)+'))'),'Christmas Home is eligible');
+    // The actual Home filter still opens and closes with reduced motion.
+    await until(()=>evaluate(`Boolean(document.querySelector('[aria-label="Feed options"]'))`),'Home filter ready');
+    await openMotionMenu('[aria-label="Feed options"]','#home-feed-options','Reduced-motion feed options',true);
+    await evaluate('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
+    await until(()=>evaluate('document.querySelector("#home-feed-options").hidden'),'Escape closes reduced-motion menu');
     await until(()=>evaluate('Boolean(document.querySelector("[data-story-card=own] [data-vanta-story-circle]"))'),'normal own-story circle');
     await until(()=>evaluate('Array.from(document.querySelectorAll("time[datetime]")).some(t=>t.dateTime==='+JSON.stringify(originalDate)+')'),'fixed publication date rendered');
     const homePlacement = await evaluate(`(() => {
@@ -325,8 +370,14 @@ try {
     assert.ok(noPostPublished(),'editing a photo frame never publishes a post');
     await navigate('/settings/appearance');
     await until(()=>evaluate('document.querySelector('+JSON.stringify(toggle)+')?.getAttribute("aria-checked")==="true"'),'default-on remains enabled');
+    await captureInteractionMotion();
     await evaluate('document.querySelector('+JSON.stringify(toggle)+').click()');
     await until(()=>evaluate('localStorage.getItem('+JSON.stringify(preferenceKey)+')==="off"'),'explicit opt-out stored');
+    const switchMotion=(await motionRecords()).find(row=>row.thumb);
+    assert.ok(switchMotion,'Production SettingsToggle thumb receives squash motion');
+    assert.equal(switchMotion.duration,210);
+    assert.equal(switchMotion.frames[1].scale,'1.18 0.84');
+    assert.equal(switchMotion.frames.at(-1).scale,'1 1');
     const reads=activeReads;
     await navigate('/home');
     await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-page=home] [data-story-card=own]"))'),'Home after opt-out');
@@ -334,11 +385,32 @@ try {
     assert.equal(await evaluate('Boolean(document.querySelector('+JSON.stringify(christmasHome)+'))'),false,'explicit opt-out removes Christmas hats');
     assert.equal(await evaluate('Boolean(document.querySelector('+JSON.stringify(snowLayer)+'))'),false,'explicit opt-out prevents snow');
     assert.equal(activeReads,reads,'no Home celebration reads after opt-out');
+    await openMotionMenu('[aria-label="Feed options"]','#home-feed-options','Feed filter dropdown');
+    await sleep(250);
+    // Compare the recorded pivot with the settled geometry of the actual trigger and menu.
+    const actualOrigin = await evaluate(`(() => {
+      const a=document.querySelector('[aria-label="Feed options"]').getBoundingClientRect();
+      const p=document.querySelector('#home-feed-options').getBoundingClientRect();
+      const pct=(v,b,size)=>Math.round(Math.max(0,Math.min(100,(v-b)/size*100))*100)/100;
+      return pct(a.left+a.width/2,p.left,p.width)+'% '+pct(a.top+a.height/2,p.top,p.height)+'%';
+    })()`);
+    assert.equal((await motionRecords()).find(row=>row.id==='home-feed-options').frames[0].origin,actualOrigin);
+    await screenshot('feed-origin-menu');
+    await evaluate('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
+    await until(()=>evaluate('document.querySelector("#home-feed-options").hidden && document.activeElement.getAttribute("aria-label")==="Feed options"'),'Escape closes and restores focus');
+    await until(()=>evaluate(`Boolean(document.querySelector('[aria-label="More post options"]'))`),'Synthetic post more action');
+    await openMotionMenu('[aria-label="More post options"]','section[data-vanta-origin-menu][aria-label="Post options"]','Post three-dot menu');
+    await evaluate(`document.querySelector('[aria-label="Close post options"]').click()`);
+    await until(()=>evaluate(`!document.querySelector('section[data-vanta-origin-menu][aria-label="Post options"]')`),'Post menu dismissed');
     await navigate('/discover');
     await until(()=>evaluate('Boolean(document.querySelector("[data-vanta-page=discover]"))'),'Discover after opt-out');
     await sleep(350);
     assert.equal(await evaluate('Boolean(document.querySelector("[data-festive-logo]"))'),false);
     assert.equal(activeReads,reads,'no polling after opt-out');
+    await openMotionMenu('[aria-label="Open menu"]','aside[data-vanta-origin-menu][aria-label="VANTA navigation"]','Hamburger navigation');
+    await evaluate(`document.querySelector('aside[aria-label="VANTA navigation"] button[aria-label="Close menu"]').click()`);
+    await until(()=>evaluate(`!document.querySelector('aside[aria-label="VANTA navigation"]')`),'Navigation drawer dismissed');
+    console.log('INTERACTION_MOTION_BROWSER_QA '+JSON.stringify({settingsThumb:true,feedDropdown:true,originGeometry:true,threeDotMenu:true,hamburger:true,escapeFocus:true,osReducedMotion:true,androidViewportSimulation:true}));
     const previousChristmasReads=christmasReads;
     await navigate(hubPath);
     await until(()=>evaluate('document.body.innerText.includes("Turn on Seasons & Celebrations")'),'direct hub link respects opt-out');

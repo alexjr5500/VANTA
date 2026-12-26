@@ -195,7 +195,11 @@ const makeRequestInternal = async <T>(
       // An ambiguous gateway/network failure may happen after the server
       // committed a message, poll vote or reaction toggle. Do not replay it.
       const messagingMutation = method !== 'GET' && method !== 'HEAD' && /^\/api\/messages(?:\/|\?|$)/.test(path);
-      if (!messagingMutation && !options.noRetry && retryCount < MAX_RETRIES && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+      // Legacy feed/reel POST actions toggle server state. Replaying after a
+      // lost response could undo a successfully committed like/save/repost.
+      const socialToggle = method === 'POST' &&
+        /^\/api\/(?:feed|reels)\/[^/?#]+\/(?:like|save|repost|comments\/[^/?#]+\/like)\/?(?:[?#]|$)/i.test(path);
+      if (!messagingMutation && !socialToggle && !options.noRetry && retryCount < MAX_RETRIES && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
         const delay = RETRY_DELAY * Math.pow(RETRY_BACKOFF, retryCount);
         if (process.env.NODE_ENV === 'development') {
           console.log(`[API] Retry ${retryCount + 1}/${MAX_RETRIES} for ${method} ${url} after ${delay}ms`);

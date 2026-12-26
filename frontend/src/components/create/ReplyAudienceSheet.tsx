@@ -23,7 +23,7 @@ export default function ReplyAudienceSheet({ audience, onSelect, onClose }: Prop
       if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
     }}>
       <button type="button" tabIndex={-1} aria-label="Dismiss reply audience" className="absolute inset-0 bg-[#10151b]/65" onClick={onClose} />
-      <section
+      <section data-vanta-origin-menu
         role="dialog"
         aria-modal="true"
         aria-labelledby="reply-audience-title"

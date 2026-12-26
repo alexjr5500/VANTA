@@ -24,6 +24,7 @@ export interface StorySegment {
 export interface StoryCircleProps {
   src?: string | null;
   userId?: string;
+  name?: string | null;
   alt?: string;
   verified?: boolean;
   verificationType?: import('@/types/verification').VerificationType | null;
@@ -121,6 +122,7 @@ function SegmentedRing({
 export default function StoryCircle({
   src,
   userId,
+  name,
   alt = 'Story',
   verified,
   verificationType,
@@ -166,6 +168,7 @@ export default function StoryCircle({
         <Avatar
           src={src}
           userId={userId}
+          name={name}
           alt={alt}
           size={size === 'sm' ? 'md' : 'lg'}
           wrapperClassName="!h-full !w-full !rounded-full !overflow-hidden"

@@ -1,4 +1,5 @@
 import { prisma } from '../prisma';
+import { parseKlipyReference } from './klipy';
 import { messageIsVisible, retentionCutoff } from './chat-retention';
 import { assertDirectMessageAllowed } from './chat.service';
 import { assertChatContactApproved } from './chat-contact.service';
@@ -51,7 +52,7 @@ export async function prepareMessageShare(userId: string, ids: string[], purpose
     }
   }
   if (purpose === 'story' && messages.length !== 1) throw new Error('Choose one public channel post for your story');
-  if (messages.some(message => !supportedTypes.has(message.type) || (message.type !== 'TEXT' && !message.attachments.length))) throw new Error('This selection contains message types or legacy attachments that cannot be shared');
+  if (messages.some(message => message.type === 'KLIPY' ? purpose !== 'forward' || !parseKlipyReference(message.content) || message.attachments.length !== 0 : !supportedTypes.has(message.type) || (message.type !== 'TEXT' && !message.attachments.length))) throw new Error('This selection contains message types or legacy attachments that cannot be shared');
   const files = purpose === 'ai' ? [] : await prisma.uploadedFile.findMany({
     where: { category: 'message', recordType: 'Message', recordId: { in: ids }, deletedAt: null },
     select: { id: true, recordId: true, url: true, originalName: true, mimeType: true, fileType: true, size: true },
@@ -63,6 +64,7 @@ export async function prepareMessageShare(userId: string, ids: string[], purpose
       if (!file || !Number.isSafeInteger(file.size) || file.size <= 0 || file.size > MAX_SHARE_FILE_BYTES) {
         throw new Error('An attachment is unavailable or exceeds the 50 MB forwarding limit');
       }
+      if (/^vanta-klipy-(gif|sticker)-[0-9]+\.gif$/i.test(file.originalName)) throw new Error('Legacy KLIPY media cannot be copied or forwarded');
       total += file.size;
       return { id: file.id, name: file.originalName, type: file.fileType, mimeType: file.mimeType, size: file.size };
     });
@@ -87,10 +89,11 @@ export async function validateForwardDestination(userId: string, destinationId: 
   const privileged = ['OWNER', 'ADMIN', 'MODERATOR'].includes(member.role);
   let permissions: Record<string, unknown> = {};
   try { permissions = JSON.parse(conversation.permissions || '{}') || {}; } catch { /* default */ }
+  if (conversation.type === 'CHANNEL' && posts.some(post => post.type === 'KLIPY')) throw new Error('KLIPY expressions are only supported in chats');
   if (conversation.type === 'CHANNEL' && !privileged && permissions.postMessages !== true) throw new Error('Only channel administrators can publish posts');
   if (conversation.type === 'GROUP' && !privileged) {
     if (permissions.sendMessages === false) throw new Error('Members cannot send messages in this group');
-    if (permissions.sendMedia === false && posts.some(post => post.media.length > 0)) throw new Error('Members cannot send media in this group');
+    if (permissions.sendMedia === false && posts.some(post => post.media.length > 0 || post.type === 'KLIPY')) throw new Error('Members cannot send media in this group');
     if (permissions.sendLinks === false && posts.some(post => /\b(?:https?:\/\/|www\.)\S+/i.test(post.content))) throw new Error('Members cannot send links in this group');
   }
   if (!conversation.isGroup && !['GROUP','CHANNEL'].includes(conversation.type)) {

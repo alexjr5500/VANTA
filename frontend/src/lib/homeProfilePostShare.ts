@@ -1,11 +1,11 @@
-// Native sharing for the home/profile post menus only. The existing Android
+// Native sharing for explicit user actions. The existing Android
 // bridge acknowledges that the chooser opened, not that a recipient was chosen.
 type NativeShareWindow = Window & {
   VantaNative?: { shareText: (text: string, nonce: string, requestId: string) => void };
   __VANTA_NATIVE_SHARE_NONCE?: string;
 };
 
-export async function openHomeProfilePostShare(url: string, caption?: string): Promise<void> {
+async function tryNativeShare(payload: string): Promise<boolean> {
   const host = window as NativeShareWindow;
   const bridge = host.VantaNative;
   const nonce = host.__VANTA_NATIVE_SHARE_NONCE;
@@ -13,9 +13,6 @@ export async function openHomeProfilePostShare(url: string, caption?: string): P
     const requestId = typeof crypto !== 'undefined' && crypto.randomUUID
       ? crypto.randomUUID()
       : `share-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    // Android limits bridge payloads to 4096 UTF-16 code units. Keep the URL.
-    const text = caption?.trim().slice(0, Math.max(0, 4095 - url.length));
-    const payload = text ? `${text}\n${url}` : url;
     await new Promise<void>((resolve, reject) => {
       let timeout: number | undefined;
       const finish = (error?: Error) => {
@@ -33,8 +30,26 @@ export async function openHomeProfilePostShare(url: string, caption?: string): P
       try { bridge.shareText(payload, nonce, requestId); }
       catch { finish(new Error('Android could not open the share sheet')); }
     });
+    return true;
+  }
+  return false;
+}
+
+export async function openVantaTextShare(text: string): Promise<void> {
+  if (!text.trim() || text.length > 4096) throw new Error('Invalid sharing text');
+  if (await tryNativeShare(text)) return;
+  if (typeof navigator.share === 'function') {
+    await navigator.share({ title: 'VANTA', text });
     return;
   }
+  throw new Error('Device sharing is unavailable. Use Copy UID instead.');
+}
+
+export async function openHomeProfilePostShare(url: string, caption?: string): Promise<void> {
+  // Android limits bridge payloads to 4096 UTF-16 code units. Keep the URL.
+  const text = caption?.trim().slice(0, Math.max(0, 4095 - url.length));
+  const payload = text ? text + '\n' + url : url;
+  if (await tryNativeShare(payload)) return;
   if (typeof navigator.share === 'function') {
     await navigator.share({ title: 'VANTA', text: caption || undefined, url });
     return;

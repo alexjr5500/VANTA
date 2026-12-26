@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { apiGet } from '@/lib/apiClient';
+import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useCelebrations } from '@/components/celebrations/CelebrationProvider';
 import { useAccessibility } from '@/context/AccessibilityContext';
@@ -11,7 +12,7 @@ import { CalendarDays, Gift, Link2, MapPin, MessageCircle, Pencil, Share2, UserC
 import VerificationBadge from '@/components/ui/VerificationBadge';
 import Avatar from '@/components/ui/Avatar';
 import ImageViewer from '@/components/ui/ImageViewer';
-import { resolveMediaUrl } from '@/lib/mediaUrl';
+import { resolveMediaUrl, resolveAvatarUrl } from '@/lib/mediaUrl';
 import type { ProfileData } from './profileTypes';
 import { finite, formatCount, joinedDate, safeWebsite } from './profileTypes';
 
@@ -27,11 +28,11 @@ type Props = {
 };
 
 export default function ProfileHeader({ profile, own, onFollow, onMessage, onGift, onShare, onPeople, followPending = false }: Props) {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const { events } = useCelebrations();
   const { highContrast } = useAccessibility();
   const festiveFrame = own && !highContrast && events.some(event => event.kind === 'christmas');
-  const avatar = resolveMediaUrl(profile.profile?.avatarUrl || profile.avatarUrl || profile.avatar || '');
+  const avatar = resolveAvatarUrl(profile.profile?.avatarUrl || profile.avatarUrl || profile.avatar || '');
   const cover = resolveMediaUrl(profile.bannerUrl || profile.profile?.bannerUrl || '' ) || '';
   const stats = {
     following: finite(profile.stats?.following ?? profile.stats?.totalFollowing ?? profile.counts?.following ?? profile._count?.following),
@@ -73,7 +74,7 @@ export default function ProfileHeader({ profile, own, onFollow, onMessage, onGif
             disabled={!avatar}
             className="block cursor-zoom-in rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-default"
           >
-            <Avatar userId={profile.id} src={avatar} alt={`${displayName}'s profile photo`} size="xl" fallback={displayName} verified={Boolean(profile.verified && profile.verificationType)} verificationType={profile.verificationType} />
+            <Avatar userId={profile.id} src={avatar} alt={`${displayName}'s profile photo`} size="xl" name={displayName} verified={Boolean(profile.verified && profile.verificationType)} verificationType={profile.verificationType} />
           </button>
         </div>
 
@@ -106,11 +107,11 @@ export default function ProfileHeader({ profile, own, onFollow, onMessage, onGif
         <div><strong>{formatCount(stats.likes)}</strong><span>Likes</span></div>
       </div>
 
-      <div className={`profile-actions ${own ? 'own-actions' : 'visitor-actions'}`}>
+      <div className={own ? 'profile-owner-actions' : 'profile-actions visitor-actions'}>
         {own ? (
           <>
-            <Link className="profile-pill edit-action" href="/profile/editprofile" aria-label="Edit profile"><Pencil size={14} /><span>Edit Profile</span></Link>
-            <button className="profile-pill share-action" onClick={onShare} aria-label="Share profile"><Share2 size={16} /><span>Share</span></button>
+            <Link href="/profile/editprofile" aria-label="Edit profile"><Pencil size={16} aria-hidden="true" /><span>Edit profile</span></Link>
+            <button type="button" onClick={onShare} aria-label="Share profile"><Share2 size={16} aria-hidden="true" /><span>Share profile</span></button>
           </>
         ) : (
           <>
@@ -125,6 +126,19 @@ export default function ProfileHeader({ profile, own, onFollow, onMessage, onGif
       </div>
     </div>
 
+    {!own && token && user && <MemberLink key={user.id + ':' + profile.id} id={profile.id} token={token} />}
     <ImageViewer src={viewer?.src ?? null} alt={viewer?.alt} onClose={() => setViewer(null)} />
   </header>;
+}
+
+function MemberLink({ id, token }: { id: string; token: string }) {
+  const [label, setLabel] = useState('');
+  useEffect(() => {
+    let active = true;
+    apiGet<{ available: boolean; member: boolean }>('/api/monetization/members/space/' + encodeURIComponent(id) + '?summary=1', token, { skipCache: true })
+      .then(data => { if (active) setLabel(data.member ? 'Subscriber posts' : data.available ? 'View subscription plan' : ''); })
+      .catch(() => { if (active) setLabel(''); });
+    return () => { active = false; };
+  }, [id, token]);
+  return label ? <Link className="block px-4 py-3 text-center text-sm font-semibold text-[var(--vanta-gold)]" href={'/members/' + encodeURIComponent(id)}>{label}</Link> : null;
 }

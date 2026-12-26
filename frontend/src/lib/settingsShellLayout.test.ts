@@ -19,7 +19,7 @@ describe('Settings shared shell layout contract', () => {
     expect(shell).toContain("const persistentSettingsNav = isSettingsPage(pathname || '');");
     expect(shell).toContain('const hideBottomNav = !persistentBottomNav && bottomNavHidden;');
     expect(shell).toContain('if (persistentBottomNav) return;');
-    expect(shell).toContain('const persistentBottomNav = persistentSettingsNav || isCreatorStudio;');
+    expect(shell).toContain('const persistentBottomNav = persistentSettingsNav || isCreatorStudio || isConnections;');
   });
 
   it('keeps Appearance in the settings shell but hides its bottom navigation only', () => {

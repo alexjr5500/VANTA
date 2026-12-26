@@ -78,7 +78,7 @@ export default function QuoteEmbed({ quote, className = '', defer = false }: { q
   return (
     <button type="button" onClick={open} aria-label={`Quoted post by ${author.username || 'creator'}`} className={base}>
       <div className="flex items-center gap-1.5 px-3 pt-2.5">
-        <Avatar userId={author.id} src={avatar} alt={author.username || 'Creator'} size="sm" wrapperClassName="!h-5 !w-5" className="!h-5 !w-5" />
+        <Avatar userId={author.id} name={author.fullName || author.username} src={avatar} alt={author.username || 'Creator'} size="sm" wrapperClassName="!h-5 !w-5" className="!h-5 !w-5" />
         <span className="truncate text-[13px] font-semibold text-[var(--text-primary)]">{author.fullName || author.username || 'VANTA creator'}</span>
         {author.verified && author.verificationType && <VerificationBadge type={author.verificationType} size="sm" />}
         {author.username && <span className="truncate text-[12px] text-[var(--text-secondary)]">@{author.username}</span>}

@@ -156,7 +156,7 @@ export default function GiftsPage() {
                 )}
               </div>
               <div className="flex items-center justify-center gap-2 mt-2">
-                <button disabled={savingId === gift.id} onClick={() => void toggleActive(gift.id)} className={`text-[10px] px-2 py-0.5 rounded-full transition-colors disabled:opacity-50 ${gift.isActive ? 'bg-green-500/15 text-green-400' : 'bg-red-500/15 text-red-400'}`}>
+                <button disabled={savingId === gift.id} aria-pressed={gift.isActive} onClick={() => void toggleActive(gift.id)} className={`text-[10px] px-2 py-0.5 rounded-full transition-colors disabled:opacity-50 ${gift.isActive ? 'bg-green-500/15 text-green-400' : 'bg-red-500/15 text-red-400'}`}>
                   {gift.isActive ? 'Active' : 'Inactive'}
                 </button>
                 <button onClick={() => { setEditingPrice(gift.id); setPriceValue(gift.price); }}
@@ -214,7 +214,7 @@ export default function GiftsPage() {
                       )}
                     </td>
                     <td className="py-3 px-2 text-center">
-                      <button disabled={savingId === gift.id} onClick={() => void toggleActive(gift.id)} className={`inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full transition-colors disabled:opacity-50 ${gift.isActive ? 'bg-green-500/15 text-green-400' : 'bg-red-500/15 text-red-400'}`}>
+                      <button disabled={savingId === gift.id} aria-pressed={gift.isActive} onClick={() => void toggleActive(gift.id)} className={`inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full transition-colors disabled:opacity-50 ${gift.isActive ? 'bg-green-500/15 text-green-400' : 'bg-red-500/15 text-red-400'}`}>
                         {gift.isActive ? <ToggleRight size={10} /> : <ToggleLeft size={10} />}
                         {gift.isActive ? 'Active' : 'Inactive'}
                       </button>

@@ -3,7 +3,7 @@ import { describe, expect, jest, beforeEach, test } from '@jest/globals';
 jest.mock('../prisma', () => ({
   prisma: {
     subscriptionTier: { findUnique: jest.fn() },
-    creatorSubscription: { findUnique: jest.fn(), upsert: jest.fn() },
+    creatorSubscription: { findUnique: jest.fn(), upsert: jest.fn(), updateMany: jest.fn(), findFirstOrThrow: jest.fn() },
     wallet: { findUnique: jest.fn(), updateMany: jest.fn(), findUniqueOrThrow: jest.fn(), update: jest.fn() },
     walletTransaction: { create: jest.fn() },
     walletAuditLog: { create: jest.fn() },
@@ -118,4 +118,17 @@ describe('creator subscription wallet integrity', () => {
     await expect(service.subscribe('subscriber', 'creator', 'GOLD')).rejects.toThrow('tier is unavailable');
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
+});
+
+test('turning off renewal never revokes the paid period or writes to wallets', async () => {
+  const period = { autoRenew: false, currentPeriodEnd: new Date(Date.now() + 3600000) };
+  (prisma.creatorSubscription.findFirstOrThrow as any).mockResolvedValue(period);
+  expect(await service.cancelSubscription('fan', 'artist')).toEqual(period);
+  expect(prisma.creatorSubscription.updateMany).toHaveBeenCalledWith({
+    where: { subscriberId: 'fan', creatorId: 'artist', status: 'ACTIVE', autoRenew: true,
+      currentPeriodStart: { lte: expect.any(Date) }, currentPeriodEnd: { gt: expect.any(Date) } },
+    data: { autoRenew: false, cancelledAt: expect.any(Date) },
+  });
+  expect(prisma.wallet.updateMany).not.toHaveBeenCalled();
+  expect(prisma.walletTransaction.create).not.toHaveBeenCalled();
 });

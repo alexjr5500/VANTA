@@ -13,6 +13,7 @@ interface ReelDetailsEditorProps {
   onChooseAnother: () => void;
   disabled: boolean;
   avatar: string | null;
+  userId?: string;
   username: string;
   displayName: string;
 }
@@ -20,7 +21,7 @@ interface ReelDetailsEditorProps {
 /** The details preview plays the exact file that the uploader will publish. */
 export default function ReelDetailsEditor({
   file, duration, caption, onCaptionChange, onChooseAnother, disabled,
-  avatar, username, displayName,
+  avatar, userId, username, displayName,
 }: ReelDetailsEditorProps) {
   const player = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -97,7 +98,7 @@ export default function ReelDetailsEditor({
       </div>
 
       <div className="flex items-center gap-3 px-1 py-2">
-        <Avatar src={avatar} alt={username} size="lg" />
+        <Avatar userId={userId} name={displayName || username} src={avatar} alt={username} size="lg" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-base font-semibold text-[var(--text-primary)]">{displayName}</p>
           <p className="truncate text-sm text-[var(--text-secondary)]">Posting as @{username.toLowerCase()}</p>

@@ -152,7 +152,7 @@ export default function CreatorsPage() {
                   aria-label={creator.isVerified ? 'Unverify Creator' : 'Verify Creator'}
                 ><Shield size={14} /></button>
                 <button
-                  onClick={() => void toggleMonetize(creator)}
+                  data-vanta-toggle onClick={() => void toggleMonetize(creator)}
                   disabled={busyId === creator.id}
                   className={`p-2 rounded-xl hover:bg-white/10 transition-colors ${creator.isMonetized ? 'text-green-400' : 'text-gray-400'}`}
                   title={creator.isMonetized ? 'Disable monetization' : 'Enable monetization'}
@@ -166,7 +166,7 @@ export default function CreatorsPage() {
                   aria-label="More actions" aria-expanded={menuFor === creator.id}
                 ><MoreHorizontal size={14} /></button>
                 {menuFor === creator.id && !busyId && (
-                  <div className="absolute right-0 top-full mt-1 z-20 w-56 rounded-[var(--vc-radius)] border border-console-border bg-console-surface p-1.5">
+                  <div data-vanta-origin-menu className="absolute right-0 top-full mt-1 z-20 w-56 rounded-[var(--vc-radius)] border border-console-border bg-console-surface p-1.5">
                     {!creator.isVerified && (
                       <button
                         type="button"

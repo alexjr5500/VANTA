@@ -271,7 +271,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               onClick={() => setDrawerOpen(false)}
             />
             <motion.aside
-              ref={drawerRef}
+              data-vanta-origin-menu ref={drawerRef}
               role="dialog"
               aria-modal="true"
               id="admin-navigation-drawer"
@@ -349,7 +349,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 aria-expanded={profileOpen}
                 aria-haspopup="menu"
               >
-                <Avatar src={user?.avatar} alt={user?.username || 'Admin'} size="sm" />
+                <Avatar userId={user?.id} name={user?.fullName || user?.username} src={user?.avatar} alt={user?.username || 'Admin'} size="sm" />
               </button>
 
               <AnimatePresence>

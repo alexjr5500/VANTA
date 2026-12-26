@@ -10,6 +10,32 @@ describe('background post queue', () => {
     vi.resetAllMocks();
     for (const job of getPostJobs()) dismissPost(job.id, job.ownerId, 'token');
   });
+  it('resumes a seven-file post from the first unconfirmed file', async () => {
+    const media = Array.from({ length: 7 }, (_, i) => ({
+      type: 'image' as const, file: new File(['data'], i + '.jpg', { type: 'image/jpeg' }),
+    }));
+    const attempts: string[] = [];
+    vi.mocked(apiUpload).mockImplementation(async (_url, form, _token, _method, progress) => {
+      const name = (form.get('file') as File).name;
+      attempts.push(name);
+      progress?.(100);
+      expect(getPostJobs()[0].progress).toBeLessThan(100);
+      if (attempts.length === 2) throw new Error('Network error during upload');
+      return { id: name, url: '/uploads/' + name };
+    });
+    vi.mocked(apiPost).mockResolvedValueOnce({ id: 'p7', type: 'post' });
+    const id = enqueuePost({ ...input, media }, 'token');
+    await vi.waitFor(() => expect(getPostJobs()[0]).toMatchObject({ phase: 'failed', done: 1, total: 7 }));
+    expect(apiPost).not.toHaveBeenCalled();
+    retryPost(id, 'owner', 'token');
+    await vi.waitFor(() => expect(getPostJobs()[0]).toMatchObject({ phase: 'completed', progress: 100, done: 7 }));
+    expect(attempts).toEqual(['0.jpg', '1.jpg', '1.jpg', '2.jpg', '3.jpg', '4.jpg', '5.jpg', '6.jpg']);
+    expect(apiPost).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(apiPost).mock.calls[0][1]).toMatchObject({
+      clientPublishId: id, media: { fileIds: media.map(item => item.file.name) },
+    });
+  });
+
   it('keeps the same key on an uncertain publication response', async () => {
     vi.mocked(apiPost).mockRejectedValueOnce(new Error('Network disconnected')).mockResolvedValueOnce({ id: 'p1', type: 'post' });
     const id = enqueuePost(input, 'token');

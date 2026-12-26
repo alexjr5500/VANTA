@@ -40,7 +40,7 @@ export function VerificationSummary({ status }: { status: VerificationStatus }) 
   ];
   return <section className="space-y-6 py-4" aria-label="Current verification">
     <div className="flex items-center gap-4">
-      <Avatar src={user?.avatarUrl || user?.avatar} userId={user?.id} alt={user?.username || 'Profile'} size="2xl" />
+      <Avatar src={user?.avatarUrl || user?.avatar} userId={user?.id} name={user?.fullName || user?.username} alt={user?.username || 'Profile'} size="2xl" />
       <div className="min-w-0"><h2 className="flex items-center gap-2 text-xl font-semibold"><span className="truncate">{user?.username || 'Your account'}</span>{activeType && <VerificationBadge type={activeType} size="lg"/>}</h2>
       <p className="mt-2 text-sm font-semibold">{activeType ? label(activeType) : 'Not verified'}</p><p className="mt-1 text-sm text-[var(--text-secondary)]">{member ? 'Active creator membership' : membershipLabel(status)}</p></div>
     </div>

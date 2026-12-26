@@ -1,4 +1,6 @@
+import { downloadPreference, prepareDownload } from '../controllers/media-download.controller';
 import { Router } from "express";
+import { offlineReelAction } from "../controllers/offline-action.controller";
 import { authenticateJWT, optionallyAuthenticateJWT } from "../middleware/auth.middleware";
 import {
   getReels,
@@ -20,6 +22,9 @@ import {
 } from "../controllers/reel.controller";
 
 const router = Router();
+router.get("/downloads/preference", authenticateJWT, downloadPreference);
+router.post("/downloads/preference", authenticateJWT, downloadPreference);
+router.get("/downloads/:kind/:id", authenticateJWT, prepareDownload);
 
 // Public routes
 router.get("/", optionallyAuthenticateJWT, getReels);
@@ -35,6 +40,7 @@ router.post("/:id/finalize", authenticateJWT, finalizeReel);
 router.post("/:id/fail", authenticateJWT, failReel);
 
 // Protected routes
+router.put("/:id/offline-actions/:action", authenticateJWT, offlineReelAction);
 router.post("/:id/like", authenticateJWT, likeReel);
 router.post("/:id/save", authenticateJWT, saveReel);
 router.post("/:id/share", authenticateJWT, shareReel);

@@ -121,7 +121,7 @@ export default function PeopleSuggestions({ token, viewerId, fromUsername, refre
         {people.map(person => (
           <li key={person.id} className="flex w-[136px] shrink-0 snap-start flex-col items-center rounded-xl bg-[var(--surface)] px-2.5 pb-2.5 pt-4 sm:w-[146px]">
             <Link prefetch={false} href={`/profile/${encodeURIComponent(person.username)}`} className="flex w-full min-w-0 flex-col items-center gap-2 rounded-md text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]">
-              <Avatar userId={person.id} src={person.avatar} alt="" fallback={person.username.slice(0, 2).toUpperCase()} size="xl" verified={person.verified} verificationType={person.verificationType} />
+              <Avatar userId={person.id} src={person.avatar} alt="" name={person.fullName || person.username} size="xl" verified={person.verified} verificationType={person.verificationType} />
               <span className="w-full min-w-0">
                 <strong className="block truncate text-sm font-semibold text-[var(--text-primary)]">{person.fullName || person.username}</strong>
                 <span className="block truncate text-xs text-[var(--text-secondary)]">@{person.username}</span>

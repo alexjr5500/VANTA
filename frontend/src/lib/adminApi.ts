@@ -74,7 +74,7 @@ export const getUsers = async (token: string, params?: {
   limit?: number;
 }): Promise<UserPage> => {
   const query = adminQuery(params);
-  const response = await apiGet<any>(`/api/admin/users/manage?${query}`, token);
+  const response = await apiGet<any>(`/api/admin/users/manage?${query}`, token, { skipCache: true });
   // Accept the direct API shape and common proxy/envelope shapes. This avoids
   // rendering a false empty state when the backend response is wrapped.
   let payload = response?.data?.users ? response.data : response?.result?.users ? response.result : response;
@@ -291,6 +291,7 @@ export interface LiveStreamMonitor {
 }
 export interface UserRecord {
   id: string;
+  uid?: string | null;
   username: string;
   email: string;
   fullName?: string | null;

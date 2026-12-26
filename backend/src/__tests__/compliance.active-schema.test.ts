@@ -384,6 +384,9 @@ describe('compliance account lifecycle transactions', () => {
       community: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       channel: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       group: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      memberUpdate: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      memberComment: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      creatorOffer: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       creatorSubscription: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       premiumMembership: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       creatorMembership: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
@@ -409,6 +412,9 @@ describe('compliance account lifecycle transactions', () => {
     expect(tx.providerAccount.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
     expect(tx.pushDevice.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
     expect(tx.profile.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
+    expect(tx.memberUpdate.deleteMany).toHaveBeenCalledWith({ where: { creatorId: 'user-1' } });
+    expect(tx.memberComment.deleteMany).toHaveBeenCalledWith({ where: { authorId: 'user-1' } });
+    expect(tx.creatorOffer.deleteMany).toHaveBeenCalledWith({ where: { creatorId: 'user-1' } });
     expect(tx.communityPost.deleteMany).toHaveBeenCalledWith({ where: { authorId: 'user-1' } });
     expect(tx.follow.deleteMany).toHaveBeenCalledWith({ where: { OR: [{ followerId: 'user-1' }, { followingId: 'user-1' }] } });
     expect(tx.messageReaction.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1' } });

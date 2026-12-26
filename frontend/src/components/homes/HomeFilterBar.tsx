@@ -58,6 +58,7 @@ export function HomeFilterBar({ propertyTypes, rentPeriods, current }: HomeFilte
 
       <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
         <button
+          aria-expanded={open}
           onClick={() => setOpen(!open)}
           className="flex min-h-9 items-center gap-2 rounded-lg border border-white/[.09] bg-white/[.035] px-3 py-2 text-xs font-medium text-white/75 transition hover:bg-white/[.07] sm:text-sm"
         >
@@ -70,7 +71,7 @@ export function HomeFilterBar({ propertyTypes, rentPeriods, current }: HomeFilte
       </div>
 
       {open && (
-        <div className="w-full rounded-xl border border-white/[.08] bg-[#171d25] p-3.5 sm:p-4">
+        <div data-vanta-origin-menu className="w-full rounded-xl border border-white/[.08] bg-[#171d25] p-3.5 sm:p-4">
           <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-3">
             <FilterSelect label="Property type" name="propertyType" options={propertyTypes.map((t) => ({ value: t, label: TYPE_LABEL[t] || t }))} current={current.propertyType || ''} buildUrl={buildUrl} />
             <FilterSelect label="Bedrooms" name="bedrooms" options={['1', '2', '3', '4'].map((v) => ({ value: v, label: v === '4' ? '4+' : v }))} current={current.bedrooms || ''} buildUrl={buildUrl} />
