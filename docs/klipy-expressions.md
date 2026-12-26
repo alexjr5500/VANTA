@@ -1,24 +1,10 @@
-# KLIPY expression catalog (initial integration)
+# KLIPY free direct integration (CSM-1878, 2026-12-25)
+KLIPY confirmed free direct client use with ads disabled (production approval separate). Backend proxy is paid; storing provider media files in attachments/backups is not covered by standard terms. See [terms](https://klipy.com/support/api-terms) and [API documentation](https://docs.klipy.com/).
 
-Disabled by default. Do not set KLIPY_ENABLED=true until commercial pricing,
-ad-free operation, attribution requirements, privacy/child-safety review and
-permission to store selected GIFs in VANTA private message attachments are approved.
-Existing bundled media and previously delivered messages continue to work with
-the feature disabled. KLIPY_API_KEY is backend-only; never copy it to public
-variables or logs. The initial shared catalog budget is 90 requests/hour (adjust
-KLIPY_REQUESTS_PER_HOUR only after approved production quota); each authenticated
-user is limited to 12 requests/minute per endpoint. Limits fail closed.
+This change removes the server catalog and download routes; old calls receive 410. A private no-store config response exposes only the separately designated **client-distributable** app key and an account-bound HMAC pseudonym. It never exposes the old server key or the HMAC secret. Browser/WebView searches directly on explicit KLIPY section selection and resolves sent references when the recipient taps View. Search uses high filtering, excludes ads and invalid media URLs, and keeps returned URL parameters intact. No media bytes pass through VANTA or into uploads, backups, service worker or permanent local catalog storage. Share events originate on the client after confirmed send. Original packs remain in a separate VANTA section. Comments retain device uploads; KLIPY is restricted to direct/group chats until comments have a reference-only contract. Existing uploaded messages are not rewritten or deleted; known legacy KLIPY upload filenames cannot be copied by the forwarding/story flow. New references contain only kind, ID and slug; forwards reuse reference only and group media restrictions apply. If provider content disappears, show an unavailable state, never resurrect it from copies.
 
-The provider receives a keyed pseudonym and search term, not account IDs.
-Previews load from static.klipy.com without a referrer (provider can see client
-IP); selections use a short-lived account-bound media grant and existing
-private attachment upload. No provider ads are rendered. The provider's high
-content filter is enforced server-side. Original pack management and local
-recents remain unchanged. Remote favourites, remote recents, original 800
-sticker target and custom creation are future phases.
-
-QA before activation: verify real test credentials, GIF search/trending and
-sticker search/trending with signed-in test account, all theme variants,
-content filtering, provider outage fallback, rate limits, private attachment
-access, animation fidelity, Android WebView and old messages; verify approved
-attribution and privacy disclosures. Do not expose a production test endpoint.
+## Release gates
+- Use separate authorized client key; NEVER copy KLIPY_API_KEY to the frontend. Set KLIPY_CUSTOMER_ID_SECRET to separate stable random 32-byte hex. Default off, production also requires KLIPY_DIRECT_PRODUCTION_APPROVED=true. No activation without provider and owner approval.
+- Confirm direct WebView/browser CORS, app-key distribution, filtering including Items endpoint/Partner Panel takedowns, no ads, share/report triggers, provider-required source attribution, request limits, privacy disclosures (search/query/pseudonym/IP on explicit selection) and data deletion arrangements with KLIPY before go-live. Items lookup is not independently proven to honor requested filter: do not enable until verified.
+- Use a separate test key and synthetic account, real Android + web; check no outbound provider request until explicit interaction; no VANTA credentials to KLIPY; no backup/media copies, actual send/receive/forward/delete and original packs. Audit historical provider-origin attachments read-only and agree with KLIPY on any legacy cleanup before changing data.
+- Keep provider production disabled until approved Partner Panel access is received. The earlier backend-only key is not a valid substitute. No production migration or APK required for this source PR.

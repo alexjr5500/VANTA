@@ -3,8 +3,6 @@
 import { deviceAccountsEligible, openDeviceAccounts } from '@/lib/deviceAccountApi';
 import { ReplyFields, ToolButtons, ReplyPoll, replyPayload, type Options, type PollState } from './ReplyTools';
 import ReplyMediaStrip from './ReplyMediaStrip';
-import KlipyCatalog from '@/components/messages/KlipyCatalog';
-import { remoteExpressionFile } from '@/lib/klipyExpressions';
 import { extractQuoteRef } from '@/lib/quotePost';
 import PostTimestamp from '@/components/social/PostTimestamp';
 
@@ -195,11 +193,7 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
   const base = kind === 'reel' ? '/api/reels' : '/api/feed';
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const gifDialog = useRef<HTMLDialogElement>(null);
-  const [gifQuery, setGifQuery] = useState('');
-  const [gifOpen, setGifOpen] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
-  const [gifBusy, setGifBusy] = useState(false);
-  const gifRequest = useRef(0);
   const gifInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const submittingRef = useRef(false);
@@ -363,7 +357,7 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
     if (blockSuspendedAction()) return;
     if (advanced && !composerExpanded && !editing) { setComposerExpanded(true); return; }
     const clean = text.trim();
-    if ((!clean && selectedFiles.length === 0) || submitting || submittingRef.current || mediaBusy || gifBusy) return;
+    if ((!clean && selectedFiles.length === 0) || submitting || submittingRef.current || mediaBusy) return;
     submittingRef.current = true; setSubmitting(true);
     try {
       if (kind === 'post' && editing) {
@@ -602,7 +596,7 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
           {composerExpanded && <>
             <header className="sticky top-0 z-10 flex min-h-14 shrink-0 items-center justify-between bg-[var(--background)]">
               <button type="button" aria-label="Collapse reply" className="grid h-11 w-10 place-items-center" onClick={() => setComposerExpanded(false)}><X size={22}/></button>
-              <button type="submit" disabled={(!text.trim() && !selectedFiles.length) || submitting || mediaBusy || gifBusy}
+              <button type="submit" disabled={(!text.trim() && !selectedFiles.length) || submitting || mediaBusy}
                 className="rounded-full bg-theme-accent-base px-5 py-2 text-sm font-semibold text-[#171b20] disabled:opacity-40">
                 {submitting ? 'Sending…' : editing ? 'Save' : draft.time !== undefined ? 'Schedule' : 'Reply'}</button>
             </header>
@@ -635,57 +629,30 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
             {composerExpanded && advanced && !editing && <ReplyFields postId={postId} token={token} disabled={submitting} change={changeDraft} draft={draft}/>}
             {composerExpanded && draftError && <p className="basis-full text-sm text-rose-300" role="alert">{draftError}</p>}
             {enableAttachments && !editing && <div className={composerExpanded ? "sticky bottom-0 mt-auto flex w-full min-w-0 flex-wrap items-center gap-x-1 bg-[var(--background)] pt-1 text-theme-accent-warm" : focused ? "col-span-2 col-start-1 row-start-2 flex items-center gap-2" : "contents"}>
-            {composerExpanded && draft.time === undefined && <ReplyMediaStrip files={selectedFiles} disabled={submitting || gifBusy}
+            {composerExpanded && draft.time === undefined && <ReplyMediaStrip files={selectedFiles} disabled={submitting}
               onBusy={setMediaBusy} browse={() => fileInputRef.current?.click()} add={selectCommentFiles}
               remove={file => setSelectedFiles(previous => previous.filter(entry => entry !== file))}/>}
             <button type="button" disabled={draft.time !== undefined || mediaBusy || submitting || selectedFiles.length >= 4} onClick={() => fileInputRef.current?.click()} aria-label="Select images or videos" title="Select images or videos" className="btn-icon mb-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full  text-white/70 transition hover:bg-white/[0.08]"><ImageIcon size={19} /></button><input ref={fileInputRef} type="file" accept="image/*,video/*" multiple hidden onChange={event => selectCommentFiles(event.target.files)} />
               {draft.time === undefined && !selectedFiles.length && <button type="button" disabled={mediaBusy || submitting} aria-label="Choose a GIF" onClick={() => {
-                setGifOpen(true);
                 gifDialog.current?.showModal();
               }}
                 className="mb-0.5 grid h-9 w-9 shrink-0 place-items-center text-white/70">
                 <span className="rounded border border-current px-0.5 text-[10px] font-bold leading-4">GIF</span>
               </button>}
-              <dialog ref={gifDialog} aria-label="Choose a GIF" onClose={() => {
-                gifRequest.current++;
-                setGifOpen(false);
-                setGifBusy(false);
-                setGifQuery('');
-              }} className={screen + ' px-2 [&_.vanta-expression-gif-grid]:!block [&_.vanta-expression-gif-grid]:columns-2 [&_.vanta-expression-gif-grid]:gap-1 [&_.vanta-expression-media]:mb-1 [&_.vanta-expression-media]:!aspect-auto [&_.vanta-expression-media]:w-full [&_.vanta-expression-media]:break-inside-avoid [&_.vanta-expression-media]:rounded-lg [&_.vanta-expression-media_img]:!h-auto'}>
+              <dialog ref={gifDialog} aria-label="Choose a GIF" className={screen + ' px-2 [&_.vanta-expression-gif-grid]:!block [&_.vanta-expression-gif-grid]:columns-2 [&_.vanta-expression-gif-grid]:gap-1 [&_.vanta-expression-media]:mb-1 [&_.vanta-expression-media]:!aspect-auto [&_.vanta-expression-media]:w-full [&_.vanta-expression-media]:break-inside-avoid [&_.vanta-expression-media]:rounded-lg [&_.vanta-expression-media_img]:!h-auto'}>
                 <div className="sticky top-0 z-10 flex flex-row-reverse items-center gap-2 bg-[var(--background)] py-2">
-                  <input type="search" value={gifQuery} placeholder="Search GIFs" aria-label="Search GIFs"
-                    onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
-                    onChange={event => setGifQuery(event.target.value)}
-                    className="min-w-0 flex-1 rounded-full bg-[var(--surface)] px-4 py-2 text-base text-white" />
+                  <span className="flex-1 text-sm font-medium">Choose GIF from device</span>
                   <button type="button" className="grid h-10 w-10 place-items-center" aria-label="Close GIFs" onClick={() => gifDialog.current?.close()}><ArrowLeft size={21} /></button>
                 </div>
-                <button type="button" disabled={gifBusy} className="min-h-10 text-sm text-theme-accent-warm" onClick={() => gifInputRef.current?.click()}>Choose from device</button>
-                {gifBusy && <p role="status">Adding GIF…</p>}
-                {gifOpen && <KlipyCatalog key={gifQuery.trim()} token={token} kind="gif" query={gifQuery} disabled={gifBusy}
-                  fallback={<p className="py-3 text-center text-sm text-white/70">GIF search is unavailable. Choose a GIF from your device.</p>}
-                  onSelect={async item => {
-                    const current = ++gifRequest.current;
-                    setGifBusy(true);
-                    try {
-                      const file = await remoteExpressionFile(token, item);
-                      if (current !== gifRequest.current || !gifDialog.current?.open) return;
-                      selectCommentFiles([file]);
-                      gifDialog.current.close();
-                    } catch {
-                      if (current === gifRequest.current) {
-                        setGifBusy(false);
-                        toast.error('Could not add GIF');
-                        gifDialog.current?.close();
-                      }
-                    }
-                  }} />}
+                <button type="button" className="min-h-10 text-sm text-theme-accent-warm" onClick={() => gifInputRef.current?.click()}>Choose from device</button>
+                <p className="py-3 text-center text-sm text-white/70">Online GIFs are available in supported chats only.</p>
               </dialog>
               <input ref={gifInputRef} type="file" accept="image/gif" hidden onChange={event => {
                 selectCommentFiles(event.target.files);
                 gifDialog.current?.close();
                 event.target.value = '';
               }} />
-              {composerExpanded && kind === 'post' && <ToolButtons disabled={submitting || mediaBusy || gifBusy} change={changeDraft} draft={draft}/>}
+              {composerExpanded && kind === 'post' && <ToolButtons disabled={submitting || mediaBusy} change={changeDraft} draft={draft}/>}
               {composerExpanded && <span className="ml-auto text-xs tabular-nums text-white/60">{text.length} / 2000</span>}
             </div>}
             {!hideEmojiPicker && <button type="button" onClick={() => setEmojiOpen(value => !value)} aria-label="Add emoji" className="mb-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/[0.045] text-white/60 transition hover:bg-white/[.08] hover:text-white"><Smile size={16} /></button>}
@@ -694,7 +661,7 @@ export default function CommentPanel({ postId, postAuthor, sourceText, sourceIma
                 style={{ background: 'conic-gradient(var(--active) ' + text.length / 20 + '%, #ffffff40 0)' }}>
                 <span className="h-4 w-4 rounded-full bg-[var(--surface)]"/>
               </span>
-              <button type="submit" disabled={(!text.trim() && !selectedFiles.length) || submitting || mediaBusy || gifBusy}
+              <button type="submit" disabled={(!text.trim() && !selectedFiles.length) || submitting || mediaBusy}
                 className="min-h-9 rounded-full bg-theme-accent-base px-4 text-sm font-semibold text-[#171b20] disabled:opacity-40">
                 {submitting ? 'Sending…' : editing ? 'Save' : draft.time !== undefined ? 'Schedule' : 'Reply'}
               </button>

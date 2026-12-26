@@ -1,5 +1,6 @@
 import { retentionCutoff, visibleMessageWhere, messageIsVisible, removeHiddenReply } from "./chat-retention";
 import { prisma } from "../prisma";
+import { klipyClientConfig, parseKlipyReference } from "./klipy";
 import { assertChatContactApproved } from "./chat-contact.service";
 import { notificationService } from "./notification.service";
 import { BADGE_USER_SELECT, enrichPublicUser } from "./public-verification";
@@ -467,6 +468,11 @@ export class ChatService {
     }
 
     let safeContent = cleanContent(content);
+    if (type === "KLIPY") {
+      const reference = parseKlipyReference(content);
+      if (!klipyClientConfig(senderId) || !reference || attachments.length || storyReply || conversation.type === "CHANNEL") throw new Error("KLIPY expression unavailable or invalid");
+      safeContent = JSON.stringify(reference);
+    }
     if (type === "POLL") {
       let poll: any;
       try { poll = JSON.parse(safeContent); } catch { throw new Error("Poll data is invalid"); }
@@ -484,7 +490,7 @@ export class ChatService {
     const isAdministrator = ["OWNER", "ADMIN", "MODERATOR"].includes(participant.role);
     if (conversation.type === "GROUP" && !isAdministrator) {
       if (permissions.sendMessages === false) throw new Error("Members cannot send messages in this group");
-      if (attachments.length > 0 && permissions.sendMedia === false) throw new Error("Members cannot send media in this group");
+      if ((attachments.length > 0 || type === "KLIPY") && permissions.sendMedia === false) throw new Error("Members cannot send media in this group");
       if (/\b(?:https?:\/\/|www\.)\S+/i.test(safeContent) && permissions.sendLinks === false) throw new Error("Members cannot send links in this group");
     }
     const requestedFileIds = [...new Set(attachments.slice(0, 10).map(item => item?.fileId).filter((id): id is string => typeof id === "string" && id.length > 0))];
@@ -502,7 +508,7 @@ export class ChatService {
       const replyTarget = await prisma.message.findFirst({ where: { id: replyToId, conversationId, ...visibleMessageWhere(senderId, retentionCutoff(conversation.permissions)) }, select: { id: true } });
       if (!replyTarget) throw new Error("Reply target not found");
     }
-    const allowedTypes = new Set(["TEXT", "IMAGE", "VIDEO", "AUDIO", "FILE", "STORY_REPLY", "CONTACT", "LOCATION", "WALLET", "POLL"]);
+    const allowedTypes = new Set(["TEXT", "IMAGE", "VIDEO", "AUDIO", "FILE", "STORY_REPLY", "CONTACT", "LOCATION", "WALLET", "POLL", "KLIPY"]);
     // Story replies are private direct messages about a specific Story. The
     // client passes snapshot metadata so the reference survives Story expiry.
     const storyReplyRef = storyReply && typeof storyReply.storyId === "string" && storyReply.storyId.length > 0
@@ -618,6 +624,7 @@ export class ChatService {
       && participant && ["OWNER", "ADMIN", "MODERATOR"].includes(participant.role)
       && permissions.editMessages === true;
     if (message.senderId !== userId && !canModerateEdit) throw new Error("Message not found or unauthorized");
+    if (message.type === "KLIPY") throw new Error("KLIPY expressions cannot be edited");
     const safeContent = cleanContent(content);
     if (!safeContent) throw new Error("Message content is required");
     if (message.conversation.type === "GROUP" && !["OWNER", "ADMIN", "MODERATOR"].includes(participant.role)) {

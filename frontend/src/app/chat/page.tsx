@@ -55,7 +55,8 @@ import ChatEmojiPanel, { type ExpressionPreferences } from '@/components/message
 import DirectConversationInfo from '@/components/messages/DirectConversationInfo';
 import { buildDirectArchive } from '@/lib/directChatArchive';
 import { insertChatEmoji } from '@/lib/chatEmojiSearch';
-import { remoteExpressionFile, type RemoteExpression } from '@/lib/klipyExpressions';
+import { parseKlipyReference, referenceOf, notifyKlipyShare, type RemoteExpression } from '@/lib/klipyExpressions';
+import KlipyMessage from '@/components/messages/KlipyMessage';
 import { chatMediaFile, isCompactChatExpression, CHAT_STICKER_PACKS, type ChatPanelMedia } from '@/lib/chatPanelMedia';
 import { activeReplyFor, createReply, type ReplyState } from '@/lib/replyState';
 import { hasVisibleReadReceipt, outgoingReceiptState, shouldRefreshReadReceipts } from '@/lib/messageReceipt';
@@ -319,7 +320,7 @@ const normalizeMessageRecord = (msg: any, currentUserId?: string): Message => {
     ...msg,
     ...(safeLegacyPoll ? { type: 'POLL', legacyPoll: safeLegacyPoll, text: '' } : (legacyContact ? { type: 'CONTACT' } : (pollPayload || msg.type === 'POLL' || msg.type === 'WALLET' ? { text: '' } : {}))),
     id: msg.id,
-    text: (safeLegacyPoll || pollPayload || msg.type === 'POLL' || msg.type === 'WALLET') ? '' : content,
+    text: messageType === 'KLIPY' ? 'KLIPY expression' : (safeLegacyPoll || pollPayload || msg.type === 'POLL' || msg.type === 'WALLET') ? '' : content,
     sender: msg.sender ?? { id: msg.senderId, username: 'User' },
     senderId: msg.senderId ?? msg.sender?.id,
     conversationId: msg.conversationId,
@@ -336,6 +337,7 @@ const normalizeMessageRecord = (msg: any, currentUserId?: string): Message => {
 
 const conversationPreviewText = (value: unknown, type?: string): string => {
   const raw = typeof value === 'string' ? value : '';
+  if (type === 'KLIPY') return parseKlipyReference(raw)?.kind === 'sticker' ? 'KLIPY sticker' : 'KLIPY GIF';
   if (String(type || '').toUpperCase() === 'POLL') {
     try {
       const parsed = JSON.parse(raw);
@@ -2554,6 +2556,13 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   /** Re-send a failed message. Media messages re-upload their retained files. */
   const retryFailedMessage = async (message: Message): Promise<void> => {
     if (!token || !activeConversation) return;
+    if (message.type === 'KLIPY') {
+      const ref = parseKlipyReference(message.content);
+      if (!ref) return;
+      setMessages(previous => previous.filter(item => item.id !== message.id));
+      await sendSpecialMessage('KLIPY', ref, 'Sending expression');
+      return;
+    }
     const stored = pendingMediaRef.current[message.id];
     if (stored && stored.length) {
       const drafts: AttachmentDraft[] = stored.map(item => ({
@@ -2601,7 +2610,11 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     expressionSendingRef.current = true;
     setExpressionSending(true);
     try {
-      const file = 'grant' in media ? await remoteExpressionFile(token, media) : chatMediaFile(media);
+      if ('slug' in media) {
+        if (await sendSpecialMessage('KLIPY', referenceOf(media), 'Sending expression')) void notifyKlipyShare(token, media).catch(() => undefined);
+        return;
+      }
+      const file = chatMediaFile(media);
       if (activeConversationRef.current !== activeConversation) return;
       const drafts = addDrafts([], [{ file, fileType: 'IMAGE' }], selected => URL.createObjectURL(selected));
       // Expressions are standalone messages, never drafts or image-editor inputs.
@@ -2645,6 +2658,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   };
 
   const editExistingMessage = (message: Message) => {
+    if (message.type === 'KLIPY') return;
     if (blockSuspendedAction()) return;
     if (!token || !message.isOwn || message.deletedAt) return;
     setEditingMessage(message); setMessageInput(message.text); setChannelPreview(channelPreviewMode(message.channelLinkPreview));
@@ -3256,7 +3270,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
   }, [activeConv?.type, firstSelectedId, rememberDirectScroll]);
   const selectedReactionMessage = selectedMessages.length === 1 && !selectedMessages[0].pending && !selectedMessages[0].deletedAt ? selectedMessages[0] : null;
   const canDeleteSelection = selectedMessages.length > 0 && selectedMessages.every(canDeleteMessage);
-  const canEditSelection = selectedMessages.length === 1 && selectedMessages[0].isOwn && !selectedMessages[0].pending && !selectedMessages[0].deletedAt && canPublish;
+  const canEditSelection = selectedMessages.length === 1 && selectedMessages[0].isOwn && selectedMessages[0].type !== 'KLIPY' && !selectedMessages[0].pending && !selectedMessages[0].deletedAt && canPublish;
   const selectableChannelPosts = activeConv?.type === 'channel' ? messages.filter(message => !message.pending && !message.deletedAt) : [];
   const allChannelPostsSelected = selectableChannelPosts.length > 0 && selectableChannelPosts.every(message => selectedMessageIds.has(message.id));
 
@@ -4054,6 +4068,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-theme-accent-base/15 text-theme-accent-light"><MapPin size={19}/></span>
                             <span className="min-w-0"><span className="block text-sm font-semibold text-white">Location</span><span className="block truncate text-[11px] text-white/45">Tap to open in Google Maps</span></span>
                           </button>
+                        ) : msg.type === 'KLIPY' ? (
+                          <KlipyMessage key={msg.id} token={token} content={msg.content} />
                         ) : msg.type === 'CONTACT' ? (() => {
                           let contact: any = null;
                           try { contact = JSON.parse(msg.text || msg.content || '{}'); } catch {}
@@ -4130,7 +4146,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                           </div>
                         ) : (
                           <>
-                          {msg.replyTo && <div className="mx-3 mt-2 mb-0.5 flex min-w-0 max-w-[min(100%,360px)] flex-col border-l-2 border-theme-accent-classic rounded-sm bg-black/20 pr-2 pl-2 pt-1.5 pb-1.5"><button type="button" className="min-w-0 max-w-full text-left" onClick={() => { const original = document.getElementById(`message-${msg.replyTo.id}`); jumpToChatMessage(original); original?.classList.add('ring-1', 'ring-theme-accent-classic/70'); window.setTimeout(() => original?.classList.remove('ring-1', 'ring-theme-accent-classic/70'), 1200); }}><strong className="block truncate text-[9px] text-theme-accent-light">{msg.replyTo.sender?.fullName || `@${msg.replyTo.sender?.username || 'user'}`}</strong><span className="block truncate text-[10px] text-white/55">{msg.replyTo.content || msg.replyTo.text || 'Attachment'}</span></button></div>}
+                          {msg.replyTo && <div className="mx-3 mt-2 mb-0.5 flex min-w-0 max-w-[min(100%,360px)] flex-col border-l-2 border-theme-accent-classic rounded-sm bg-black/20 pr-2 pl-2 pt-1.5 pb-1.5"><button type="button" className="min-w-0 max-w-full text-left" onClick={() => { const original = document.getElementById(`message-${msg.replyTo.id}`); jumpToChatMessage(original); original?.classList.add('ring-1', 'ring-theme-accent-classic/70'); window.setTimeout(() => original?.classList.remove('ring-1', 'ring-theme-accent-classic/70'), 1200); }}><strong className="block truncate text-[9px] text-theme-accent-light">{msg.replyTo.sender?.fullName || `@${msg.replyTo.sender?.username || 'user'}`}</strong><span className="block truncate text-[10px] text-white/55">{conversationPreviewText(msg.replyTo.content || msg.replyTo.text || 'Attachment', msg.replyTo.type)}</span></button></div>}
                           {(() => {
                             const allAtts: GridAttachment[] = ((msg.attachments ?? []) as any[]).map(a => ({ ...a, url: (a && (a.url || a.previewUrl)) as string, previewUrl: undefined }));
                             const mediaAtts = allAtts.filter(a => (a.fileType === 'IMAGE' || a.fileType === 'VIDEO') && (activeConv.type !== 'channel' || Boolean(a.url)));
