@@ -1,5 +1,5 @@
 "use client";
-import { parseIntent } from '@/lib/socialIntent';
+import { sharedContentDestination } from '@/lib/sharedContentDestination';
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
@@ -718,12 +718,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     // A refresh token represents a recoverable persisted session. Do not turn
     // a temporary API/dev-server outage into a logout while recovery retries.
     if (!token && !refreshToken && !isPublicRoute) {
-      if (!accountRoute) router.push('/login');
+      if (!accountRoute) {
+        const shared = sharedContentDestination(pathname + window.location.search);
+        router.push(shared ? '/login?next=' + encodeURIComponent(shared) : '/login');
+      }
     } else if (token && entryRoutes.includes(pathname) && (accountStatus !== 'SUSPENDED' || user?.ageEligibility === 'adult')) {
       const params = new URLSearchParams(window.location.search);
       const destination = params.get('redirect') || params.get('next') || '';
-      // Preserve recognized community invitations and validated action links.
-      router.replace(/^\/communities\/[A-Za-z0-9_-]+\/?$/.test(destination) || parseIntent(destination) ? destination : '/reels');
+      // Preserve only a recognized shared destination after sign-in.
+      router.replace(sharedContentDestination(destination) || '/reels');
     }
   }, [isLoading, signingOut, token, refreshToken, pathname, router, user]);
 

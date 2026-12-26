@@ -216,8 +216,8 @@ class MainActivity : Activity() {
         if (savedInstanceState == null || savedInstanceState.getString(WEBVIEW_ORIGIN_STATE) != VANTA_ORIGIN) {
             // A notification may cold-start the activity. Honor its validated
             // internal route instead of always opening the homepage.
-            val initialNotificationRoute = notificationRoute(intent)
-            webView.loadUrl(VANTA_ORIGIN + (publicLinkRoute(intent) ?: initialNotificationRoute ?: ""))
+            val initialRoute = incomingRoute(intent)
+            webView.loadUrl(VANTA_ORIGIN + (initialRoute ?: ""))
         } else {
             webView.restoreState(savedInstanceState) ?: webView.loadUrl(VANTA_ORIGIN)
         }
@@ -273,11 +273,18 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val route = publicLinkRoute(intent) ?: notificationRoute(intent)
+        val route = incomingRoute(intent)
         if (!route.isNullOrBlank() && route.startsWith("/") && !route.startsWith("//")) {
             val target = webView
             target.post {
-                if (!destroying && target === webView && recoveryPanel == null) target.loadUrl(VANTA_ORIGIN + route)
+                if (destroying || isFinishing || target !== webView) return@post
+                // A new validated App Link can recover a failed previous navigation.
+                if (intent?.action == Intent.ACTION_VIEW) {
+                    recoveryPanel?.let { (it.parent as? ViewGroup)?.removeView(it) }
+                    recoveryPanel = null
+                    target.visibility = View.VISIBLE
+                }
+                if (recoveryPanel == null) target.loadUrl(VANTA_ORIGIN + route)
             }
         }
     }
@@ -307,30 +314,14 @@ class MainActivity : Activity() {
         return route?.takeIf { it.startsWith("/") && !it.startsWith("//") && !it.contains('\\') && it.none { char -> char.isISOControl() } }
     }
 
-    // Only an allow-listed HTTPS route can enter the WebView.
+    // ACTION_VIEW cannot fall through to notification extras when its URL is invalid.
+    private fun incomingRoute(intent: Intent?): String? =
+        if (intent?.action == Intent.ACTION_VIEW) publicLinkRoute(intent) else notificationRoute(intent)
+
+    // Only a validated public path may cross into the configured WebView origin.
     private fun publicLinkRoute(intent: Intent?): String? {
         if (intent?.action != Intent.ACTION_VIEW) return null
-        val uri = intent.data ?: return null
-        // Legacy Railway community and action links may contribute only an allow-listed path.
-        // The old origin must never gain access to native bridges or session data.
-        val legacyInvite = !BuildConfig.DEBUG && uri.scheme == "https" &&
-            uri.host == Uri.parse(RAILWAY_ORIGIN).host && uri.userInfo == null &&
-            (uri.port == -1 || uri.port == 443)
-        if (!isTrustedPage(uri.toString()) && !legacyInvite) return null
-        val path = uri.encodedPath ?: return null
-        if (path.startsWith("/intent/")) {
-            if (uri.scheme != "https" || uri.fragment != null) return null
-            val query = uri.encodedQuery ?: return null
-            val allowed = when (path) {
-                "/intent/follow" -> Regex("username=[A-Za-z0-9_-]{3,30}")
-                "/intent/join" -> Regex("communityId=(?!invite-)[A-Za-z0-9_-]{1,128}")
-                "/intent/like", "/intent/repost", "/intent/bookmark", "/intent/reply", "/intent/share" ->
-                    Regex("postId=[A-Za-z0-9_-]{1,128}")
-                else -> return null
-            }
-            return if (allowed.matches(query)) "$path?$query" else null
-        }
-        return path.takeIf { Regex("^/communities/[A-Za-z0-9_-]{1,128}/?$").matches(it) }
+        return intent.dataString?.let { PublicAppLink.resolve(it) }
     }
 
     private fun cancelConnectionDeadline() {
@@ -405,7 +396,12 @@ class MainActivity : Activity() {
                     setOnClickListener {
                         // Separate browser origin and login. Never add this
                         // origin to the native JS bridge allow list or pass tokens.
-                        openExternalWebsite(Uri.parse(RAILWAY_ORIGIN))
+                        // Exclude VANTA itself: the backup site's root is now also an App Link.
+                        val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(RAILWAY_ORIGIN))
+                            .addCategory(Intent.CATEGORY_BROWSABLE)
+                        val chooser = Intent.createChooser(browserIntent, "Open backup website")
+                            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this@MainActivity, MainActivity::class.java)))
+                        runCatching { startActivity(chooser) }
                     }
                 })
             }
@@ -739,6 +735,8 @@ class MainActivity : Activity() {
     }
 
     private fun notificationPermissionState(): String {
+        // Recording an attempt must not publish a denial while the OS dialog is open.
+        if (notificationPermissionInFlight) return "default"
         val allowed = androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() &&
             (Build.VERSION.SDK_INT < 33 || hasPermission(Manifest.permission.POST_NOTIFICATIONS))
         if (allowed) return "granted"
@@ -1526,7 +1524,13 @@ class MainActivity : Activity() {
                     // loops the runtime prompt on a future cold start.
                     if (!nativeSettings.edit().putBoolean(NOTIFICATION_PERMISSION_ASKED, true).commit()) return@runOnUiThread
                     notificationPermissionInFlight = true
-                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQUEST)
+                    runCatching {
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQUEST)
+                    }.onFailure {
+                        notificationPermissionInFlight = false
+                        nativeSettings.edit().remove(NOTIFICATION_PERMISSION_ASKED).apply()
+                        publishNativeFcmToken()
+                    }
                 } else {
                     publishNativeFcmToken()
                 }

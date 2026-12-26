@@ -37,15 +37,54 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Domain verification additionally requires the production signing fingerprint on the website. -->
+            <!-- Verified HTTPS links. PublicAppLink validates the exact route before loading it. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="vanta-nu.vercel.app" android:pathPrefix="/communities/" />
-                <data android:scheme="https" android:host="vanta-nu.vercel.app" android:pathPrefix="/intent/" />
-                <data android:scheme="https" android:host="vanta-frontend-production-26cc360d.up.railway.app" android:pathPrefix="/communities/" />
-                <data android:scheme="https" android:host="vanta-frontend-production-26cc360d.up.railway.app" android:pathPrefix="/intent/" />
+                <data android:scheme="https" android:host="vanta-nu.vercel.app" />
+                <data android:path="" />
+                <data android:path="/" />
+                <data android:path="/home" />
+                <data android:path="/home/" />
+                <data android:path="/reels" />
+                <data android:path="/reels/" />
+                <data android:path="/homes" />
+                <data android:path="/homes/" />
+                <data android:path="/live" />
+                <data android:path="/live/" />
+                <data android:pathPrefix="/profile/" />
+                <data android:pathPrefix="/post/" />
+                <data android:pathPrefix="/reels/" />
+                <data android:pathPrefix="/homes/" />
+                <data android:pathPrefix="/live/" />
+                <data android:pathPrefix="/stories/" />
+                <data android:pathPrefix="/communities/" />
+                <data android:pathPrefix="/intent/" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="vanta-frontend-production-26cc360d.up.railway.app" />
+                <data android:path="" />
+                <data android:path="/" />
+                <data android:path="/home" />
+                <data android:path="/home/" />
+                <data android:path="/reels" />
+                <data android:path="/reels/" />
+                <data android:path="/homes" />
+                <data android:path="/homes/" />
+                <data android:path="/live" />
+                <data android:path="/live/" />
+                <data android:pathPrefix="/profile/" />
+                <data android:pathPrefix="/post/" />
+                <data android:pathPrefix="/reels/" />
+                <data android:pathPrefix="/homes/" />
+                <data android:pathPrefix="/live/" />
+                <data android:pathPrefix="/stories/" />
+                <data android:pathPrefix="/communities/" />
+                <data android:pathPrefix="/intent/" />
             </intent-filter>
         </activity>
 

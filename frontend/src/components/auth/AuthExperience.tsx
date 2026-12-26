@@ -1,5 +1,5 @@
 'use client';
-import { parseIntent } from '@/lib/socialIntent';
+import { sharedContentDestination } from '@/lib/sharedContentDestination';
 
 import Link from 'next/link';
 import { FormEvent, useEffect, useMemo, useState, useRef } from 'react';
@@ -102,6 +102,7 @@ export default function AuthExperience({ mode }: Props) {
   const [providerBusy, setProviderBusy] = useState<OAuthProviderName | null>(null);
   const strength = useMemo(() => [password.length >= 8, /[A-Z]/.test(password) && /[a-z]/.test(password), /\d/.test(password), /[^A-Za-z0-9]/.test(password)].filter(Boolean).length, [password]);
   const destination = safeDestination(params.get('redirect') || params.get('next'));
+  const sharedDestination = sharedContentDestination(destination);
 
   // Provider callback parameters appended by the backend (e.g. ?oauth=google&code=…).
   // `window` does not exist during SSR/static generation. Reading it during the
@@ -388,7 +389,7 @@ return (
             )}
           </div>
         )}
-        <div className="auth-switch"><span>{register ? 'Already have an account?' : 'Don\'t have an account?'}</span><Link className="auth-link" href={(register ? '/login' : '/register') + (/^\/communities\/[A-Za-z0-9_-]+\/?$/.test(destination) || parseIntent(destination) ? '?next=' + encodeURIComponent(destination) : '')}>{register ? 'Sign in' : 'Create account'}</Link></div>
+        <div className="auth-switch"><span>{register ? 'Already have an account?' : 'Don\'t have an account?'}</span><Link className="auth-link" href={(register ? '/login' : '/register') + (sharedDestination ? '?next=' + encodeURIComponent(sharedDestination) : '')}>{register ? 'Sign in' : 'Create account'}</Link></div>
         <footer className="auth-legal"><Link href="/terms">Terms</Link><i /><Link href="/privacy">Privacy</Link><i /><Link href="/download">Android app</Link></footer>
       </section>
     </main>
