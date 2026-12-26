@@ -98,6 +98,7 @@ class MainActivity : Activity() {
     // just because another arrived while the Android prompt was showing.
     private val pendingWebPermissions = mutableListOf<android.webkit.PermissionRequest>()
     private var webPermissionsAsked: Set<String> = emptySet()
+    private var notificationPermissionInFlight = false
 
     companion object {
         // Only the configured frontend gets native bridge access.
@@ -115,6 +116,8 @@ class MainActivity : Activity() {
         private const val CAMERA_URI_STATE = "vanta.pending.camera.uri"
         private const val LOCATION_PERMISSION_REQUEST = 4109
         private const val WEB_MEDIA_PERMISSION_REQUEST = 4110
+        private const val NOTIFICATION_PERMISSION_REQUEST = 4111
+        private const val NOTIFICATION_PERMISSION_ASKED = "notification_permission_asked"
         private const val STATUS_GALLERY_PERMISSION_REQUEST = 4112
     }
 
@@ -229,9 +232,7 @@ class MainActivity : Activity() {
             }
         }
         VantaCallNotifications.createChannel(this)
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4111)
-        }
+        // Notification permission is requested only after an explicit in-app opt-in.
         if (!(BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA)) FirebaseMessaging.getInstance().setNotificationDelegationEnabled(false).addOnCompleteListener {
             publishNativeFcmToken()
         }
@@ -737,6 +738,17 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun notificationPermissionState(): String {
+        val allowed = androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() &&
+            (Build.VERSION.SDK_INT < 33 || hasPermission(Manifest.permission.POST_NOTIFICATIONS))
+        if (allowed) return "granted"
+        if (Build.VERSION.SDK_INT >= 33 &&
+            !hasPermission(Manifest.permission.POST_NOTIFICATIONS) &&
+            !nativeSettings.getBoolean(NOTIFICATION_PERMISSION_ASKED, false) &&
+            !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) return "default"
+        return "denied"
+    }
+
     private fun publishNativeFcmToken(tokenOverride: String? = null) {
         if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA) return
         if (isDestroyed || isFinishing || !::webView.isInitialized || webView.url.isNullOrBlank() || !isTrustedPage(webView.url)) return
@@ -745,11 +757,10 @@ class MainActivity : Activity() {
         val target = webView
         target.post {
             if (isDestroyed || isFinishing || target !== webView || !galleryPageTrusted || !isTrustedPage(target.url)) return@post
-            val allowed = androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() &&
-                (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
             val payload = JSONObject().apply {
                 put("token", token ?: JSONObject.NULL)
-                put("permission", if (allowed) "granted" else "denied")
+                put("permission", notificationPermissionState())
+                put("permissionPrompt", true)
                 put("nativeCalls", true)
                 put("ownerAwarePush", true)
                 // Older APKs do not advertise this stronger receive-path guarantee.
@@ -770,7 +781,10 @@ class MainActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         when (requestCode) {
-            4111 -> publishNativeFcmToken()
+            NOTIFICATION_PERMISSION_REQUEST -> {
+                notificationPermissionInFlight = false
+                publishNativeFcmToken()
+            }
             LOCATION_PERMISSION_REQUEST -> {
                 val granted = grantResults.indices.any { index ->
                     grantResults[index] == PackageManager.PERMISSION_GRANTED &&
@@ -1494,6 +1508,30 @@ class MainActivity : Activity() {
                     !::webView.isInitialized || !isTrustedPage(webView.url)) return@runOnUiThread
                 applyShopSystemBars(active)
             }
+        }
+
+        // Only VANTA's trusted first-party feed or notification settings can
+        // initiate this runtime permission request, using the current bridge nonce.
+        @JavascriptInterface
+        fun requestNotificationPermission(nonce: String?): Boolean {
+            if (nonce != nativeSettingsNonce || !galleryPageTrusted) return false
+            runOnUiThread {
+                if (destroying || isFinishing || !galleryPageTrusted || !::webView.isInitialized ||
+                    !isTrustedPage(webView.url)) return@runOnUiThread
+                val path = Uri.parse(webView.url).path
+                if (path !in setOf("/home", "/reels", "/settings/notifications")) return@runOnUiThread
+                if (notificationPermissionInFlight) return@runOnUiThread
+                if (Build.VERSION.SDK_INT >= 33 && notificationPermissionState() == "default") {
+                    // Record the explicit attempt so a dismissal/denial never
+                    // loops the runtime prompt on a future cold start.
+                    if (!nativeSettings.edit().putBoolean(NOTIFICATION_PERMISSION_ASKED, true).commit()) return@runOnUiThread
+                    notificationPermissionInFlight = true
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQUEST)
+                } else {
+                    publishNativeFcmToken()
+                }
+            }
+            return true
         }
 
         @JavascriptInterface
