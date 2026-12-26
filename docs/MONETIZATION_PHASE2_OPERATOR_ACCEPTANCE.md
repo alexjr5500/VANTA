@@ -1,0 +1,52 @@
+# VANTA Phase 2 — operator acceptance runbook
+
+Do not merge PR #419 or enable new production payment or payout functions until the evidence below is reviewed. Current branch: `prepare-monetization-release-safety`. Existing coin/gift/transfer rates and balances stay intact. No real card, withdrawal, bank transfer, balance backfill, or production migration is needed for these checks.
+
+## 1. Stripe sandbox checkout and independent read verification
+
+1. Open [Stripe sandboxes](https://dashboard.stripe.com/sandboxes), select/create a dedicated VANTA test sandbox, and verify that you are **not in live mode**.
+2. From [API keys](https://dashboard.stripe.com/test/apikeys), create a restricted test key named VANTA reconciliation. Read-only permissions for account details, Checkout Sessions, Payment Intents, Charges, Balance Transactions (Balance), Refunds and Disputes. Stripe dashboard permission group names can vary; map the GET operations in the candidate to their read permissions. Do not give write access or access to live mode. Save only in the sandbox secrets manager; never send the key in chat, GitHub, screenshots, logs or command arguments.
+3. Separately prepare the existing VANTA test checkout in an isolated non-production app/database with the gift and card migrations and canonical coin catalog. Follow [existing checkout prerequisites](../backend/docs/shop-card-release-gate.md). In that sandbox only, set `VANTA_SHOP_SANDBOX_ENABLED=true`, `VANTA_COIN_PAYMENT_MODE=test`, `VANTA_SHOP_CARD_TEST_ENABLED=true`, the sandbox checkout's separate Stripe test secret and webhook signing secret, and the proper staging APP_PUBLIC_URL. Do not copy production user or wallet data into the sandbox. Do not change the production finance admission flags or reuse production credentials.
+4. Use a synthetic user in the isolated VANTA web shop to complete a test coin checkout using a [Stripe test card](https://docs.stripe.com/testing?testing-method=card-numbers). For a successful Visa scenario, Stripe documents 4242 4242 4242 4242 with a future expiry and any test CVC. No real card or money. Preserve the completed sandbox order ID in the secure operator environment.
+5. Build the backend on the draft branch, using the normal repository dependency install/build. Run the operator-only acceptance command from the repository root, after placing the following values in the **isolated** process secret environment:
+
+| Variable | Value |
+| --- | --- |
+| VANTA_FINANCE_SANDBOX_DATABASE_URL | Read access to the isolated sandbox PostgreSQL database; explicitly separate from any default/production DATABASE_URL |
+| VANTA_STRIPE_RECONCILIATION_TEST_KEY | Restricted sandbox key beginning with rk_test_ |
+| VANTA_STRIPE_RECONCILIATION_ACCOUNT | Matching sandbox Stripe account ID beginning with acct_ |
+| VANTA_STRIPE_RECONCILIATION_TEST_ORDER_ID | Completed VANTA sandbox coin purchase order ID |
+
+```bash
+npm --prefix backend run build
+npm --prefix backend run finance:stripe-sandbox-check
+```
+
+The command refuses production NODE_ENV, a default database URL, or missing credentials, and reads the stored sandbox order in a READ ONLY transaction before making authenticated fixed-host GET requests. It returns a sanitized summary only: gross, fee, net provider balance, refund/dispute amounts, observed state and zero eligible cash. Share that summary only. If it fails, check sandbox status, credentials, account mapping and read permissions without printing the secret. The local operator must ensure the selected database actually is isolated; the command cannot prove infrastructure ownership from a URI. A successfully captured sandbox payment can still have pending Stripe balance. Neither case establishes real settled cash.
+
+## 2. Historical read-only financial inventory
+
+Operator authorization is for aggregate output only. In the connected Railway production project the database is private; no suitable SQL execution capability is currently available to the agent. Do not create a public TCP proxy, export raw data or use production admin credentials to bypass this. Use an approved existing read-only snapshot or replica/connection, with a read-only database role and access inside the private network. If one is not available, ask the infrastructure owner to provision a secure approved read path first.
+
+From a checked-out copy of the draft branch and a terminal with PostgreSQL psql already authenticated to that read-only target (using a local service/credential configuration rather than pasting a connection string into chat):
+
+```bash
+psql -X --set=ON_ERROR_STOP=1 --file=backend/scripts/monetization-funding-inventory.sql > vanta-funding-inventory-aggregate.txt
+```
+
+For example, set PGSERVICE to your configured read-only service before that command. Verify that snapshot_utc, transaction_read_only=on and snapshot_isolation=repeatable read are present and that execution finishes with ROLLBACK and no errors. Share only the aggregate output, not database URLs, access credentials, database backups, individual transactions, IDs or rows. The report inventories wallet balances, purchase/refund evidence, gift links, withdrawal gross/net/fee and ledger linkage, duplicate normalized payout references, and local provider evidence counts. It does not prove provider settlement or authorize reclassification. Any missing/incompatible schema or timeout stops the snapshot; report the error, do not modify the production database.
+
+## 3. Google Play
+
+Repository audit found package `com.vanta.app` and no native BillingClient dependency or Android Publisher purchase verification integration. Console payment availability alone does not establish an implemented VANTA purchase or durable server-binding. Before trusting any report, implement and verify a server-owned native purchase/catalog/order binding; never accept caller-supplied SKU, account/quantity, token or price as authority. Use the Developer API productsv2 GET for state and a distinct least-privilege read-only Google Cloud Storage credential scoped to Play earnings reports. Pin the developer report bucket; obtain the monthly earnings archives and later amendments/adjustments from Play Console. The candidate verifies a single bounded ZIP/CSV, exact object generation and digest, package/SKU/order/token and state, USD gross, Google fee, tax, refunds and reported chargebacks/adjustments. This first cohort supports single-unit USD buyer/merchant transactions; FX, multi-unit, amended reports, aggregate chargeback fees and unsupported formats require manual review. API and archive fixtures are synthetic; no provider account was accessed. Earnings reports precede actual payout; independently reconcile the bank/treasury statement and subsequent adjustments before considering any funding eligibility. There is no live purchase verification, coin credit or paid liability linkage in this increment.
+
+Confirm Google Play's [Payments policy](https://support.google.com/googleplay/android-developer/answer/9858738) and obtain documented merchant/platform approval for the intended coin-gift and creator cash-out arrangement before enabling real Play-derived funding. Keep user in-app currency distinct from verified creator earnings; do not introduce a coin cash-out or bypass the store's billing rules.
+
+## 4. Release decision
+
+- Prior CI: 13/13 jobs plus secret scan and 8/8 Stripe mock/disposable DB cases passed. New Google Play and expanded historical inventory CI must pass.
+- Actual Stripe sandbox acceptance summary: pending.
+- Real Google Play native binding, purchase/earnings and bank settlement evidence: pending.
+- Historical aggregate snapshot and reviewed liability reconciliation: pending.
+- Runtime eligibility rollout, dispute-to-paid-liability recovery, compliance and approved release: pending.
+- Paystack live integration phase: blocked until the above acceptance gates are met.

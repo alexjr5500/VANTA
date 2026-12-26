@@ -14,6 +14,10 @@ BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL statement_timeout = '60s';
 SET LOCAL lock_timeout = '3s';
 
+SELECT transaction_timestamp() AT TIME ZONE 'UTC' AS snapshot_utc,
+       current_setting('transaction_read_only') AS transaction_read_only,
+       current_setting('transaction_isolation') AS snapshot_isolation;
+
 -- Snapshot totals. Separate coin units from USD amounts; invalid monetary values
 -- are counted instead of silently treated as zero.
 SELECT count(*) AS wallet_count,
@@ -127,6 +131,56 @@ SELECT status, count(*) AS gifts, sum(amount::bigint) AS gift_coin_volume,
        count(*) FILTER (WHERE earning_rows = 0) AS no_matching_usd_earning,
        count(*) FILTER (WHERE earning_rows > 1) AS multiple_usd_earnings
 FROM gift_links GROUP BY 1 ORDER BY 1;
+
+-- Historical withdrawal-to-ledger correspondence. Current request accounting
+-- records gross as a positive USD withdrawal amount; completed rows require
+-- exactly one completed movement and a recorded provider reference/time.
+-- No claim of bank/chain settlement is established by these fields.
+WITH withdrawal_links AS (
+  SELECT w.id, w.status, w."transactionHash", w."processedAt",
+         count(t.id) AS ledger_rows,
+         count(t.id) FILTER (WHERE t."userId"=w."userId" AND t.currency='USD'
+           AND t.amount=w.amount AND t.fee=w.fee
+           AND t.status=CASE WHEN w.status IN ('PENDING','PROCESSING','APPROVED','PAYOUT_RESERVED') THEN 'PENDING'
+             WHEN w.status IN ('COMPLETED','FAILED','CANCELLED') THEN w.status ELSE NULL END) AS exact_rows
+  FROM "Withdrawal" w
+  LEFT JOIN "WalletTransaction" t ON t.reference=w.id AND t.type='WITHDRAWAL'
+  GROUP BY w.id
+)
+SELECT CASE WHEN status IN ('PENDING','PROCESSING','APPROVED','PAYOUT_RESERVED','COMPLETED','FAILED','CANCELLED')
+       THEN status ELSE 'UNRECOGNIZED' END AS withdrawal_status,
+       count(*) AS withdrawals,
+       count(*) FILTER (WHERE ledger_rows=0) AS missing_ledger,
+       count(*) FILTER (WHERE ledger_rows>1) AS duplicate_ledger,
+       count(*) FILTER (WHERE exact_rows<>1) AS missing_or_mismatched_movement,
+       count(*) FILTER (WHERE status='COMPLETED' AND ("transactionHash" IS NULL OR "processedAt" IS NULL)) AS incomplete_paid_reference,
+       count(*) FILTER (WHERE status<>'COMPLETED' AND "transactionHash" IS NOT NULL) AS unexpected_paid_reference
+FROM withdrawal_links GROUP BY 1 ORDER BY 1;
+
+SELECT count(*) AS orphaned_withdrawal_ledger_rows FROM "WalletTransaction" t
+WHERE t.type='WITHDRAWAL' AND NOT EXISTS (SELECT 1 FROM "Withdrawal" w WHERE w.id=t.reference);
+
+SELECT count(*) AS duplicated_normalized_withdrawal_references FROM (
+  SELECT lower(trim("transactionHash")) FROM "Withdrawal"
+  WHERE "transactionHash" IS NOT NULL AND trim("transactionHash")<>''
+  GROUP BY 1 HAVING count(*)>1
+) duplicates;
+
+-- Counts of local provider-side evidence for completed/refunded orders.
+-- These are recorded claims, not authenticated provider reports or cash.
+SELECT
+ count(*) FILTER (WHERE o.provider='crypto' AND o."paymentMode"='live') AS live_crypto_orders,
+ count(*) FILTER (WHERE o.provider='crypto' AND o."paymentMode"='live' AND i."verifiedAt" IS NOT NULL
+   AND i."settledAt" IS NOT NULL AND i."transactionHash" IS NOT NULL AND t.status='VERIFIED'
+   AND t."verifiedAt" IS NOT NULL AND t."transactionHash" IS NOT NULL) AS crypto_orders_with_local_invoice_and_treasury_evidence,
+ count(*) FILTER (WHERE o.provider='stripe' AND o."paymentMode"='test') AS stripe_test_orders,
+ count(*) FILTER (WHERE o.provider='stripe' AND o."paymentMode"='test' AND c."sessionId" IS NOT NULL
+   AND c."paymentIntentId" IS NOT NULL AND c."paidAt" IS NOT NULL AND c."settledAt" IS NOT NULL) AS stripe_test_with_local_checkout_evidence
+FROM "PurchaseOrder" o
+LEFT JOIN "ShopCryptoInvoice" i ON i."orderId"=o.id AND i.product='coins' AND i."payerId"=o."userId"
+LEFT JOIN "ShopTreasuryTransfer" t ON t."invoiceId"=i.id
+LEFT JOIN "ShopCardCheckout" c ON c."orderId"=o.id AND c.product='coins' AND c."payerId"=o."userId"
+WHERE o.status IN ('COMPLETED','REFUNDED');
 
 -- End explicitly without committing even a read-only transaction.
 ROLLBACK;
