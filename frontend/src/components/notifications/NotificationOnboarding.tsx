@@ -34,6 +34,8 @@ function AccountNotificationOnboarding({ accountId, token, push, pathname }: {
   const [dismissed, setDismissed] = useState(false);
   const [choice, setChoice] = useState<NotificationPreset>('all');
   const [saving, setSaving] = useState(false);
+  const [awaitingPermission, setAwaitingPermission] = useState(false);
+  const [permissionTimedOut, setPermissionTimedOut] = useState(false);
   const [error, setError] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   const lock = useRef(false);
@@ -64,8 +66,30 @@ function AccountNotificationOnboarding({ accountId, token, push, pathname }: {
 
   const complete = (selection: NotificationPreset | 'skipped') => {
     rememberNotificationOnboarding(accountId, selection);
+    setAwaitingPermission(false);
     setDismissed(true);
   };
+
+  // The bridge acknowledgement means the request was queued, not answered.
+  // Keep this screen underneath Android's system dialog until an OS decision.
+  useEffect(() => {
+    if (!awaitingPermission) return;
+    if (push.permission === 'granted' || push.permission === 'denied') {
+      rememberNotificationOnboarding(accountId, choice);
+      lock.current = false;
+      setAwaitingPermission(false);
+      setDismissed(true);
+      return;
+    }
+    // A failed bridge must not leave the onboarding permanently locked.
+    // Do not auto-dismiss or re-request while the system dialog could be open.
+    const timeout = window.setTimeout(() => {
+      lock.current = false;
+      setPermissionTimedOut(true);
+      setError('If Android did not ask for permission, choose Not now. You can enable notifications later in Settings.');
+    }, 60000);
+    return () => window.clearTimeout(timeout);
+  }, [accountId, awaitingPermission, choice, push.permission]);
 
   const skip = () => { if (!lock.current) complete('skipped'); };
 
@@ -74,6 +98,7 @@ function AccountNotificationOnboarding({ accountId, token, push, pathname }: {
     lock.current = true;
     setSaving(true);
     setError('');
+    let waitingForAndroid = false;
     try {
       // Apply the preset before registering this device so important-only
       // accounts do not receive a brief window of unwanted social push.
@@ -87,7 +112,11 @@ function AccountNotificationOnboarding({ accountId, token, push, pathname }: {
       if (!mounted.current) return;
       // An issued Android permission request isn't a successful registration.
       // Settings continue to show the actual permission/device state.
-      if (registration.ok || registration.reason === 'native-permission-requested' || registration.reason === 'native-token-pending') {
+      if (registration.reason === 'native-permission-requested') {
+        waitingForAndroid = true;
+        setPermissionTimedOut(false);
+        setAwaitingPermission(true);
+      } else if (registration.ok || registration.reason === 'native-token-pending') {
         complete(choice);
       } else if (registration.reason === 'permission-denied') {
         complete(choice);
@@ -97,7 +126,7 @@ function AccountNotificationOnboarding({ accountId, token, push, pathname }: {
     } catch {
       if (mounted.current) setError('We could not save your preferences. Please try again or choose Not now.');
     } finally {
-      lock.current = false;
+      if (!waitingForAndroid) lock.current = false;
       if (mounted.current) setSaving(false);
     }
   };
@@ -128,7 +157,7 @@ function AccountNotificationOnboarding({ accountId, token, push, pathname }: {
           </div>
         </div>
 
-        <fieldset className="vanta-notification-onboarding-choices" disabled={saving}>
+        <fieldset className="vanta-notification-onboarding-choices" disabled={saving || awaitingPermission}>
           <legend>Choose your notifications</legend>
           <label className="vanta-notification-choice">
             <span className="vanta-notification-choice-icon"><BellRing size={21} aria-hidden="true" /></span>
@@ -143,12 +172,12 @@ function AccountNotificationOnboarding({ accountId, token, push, pathname }: {
         </fieldset>
 
         <footer className="vanta-notification-onboarding-actions">
-          <p>These preferences apply to your account. You can change them in Settings anytime.</p>
+          <p>Android will ask for permission next. You can change your preferences in Settings anytime.</p>
           {error && <p role="alert" className="vanta-notification-onboarding-error">{error}</p>}
-          <button type="button" className="vanta-notification-onboarding-next" disabled={saving || push.busy} onClick={() => void next()}>
-            {saving ? 'Saving…' : 'Next'}
+          <button type="button" className="vanta-notification-onboarding-next" disabled={saving || awaitingPermission || push.busy} onClick={() => void next()}>
+            {awaitingPermission ? 'Waiting for Android…' : saving ? 'Saving…' : 'Next'}
           </button>
-          <button type="button" className="vanta-notification-onboarding-skip" disabled={saving} onClick={skip}>Not now</button>
+          <button type="button" className="vanta-notification-onboarding-skip" disabled={saving || (awaitingPermission && !permissionTimedOut)} onClick={skip}>Not now</button>
         </footer>
       </div>
     </dialog>

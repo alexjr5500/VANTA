@@ -41,7 +41,7 @@ jobs:
           "$SDKMANAGER" --install 'platforms;android-36' 'build-tools;36.0.0'
       - name: Compile release Kotlin and Android resources
         working-directory: android
-        run: gradle --no-daemon --stacktrace :app:compileReleaseKotlin :app:processReleaseResources
+        run: gradle --no-daemon --stacktrace :app:compileReleaseKotlin :app:processReleaseResources :app:testReleaseUnitTest
 
       - name: Verify compiled release targets the exact Vercel frontend
         shell: bash

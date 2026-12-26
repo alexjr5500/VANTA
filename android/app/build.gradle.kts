@@ -154,6 +154,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("androidx.browser:browser:1.8.0")
     // CallStyle requires AndroidX Core 1.10+; do not rely on the browser transitive dependency.
     implementation("androidx.core:core:1.15.0")
