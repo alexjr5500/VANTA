@@ -128,14 +128,14 @@ function screenXml(){
   return xml;
 }
 function focusedWindow(){
-  const windows=adb('shell','dumpsys','window','windows');
-  return windows.split('\n').find(line=>line.includes('mCurrentFocus='))||'';
+  const activities=adb('shell','dumpsys','activity','activities');
+  return activities.split('\n').find(line=>line.includes('topResumedActivity='))||activities.split('\n').find(line=>line.includes('mResumedActivity:'))||'';
 }
 const grantWindow=(focus)=>/permissioncontroller.*GrantPermissionsActivity/i.test(focus);
 async function assertNoSystemPrompt(label){
   // Read the real focused window without attaching the flaky UiAutomation
   // accessibility service to the app WebView. Require foreground app.
-  const focus=await until(()=>{const f=focusedWindow();return grantWindow(f)||f.includes(activity)?f:null;},label+' focused window',30000);
+  const focus=await until(()=>{const f=focusedWindow();return grantWindow(f)||f.includes(activity)?f:null;},label+' foreground Android activity',30000);
   assert(!grantWindow(focus)&&focus.includes(activity),label+': '+focus);
 }
 async function screenshot(label){
@@ -146,7 +146,7 @@ async function screenshot(label){
 }
 async function systemChoice(kind){
   const id='permission_'+kind+'_button';
-  const focus=await until(()=>{const f=focusedWindow();return grantWindow(f)?f:null;},'Android PermissionController grant window');
+  const focus=await until(()=>{const f=focusedWindow();return grantWindow(f)?f:null;},'Android PermissionController foreground activity');
   console.log('Real Android permission window focused: '+focus.trim());
   const xml=await until(()=>{const value=screenXml();return value.includes(id)?value:null;},'Android system '+kind+' button',15000);
   const node=xml.match(new RegExp('<node[^>]*resource-id="[^"]*'+id+'"[^>]*>'))?.[0];
