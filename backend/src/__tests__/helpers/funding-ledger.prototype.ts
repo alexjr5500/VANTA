@@ -52,7 +52,10 @@ export class FundingLedgerPrototype {
     await this.db.$transaction(async tx => {
       await tx.$executeRawUnsafe('CREATE SCHEMA "' + this.schema + '"');
       const statements = fundingLedgerSchemaStatements(this.schema);
-      for (const statement of statements) await tx.$executeRawUnsafe(statement);
+      for (const [index, statement] of statements.entries()) {
+        try { await tx.$executeRawUnsafe(statement); }
+        catch (error) { throw new Error('Funding schema candidate statement ' + (index+1) + ' failed: ' + String(error)); }
+      }
     });
   }
   async close() {

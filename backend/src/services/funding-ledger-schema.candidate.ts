@@ -22,6 +22,10 @@ export function fundingLedgerSchemaStatements(schema: string): string[] {
         'CREATE TABLE ' + q('earning_root') + ' (event_id text NOT NULL REFERENCES ' + q('earning') + '(event_id), root_id text NOT NULL REFERENCES ' + q('root') + '(id), PRIMARY KEY(event_id,root_id))',
         'CREATE TABLE ' + q('withdrawal_reservation') + " (id text PRIMARY KEY, owner_id text NOT NULL, gross_cents bigint NOT NULL CHECK (gross_cents>0), created_at timestamptz NOT NULL DEFAULT clock_timestamp(), transitioned_at timestamptz, status text NOT NULL CHECK(status IN ('RESERVED','PAYOUT_RESERVED','RELEASED')))",
         'CREATE TABLE ' + q('withdrawal_allocation') + ' (withdrawal_id text NOT NULL REFERENCES ' + q('withdrawal_reservation') + '(id), earning_id text NOT NULL REFERENCES ' + q('earning') + '(event_id), cents bigint NOT NULL CHECK(cents>0), PRIMARY KEY(withdrawal_id,earning_id))',
+    // Intake evidence is NOT spendable backing; never relabel historic balances.
+    'CREATE TABLE ' + q('purchase_settlement') + " (order_id text PRIMARY KEY, invoice_id text UNIQUE NOT NULL, treasury_id text UNIQUE NOT NULL, payer_id text NOT NULL, recipient_id text NOT NULL, network text NOT NULL, payment_hash text NOT NULL, treasury_hash text NOT NULL, treasury_destination text NOT NULL, amount_atomic text NOT NULL CHECK(amount_atomic ~ '^[1-9][0-9]{0,77}$'), report_ref text NOT NULL UNIQUE, report_digest text NOT NULL CHECK(report_digest ~ '^[0-9a-f]{64}$'), coins bigint NOT NULL CHECK(coins>0), gross_cents bigint NOT NULL CHECK(gross_cents>0), deductions_cents bigint NOT NULL CHECK(deductions_cents>=0), net_cents bigint NOT NULL CHECK(net_cents>0), fingerprint text NOT NULL CHECK(fingerprint ~ '^[0-9a-f]{64}$'), report_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp(), status text NOT NULL DEFAULT 'RECONCILIATION_REQUIRED' CHECK(status='RECONCILIATION_REQUIRED'), CHECK (gross_cents=deductions_cents+net_cents), CHECK (payment_hash<>treasury_hash), UNIQUE(network,payment_hash), UNIQUE(network,treasury_hash))",
+    'CREATE TABLE ' + q('purchase_settlement_claim') + " (network text NOT NULL, tx_hash text NOT NULL, order_id text NOT NULL REFERENCES " + q('purchase_settlement') + "(order_id), role text NOT NULL CHECK(role IN ('INCOMING','TREASURY')), PRIMARY KEY(network,tx_hash), UNIQUE(order_id,role))",
+    'CREATE INDEX ON ' + q('purchase_settlement') + ' (recipient_id,created_at)',
     'CREATE INDEX ON ' + q('lot') + ' (owner_id, id) WHERE coins>0',
     'CREATE INDEX ON ' + q('root_parent') + ' (parent,child)',
     'CREATE INDEX ON ' + q('earning') + ' (owner_id,event_id)',
@@ -31,7 +35,7 @@ export function fundingLedgerSchemaStatements(schema: string): string[] {
 
     // Financial evidence is append-only even if a caller mistakenly issues
     // UPDATE/DELETE. Mutable projections permit only explicit transitions.
-    `CREATE FUNCTION ${q('guard_change')}() RETURNS trigger LANGUAGE plpgsql AS $$
+    `CREATE FUNCTION ${q('guard_change')}() RETURNS trigger LANGUAGE plpgsql AS $funding$
       BEGIN
         IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'Funding evidence cannot be deleted'; END IF;
         CASE TG_TABLE_NAME
@@ -60,16 +64,25 @@ export function fundingLedgerSchemaStatements(schema: string): string[] {
           ELSE RAISE EXCEPTION 'Funding evidence is immutable';
         END CASE;
         RETURN NEW;
-      END $$`,
-    ...['scope_lock','event','root','lot','movement','root_parent','earning','earning_root','withdrawal_reservation','withdrawal_allocation']
+      END; $funding$`,
+    ...['scope_lock','event','root','lot','movement','root_parent','earning','earning_root','withdrawal_reservation','withdrawal_allocation','purchase_settlement','purchase_settlement_claim']
       .map(name => 'CREATE TRIGGER funding_guard_change BEFORE UPDATE OR DELETE ON ' + q(name) +
         ' FOR EACH ROW EXECUTE FUNCTION ' + q('guard_change') + '()'),
+
+    `CREATE FUNCTION ${q('claim_settlement_references')}() RETURNS trigger LANGUAGE plpgsql AS $funding$
+      BEGIN
+        INSERT INTO ${q('purchase_settlement_claim')}(network,tx_hash,order_id,role)
+          VALUES (NEW.network,NEW.payment_hash,NEW.order_id,'INCOMING'),(NEW.network,NEW.treasury_hash,NEW.order_id,'TREASURY');
+        RETURN NEW;
+      END; $funding$`,
+    'CREATE TRIGGER funding_claim_settlement AFTER INSERT ON ' + q('purchase_settlement') +
+      ' FOR EACH ROW EXECUTE FUNCTION ' + q('claim_settlement_references') + '()',
 
     // A root's ancestry can be constructed only before its first lot exists.
     // The application creates the child and all ancestry in one transaction
     // while holding its ancestors. Locking the child also serializes competing
     // attempts to append ancestry; links and exhausted lots cannot be deleted.
-    `CREATE FUNCTION ${q('guard_parent')}() RETURNS trigger LANGUAGE plpgsql AS $$
+    `CREATE FUNCTION ${q('guard_parent')}() RETURNS trigger LANGUAGE plpgsql AS $funding$
       BEGIN
         PERFORM id FROM ${q('root')} WHERE id=NEW.child AND kind='RECYCLED_GIFT' FOR UPDATE;
         IF NOT FOUND OR EXISTS (SELECT 1 FROM ${q('lot')} WHERE root_id=NEW.child)
@@ -78,10 +91,10 @@ export function fundingLedgerSchemaStatements(schema: string): string[] {
             SELECT 1 FROM ancestors WHERE id=NEW.child)
           THEN RAISE EXCEPTION 'Invalid or sealed funding ancestry'; END IF;
         RETURN NEW;
-      END $$`,
+      END; $funding$`,
     'CREATE TRIGGER funding_guard_parent BEFORE INSERT ON ' + q('root_parent') +
       ' FOR EACH ROW EXECUTE FUNCTION ' + q('guard_parent') + '()',
-    `CREATE FUNCTION ${q('guard_lot')}() RETURNS trigger LANGUAGE plpgsql AS $$
+    `CREATE FUNCTION ${q('guard_lot')}() RETURNS trigger LANGUAGE plpgsql AS $funding$
       DECLARE source_kind text;
       BEGIN
         SELECT kind INTO source_kind FROM ${q('root')} WHERE id=NEW.root_id FOR UPDATE;
@@ -89,10 +102,10 @@ export function fundingLedgerSchemaStatements(schema: string): string[] {
           RAISE EXCEPTION 'Nonpurchase funding cannot carry cash backing';
         END IF;
         RETURN NEW;
-      END $$`,
+      END; $funding$`,
     'CREATE TRIGGER funding_guard_lot BEFORE INSERT ON ' + q('lot') +
       ' FOR EACH ROW EXECUTE FUNCTION ' + q('guard_lot') + '()',
-    `CREATE FUNCTION ${q('guard_allocation')}() RETURNS trigger LANGUAGE plpgsql AS $$
+    `CREATE FUNCTION ${q('guard_allocation')}() RETURNS trigger LANGUAGE plpgsql AS $funding$
       DECLARE reservation_owner text; reservation_amount bigint; reservation_state text;
         earning_owner text; earning_amount bigint; reserved_amount numeric; earning_reserved numeric;
       BEGIN
@@ -109,19 +122,19 @@ export function fundingLedgerSchemaStatements(schema: string): string[] {
           RAISE EXCEPTION 'Funding allocation exceeds reservation or earning';
         END IF;
         RETURN NEW;
-      END $$`,
+      END; $funding$`,
     'CREATE TRIGGER funding_guard_allocation BEFORE INSERT ON ' + q('withdrawal_allocation') +
       ' FOR EACH ROW EXECUTE FUNCTION ' + q('guard_allocation') + '()',
 
     // Financial event evidence must be inserted before the event finalizes.
     // Prevent later inserts into a committed movement/earning lineage.
-    `CREATE FUNCTION ${q('guard_event_child')}() RETURNS trigger LANGUAGE plpgsql AS $
+    `CREATE FUNCTION ${q('guard_event_child')}() RETURNS trigger LANGUAGE plpgsql AS $funding$
       DECLARE finalized text;
       BEGIN
         SELECT result INTO finalized FROM ${q('event')} WHERE id=NEW.event_id FOR UPDATE;
         IF NOT FOUND OR finalized IS NOT NULL THEN RAISE EXCEPTION 'Funding event is missing or finalized'; END IF;
         RETURN NEW;
-      END $`,
+      END; $funding$`,
     ...['movement','earning','earning_root'].map(name =>
       'CREATE TRIGGER funding_guard_event_child BEFORE INSERT ON ' + q(name) +
       ' FOR EACH ROW EXECUTE FUNCTION ' + q('guard_event_child') + '()'),
@@ -129,7 +142,7 @@ export function fundingLedgerSchemaStatements(schema: string): string[] {
     // Deferred checks evaluate the committed projection, not the initial
     // INSERT row. The transaction must finalize its idempotency record,
     // attach earning ancestry, and fully allocate the gross reservation.
-    `CREATE FUNCTION ${q('check_complete')}() RETURNS trigger LANGUAGE plpgsql AS $
+    `CREATE FUNCTION ${q('check_complete')}() RETURNS trigger LANGUAGE plpgsql AS $funding$
       BEGIN
         CASE TG_TABLE_NAME
           WHEN 'event' THEN
@@ -143,7 +156,7 @@ export function fundingLedgerSchemaStatements(schema: string): string[] {
               RAISE EXCEPTION 'Incomplete gross funding reservation'; END IF;
         END CASE;
         RETURN NULL;
-      END $`,
+      END; $funding$`,
     ...['event','earning','withdrawal_reservation'].map(name =>
       'CREATE CONSTRAINT TRIGGER funding_check_complete AFTER INSERT ON ' + q(name) +
       ' DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ' + q('check_complete') + '()'),
