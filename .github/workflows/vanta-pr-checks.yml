@@ -535,11 +535,13 @@ jobs:
           VANTA_CI_FINANCE_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_live_ci
         run: npm --prefix backend run test -- --runInBand src/__tests__/funding-wallet.postgres.integration.test.ts
       - name: Verify scoped funding lock independence and durable schema constraints on disposable PostgreSQL
+        id: funding_scoped
         env:
           DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_live_ci
           VANTA_CI_FINANCE_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_live_ci
         run: npm --prefix backend run test -- --runInBand src/__tests__/funding-ledger-scoped.postgres.integration.test.ts
       - name: Verify settled purchase evidence intake on disposable PostgreSQL
+        if: success() || (failure() && steps.funding_scoped.conclusion == 'failure')
         env:
           DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_live_ci
           VANTA_CI_FINANCE_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_live_ci

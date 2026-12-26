@@ -3,7 +3,7 @@ import { fundingSchemaName } from './funding-ledger-schema.candidate';
 
 type Tx = Prisma.TransactionClient;
 export type FundingTable = 'scope_lock' | 'root' | 'lot' | 'event' | 'movement' | 'root_parent' |
-  'earning' | 'earning_root' | 'withdrawal_reservation' | 'withdrawal_allocation' | 'purchase_settlement' | 'purchase_settlement_claim';
+  'earning' | 'earning_root' | 'withdrawal_reservation' | 'withdrawal_allocation' | 'purchase_settlement' | 'purchase_settlement_claim' | 'settlement_adjustment';
 
 /** Candidate lock protocol, not connected to a production handler.
  * All mutations must share a transaction with their wallet ledger. Lock order:
@@ -16,6 +16,14 @@ export class FundingLedgerLocking {
   constructor(private readonly schema: string) { fundingSchemaName(schema); }
   table(name: FundingTable) {
     return Prisma.raw(fundingSchemaName(this.schema) + '."' + name + '"');
+  }
+  /** Force the candidate's deferred checks while the transaction callback
+   * is still active. Prisma 5.22 returned success on a rejected COMMIT in
+   * disposable CI. Retain the database constraint triggers as a last fence.
+   * Each adapter completes one operation before returning to its caller.
+   */
+  async assertComplete(tx: Tx) {
+    await tx.$executeRaw`SET CONSTRAINTS ${Prisma.raw(fundingSchemaName(this.schema) + '."funding_check_complete"')} IMMEDIATE`;
   }
   async lockKeys(tx: Tx, kind: 'EVENT' | 'OWNER', ids: readonly string[]) {
     const isolation = await tx.$queryRaw<{ transaction_isolation: string }[]>`SHOW transaction_isolation`;

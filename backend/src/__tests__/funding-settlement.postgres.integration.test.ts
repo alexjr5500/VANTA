@@ -1,7 +1,9 @@
 import { PrismaClient } from '@prisma/client';
-import { randomUUID, randomBytes } from 'node:crypto';
+import { randomUUID, randomBytes, generateKeyPairSync, sign } from 'node:crypto';
 import { FundingLedgerPrototype } from './helpers/funding-ledger.prototype';
 import { stageVerifiedCoinSettlement } from './helpers/funding-settlement-intake.prototype';
+import { stageSettlementAdjustment } from './helpers/funding-settlement-adjustment.prototype';
+import { fundingReportSigningBytes, FundingReportPurpose, FundingReportEnvelope } from '../services/funding-report-auth.candidate';
 import { FundingLedgerLocking } from '../services/funding-ledger-locking';
 import type { ReconciledSettlementReport } from '../services/funding-settlement.model';
 import { fundingLedgerSchemaStatements } from '../services/funding-ledger-schema.candidate';
@@ -9,7 +11,7 @@ import { fundingLedgerSchemaStatements } from '../services/funding-ledger-schema
 test('candidate PL/pgSQL function definitions use balanced named delimiters and END semicolons',()=>{
   const ddl=fundingLedgerSchemaStatements('funding_ci_'+'a'.repeat(32));
   const functions=ddl.filter(s=>s.startsWith('CREATE FUNCTION'));
-  expect(functions.length).toBe(7);
+  expect(functions.length).toBe(8);
   for(const statement of functions) {
     expect(statement.split('$funding$')).toHaveLength(3);
     expect(statement.trim().endsWith('END; $funding$')).toBe(true);
@@ -22,6 +24,11 @@ suite('verified settlement evidence intake (disposable PostgreSQL)',()=>{
   let ledger:FundingLedgerPrototype, db:PrismaClient, locking:FundingLedgerLocking;
   const users:string[]=[], invoices:string[]=[];
   const key=()=>randomUUID(), hash=(bytes=32)=>'0x'+randomBytes(bytes).toString('hex');
+  const keyPair=generateKeyPairSync('ed25519'),trust={keyId:'disposable-reconciler',publicKey:keyPair.publicKey};
+  function signed(purpose:FundingReportPurpose,value:unknown):FundingReportEnvelope {
+    const payload=JSON.stringify(value);
+    return {version:1,purpose,keyId:trust.keyId,payload,signature:sign(null,fundingReportSigningBytes(purpose,trust.keyId,payload),keyPair.privateKey).toString('base64url')};
+  }
   beforeAll(async()=>{
     ledger=new FundingLedgerPrototype(url!);
     db=new PrismaClient({datasources:{db:{url:url!}}});
@@ -63,7 +70,9 @@ suite('verified settlement evidence intake (disposable PostgreSQL)',()=>{
       netCents:875,reportedAt:new Date(now+4000)};
     return {report,payer,recipient};
   }
-  const stage=(report:ReconciledSettlementReport)=>db.$transaction(tx=>stageVerifiedCoinSettlement(tx,ledger.schema,report),{timeout:20000});
+  const stageEnvelope=(envelope:FundingReportEnvelope)=>db.$transaction(tx=>stageVerifiedCoinSettlement(tx,ledger.schema,envelope,trust),{timeout:20000});
+  const stage=(report:ReconciledSettlementReport)=>stageEnvelope(signed('COIN_SETTLEMENT',report));
+  const adjustment=(value:unknown)=>db.$transaction(tx=>stageSettlementAdjustment(tx,ledger.schema,signed('SETTLEMENT_ADJUSTMENT',value),trust),{timeout:20000});
   const evidence= (orderId:string)=>db.$queryRaw<{status:string;net:bigint}[]>`SELECT status,net_cents AS net FROM ${locking.table('purchase_settlement')} WHERE order_id=${orderId}`;
   test('concurrent verified gift settlement intakes once without issuing new coins or backing',async()=>{
     const {report,payer,recipient}=await fixture(true);
@@ -114,12 +123,48 @@ suite('verified settlement evidence intake (disposable PostgreSQL)',()=>{
   test('evidence is immutable and transaction failure rolls back intake and reference claims',async()=>{
     const {report}=await fixture();
     await expect(db.$transaction(async tx=>{
-      await stageVerifiedCoinSettlement(tx,ledger.schema,report);throw new Error('synthetic rollback');
+      await stageVerifiedCoinSettlement(tx,ledger.schema,signed('COIN_SETTLEMENT',report),trust);throw new Error('synthetic rollback');
     })).rejects.toThrow('synthetic rollback');
     expect(await evidence(report.orderId)).toHaveLength(0);
     await stage(report);
     await expect(db.$executeRaw`UPDATE ${locking.table('purchase_settlement')} SET net_cents=1 WHERE order_id=${report.orderId}`).rejects.toThrow();
     await expect(db.$executeRaw`DELETE FROM ${locking.table('purchase_settlement_claim')} WHERE order_id=${report.orderId}`).rejects.toThrow();
+    expect(await evidence(report.orderId)).toEqual([{status:'RECONCILIATION_REQUIRED',net:BigInt(875)}]);
+  },30000);
+  test('wrong signer, purpose or modified signed bytes cannot stage a settlement',async()=>{
+    const {report}=await fixture(),envelope=signed('COIN_SETTLEMENT',report);
+    await expect(stageEnvelope({...envelope,keyId:'untrusted'})).rejects.toThrow(/Untrusted/);
+    await expect(stageEnvelope({...envelope,payload:JSON.stringify({...report,netCents:999})})).rejects.toThrow(/Untrusted/);
+    await expect(stageEnvelope(signed('SETTLEMENT_ADJUSTMENT',report))).rejects.toThrow(/Untrusted/);
+    expect(await evidence(report.orderId)).toHaveLength(0);
+    await stageEnvelope(envelope);
+  },30000);
+  test('signed partial refund intake is replay safe and never changes balances or creates backing',async()=>{
+    const {report,recipient}=await fixture(),settled=await stage(report);
+    const refund={orderId:report.orderId,network:report.network,settlementFingerprint:settled.fingerprint,
+      kind:'REFUND_CONFIRMED',currency:'USD',amountCents:400,refundHash:hash(),externalRef:key(),reportRef:key(),
+      reportDigest:randomBytes(32).toString('hex'),reportedAt:new Date()};
+    const results=await Promise.all([adjustment(refund),adjustment(refund)]);
+    expect(results.filter(r=>!r.replayed)).toHaveLength(1);
+    expect(results[0]).toMatchObject({status:'REVIEW_REQUIRED'});
+    await expect(adjustment({...refund,amountCents:401})).rejects.toThrow(/conflicts/);
+    await expect(adjustment({...refund,amountCents:601,refundHash:hash(),externalRef:key(),reportRef:key()})).rejects.toThrow(/Cumulative refunds/);
+    await expect(adjustment({...refund,amountCents:1,refundHash:report.paymentHash,externalRef:key(),reportRef:key()})).rejects.toThrow();
+    await adjustment({...refund,amountCents:600,refundHash:hash(),externalRef:key(),reportRef:key()});
+    const total=await db.$queryRaw<{total:bigint}[]>`SELECT sum(amount_cents)::bigint AS total FROM ${locking.table('settlement_adjustment')} WHERE order_id=${report.orderId}`;
+    expect(total[0].total).toBe(BigInt(1000));
+    expect(await db.wallet.findUniqueOrThrow({where:{userId:recipient}})).toMatchObject({coinBalance:1000,earningsBalance:0});
+    expect(await ledger.inspect(recipient)).toMatchObject({coins:0,backing:0,recorded:0,held:0});
+    await expect(db.$executeRaw`DELETE FROM ${locking.table('settlement_adjustment')} WHERE report_ref=${refund.reportRef}`).rejects.toThrow();
+  },30000);
+  test('disputes are recorded for review; chargebacks and mismatched settlements cannot be fabricated on crypto rails',async()=>{
+    const {report}=await fixture(),settled=await stage(report);
+    const dispute={orderId:report.orderId,network:report.network,settlementFingerprint:settled.fingerprint,
+      kind:'DISPUTE_OPEN',currency:'USD',amountCents:1000,refundHash:null,externalRef:key(),reportRef:key(),
+      reportDigest:randomBytes(32).toString('hex'),reportedAt:new Date()};
+    await expect(adjustment({...dispute,settlementFingerprint:'0'.repeat(64)})).rejects.toThrow(/does not match/);
+    await expect(adjustment({...dispute,kind:'CHARGEBACK_CONFIRMED'})).rejects.toThrow(/Unsupported adjustment/);
+    await expect(adjustment(dispute)).resolves.toMatchObject({kind:'DISPUTE_OPEN',status:'REVIEW_REQUIRED'});
     expect(await evidence(report.orderId)).toEqual([{status:'RECONCILIATION_REQUIRED',net:BigInt(875)}]);
   },30000);
 });

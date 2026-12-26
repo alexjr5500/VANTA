@@ -3,6 +3,8 @@
  * existing disposable finance CI guard before any direct test connection. */
 import { Prisma, PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { Client } from 'pg';
+import { fundingSchemaName } from '../services/funding-ledger-schema.candidate';
 import { FundingLedgerPrototype } from './helpers/funding-ledger.prototype';
 import { FundingLedgerLocking } from '../services/funding-ledger-locking';
 import type { FundingKind } from '../services/funding-allocation.model';
@@ -153,19 +155,42 @@ suite('scoped funding locks and durable schema candidate (disposable PostgreSQL)
         VALUES (${reservation},${creator},66,'RESERVED')`;
       await tx.$executeRaw`INSERT INTO ${locking.table('withdrawal_allocation')}(withdrawal_id,earning_id,cents)
         VALUES (${reservation},${gift},65)`;
-    })).rejects.toThrow();
+      await locking.assertComplete(tx);
+    })).rejects.toThrow(/Incomplete gross funding reservation/);
     expect(await ledger.withdrawalReservation(reservation)).toBeNull();
+    // Use a native pg client to prove the server rejects incomplete COMMIT
+    // independently of the Prisma driver's commit-error propagation.
+    const native=new Client({connectionString:url!});
+    await native.connect();
+    try {
+      const schema=fundingSchemaName(ledger.schema);
+      await native.query('BEGIN');
+      await native.query('INSERT INTO '+schema+'."withdrawal_reservation"(id,owner_id,gross_cents,status) VALUES ($1,$2,66,$3)',[reservation,creator,'RESERVED']);
+      await native.query('INSERT INTO '+schema+'."withdrawal_allocation"(withdrawal_id,earning_id,cents) VALUES ($1,$2,65)',[reservation,gift]);
+      await expect(native.query('COMMIT')).rejects.toThrow(/Incomplete gross funding reservation/);
+      expect(await ledger.withdrawalReservation(reservation)).toBeNull();
+    } finally {await native.end();}
     await db.$transaction(tx=>ledger.reserveWithdrawalWithinWalletTransaction(tx,{withdrawalId:reservation,ownerId:creator,grossCents:66,balanceBeforeCents:66}));
     expect(await ledger.withdrawalReservation(reservation)).toEqual({status:'RESERVED',gross:66,allocated:66});
   },30000);
 
-  test('unfinalized event fails on commit and transaction isolation must be read committed',async()=>{
+  test('unfinalized event fails before Prisma callback returns and isolation must be read committed',async()=>{
     const event=id('event');
     await expect(db.$transaction(async tx=>{
       await tx.$executeRaw`INSERT INTO ${locking.table('event')}(id,fingerprint) VALUES (${event},'synthetic')`;
-    })).rejects.toThrow();
+      await locking.assertComplete(tx);
+    })).rejects.toThrow(/Unfinalized funding event/);
     const found=await db.$queryRaw<{id:string}[]>`SELECT id FROM ${locking.table('event')} WHERE id=${event}`;
     expect(found).toHaveLength(0);
+    const native=new Client({connectionString:url!});
+    await native.connect();
+    try {
+      const schema=fundingSchemaName(ledger.schema);
+      await native.query('BEGIN');
+      await native.query('INSERT INTO '+schema+'."event"(id,fingerprint) VALUES ($1,$2)',[event,'native-synthetic']);
+      await expect(native.query('COMMIT')).rejects.toThrow(/Unfinalized funding event/);
+      expect((await native.query('SELECT id FROM '+schema+'."event" WHERE id=$1',[event])).rowCount).toBe(0);
+    } finally {await native.end();}
     await expect(db.$transaction(tx=>locking.lockKeys(tx,'OWNER',[id('owner')]),
       {isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead})).rejects.toThrow(/READ COMMITTED/);
   },30000);

@@ -117,6 +117,7 @@ export class FundingLedgerPrototype {
     await tx.$executeRaw`INSERT INTO ${this.table('event')}(id,fingerprint) VALUES (${id},${fingerprint})`;
     const result = await fn(tx);
     await tx.$executeRaw`UPDATE ${this.table('event')} SET result=${JSON.stringify(result)} WHERE id=${id}`;
+    await this.locking.assertComplete(tx);
     return result;
   }
   private async event<T>(id: string, intent: unknown, fn: (tx: Tx) => Promise<T>): Promise<T> {
@@ -253,6 +254,7 @@ export class FundingLedgerPrototype {
       VALUES (${input.withdrawalId},${input.ownerId},${BigInt(input.grossCents)},'RESERVED')`;
     for (const a of allocations) await tx.$executeRaw`INSERT INTO ${this.table('withdrawal_allocation')}(withdrawal_id,earning_id,cents)
       VALUES (${input.withdrawalId},${a.id},${a.cents})`;
+    await this.locking.assertComplete(tx);
   }
 
   private async transitionWithdrawal(tx: Tx, input: WithdrawalFundingInput, to: 'PAYOUT_RESERVED' | 'RELEASED') {
