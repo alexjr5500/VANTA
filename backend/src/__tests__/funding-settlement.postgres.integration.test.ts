@@ -11,7 +11,7 @@ import { fundingLedgerSchemaStatements } from '../services/funding-ledger-schema
 test('candidate PL/pgSQL function definitions use balanced named delimiters and END semicolons',()=>{
   const ddl=fundingLedgerSchemaStatements('funding_ci_'+'a'.repeat(32));
   const functions=ddl.filter(s=>s.startsWith('CREATE FUNCTION'));
-  expect(functions.length).toBe(8);
+  expect(functions.length).toBe(10);
   for(const statement of functions) {
     expect(statement.split('$funding$')).toHaveLength(3);
     expect(statement.trim().endsWith('END; $funding$')).toBe(true);
@@ -51,10 +51,10 @@ suite('verified settlement evidence intake (disposable PostgreSQL)',()=>{
     await db.wallet.create({data:{userId:id,coinBalance:coins}});
     return id;
   }
-  async function fixture(gift=false,treasuryHashOverride?:string) {
+  async function fixture(gift=false,treasuryHashOverride?:string,network='usdc-base') {
     const payer=await user(gift?0:1000),recipient=gift?await user(1000):payer;
     const paymentHash=hash(),treasuryHash=treasuryHashOverride||hash(),source=hash(20),destination=hash(20);
-    const now=Date.now()-120000,network='usdc-base',amountAtomic='10000000';
+    const now=Date.now()-120000,amountAtomic=network==='usdt-bep20'?'10000000000000000000':'10000000';
     const order=await db.purchaseOrder.create({data:{userId:payer,recipientUserId:gift?recipient:null,coins:1000,amount:10,
       currency:'USD',provider:'crypto',paymentMethod:network,paymentMode:'live',status:'COMPLETED',
       providerOrderId:'live:'+paymentHash,providerReference:paymentHash,confirmedAt:new Date(now+1000)}});
@@ -166,5 +166,22 @@ suite('verified settlement evidence intake (disposable PostgreSQL)',()=>{
     await expect(adjustment({...dispute,kind:'CHARGEBACK_CONFIRMED'})).rejects.toThrow(/Unsupported adjustment/);
     await expect(adjustment(dispute)).resolves.toMatchObject({kind:'DISPUTE_OPEN',status:'REVIEW_REQUIRED'});
     expect(await evidence(report.orderId)).toEqual([{status:'RECONCILIATION_REQUIRED',net:BigInt(875)}]);
+  },30000);
+  test('a purchase payment reference cannot also be claimed as confirmed creator payout evidence',async()=>{
+    const {report}=await fixture(false,undefined,'usdt-bep20');
+    await stage(report);
+    const payer='synthetic-payer:'+key(),owner='synthetic-creator:'+key(),root=key(),lot=key(),withdrawalId=key();
+    await ledger.seed({id:root,kind:'SETTLED_PURCHASE',disputed:false},{id:lot,rootId:root,ownerId:payer,coins:100,backingCents:100},'synthetic:'+key());
+    const earning=await ledger.gift(key(),payer,owner,100,[{lotId:lot,coins:100}]);
+    const amount=earning.earningsCents;
+    await db.$transaction(tx=>ledger.reserveWithdrawalWithinWalletTransaction(tx,{withdrawalId,ownerId:owner,grossCents:amount,balanceBeforeCents:amount}));
+    await db.$transaction(tx=>ledger.fencePayoutWithinWalletTransaction(tx,{withdrawalId,ownerId:owner,grossCents:amount}));
+    const receipt={withdrawalId,ownerId:owner,grossCents:amount,feeCents:1,netCents:amount-1,transactionHash:report.paymentHash,
+      source:hash(20),destination:hash(20),confirmations:20,blockNumber:123,blockHash:hash(),verifiedAt:new Date().toISOString()};
+    await expect(db.$transaction(tx=>ledger.recordPaidPayoutWithinWalletTransaction(tx,receipt))).rejects.toThrow();
+    expect(await ledger.withdrawalReservation(withdrawalId)).toMatchObject({status:'PAYOUT_RESERVED'});
+    expect(await ledger.inspectLiabilities(owner)).toMatchObject({reserved:amount,paidGross:0});
+    await db.$transaction(tx=>ledger.recordPaidPayoutWithinWalletTransaction(tx,{...receipt,transactionHash:hash()}));
+    expect(await ledger.inspectLiabilities(owner)).toMatchObject({reserved:0,paidGross:amount,paidNet:amount-1});
   },30000);
 });

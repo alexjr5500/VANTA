@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { FundingKind, FundingSpend, planFundedGift } from '../../services/funding-allocation.model';
 import { FundingRoot, RootedFundingLot, TransferFundingAllocation, planRootedTransfer } from '../../services/funding-provenance.model';
 import type { GiftFundingInput } from '../../services/funding-gift-transaction.port';
-import type { TransferFundingInput, WithdrawalFundingInput } from '../../services/funding-wallet-transaction.port';
+import type { TransferFundingInput, WithdrawalFundingInput, FundingPaidPayoutInput } from '../../services/funding-wallet-transaction.port';
 import { fundingLedgerSchemaStatements } from '../../services/funding-ledger-schema.candidate';
 import { FundingLedgerLocking, FundingTable } from '../../services/funding-ledger-locking';
 
@@ -280,6 +280,75 @@ export class FundingLedgerPrototype {
   }
   releaseWithdrawalWithinWalletTransaction(tx: Tx, input: WithdrawalFundingInput) {
     return this.transitionWithdrawal(tx,input,'RELEASED');
+  }
+  /** Records independently verified *already sent* payout evidence. A
+   * dispute after reservation cannot erase real paid liabilities. It remains
+   * visible in the separate risk view; never send or claw back money here. */
+  async recordPaidPayoutWithinWalletTransaction(tx:Tx,input:FundingPaidPayoutInput) {
+    validId(input.withdrawalId);validId(input.ownerId);
+    if(![input.grossCents,input.feeCents,input.netCents].every(n=>Number.isSafeInteger(n)&&n>=0) ||
+        input.netCents<=0 || input.grossCents-input.feeCents!==input.netCents ||
+        !/^0x[a-f0-9]{64}$/.test(input.transactionHash)||!/^0x[a-f0-9]{64}$/.test(input.blockHash)||
+        !/^0x[a-f0-9]{40}$/.test(input.source)||!/^0x[a-f0-9]{40}$/.test(input.destination)||input.source===input.destination||
+        !Number.isSafeInteger(input.confirmations)||input.confirmations<12||!Number.isSafeInteger(input.blockNumber)||input.blockNumber<=0||
+        !Number.isFinite(Date.parse(input.verifiedAt))||Date.parse(input.verifiedAt)>Date.now()) throw new Error('Invalid paid funding evidence');
+    await this.lockOwners(tx,input.ownerId);
+    await this.earningRoots(tx,input.ownerId);
+    const reservations=await tx.$queryRaw<{gross:bigint; allocated:bigint; foreignOwner:boolean}[]>`
+      SELECT w.gross_cents AS gross,COALESCE(sum(a.cents),0)::bigint AS allocated,
+        COALESCE(bool_or(e.owner_id<>w.owner_id),false) AS "foreignOwner"
+      FROM ${this.table('withdrawal_reservation')} w JOIN ${this.table('withdrawal_allocation')} a ON a.withdrawal_id=w.id
+      JOIN ${this.table('earning')} e ON e.event_id=a.earning_id
+      WHERE w.id=${input.withdrawalId} AND w.owner_id=${input.ownerId} AND w.status='PAYOUT_RESERVED'
+      GROUP BY w.id,w.gross_cents`;
+    const reservation=reservations[0];
+    if(!reservation||reservation.gross!==BigInt(input.grossCents)||reservation.allocated!==reservation.gross||reservation.foreignOwner) {
+      throw new Error('Paid funding evidence does not match the reserved withdrawal allocation');
+    }
+    await tx.$executeRaw`INSERT INTO ${this.table('withdrawal_payout')}(withdrawal_id,gross_cents,fee_cents,net_cents,network,tx_hash,
+      source,destination,confirmations,block_number,block_hash,verified_at)
+      VALUES (${input.withdrawalId},${BigInt(input.grossCents)},${BigInt(input.feeCents)},${BigInt(input.netCents)},'usdt-bep20',
+        ${input.transactionHash},${input.source},${input.destination},${input.confirmations},${BigInt(input.blockNumber)},${input.blockHash},${new Date(input.verifiedAt)})`;
+    const changed=await tx.$executeRaw`UPDATE ${this.table('withdrawal_reservation')} SET status='PAID'
+      WHERE id=${input.withdrawalId} AND owner_id=${input.ownerId} AND status='PAYOUT_RESERVED'`;
+    if(changed!==1) throw new Error('Paid funding reservation already changed');
+    await this.locking.assertComplete(tx);
+  }
+  /** Read-only review view. Counts each payout ONCE even with multiple
+   * disputed roots; any disputed allocation conservatively flags its full
+   * gross/net payout. This is exposure, not a claim of recoverable loss. */
+  async inspectLiabilities(owner:string) {
+    const [r]=await this.db.$queryRaw<{recorded:bigint;reserved:bigint;heldReserved:bigint;eligible:bigint;heldAvailable:bigint;
+      paidGross:bigint;paidNet:bigint;riskGross:bigint;riskNet:bigint}[]>`
+      ${this.locking.effectiveRoots()}, owner_earnings AS (
+        SELECT e.event_id,e.cents,EXISTS(SELECT 1 FROM ${this.table('earning_root')} er JOIN effective r ON r.id=er.root_id
+          WHERE er.event_id=e.event_id AND r.disputed) AS held FROM ${this.table('earning')} e WHERE e.owner_id=${owner}
+      ), committed AS (
+        SELECT a.earning_id,
+          COALESCE(sum(a.cents) FILTER (WHERE w.status IN ('RESERVED','PAYOUT_RESERVED')),0) AS reserved,
+          COALESCE(sum(a.cents) FILTER (WHERE w.status='PAID'),0) AS paid
+        FROM ${this.table('withdrawal_allocation')} a JOIN ${this.table('withdrawal_reservation')} w ON w.id=a.withdrawal_id
+        WHERE w.owner_id=${owner} GROUP BY a.earning_id
+      ), payouts AS (
+        SELECT p.gross_cents,p.net_cents,EXISTS(SELECT 1 FROM ${this.table('withdrawal_allocation')} a
+          JOIN owner_earnings e ON e.event_id=a.earning_id WHERE a.withdrawal_id=p.withdrawal_id AND e.held) AS risk
+        FROM ${this.table('withdrawal_payout')} p JOIN ${this.table('withdrawal_reservation')} w ON w.id=p.withdrawal_id
+        WHERE w.owner_id=${owner} AND w.status='PAID'
+      )
+      SELECT COALESCE(sum(e.cents),0)::bigint AS recorded,
+        COALESCE(sum(c.reserved),0)::bigint AS reserved,
+        COALESCE(sum(c.reserved) FILTER (WHERE e.held),0)::bigint AS "heldReserved",
+        COALESCE(sum(e.cents-COALESCE(c.reserved,0)-COALESCE(c.paid,0)) FILTER (WHERE NOT e.held),0)::bigint AS eligible,
+        COALESCE(sum(e.cents-COALESCE(c.reserved,0)-COALESCE(c.paid,0)) FILTER (WHERE e.held),0)::bigint AS "heldAvailable",
+        (SELECT COALESCE(sum(gross_cents),0)::bigint FROM payouts) AS "paidGross",
+        (SELECT COALESCE(sum(net_cents),0)::bigint FROM payouts) AS "paidNet",
+        (SELECT COALESCE(sum(gross_cents) FILTER (WHERE risk),0)::bigint FROM payouts) AS "riskGross",
+        (SELECT COALESCE(sum(net_cents) FILTER (WHERE risk),0)::bigint FROM payouts) AS "riskNet"
+      FROM owner_earnings e LEFT JOIN committed c ON c.earning_id=e.event_id`;
+    const values={recorded:safe(r.recorded),reserved:safe(r.reserved),heldReserved:safe(r.heldReserved),eligible:safe(r.eligible),
+      heldAvailable:safe(r.heldAvailable),paidGross:safe(r.paidGross),paidNet:safe(r.paidNet),riskGross:safe(r.riskGross),riskNet:safe(r.riskNet)};
+    if(values.recorded!==values.reserved+values.eligible+values.heldAvailable+values.paidGross) throw new Error('Liability inventory mismatch');
+    return values;
   }
   async withdrawalReservation(id: string) {
     const rows = await this.db.$queryRaw<{ status: string; gross: bigint; allocated: bigint }[]>`

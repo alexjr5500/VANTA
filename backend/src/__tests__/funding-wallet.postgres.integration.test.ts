@@ -1,10 +1,11 @@
 /** Actual WalletService, synthetic funding evidence and disposable PostgreSQL.
  * No live provider or real settlement. */
 import { PrismaClient } from '@prisma/client';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes } from 'node:crypto';
 import * as bcrypt from 'bcryptjs';
 import { FundingLedgerPrototype } from './helpers/funding-ledger.prototype';
-import type { WalletFundingTransactionPort } from '../services/funding-wallet-transaction.port';
+import { FundingLedgerLocking } from '../services/funding-ledger-locking';
+import type { WalletFundingTransactionPort, FundingPayoutVerificationInput } from '../services/funding-wallet-transaction.port';
 import type { TransferFundingAllocation } from '../services/funding-provenance.model';
 import type { FundingKind } from '../services/funding-allocation.model';
 let mockDb: PrismaClient;
@@ -68,6 +69,16 @@ suite('WalletService funding transaction boundary (disposable PostgreSQL)', () =
       fencePayout: (tx,input) => ledger.fencePayoutWithinWalletTransaction(tx,input),
       releaseWithdrawal: (tx,input) => ledger.releaseWithdrawalWithinWalletTransaction(tx,input),
     };
+  }
+  const chainHash=()=> '0x'+randomBytes(32).toString('hex');
+  function syntheticProof(input:FundingPayoutVerificationInput) {
+    return {verified:true,txHash:input.txHash,network:input.network,chainId:56,chainName:'Synthetic BNB',
+      asset:'USDT',tokenContract:'0x'+'e'.repeat(40),recipient:input.expectedRecipient,sender:input.expectedSender,
+      amount:input.expectedAmountUsd,confirmations:20,blockNumber:12345,blockHash:chainHash(),verifiedAt:new Date().toISOString()};
+  }
+  function payoutPort():WalletFundingTransactionPort {
+    return {...port(),verifyPayout:async input=>syntheticProof(input),
+      recordPaidPayout:(tx,input)=>ledger.recordPaidPayoutWithinWalletTransaction(tx,input)};
   }
   const wallet = (userId: string) => mockDb.wallet.findUniqueOrThrow({ where: { userId } });
   const send = (s: WalletService, from: string, to: string, req = randomUUID()) =>
@@ -219,6 +230,89 @@ suite('WalletService funding transaction boundary (disposable PostgreSQL)', () =
     expect(await mockDb.withdrawal.count({where:{userId:id}})).toBe(0);
     expect(await wallet(id)).toMatchObject({earningsBalance:total,totalWithdrawn:0});
     expect(await mockDb.walletTransaction.count({where:{userId:id,type:'WITHDRAWAL'}})).toBe(0);
+  },30000);
+
+  test('verified paid payout consumes allocation once, preserves gross/net and late dispute holds only outstanding earnings',async()=>{
+    const {id,rootId,total}=await creator(),service=new WalletService(payoutPort());
+    const wd=await request(service,id);
+    await service.reserveWithdrawalPayout(wd.id,'synthetic-admin',true);
+    const txHash=chainHash();
+    const outcomes=await Promise.allSettled([
+      service.processWithdrawal(wd.id,'synthetic-admin',txHash),service.processWithdrawal(wd.id,'synthetic-admin',txHash),
+    ]);
+    expect(outcomes.filter(r=>r.status==='fulfilled')).toHaveLength(1);
+    expect(await ledger.withdrawalReservation(wd.id)).toEqual({status:'PAID',gross:10000,allocated:10000});
+    expect(await wallet(id)).toMatchObject({earningsBalance:total-100,totalWithdrawn:90});
+    expect(await ledger.inspectLiabilities(id)).toEqual({recorded:Math.round(total*100),reserved:0,heldReserved:0,
+      eligible:Math.round(total*100)-10000,heldAvailable:0,paidGross:10000,paidNet:9000,riskGross:0,riskNet:0});
+    await ledger.dispute(randomUUID(),rootId);
+    expect(await ledger.inspectLiabilities(id)).toMatchObject({eligible:0,heldAvailable:Math.round(total*100)-10000,
+      paidGross:10000,paidNet:9000,riskGross:10000,riskNet:9000});
+    expect(await wallet(id)).toMatchObject({earningsBalance:total-100,totalWithdrawn:90});
+    await expect(service.cancelWithdrawal(wd.id,id)).rejects.toThrow();
+    expect(blockchainTxVerifier.verifyTransaction).not.toHaveBeenCalled();
+  },30000);
+
+  test('dispute after local payout fence does not erase proof of money already sent',async()=>{
+    const {id,rootId,total}=await creator(),service=new WalletService(payoutPort()),wd=await request(service,id);
+    await service.reserveWithdrawalPayout(wd.id,'synthetic-admin',true);
+    await ledger.dispute(randomUUID(),rootId);
+    expect(await ledger.inspectLiabilities(id)).toMatchObject({reserved:10000,heldReserved:10000,paidGross:0,riskNet:0});
+    // The adapter only confirms synthetic evidence of an already sent transfer.
+    await service.processWithdrawal(wd.id,'synthetic-admin',chainHash());
+    expect(await ledger.inspectLiabilities(id)).toMatchObject({reserved:0,heldReserved:0,heldAvailable:Math.round(total*100)-10000,
+      paidGross:10000,paidNet:9000,riskGross:10000,riskNet:9000});
+    expect(await wallet(id)).toMatchObject({earningsBalance:total-100,totalWithdrawn:90});
+  },30000);
+
+  test('incorrect synthetic proof and post-receipt failure leave both ledgers reserved',async()=>{
+    const {id,total}=await creator(),base=payoutPort(),service=new WalletService(base),wd=await request(service,id);
+    await service.reserveWithdrawalPayout(wd.id,'synthetic-admin',true);
+    const bad=new WalletService({...base,verifyPayout:async input=>({...syntheticProof(input),amount:input.expectedAmountUsd+1})});
+    const txHash=chainHash();
+    await expect(bad.processWithdrawal(wd.id,'synthetic-admin',txHash)).rejects.toThrow('proof does not match');
+    const fault=new WalletService({...base,recordPaidPayout:async(tx,input)=>{
+      await base.recordPaidPayout!(tx,input);throw new Error('Synthetic payout receipt rollback');
+    }});
+    await expect(fault.processWithdrawal(wd.id,'synthetic-admin',txHash)).rejects.toThrow('Synthetic payout receipt rollback');
+    expect(await ledger.withdrawalReservation(wd.id)).toMatchObject({status:'PAYOUT_RESERVED'});
+    expect(await ledger.inspectLiabilities(id)).toMatchObject({reserved:10000,paidGross:0,paidNet:0});
+    expect(await mockDb.withdrawal.findUniqueOrThrow({where:{id:wd.id}})).toMatchObject({status:'PAYOUT_RESERVED',transactionHash:null});
+    expect(await wallet(id)).toMatchObject({earningsBalance:total-100,totalWithdrawn:90});
+    await service.processWithdrawal(wd.id,'synthetic-admin',txHash);
+    expect(await ledger.inspectLiabilities(id)).toMatchObject({reserved:0,paidGross:10000,paidNet:9000});
+  },30000);
+
+  test('duplicate confirmed transaction hash cannot settle another creator withdrawal',async()=>{
+    const a=await creator(),b=await creator(),service=new WalletService(payoutPort()),hash=chainHash();
+    const wa=await request(service,a.id),wb=await request(service,b.id);
+    await service.reserveWithdrawalPayout(wa.id,'synthetic-admin',true);
+    await service.reserveWithdrawalPayout(wb.id,'synthetic-admin',true);
+    await service.processWithdrawal(wa.id,'synthetic-admin',hash);
+    await expect(service.processWithdrawal(wb.id,'synthetic-admin',hash)).rejects.toThrow();
+    expect(await ledger.inspectLiabilities(a.id)).toMatchObject({paidGross:10000,paidNet:9000});
+    expect(await ledger.inspectLiabilities(b.id)).toMatchObject({reserved:10000,paidGross:0});
+  },30000);
+
+  test('two disputed funding sources flag the same paid payout only once; database forbids unauthenticated paid state',async()=>{
+    const id=await user(),roots:string[]=[];
+    let cents=0,coins=0;
+    for(let i=0;i<2;i++) {
+      const payer='synthetic-payer:'+randomUUID(),paid=await source(payer,'SETTLED_PURCHASE',10000,10000);
+      roots.push(paid.rootId);
+      const outcome=await ledger.gift(randomUUID(),payer,id,10000,[{lotId:paid.lotId,coins:10000}]);
+      cents+=outcome.earningsCents;coins+=outcome.receivedCoins;
+    }
+    await mockDb.wallet.update({where:{userId:id},data:{coinBalance:coins,earningsBalance:cents/100,lifetimeEarnings:cents/100}});
+    const service=new WalletService(payoutPort()),wd=await request(service,id);
+    await service.reserveWithdrawalPayout(wd.id,'synthetic-admin',true);
+    const tables=new FundingLedgerLocking(ledger.schema);
+    await expect(mockDb.$executeRaw`UPDATE ${tables.table('withdrawal_reservation')} SET status='PAID' WHERE id=${wd.id}`).rejects.toThrow(/Invalid funding reservation transition/);
+    await service.processWithdrawal(wd.id,'synthetic-admin',chainHash());
+    for(const rootId of roots) await ledger.dispute(randomUUID(),rootId);
+    const liabilities=await ledger.inspectLiabilities(id);
+    expect(liabilities).toMatchObject({recorded:cents,heldAvailable:cents-10000,paidGross:10000,paidNet:9000,riskGross:10000,riskNet:9000});
+    await expect(mockDb.$executeRaw`UPDATE ${tables.table('withdrawal_payout')} SET net_cents=0 WHERE withdrawal_id=${wd.id}`).rejects.toThrow(/immutable/);
   },30000);
 
   test('wallet funding adapter refuses construction outside disposable test database context', () => {

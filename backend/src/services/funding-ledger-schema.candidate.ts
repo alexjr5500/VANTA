@@ -20,11 +20,12 @@ export function fundingLedgerSchemaStatements(schema: string): string[] {
         'CREATE TABLE ' + q('root_parent') + ' (child text NOT NULL REFERENCES ' + q('root') + '(id), parent text NOT NULL REFERENCES ' + q('root') + '(id), CHECK (child <> parent), PRIMARY KEY(child,parent))',
         'CREATE TABLE ' + q('earning') + ' (event_id text PRIMARY KEY REFERENCES ' + q('event') + '(id), owner_id text NOT NULL, cents bigint NOT NULL CHECK (cents > 0))',
         'CREATE TABLE ' + q('earning_root') + ' (event_id text NOT NULL REFERENCES ' + q('earning') + '(event_id), root_id text NOT NULL REFERENCES ' + q('root') + '(id), PRIMARY KEY(event_id,root_id))',
-        'CREATE TABLE ' + q('withdrawal_reservation') + " (id text PRIMARY KEY, owner_id text NOT NULL, gross_cents bigint NOT NULL CHECK (gross_cents>0), created_at timestamptz NOT NULL DEFAULT clock_timestamp(), transitioned_at timestamptz, status text NOT NULL CHECK(status IN ('RESERVED','PAYOUT_RESERVED','RELEASED')))",
+        'CREATE TABLE ' + q('withdrawal_reservation') + " (id text PRIMARY KEY, owner_id text NOT NULL, gross_cents bigint NOT NULL CHECK (gross_cents>0), created_at timestamptz NOT NULL DEFAULT clock_timestamp(), transitioned_at timestamptz, status text NOT NULL CHECK(status IN ('RESERVED','PAYOUT_RESERVED','RELEASED','PAID')))",
         'CREATE TABLE ' + q('withdrawal_allocation') + ' (withdrawal_id text NOT NULL REFERENCES ' + q('withdrawal_reservation') + '(id), earning_id text NOT NULL REFERENCES ' + q('earning') + '(event_id), cents bigint NOT NULL CHECK(cents>0), PRIMARY KEY(withdrawal_id,earning_id))',
+    'CREATE TABLE ' + q('withdrawal_payout') + " (withdrawal_id text PRIMARY KEY REFERENCES " + q('withdrawal_reservation') + "(id), gross_cents bigint NOT NULL CHECK(gross_cents>0), fee_cents bigint NOT NULL CHECK(fee_cents>=0), net_cents bigint NOT NULL CHECK(net_cents>0), network text NOT NULL CHECK(network='usdt-bep20'), tx_hash text NOT NULL CHECK(tx_hash ~ '^0x[0-9a-f]{64}$'), source text NOT NULL CHECK(source ~ '^0x[0-9a-f]{40}$'), destination text NOT NULL CHECK(destination ~ '^0x[0-9a-f]{40}$'), confirmations integer NOT NULL CHECK(confirmations>=12), block_number bigint NOT NULL CHECK(block_number>0), block_hash text NOT NULL CHECK(block_hash ~ '^0x[0-9a-f]{64}$'), verified_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp(), CHECK(gross_cents=fee_cents+net_cents), CHECK(source<>destination), UNIQUE(network,tx_hash))",
     // Intake evidence is NOT spendable backing; never relabel historic balances.
     'CREATE TABLE ' + q('purchase_settlement') + " (order_id text PRIMARY KEY, invoice_id text UNIQUE NOT NULL, treasury_id text UNIQUE NOT NULL, payer_id text NOT NULL, recipient_id text NOT NULL, network text NOT NULL, payment_hash text NOT NULL, treasury_hash text NOT NULL, treasury_destination text NOT NULL, amount_atomic text NOT NULL CHECK(amount_atomic ~ '^[1-9][0-9]{0,77}$'), report_ref text NOT NULL UNIQUE, report_digest text NOT NULL CHECK(report_digest ~ '^[0-9a-f]{64}$'), signer_key_id text NOT NULL, signed_payload_digest text NOT NULL UNIQUE CHECK(signed_payload_digest ~ '^[0-9a-f]{64}$'), coins bigint NOT NULL CHECK(coins>0), gross_cents bigint NOT NULL CHECK(gross_cents>0), deductions_cents bigint NOT NULL CHECK(deductions_cents>=0), net_cents bigint NOT NULL CHECK(net_cents>0), fingerprint text NOT NULL CHECK(fingerprint ~ '^[0-9a-f]{64}$'), report_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp(), status text NOT NULL DEFAULT 'RECONCILIATION_REQUIRED' CHECK(status='RECONCILIATION_REQUIRED'), CHECK (gross_cents=deductions_cents+net_cents), CHECK (payment_hash<>treasury_hash), UNIQUE(network,payment_hash), UNIQUE(network,treasury_hash))",
-    'CREATE TABLE ' + q('purchase_settlement_claim') + " (network text NOT NULL, tx_hash text NOT NULL, order_id text NOT NULL REFERENCES " + q('purchase_settlement') + "(order_id), role text NOT NULL CHECK(role IN ('INCOMING','TREASURY','REFUND')), PRIMARY KEY(network,tx_hash))",
+    'CREATE TABLE ' + q('purchase_settlement_claim') + " (network text NOT NULL, tx_hash text NOT NULL, order_id text REFERENCES " + q('purchase_settlement') + "(order_id), withdrawal_id text UNIQUE REFERENCES " + q('withdrawal_payout') + "(withdrawal_id), role text NOT NULL CHECK(role IN ('INCOMING','TREASURY','REFUND','WITHDRAWAL')), PRIMARY KEY(network,tx_hash), CHECK((role='WITHDRAWAL' AND withdrawal_id IS NOT NULL AND order_id IS NULL) OR (role<>'WITHDRAWAL' AND withdrawal_id IS NULL AND order_id IS NOT NULL)))",
     'CREATE UNIQUE INDEX ON ' + q('purchase_settlement_claim') + " (order_id,role) WHERE role IN ('INCOMING','TREASURY')",
     'CREATE TABLE ' + q('settlement_adjustment') + " (report_ref text PRIMARY KEY, order_id text NOT NULL REFERENCES " + q('purchase_settlement') + "(order_id), external_ref text NOT NULL UNIQUE, kind text NOT NULL CHECK(kind IN ('REFUND_CONFIRMED','DISPUTE_OPEN')), refund_hash text, amount_cents bigint NOT NULL CHECK(amount_cents>0), report_digest text NOT NULL CHECK(report_digest ~ '^[0-9a-f]{64}$'), signer_key_id text NOT NULL, signed_payload_digest text NOT NULL UNIQUE CHECK(signed_payload_digest ~ '^[0-9a-f]{64}$'), report_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp(), CHECK((kind='REFUND_CONFIRMED' AND refund_hash ~ '^0x[0-9a-f]{64}$') OR (kind='DISPUTE_OPEN' AND refund_hash IS NULL)))",
     'CREATE INDEX ON ' + q('settlement_adjustment') + ' (order_id,kind)',
@@ -61,14 +62,17 @@ export function fundingLedgerSchemaStatements(schema: string): string[] {
           WHEN 'withdrawal_reservation' THEN
             IF NEW.id IS DISTINCT FROM OLD.id OR NEW.owner_id IS DISTINCT FROM OLD.owner_id
               OR NEW.gross_cents IS DISTINCT FROM OLD.gross_cents OR NEW.created_at IS DISTINCT FROM OLD.created_at
-              OR NEW.transitioned_at IS DISTINCT FROM OLD.transitioned_at OR OLD.status <> 'RESERVED'
-              OR NEW.status NOT IN ('PAYOUT_RESERVED','RELEASED') THEN RAISE EXCEPTION 'Invalid funding reservation transition'; END IF;
+              OR NEW.transitioned_at IS DISTINCT FROM OLD.transitioned_at
+              OR NOT ((OLD.status='RESERVED' AND NEW.status IN ('PAYOUT_RESERVED','RELEASED'))
+                OR (OLD.status='PAYOUT_RESERVED' AND NEW.status='PAID' AND EXISTS (
+                  SELECT 1 FROM ${q('withdrawal_payout')} p WHERE p.withdrawal_id=OLD.id AND p.gross_cents=OLD.gross_cents)))
+              THEN RAISE EXCEPTION 'Invalid funding reservation transition'; END IF;
             NEW.transitioned_at=clock_timestamp();
           ELSE RAISE EXCEPTION 'Funding evidence is immutable';
         END CASE;
         RETURN NEW;
       END; $funding$`,
-    ...['scope_lock','event','root','lot','movement','root_parent','earning','earning_root','withdrawal_reservation','withdrawal_allocation','purchase_settlement','purchase_settlement_claim','settlement_adjustment']
+    ...['scope_lock','event','root','lot','movement','root_parent','earning','earning_root','withdrawal_reservation','withdrawal_allocation','purchase_settlement','purchase_settlement_claim','settlement_adjustment','withdrawal_payout']
       .map(name => 'CREATE TRIGGER funding_guard_change BEFORE UPDATE OR DELETE ON ' + q(name) +
         ' FOR EACH ROW EXECUTE FUNCTION ' + q('guard_change') + '()'),
 
@@ -100,6 +104,28 @@ export function fundingLedgerSchemaStatements(schema: string): string[] {
       END; $funding$`,
     'CREATE TRIGGER funding_guard_adjustment BEFORE INSERT ON ' + q('settlement_adjustment') +
       ' FOR EACH ROW EXECUTE FUNCTION ' + q('guard_settlement_adjustment') + '()',
+
+    // A payout is evidence of already-completed external settlement, not an
+    // instruction to send money. The receipt must match a fenced reservation.
+    `CREATE FUNCTION ${q('guard_payout_receipt')}() RETURNS trigger LANGUAGE plpgsql AS $funding$
+      DECLARE reservation_gross bigint; reservation_state text;
+      BEGIN
+        SELECT gross_cents,status INTO reservation_gross,reservation_state
+          FROM ${q('withdrawal_reservation')} WHERE id=NEW.withdrawal_id FOR UPDATE;
+        IF NOT FOUND OR reservation_state<>'PAYOUT_RESERVED' OR reservation_gross<>NEW.gross_cents THEN
+          RAISE EXCEPTION 'Payout receipt does not match fenced gross reservation'; END IF;
+        RETURN NEW;
+      END; $funding$`,
+    'CREATE TRIGGER funding_guard_payout BEFORE INSERT ON ' + q('withdrawal_payout') +
+      ' FOR EACH ROW EXECUTE FUNCTION ' + q('guard_payout_receipt') + '()',
+    `CREATE FUNCTION ${q('claim_payout_reference')}() RETURNS trigger LANGUAGE plpgsql AS $funding$
+      BEGIN
+        INSERT INTO ${q('purchase_settlement_claim')}(network,tx_hash,withdrawal_id,role)
+          VALUES (NEW.network,NEW.tx_hash,NEW.withdrawal_id,'WITHDRAWAL');
+        RETURN NEW;
+      END; $funding$`,
+    'CREATE TRIGGER funding_claim_payout AFTER INSERT ON ' + q('withdrawal_payout') +
+      ' FOR EACH ROW EXECUTE FUNCTION ' + q('claim_payout_reference') + '()',
 
     // A root's ancestry can be constructed only before its first lot exists.
     // The application creates the child and all ancestry in one transaction
@@ -177,10 +203,14 @@ export function fundingLedgerSchemaStatements(schema: string): string[] {
           WHEN 'withdrawal_reservation' THEN
             IF (SELECT COALESCE(sum(cents),0) FROM ${q('withdrawal_allocation')} WHERE withdrawal_id=NEW.id) <> NEW.gross_cents THEN
               RAISE EXCEPTION 'Incomplete gross funding reservation'; END IF;
+          WHEN 'withdrawal_payout' THEN
+            IF NOT EXISTS (SELECT 1 FROM ${q('withdrawal_reservation')} w WHERE w.id=NEW.withdrawal_id
+              AND w.status='PAID' AND w.gross_cents=NEW.gross_cents) THEN
+              RAISE EXCEPTION 'Incomplete paid withdrawal receipt'; END IF;
         END CASE;
         RETURN NULL;
       END; $funding$`,
-    ...['event','earning','withdrawal_reservation'].map(name =>
+    ...['event','earning','withdrawal_reservation','withdrawal_payout'].map(name =>
       'CREATE CONSTRAINT TRIGGER funding_check_complete AFTER INSERT ON ' + q(name) +
       ' DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ' + q('check_complete') + '()'),
   ];

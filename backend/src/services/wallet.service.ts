@@ -1940,7 +1940,12 @@ export class WalletService {
   }
 
   async processWithdrawal(withdrawalId: string, adminId: string, transactionHash: string) {
-    if (this.fundingPort) throw new Error('Disposable funding integration cannot settle a payout');
+    if (this.fundingPort) {
+      assertDisposableWalletFundingIntegration();
+      if (!this.fundingPort.verifyPayout || !this.fundingPort.recordPaidPayout) {
+        throw new Error('Disposable funding integration cannot settle a payout');
+      }
+    }
     const normalizedHash = typeof transactionHash === 'string' ? transactionHash.trim().toLowerCase() : '';
     if (!/^0x[a-f0-9]{64}$/.test(normalizedHash)) throw new Error('A valid BNB Smart Chain transaction hash is required');
 
@@ -1961,14 +1966,26 @@ export class WalletService {
     if (!/^0x[a-fA-F0-9]{40}$/.test(payoutSender)) {
       throw new Error('VANTA_USDT_WITHDRAWAL_SENDER_ADDRESS must be configured with the authorized payout wallet');
     }
-    const chainProof = await blockchainTxVerifier.verifyTransaction({
-      txHash: normalizedHash,
-      network: 'usdt-bep20',
-      expectedAmountUsd: withdrawal.netAmount,
-      expectedRecipient: withdrawal.walletAddress,
-      expectedSender: payoutSender,
-    });
+    const verificationInput = {
+      txHash: normalizedHash, network: 'usdt-bep20' as const, expectedAmountUsd: withdrawal.netAmount,
+      expectedRecipient: withdrawal.walletAddress, expectedSender: payoutSender,
+    };
+    // Explicit disposable synthetic seam only. Default runtime keeps its
+    // existing independent blockchain verification path.
+    const chainProof = this.fundingPort
+      ? await this.fundingPort.verifyPayout!(verificationInput)
+      : await blockchainTxVerifier.verifyTransaction(verificationInput);
     if (!chainProof.verified) throw new Error('On-chain withdrawal verification failed');
+    if (this.fundingPort && (chainProof.txHash !== normalizedHash || chainProof.network !== 'usdt-bep20' ||
+        chainProof.chainId !== 56 || chainProof.asset !== 'USDT' || chainProof.sender?.toLowerCase() !== payoutSender.toLowerCase() ||
+        chainProof.recipient?.toLowerCase() !== withdrawal.walletAddress.toLowerCase() ||
+        fundingBalanceCents(chainProof.amount) !== fundingBalanceCents(withdrawal.netAmount) ||
+        !Number.isSafeInteger(chainProof.confirmations) || chainProof.confirmations < 12 ||
+        !Number.isSafeInteger(chainProof.blockNumber) || chainProof.blockNumber! <= 0 ||
+        !chainProof.blockHash || !/^0x[a-f0-9]{64}$/.test(chainProof.blockHash) ||
+        !Number.isFinite(Date.parse(chainProof.verifiedAt)) || Date.parse(chainProof.verifiedAt)>Date.now())) {
+      throw new Error('Disposable payout verification proof does not match withdrawal');
+    }
 
     const result = await prisma.$transaction(async (tx) => {
       const claim = await tx.withdrawal.updateMany({
@@ -2005,6 +2022,12 @@ export class WalletService {
         },
       });
       if (ledgerUpdate.count !== 1) throw new Error('Pending withdrawal ledger entry is missing or already processed');
+      if (this.fundingPort) await this.fundingPort.recordPaidPayout!(tx, {
+        withdrawalId, ownerId:withdrawal.userId, grossCents:fundingBalanceCents(withdrawal.amount),
+        feeCents:fundingBalanceCents(withdrawal.fee),netCents:fundingBalanceCents(withdrawal.netAmount),
+        transactionHash:normalizedHash,source:payoutSender.toLowerCase(),destination:withdrawal.walletAddress!.toLowerCase(),
+        confirmations:chainProof.confirmations,blockNumber:chainProof.blockNumber!,blockHash:chainProof.blockHash!,verifiedAt:chainProof.verifiedAt,
+      });
 
       await tx.walletAuditLog.create({
         data: {
