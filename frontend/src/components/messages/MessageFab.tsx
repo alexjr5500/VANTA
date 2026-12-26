@@ -160,6 +160,8 @@ export default function MessageFab({
                         className={actionBase + ' min-h-[72px] rounded-[20px] bg-[#171f29] px-4 hover:bg-[#202b37]'}
                       >
                         <Avatar
+                          userId={person.id}
+                          name={person.fullName || person.username}
                           src={person.avatar || person.profilePicture}
                           alt={person.username || person.fullName || 'VANTA member'}
                           size="sm"

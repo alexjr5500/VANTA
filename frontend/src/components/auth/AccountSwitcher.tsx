@@ -58,7 +58,7 @@ export default function AccountSwitcher({ open, accounts, activeId, busy, loadin
             <div key={account.id} className="flex min-h-[64px] flex-wrap items-center gap-2 py-1.5">
               <button type="button" aria-current={active ? "true" : undefined} disabled={busy || loading || Boolean(error) || managing || active || !activeKnown || !switchingEnabled || account.requiresSignIn || (switchableIds !== undefined && !switchableIds.includes(account.id))} onClick={() => { setSwitchingId(account.id); onSwitch(account.id); }}
                 className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]">
-                <Avatar userId={account.id} src={account.avatarUrl} alt={account.displayName || account.username} size="lg" className="h-12 w-12 border-0 sm:h-14 sm:w-14" wrapperClassName="h-12 w-12 sm:h-14 sm:w-14" />
+                <Avatar userId={account.id} name={account.displayName || account.username} src={account.avatarUrl} alt={account.displayName || account.username} size="lg" className="h-12 w-12 border-0 sm:h-14 sm:w-14" wrapperClassName="h-12 w-12 sm:h-14 sm:w-14" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-base font-semibold leading-tight">{account.displayName || account.username}</span>
                   <span className="mt-1 block truncate text-sm text-[var(--text-secondary)]">@{account.username}{busy && switchingId === account.id ? ' · Switching…' : !active && account.requiresSignIn ? ' · Sign in required' : ''}</span>

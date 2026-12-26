@@ -114,7 +114,7 @@ function Tile({ p, fit = 'cover' }: { p: StageParticipant; fit?: 'cover' | 'cont
       )}
       {noVideo && (
         <div className="absolute inset-0 grid place-items-center bg-[#0b0b0d]">
-          <Avatar src={p.avatar} alt={p.username} size="lg" />
+          <Avatar userId={p.id} src={p.avatar} alt={p.username} size="lg" />
         </div>
       )}
 

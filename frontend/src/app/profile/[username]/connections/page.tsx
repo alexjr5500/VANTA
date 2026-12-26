@@ -188,7 +188,7 @@ function PersonRow({ person, viewer, token, update, membership }: {
   }
   return <article className="connection-person">
     {person.followsYou && <small className="col-start-2 col-span-2 flex items-center gap-1"><UserRound size={12} />Follows you</small>}
-    <Link href={href} tabIndex={-1} aria-hidden="true"><Avatar src={person.avatarUrl || undefined} alt="" size="md" /></Link>
+    <Link href={href} tabIndex={-1} aria-hidden="true"><Avatar userId={person.id} name={person.fullName || person.username} src={person.avatarUrl || undefined} alt="" size="md" /></Link>
     <Link href={href} className="min-w-0">
       <strong className="flex items-center gap-1"><span className="truncate">{person.fullName || person.username}</span>
         {person.verified && person.verificationType && <VerificationBadge verified type={person.verificationType} size="sm" className="shrink-0" />}</strong>

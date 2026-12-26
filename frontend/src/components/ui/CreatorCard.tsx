@@ -35,7 +35,7 @@ export default function CreatorCard({ creator, className, onClick }: CreatorCard
       onClick={onClick}
       whileHover={{ x: 4, backgroundColor: 'rgba(255,255,255,0.03)' }}
     >
-      <UserAvatar src={creator.avatar} alt={creator.name} size="lg" status={creator.isLive ? 'online' : 'offline'} />
+      <UserAvatar src={creator.avatar} userId={creator.id} name={creator.name} alt={creator.name} size="lg" status={creator.isLive ? 'online' : 'offline'} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <p className="text-sm font-semibold text-white truncate">{creator.name}</p>

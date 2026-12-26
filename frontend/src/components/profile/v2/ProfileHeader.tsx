@@ -12,7 +12,7 @@ import { CalendarDays, Gift, Link2, MapPin, MessageCircle, Pencil, Share2, UserC
 import VerificationBadge from '@/components/ui/VerificationBadge';
 import Avatar from '@/components/ui/Avatar';
 import ImageViewer from '@/components/ui/ImageViewer';
-import { resolveMediaUrl } from '@/lib/mediaUrl';
+import { resolveMediaUrl, resolveAvatarUrl } from '@/lib/mediaUrl';
 import type { ProfileData } from './profileTypes';
 import { finite, formatCount, joinedDate, safeWebsite } from './profileTypes';
 
@@ -32,7 +32,7 @@ export default function ProfileHeader({ profile, own, onFollow, onMessage, onGif
   const { events } = useCelebrations();
   const { highContrast } = useAccessibility();
   const festiveFrame = own && !highContrast && events.some(event => event.kind === 'christmas');
-  const avatar = resolveMediaUrl(profile.profile?.avatarUrl || profile.avatarUrl || profile.avatar || '');
+  const avatar = resolveAvatarUrl(profile.profile?.avatarUrl || profile.avatarUrl || profile.avatar || '');
   const cover = resolveMediaUrl(profile.bannerUrl || profile.profile?.bannerUrl || '' ) || '';
   const stats = {
     following: finite(profile.stats?.following ?? profile.stats?.totalFollowing ?? profile.counts?.following ?? profile._count?.following),
@@ -74,7 +74,7 @@ export default function ProfileHeader({ profile, own, onFollow, onMessage, onGif
             disabled={!avatar}
             className="block cursor-zoom-in rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-default"
           >
-            <Avatar userId={profile.id} src={avatar} alt={`${displayName}'s profile photo`} size="xl" fallback={displayName} verified={Boolean(profile.verified && profile.verificationType)} verificationType={profile.verificationType} />
+            <Avatar userId={profile.id} src={avatar} alt={`${displayName}'s profile photo`} size="xl" name={displayName} verified={Boolean(profile.verified && profile.verificationType)} verificationType={profile.verificationType} />
           </button>
         </div>
 

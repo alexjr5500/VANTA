@@ -31,6 +31,7 @@ export interface ChatCallOverlayProps {
   callType: CallType;
   peerName: string;
   peerAvatar?: string | null;
+  peerId?: string | null;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
   isMicOn: boolean;
@@ -166,6 +167,7 @@ export default function ChatCallOverlay(props: ChatCallOverlayProps) {
     callType,
     peerName,
     peerAvatar,
+  peerId,
     localStream,
     remoteStream,
     isMicOn,
@@ -283,7 +285,7 @@ return (
               <div className="relative flex h-20 w-20 items-center justify-center">
                 <span className="absolute -inset-1 animate-ping rounded-full border-2 border-[var(--active-border)]" aria-hidden="true" />
                 <Avatar
-                  src={peerAvatar}
+                  userId={peerId} src={peerAvatar}
                   alt={peerName || 'Caller'}
                   size="2xl"
                   wrapperClassName="!h-full !w-full"

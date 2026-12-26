@@ -4,7 +4,7 @@
 import { blockSuspendedAction } from '@/lib/suspensionActions';
 import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Camera, Check, ImagePlus, Loader2, Save, UserRound, X } from 'lucide-react';
+import { Camera, Check, ImagePlus, Loader2, Save, X } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import ImageCropEditor from '@/components/ui/ImageCropEditor';
 import ProfileClipEditor, { ProfileClipPreview, type ProfileClipRange } from '@/components/profile/ProfileClipEditor';
@@ -13,6 +13,7 @@ import { apiGet, apiPut } from '@/lib/apiClient';
 import { MAX_AVATAR_SIZE, MAX_BANNER_SIZE, MAX_VIDEO_SIZE, normalizeUploadFile, uploadAvatar, uploadBanner, validateFile } from '@/lib/uploadService';
 import { versionMediaUrl } from '@/lib/profileMedia';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
+import Avatar from '@/components/ui/Avatar';
 import './edit-profile.css';
 import './edit-profile-recovery.css';
 
@@ -27,7 +28,7 @@ const isClip = (file: File | null) => Boolean(file?.type.startsWith('video/'));
 const profileValue = (value: any) => value?.profile || value?.data || value;
 
 export default function EditProfilePage() {
-  const router = useRouter(); const { token, refreshToken, updateUser, isLoading: authLoading } = useAuth();
+  const router = useRouter(); const { token, refreshToken, updateUser, user, isLoading: authLoading } = useAuth();
   const avatarInput = useRef<HTMLInputElement>(null);
   const coverInput = useRef<HTMLInputElement>(null);
   const [clipTarget, setClipTarget] = useState<{ kind: MediaKind; file: File } | null>(null);
@@ -192,7 +193,7 @@ export default function EditProfilePage() {
     <form id="edit-profile-form" className="edit-profile-form" onSubmit={submit} noValidate>
       <section className="edit-media">
         <div className={`edit-cover ${cover.preview ? 'has-photo' : ''}`} style={cover.preview && !isClip(cover.file) ? { backgroundImage: `url("${cover.preview.replace(/"/g, '%22')}")` } : undefined}>{isClip(cover.file) && <ProfileClipPreview key={cover.preview} src={cover.preview} range={cover.range!} className="absolute inset-0 h-full w-full object-cover" />}<button type="button" aria-label="Change cover photo" disabled={saving || editingMedia} onClick={() => openMediaPicker('cover')}><ImagePlus size={19} />Change cover</button></div>
-        <div className="edit-avatar" style={avatar.preview && !isClip(avatar.file) ? { backgroundImage: `url("${avatar.preview.replace(/"/g, '%22')}")` } : undefined}>{isClip(avatar.file) && <ProfileClipPreview key={avatar.preview} src={avatar.preview} range={avatar.range!} className="absolute inset-0 h-full w-full rounded-full object-cover" />}{!avatar.preview && <UserRound size={34} />}<button type="button" onClick={() => openMediaPicker('avatar')} disabled={saving || editingMedia} aria-label="Change profile photo"><Camera size={17} /></button></div>
+        <div className="edit-avatar">{isClip(avatar.file) ? <ProfileClipPreview key={avatar.preview} src={avatar.preview} range={avatar.range!} className="absolute inset-0 h-full w-full rounded-full object-cover" /> : <Avatar userId={user?.id} name={form.fullName || form.username} alt="Profile photo preview" src={avatar.preview} size="2xl" wrapperClassName="!h-full !w-full" className="!h-full !w-full border-0" />}<button type="button" onClick={() => openMediaPicker('avatar')} disabled={saving || editingMedia} aria-label="Change profile photo"><Camera size={17} /></button></div>
         <div className="media-copy"><b>Profile photo and cover</b><span>Choose a photo, GIF or video. Select three seconds of a longer video to loop without sound.</span></div>
         <input ref={avatarInput} hidden type="file" accept={mediaTypes.join(',')} onChange={event => selectImage('avatar', event)} />
         <input ref={coverInput} hidden type="file" accept={mediaTypes.join(',')} onChange={event => selectImage('cover', event)} />

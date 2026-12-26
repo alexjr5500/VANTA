@@ -1275,7 +1275,7 @@ function GoLiveContent() {
 
           <div className="mx-3 mb-[calc(var(--vanta-visible-safe-bottom,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))+10px)] max-h-[min(72%,420px)] shrink-0 overflow-y-auto overscroll-contain rounded-[26px] border border-white/10 bg-[#090909]/95 p-4 shadow-xl sm:mx-auto sm:w-full sm:max-w-md">
             <div className="mb-3 flex items-center gap-2.5">
-              <Avatar src={avatar} alt={displayName} size="md" />
+              <Avatar userId={user?.id} name={displayName} src={avatar} alt={displayName} size="md" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-white">{displayName}</p>
                 <p className="mt-0.5 truncate text-xs text-white/50">@{user?.username || displayName}</p>
@@ -1331,7 +1331,7 @@ function GoLiveContent() {
           <header className={chrome.header}>
             <div className="flex min-w-0 items-center gap-2">
               <button type="button" onClick={() => router.replace(`/profile/${user?.username || ''}`)} aria-label="Your profile" className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-white/10 bg-black/65 p-1.5 text-left focus-visible:outline focus-visible:outline-theme-accent-classic">
-                <span className="shrink-0"><Avatar src={avatar} alt={displayName} size="sm" /></span>
+                <span className="shrink-0"><Avatar userId={user?.id} name={displayName} src={avatar} alt={displayName} size="sm" /></span>
                 <span className="min-w-0 flex-1 pr-1">
                   <span className="block truncate text-sm font-bold text-white">{displayName}</span>
                   <span className="flex items-center gap-1.5 text-[10px] font-semibold tabular-nums text-white/70"><span className="rounded bg-theme-accent-classic px-1.5 py-0.5 text-[9px] font-extrabold text-black">LIVE</span>{clock}</span>
@@ -1610,7 +1610,7 @@ function GoLiveContent() {
               <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-theme-accent-classic/15 to-transparent" />
               <div className="relative flex flex-col items-center">
                 <div className="relative">
-                  <Avatar src={guestRequest.avatar} alt={guestRequest.username} size="xl" wrapperClassName="rounded-full ring-2 ring-theme-accent-classic/60" />
+                  <Avatar userId={guestRequest.id} name={guestRequest.fullName || guestRequest.username} src={guestRequest.avatar} alt={guestRequest.username} size="xl" wrapperClassName="rounded-full ring-2 ring-theme-accent-classic/60" />
                   <span className="absolute -bottom-1 -right-1 grid h-6 w-6 place-items-center rounded-full border-2 border-[#121216] bg-theme-accent-classic text-black">
                     <UserPlus size={12} strokeWidth={2.6} />
                   </span>
@@ -1846,7 +1846,7 @@ function GoLiveContent() {
                       <div className="space-y-1.5">
                         {guestStage.guests.map((g) => (
                           <div key={g.id} className="flex items-center gap-3 rounded-2xl bg-white/[0.04] px-3 py-2">
-                            <Avatar src={g.avatar} alt={g.username} size="sm" />
+                            <Avatar userId={g.id} name={g.fullName || g.username} src={g.avatar} alt={g.username} size="sm" />
                             <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-white/90">@{g.username}</span><span className="block text-[11px] text-white/50">{stageGuests.some(p => p.id === g.id) ? "On stage" : "Connecting"}</span></span>
                             <button
                               type="button"
@@ -1868,7 +1868,7 @@ function GoLiveContent() {
                       <div className="space-y-1.5">
                         {guestStage.pending.map((g) => (
                           <div key={g.id} className="flex items-center gap-3 rounded-2xl bg-white/[0.04] px-3 py-2">
-                            <Avatar src={g.avatar} alt={g.username} size="sm" />
+                            <Avatar userId={g.id} name={g.fullName || g.username} src={g.avatar} alt={g.username} size="sm" />
                             <span className="min-w-0 flex-1 truncate text-sm font-semibold text-white/90">@{g.username}</span>
                             <button
                               type="button"
@@ -1898,7 +1898,7 @@ function GoLiveContent() {
                       <button type="button" className="mb-2 text-xs font-semibold text-theme-accent-light" onClick={() => hostSocketRef.current?.emit('guest_invite_candidates', { streamId: streamIdRef.current })}>Refresh viewers</button>
                       {inviteCandidates.filter(g => !guestStage.guests.some(p => p.id === g.id)).map(g => (
                         <div key={g.id} className="mb-1.5 flex items-center gap-3 rounded-2xl bg-white/[0.04] px-3 py-2">
-                          <Avatar src={g.avatar} alt={g.username} size="sm" />
+                          <Avatar userId={g.id} name={g.fullName || g.username} src={g.avatar} alt={g.username} size="sm" />
                           <span className="min-w-0 flex-1 truncate text-sm font-semibold text-white/90">@{g.username}</span>
                           <button type="button" disabled={inviteSending.includes(g.id)} onClick={() => void inviteGuest(g.id)} className="min-h-11 shrink-0 rounded-full bg-theme-accent-classic px-4 text-xs font-bold text-black disabled:opacity-50">{inviteSending.includes(g.id) ? "Sending…" : "Invite"}</button>
                         </div>

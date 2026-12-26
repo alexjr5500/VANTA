@@ -402,6 +402,8 @@ export default function CreatePostModal({ open, initialIntent = 'post', onClose 
                 {!isStory && (
                   <div className="flex shrink-0 items-center gap-3">
                     <Avatar
+                      userId={user?.id}
+                      name={user?.fullName || user?.username}
                       src={(user?.avatar ?? user?.avatarUrl) || undefined}
                       alt={user?.username || 'Your avatar'}
                       size="lg"
