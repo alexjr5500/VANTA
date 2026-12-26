@@ -1,7 +1,7 @@
 /** Muted, flat, theme-independent colors with WCAG AA contrast against white. */
 export const AVATAR_COLORS = [
-  '#465B73', '#62547B', '#356B60', '#80584D',
-  '#71623F', '#4C6575', '#77536E', '#426B52',
+  '#465B73', '#5B6279', '#356B60', '#80584D',
+  '#71623F', '#4C6575', '#77535E', '#426B52',
 ] as const;
 
 const NEUTRAL_AVATAR_COLOR = '#526071';
