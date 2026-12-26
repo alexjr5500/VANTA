@@ -120,7 +120,7 @@ return (
                 className="vc-focus flex items-center gap-3 border-b border-console-border px-3 py-4 hover:bg-white/[0.04]"
               >
                 {c.type === 'DIRECT' && c.partner ? (
-                  <Avatar src={c.partner.avatar} alt={c.partner.username} size="md" fallback={c.partner.username?.charAt(0)} wrapperClassName="shrink-0" />
+                  <Avatar userId={c.partner.id} src={c.partner.avatar} alt={c.partner.username} size="md" wrapperClassName="shrink-0" />
                 ) : (
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/[0.05] text-white/50">
                     {isGroup ? <Users size={16} /> : <Hash size={16} />}

@@ -289,6 +289,8 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
                 aria-label={`View ${post.author.username}'s profile`}
               >
                 <Avatar
+                  userId={post.author.id}
+                  name={post.author.fullName || post.author.username}
                   src={post.author.avatar}
                   alt={post.author.username}
                   size="md"

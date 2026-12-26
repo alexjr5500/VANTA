@@ -37,6 +37,7 @@ import ConsolePanel from '@/components/console/Panel';
 import StatusBadge, { statusToneFor, type StatusTone } from '@/components/console/StatusBadge';
 import ConfirmDialog from '@/components/console/ConfirmDialog';
 import VerificationBadge from '@/components/ui/VerificationBadge';
+import Avatar from '@/components/ui/Avatar';
 import {
   ConsoleErrorState, ConsoleEmptyState, SkeletonRows,
 } from '@/components/console/States';
@@ -146,30 +147,8 @@ function AdminUid({ uid, onNotice }: { uid?: string | null; onNotice: (value: st
 }
 
 function UserIdentity({ user, size = 'md' }: { user: UserRecord; size?: 'md' | 'sm' }) {
-  const box = size === 'md' ? 'h-8 w-8 text-xs' : 'h-7 w-7 text-[11px]';
-  const [broken, setBroken] = useState(false);
-  if (user.avatar && !broken) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={user.avatar}
-        alt=""
-        onError={() => setBroken(true)}
-        className={cn('shrink-0 rounded-full object-cover ring-1 ring-white/10', box)}
-      />
-    );
-  }
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        'grid shrink-0 place-items-center rounded-full bg-white/[0.06] font-semibold uppercase text-console-text-2 ring-1 ring-white/10',
-        box,
-      )}
-    >
-      {(user.fullName || user.username || '?').slice(0, 1)}
-    </span>
-  );
+  const box = size === 'md' ? '!h-8 !w-8' : '!h-7 !w-7';
+  return <Avatar userId={user.id} name={user.fullName || user.username} src={user.avatar} alt="" size="sm" wrapperClassName={box} className={box} />;
 }
 
 /** Verification cell — distinct Blue/Gold seal + label; expiry in tooltip/detail. */

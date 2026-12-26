@@ -349,7 +349,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 aria-expanded={profileOpen}
                 aria-haspopup="menu"
               >
-                <Avatar src={user?.avatar} alt={user?.username || 'Admin'} size="sm" />
+                <Avatar userId={user?.id} name={user?.fullName || user?.username} src={user?.avatar} alt={user?.username || 'Admin'} size="sm" />
               </button>
 
               <AnimatePresence>

@@ -57,6 +57,8 @@ export default function TrendingCreatorsBar({ creators, loading }: TrendingCreat
           >
             <div className="relative">
               <Avatar
+                userId={creator.id}
+                name={creator.fullName || creator.username}
                 src={creator.avatar}
                 alt={creator.username}
                 size="md"

@@ -136,7 +136,7 @@ export default function LiveStreamCard({ stream, ended = false, portrait = false
         <p className={cn("font-semibold leading-snug text-[#F5F5F5]", portrait ? "line-clamp-2 min-h-[2.75em] text-sm" : "truncate text-[13px]")}>{stream.title}</p>
         <div className="mt-2 flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <Avatar src={host.avatar} alt={host.username} size="xs" verified={Boolean(host.verified && host.verificationType)} verificationType={host.verificationType} />
+            <Avatar userId={host.id} name={host.fullName || host.username} src={host.avatar} alt={host.username} size="xs" verified={Boolean(host.verified && host.verificationType)} verificationType={host.verificationType} />
             <div className="min-w-0">
               <div className="flex items-center gap-1">
                 <span className="min-w-0 truncate text-[11px] font-medium text-[#C8C8CC]">{host.fullName || host.username}</span>

@@ -187,6 +187,7 @@ const MobileMenu = memo(function MobileMenu({
                   <Avatar
                     src={user.profile?.avatarUrl || user.avatarUrl || user.avatar}
                     userId={user.id}
+                    name={user.fullName || user.username}
                     alt={user.username || 'User'}
                     size="md"
                     status="online"
@@ -718,6 +719,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           status={chatCalls.status}
           callType={chatCalls.callType}
           peerName={chatCalls.peerName}
+          peerId={chatCalls.peerId}
           peerAvatar={chatCalls.peerAvatar}
           onAnswer={() => void chatCalls.acceptCall()}
           onDecline={chatCalls.declineCall}
@@ -729,6 +731,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             reconnecting={chatCalls.reconnecting}
             callType={chatCalls.callType}
             peerName={chatCalls.peerName}
+          peerId={chatCalls.peerId}
             peerAvatar={chatCalls.peerAvatar}
             localStream={chatCalls.localStream}
             remoteStream={chatCalls.remoteStream}

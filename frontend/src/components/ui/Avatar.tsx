@@ -2,14 +2,17 @@
 
 import React, { memo, useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { resolveMediaUrl, DEFAULT_AVATAR } from '@/lib/mediaUrl';
+import { resolveAvatarUrl } from '@/lib/mediaUrl';
+import { avatarColor, avatarInitials } from '@/lib/avatarFallback';
 import { mediaUrlsMatch, PROFILE_MEDIA_EVENT, ProfileMediaUpdate } from '@/lib/profileMedia';
 import VerificationBadge from '@/components/ui/VerificationBadge';
 import type { VerificationType } from '@/types/verification';
 
 export interface AvatarProps {
   src?: string | null;
-  userId?: string;
+  userId?: string | null;
+  /** Public display name or username, separate from accessible image text. */
+  name?: string | null;
   alt?: string;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
   status?: 'online' | 'offline' | 'away' | 'busy' | 'none';
@@ -26,12 +29,12 @@ export interface AvatarProps {
 }
 
 const sizeStyles = {
-  xs: 'w-6 h-6 text-[8px]',
-  sm: 'w-8 h-8 text-[10px]',
-  md: 'w-10 h-10 text-xs',
-  lg: 'w-12 h-12 text-sm',
-  xl: 'w-16 h-16 text-base',
-  '2xl': 'w-20 h-20 text-lg',
+  xs: 'w-6 h-6 text-[10px]',
+  sm: 'w-8 h-8 text-[13px]',
+  md: 'w-10 h-10 text-base',
+  lg: 'w-12 h-12 text-lg',
+  xl: 'w-16 h-16 text-2xl',
+  '2xl': 'w-20 h-20 text-3xl',
 };
 
 const statusStyles = {
@@ -54,6 +57,7 @@ const statusSizes = {
 function Avatar({
   src,
   userId,
+  name,
   alt = 'User',
   size = 'md',
   status = 'none',
@@ -64,8 +68,8 @@ function Avatar({
   verified = false,
   verificationType,
 }: AvatarProps) {
-  const canonical = resolveMediaUrl(src);
-  const [override, setOverride] = useState<{ source: string; owner?: string; url: string } | null>(null);
+  const canonical = resolveAvatarUrl(src);
+  const [override, setOverride] = useState<{ source: string; owner?: string | null; url: string } | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   // Resolve synchronously on every source change. No placeholder frame or
   // extra state update is needed, and URLs stay stable for browser caching.
@@ -75,13 +79,14 @@ function Avatar({
       const detail = (event as CustomEvent<ProfileMediaUpdate>).detail;
       if (!detail || (userId ? detail.userId !== userId : !mediaUrlsMatch(resolvedSrc, detail.previousAvatar))) return;
       if (detail.avatar === undefined) return;
-      setOverride({ source: canonical, owner: userId, url: resolveMediaUrl(detail.avatar) });
+      setOverride({ source: canonical, owner: userId, url: resolveAvatarUrl(detail.avatar) });
       setFailedSrc(null);
     };
     window.addEventListener(PROFILE_MEDIA_EVENT, handleUpdate);
     return () => window.removeEventListener(PROFILE_MEDIA_EVENT, handleUpdate);
   }, [canonical, resolvedSrc, userId]);
   const hasImage = Boolean(resolvedSrc && failedSrc !== resolvedSrc);
+  const identity = [name, fallback, alt].find(value => typeof value === 'string' && value.trim()) || '';
 
   return (
     <div
@@ -96,10 +101,13 @@ function Avatar({
       <div
         className={cn(
           'aspect-square rounded-full flex items-center justify-center overflow-hidden',
-          'bg-[#161616] border border-white/[0.08]',
+          hasImage && 'bg-[#161616] border border-white/[0.08]',
           sizeStyles[size],
           className
         )}
+        style={!hasImage ? { backgroundColor: avatarColor(userId, identity), color: '#fff', containerType: 'inline-size' } : undefined}
+        role={!hasImage && !onClick && alt ? 'img' : undefined}
+        aria-label={!hasImage && !onClick && alt ? alt : undefined}
       >
         {hasImage ? (
           <img
@@ -111,13 +119,10 @@ function Avatar({
             loading="lazy"
             onError={() => setFailedSrc(resolvedSrc)}
           />
-        ) : fallback ? (
-          <span className="font-semibold text-white/40">
-            {fallback.charAt(0).toUpperCase()}
-          </span>
         ) : (
-          // One consistent default avatar for users without a profile picture.
-          <img src={DEFAULT_AVATAR} alt={alt} loading="lazy" decoding="async" className="w-full h-full object-cover" />
+          <span data-avatar-initials="" aria-hidden="true" className="font-semibold leading-none" style={{ fontSize: '40cqw' }}>
+            {avatarInitials(identity)}
+          </span>
         )}
       </div>
 

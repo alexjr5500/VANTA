@@ -262,6 +262,7 @@ export default function ReelUploader({ open, selectedFile, onChooseAnother, onCl
                   onChooseAnother={onChooseAnother}
                   disabled={submitting}
                   avatar={user?.avatarUrl || user?.avatar || null}
+                  userId={user?.id}
                   username={user?.username || 'you'}
                   displayName={user?.fullName || user?.username || 'You'}
                 />

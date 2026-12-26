@@ -545,7 +545,7 @@ function ReelPlayer({ routeId, dismiss }: { routeId: string; dismiss: (creator?:
       {/* Bottom-left overlay — creator, caption, compact metadata. */}
       <div data-reel-controls="" className="absolute inset-x-0 bottom-0 z-20 px-4 pb-[calc(var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))+16px)] pr-20">
         <Link href={`/profile/${creator.username}`} className="flex min-w-0 items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
-          <Avatar userId={creator.id} src={creator.avatar} alt={creator.username} size="sm" />
+          <Avatar userId={creator.id} name={creator.fullName || creator.username} src={creator.avatar} alt={creator.username} size="sm" />
           <span className="min-w-0">
             <span className="flex min-w-0 items-center gap-1 text-sm font-semibold text-white">
               <span className="truncate">{creator.fullName || creator.username}</span>

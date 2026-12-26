@@ -6,6 +6,7 @@ import { motion } from 'framer-motion';
 import { Image, Video, Smile, FileText, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
+import Avatar from '@/components/ui/Avatar';
 import { useContentCreation } from './ContentCreationContext';
 import { GO_LIVE_ROUTE } from '@/lib/goLiveEntry';
 
@@ -48,23 +49,8 @@ export default function CreatePostComposer() {
     >
       <div className="flex items-start gap-3 ">
         {/* User avatar */}
-        <div className="shrink-0">
-          <div className="w-10 h-10   rounded-full bg-gradient-to-br from-theme-accent-classic to-[#c8c8cc] p-[2px]">
-            <div className="w-full h-full rounded-full bg-[#0e0e16] overflow-hidden flex items-center justify-center">
-              {user?.avatar ? (
-                <img
-                  src={user.avatar}
-                  alt={user?.username || 'User'}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <span className="text-sm font-bold text-white">
-                  {(user?.username || 'U')[0].toUpperCase()}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
+        <Avatar userId={user?.id} name={user?.fullName || user?.username}
+          src={user?.avatarUrl || user?.avatar} alt={user?.username || 'User'} size="md" />
 
         {/* Input area */}
         <div className="flex-1 min-w-0">

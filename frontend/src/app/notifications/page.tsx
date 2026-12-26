@@ -294,7 +294,7 @@ export default function NotificationsPage() {
         <div className="grid h-14 grid-cols-[1fr_auto_1fr] items-center px-3">
           <div className="flex min-w-0 items-center gap-1">
             <button type="button" onClick={() => router.back()} aria-label="Go back" className="flex h-10 w-8 shrink-0 items-center justify-center rounded-lg text-white/60 hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-white/50"><ArrowLeft size={19} /></button>
-            <button type="button" onClick={() => router.push('/profile')} aria-label="Your profile" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-white/50"><Avatar userId={user?.id} src={(typeof user?.profile?.avatarUrl === 'string' ? user.profile.avatarUrl : null) || user?.avatarUrl || user?.avatar} alt="" size="sm" /></button>
+            <button type="button" onClick={() => router.push('/profile')} aria-label="Your profile" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-white/50"><Avatar userId={user?.id} name={user?.fullName || user?.username} src={(typeof user?.profile?.avatarUrl === 'string' ? user.profile.avatarUrl : null) || user?.avatarUrl || user?.avatar} alt="" size="sm" /></button>
           </div>
           <h1 className="text-base font-bold text-white">Notifications</h1>
           <button onClick={() => router.push('/settings/notifications')} className="ml-auto flex h-10 w-10 items-center justify-center rounded-lg text-theme-accent-bright hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-theme-accent-bright" aria-label="Notification settings"><Settings size={23} /></button>

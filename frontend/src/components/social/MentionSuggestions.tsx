@@ -150,7 +150,7 @@ export function MentionSuggestions({ mention, className = '' }: {
           onMouseEnter={() => mention.setActiveIndex(i)}
           className={`flex min-h-[70px] w-full items-center gap-3 px-4 py-2.5 text-left transition ${i === mention.activeIndex ? 'bg-[var(--surface)]' : 'hover:bg-[var(--surface)]'}`}
         >
-          <Avatar src={user.avatar} alt={user.username} size="lg" />
+          <Avatar userId={user.id} name={user.fullName || user.username} src={user.avatar} alt={user.username} size="lg" />
           <span className="min-w-0 flex-1">
             {user.following && <span className="block text-[11px] text-[var(--text-muted)]">Following</span>}
             <span className="flex items-center gap-1.5">

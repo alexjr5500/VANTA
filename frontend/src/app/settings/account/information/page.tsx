@@ -112,7 +112,7 @@ function AccountInformationContent({ token }: { token: string | null }) {
       <PageHeader sticky bleed title="Account information" back="/settings/account" />
       <section className="space-y-3 px-2 pb-4 pt-4" aria-labelledby="vanta-uid-label">
         {user && <div className="mb-5 flex items-center gap-3">
-          <Avatar src={user.avatarUrl || user.avatar} userId={user.id} size="lg" fallback={username.slice(0, 1)} />
+          <Avatar src={user.avatarUrl || user.avatar} userId={user.id} size="lg" name={user.fullName || username} alt={username} />
           <div className="min-w-0">
             <p className="truncate text-base font-semibold">{user.fullName || username}</p>
             <p className="truncate text-sm text-[var(--text-secondary)]">@{username}</p>
