@@ -1,0 +1,100 @@
+name: Isolated Android App Links and notification QA
+on:
+  push:
+    branches: [qa/android-links-notification-507]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: vanta-app-links-notification-507
+  cancel-in-progress: true
+jobs:
+  android:
+    name: Android 34 - ${{ matrix.flow }}
+    strategy:
+      fail-fast: false
+      matrix:
+        flow: [allow, deny, skip, links]
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:5000
+      NEXT_PUBLIC_SOCKET_URL: http://127.0.0.1:5000
+      NEXT_PUBLIC_DEVICE_ACCOUNT_PREVIEW: 'false'
+      NEXT_PUBLIC_DEVICE_ACCOUNT_SWITCH_ENABLED: 'false'
+      VANTA_NOTIFICATION_FLOW: ${{ matrix.flow }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: npm ci
+      - name: Build exact candidate frontend with loopback fixture API
+        run: npm --prefix frontend run build
+      - name: Enable synthetic token and WebView inspection only in local QA APK
+        run: |
+          python3 scripts/notification-android-qa-prepare.py
+      - name: Install emulator and build the isolated debug-only APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager="$(find /usr/local/lib/android/sdk/cmdline-tools -type f -name sdkmanager | head -n 1)"
+          test -x "$sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" --install 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools' 'emulator' 'system-images;android-34;google_apis;x86_64'
+          (cd android && gradle --no-daemon --stacktrace -PvantaAgeReviewLocalQa=true :app:assembleDebug)
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          config=android/app/build/generated/source/buildConfig/debug/com/vanta/app/BuildConfig.java
+          grep -F 'VANTA_ORIGIN = "http://127.0.0.1:3000"' "$config"
+          grep -F 'AGE_REVIEW_LOCAL_QA = true' "$config"
+      - name: Prepare canonical AVD paths and KVM
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          mkdir -p "$RUNNER_TEMP/vanta-android/avd"
+          echo "ANDROID_AVD_HOME=$RUNNER_TEMP/vanta-android/avd" >> "$GITHUB_ENV"
+          echo "ANDROID_USER_HOME=$RUNNER_TEMP/vanta-android" >> "$GITHUB_ENV"
+          echo "/usr/local/lib/android/sdk/platform-tools" >> "$GITHUB_PATH"
+          echo "/usr/local/lib/android/sdk/emulator" >> "$GITHUB_PATH"
+      - name: Boot Android 34 and exercise actual system permission flows
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: notification_qa
+          force-avd-creation: true
+          emulator-boot-timeout: 360
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none
+          disable-animations: true
+          script: |
+            adb shell wm size 1080x2400
+            adb shell wm density 440
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            adb reverse tcp:3000 tcp:3000
+            adb reverse tcp:5000 tcp:5000
+            node scripts/notification-android-qa.mjs
+      - name: Upload actual WebView and Android permission screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vanta-507-android-evidence-${{ matrix.flow }}
+          path: qa-notification-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
