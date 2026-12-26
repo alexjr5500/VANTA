@@ -28,6 +28,10 @@ export function fundingLedgerSchemaStatements(schema: string): string[] {
     'CREATE TABLE ' + q('purchase_settlement_claim') + " (network text NOT NULL, tx_hash text NOT NULL, order_id text REFERENCES " + q('purchase_settlement') + "(order_id), withdrawal_id text UNIQUE REFERENCES " + q('withdrawal_payout') + "(withdrawal_id), role text NOT NULL CHECK(role IN ('INCOMING','TREASURY','REFUND','WITHDRAWAL')), PRIMARY KEY(network,tx_hash), CHECK((role='WITHDRAWAL' AND withdrawal_id IS NOT NULL AND order_id IS NULL) OR (role<>'WITHDRAWAL' AND withdrawal_id IS NULL AND order_id IS NOT NULL)))",
     'CREATE UNIQUE INDEX ON ' + q('purchase_settlement_claim') + " (order_id,role) WHERE role IN ('INCOMING','TREASURY')",
     'CREATE TABLE ' + q('settlement_adjustment') + " (report_ref text PRIMARY KEY, order_id text NOT NULL REFERENCES " + q('purchase_settlement') + "(order_id), external_ref text NOT NULL UNIQUE, kind text NOT NULL CHECK(kind IN ('REFUND_CONFIRMED','DISPUTE_OPEN')), refund_hash text, amount_cents bigint NOT NULL CHECK(amount_cents>0), report_digest text NOT NULL CHECK(report_digest ~ '^[0-9a-f]{64}$'), signer_key_id text NOT NULL, signed_payload_digest text NOT NULL UNIQUE CHECK(signed_payload_digest ~ '^[0-9a-f]{64}$'), report_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp(), CHECK((kind='REFUND_CONFIRMED' AND refund_hash ~ '^0x[0-9a-f]{64}$') OR (kind='DISPUTE_OPEN' AND refund_hash IS NULL)))",
+    // Sandboxed card evidence cannot become cash-backed funding or a payout.
+    'CREATE TABLE ' + q('stripe_sandbox_binding') + " (order_id text PRIMARY KEY, account_id text NOT NULL, checkout_id text NOT NULL UNIQUE, session_id text NOT NULL UNIQUE, intent_id text NOT NULL UNIQUE, charge_id text NOT NULL UNIQUE, balance_tx_id text NOT NULL UNIQUE)",
+    'CREATE TABLE ' + q('stripe_sandbox_observation') + " (fingerprint text PRIMARY KEY CHECK(fingerprint ~ '^[0-9a-f]{64}$'), order_id text NOT NULL REFERENCES " + q('stripe_sandbox_binding') + "(order_id), observed_at timestamptz NOT NULL, status text NOT NULL CHECK(status IN ('REVIEW_REQUIRED','SANDBOX_BALANCE_AVAILABLE','SANDBOX_BALANCE_PENDING')), cash_eligible_cents bigint NOT NULL CHECK(cash_eligible_cents=0), evidence jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp())",
+    'CREATE INDEX ON ' + q('stripe_sandbox_observation') + ' (order_id,observed_at)',
     'CREATE INDEX ON ' + q('settlement_adjustment') + ' (order_id,kind)',
     'CREATE INDEX ON ' + q('purchase_settlement') + ' (recipient_id,created_at)',
     'CREATE INDEX ON ' + q('lot') + ' (owner_id, id) WHERE coins>0',
@@ -72,7 +76,7 @@ export function fundingLedgerSchemaStatements(schema: string): string[] {
         END CASE;
         RETURN NEW;
       END; $funding$`,
-    ...['scope_lock','event','root','lot','movement','root_parent','earning','earning_root','withdrawal_reservation','withdrawal_allocation','purchase_settlement','purchase_settlement_claim','settlement_adjustment','withdrawal_payout']
+    ...['scope_lock','event','root','lot','movement','root_parent','earning','earning_root','withdrawal_reservation','withdrawal_allocation','purchase_settlement','purchase_settlement_claim','settlement_adjustment','withdrawal_payout','stripe_sandbox_binding','stripe_sandbox_observation']
       .map(name => 'CREATE TRIGGER funding_guard_change BEFORE UPDATE OR DELETE ON ' + q(name) +
         ' FOR EACH ROW EXECUTE FUNCTION ' + q('guard_change') + '()'),
 
