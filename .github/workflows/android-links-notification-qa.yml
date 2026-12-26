@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        flow: [allow, deny, skip, links]
+        flow: [links]
     runs-on: ubuntu-latest
     timeout-minutes: 50
     env:

@@ -293,19 +293,28 @@ try{
     // the two hosts on this disposable emulator, then exercise the real implicit
     // Android resolver. Never execute this command on a user's device.
     adb('shell','pm','set-app-links','--package',pkg,'2','all');
-    const linkState=adb('shell','pm','get-app-links',pkg);
+    // The fixture is signed with a disposable key. Explicitly enable Open
+    // supported links for the test user, rather than assuming default settings.
+    adb('shell','pm','set-app-links-allowed','--user','0','--package',pkg,'true');
+    adb('shell','pm','set-app-links-user-selection','--user','0','--package',pkg,'true','all');
+    const linkState=adb('shell','pm','get-app-links','--user','0',pkg);
+    console.log('QA-only Android link association: '+linkState.replace(/\n/g,' | '));
     for(const host of hosts)assert(linkState.includes(host+': approved')||linkState.includes(host+': verified'),linkState);
     await writeFile(out+'/qa-manual-domain-association.txt',linkState);
-    function resolveLink(url){
-      return adb('shell','cmd','package','resolve-activity','--brief','-a','android.intent.action.VIEW','-c','android.intent.category.BROWSABLE','-d',"'"+url+"'");
+    function candidates(url){
+      // MATCH_DEFAULT_ONLY mirrors implicit Activity resolution; query lists
+      // candidates and does not try to predict the preferred resolver.
+      return adb('shell','cmd','package','query-activities','--brief','--query-flags','65536','--user','0','-a','android.intent.action.VIEW','-c','android.intent.category.BROWSABLE','-d',"'"+url+"'");
     }
-    function launchLink(url){
-      const resolved=resolveLink(url);
-      assert(resolved.includes(pkg),url+' did not resolve to VANTA QA: '+resolved);
-      const started=adb('shell','am','start','-W','-a','android.intent.action.VIEW','-c','android.intent.category.BROWSABLE','-d',"'"+url+"'");
+    async function launchLink(url){
+      const matches=candidates(url);
+      assert(matches.includes(pkg),url+' not registered in Android manifest: '+matches);
+      const started=adb('shell','am','start','-W','--user','0','-a','android.intent.action.VIEW','-c','android.intent.category.BROWSABLE','-d',"'"+url+"'");
+      console.log('Implicit link '+url+' => '+started.replace(/\n/g,' | '));
       assert(!/Error:|Exception/.test(started),started);
+      await until(()=>focusedWindow().includes(activity),'implicit App Link chose VANTA without chooser: '+url,15000);
     }
-    launchLink('https://'+hosts[0]+route);
+    await launchLink('https://'+hosts[0]+route);
     await attach();
     await until(()=>evaluate('location.pathname==="/login" && new URLSearchParams(location.search).get("next")==='+JSON.stringify(route)),'signed-out app link retains exact destination at login');
     assert(!await dialogOpen());
@@ -326,7 +335,7 @@ try{
         const listener=event=>{const m=JSON.parse(event.data);if(m.method==='Page.frameNavigated'&&m.params?.frame?.url===expected)navigated=true;};
         ws.addEventListener('message',listener);
         try{
-          launchLink('https://'+host+path);
+          await launchLink('https://'+host+path);
           await until(async()=>navigated||await evaluate('location.href==='+JSON.stringify(expected)),'warm app link '+host+path,30000);
           await assertNoSystemPrompt('Foreground VANTA for '+path);
           routed.push(host+path);
@@ -334,16 +343,16 @@ try{
       }
     }
     await stopApp();
-    launchLink('https://'+hosts[1]+route);
+    await launchLink('https://'+hosts[1]+route);
     await attach();
     await until(()=>evaluate('location.href==='+JSON.stringify(origin+route)),'cold authenticated Railway share maps to QA frontend');
     await until(()=>evaluate('document.body.innerText.includes("Synthetic notification QA feed")'),'cold share renders exact post');
     await screenshot('links-cold-railway-post');
     for(const path of ['/download','/login','/admin','/checkout']){
-      for(const host of hosts)assert(!resolveLink('https://'+host+path).includes(pkg),'Web-only path resolved to app: '+path);
+      for(const host of hosts)assert(!candidates('https://'+host+path).includes(pkg),'Web-only path resolved to app: '+path);
     }
     await stopApp();adb('uninstall',pkg);
-    assert(!resolveLink('https://'+hosts[0]+route).includes(pkg),'Uninstalled app still selected');
+    assert(!candidates('https://'+hosts[0]+route).includes(pkg),'Uninstalled app still selected');
     trace.push({flow:'links',manualAssociationOnly:true,implicitWarmRoutes:routed,coldLinks:2,signedOutDestinationPreserved:true,exactPostRendered:true,webOnlyPathsExcluded:true,uninstalledAppNotSelected:true});
   });
   if(failures.length)throw Error(JSON.stringify(failures));
