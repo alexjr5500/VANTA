@@ -39,6 +39,7 @@ export default function ChatEmojiPanel({ token, onEmoji, onMedia, onClose, onKey
   const searchRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const resetScroll = () => { if (scrollRef.current) scrollRef.current.scrollTop = 0; };
+  const showLocalPacks = () => { setSource('local'); setQuery(''); resetScroll(); };
   const switchTab = (next: Tab) => { searchRef.current?.blur(); setTab(next); setSource('local'); setQuery(''); setSearchOpen(false); setManage(false); resetScroll(); };
   const emojis = query.trim() ? searchChatEmojis(query, category) : category === 'Recent' ? recentEmoji.flatMap(symbol => CHAT_EMOJIS.filter(item => item.symbol === symbol)) : searchChatEmojis('', category);
   const stickers = CHAT_PANEL_MEDIA.filter(item => item.mime === 'image/png' && stickerPacks.some(group => enabledPacks.includes(group.id) && group.ids.some(id => id === item.id)));
@@ -68,10 +69,10 @@ export default function ChatEmojiPanel({ token, onEmoji, onMedia, onClose, onKey
         {query && <button type="button" aria-label="Clear search" onClick={() => { setQuery(''); resetScroll(); }} className="absolute right-1 top-0 grid h-full w-11 place-items-center"><X size={14}/></button>}
       </div>}
       {tab !== 'emoji' && token && !manage && <div className="flex gap-2 px-3 py-1 text-xs" role="group" aria-label="Expression source">
-        <button type="button" aria-pressed={source==='local'} className="vanta-chat-expression-tab" onClick={()=>{setSource('local');setQuery('');resetScroll();}}>VANTA</button>
-        <button type="button" aria-pressed={source==='klipy'} className="vanta-chat-expression-tab" onClick={()=>{setSource('klipy');setQuery('');resetScroll();}}>KLIPY · online</button>
+        <button type="button" aria-pressed={source==='local'} className="vanta-chat-expression-tab" onClick={showLocalPacks}>VANTA</button>
+        <button type="button" aria-pressed={source==='klipy'} className="vanta-chat-expression-tab" onClick={()=>{setSource('klipy');setQuery('');resetScroll();}}>KLIPY</button>
       </div>}
-      {source==='klipy' && tab!=='emoji' && !manage && <p className="px-3 text-[10px] opacity-70">Search and media are loaded directly from KLIPY.</p>}
+      {source==='klipy' && tab!=='emoji' && !manage && <p className="px-3 text-[10px] opacity-70">KLIPY is an external service. Search requests go directly to KLIPY when enabled.</p>}
       {tab === 'gif' && !query.trim() && <div className="vanta-expression-moods flex shrink-0 gap-1 overflow-x-auto px-2 scrollbar-hide" role="group" aria-label="GIF categories">{moods.map(item => <button key={item.name} type="button" aria-pressed={mood === item.name} onClick={() => { setMood(item.name); resetScroll(); }} className="vanta-chat-expression-tab shrink-0 rounded-full px-3 text-xs">{item.symbol} {item.name}</button>)}</div>}
       <div ref={scrollRef} className="vanta-expression-results min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {tab === 'emoji' ? (
@@ -82,7 +83,7 @@ export default function ChatEmojiPanel({ token, onEmoji, onMedia, onClose, onKey
             {stickerPacks.map(group => <label key={group.id} className="flex min-h-12 items-center justify-between gap-2 border-b border-[var(--border)] py-1"><span>{group.name}</span><input type="checkbox" checked={enabledPacks.includes(group.id)} onChange={event => { const checked = event.target.checked; onPreferencesChange(previous => ({...previous, enabledPacks: checked ? [...new Set([...previous.enabledPacks, group.id])] : previous.enabledPacks.filter(id => id !== group.id)})); setPack('all'); }} className="h-5 w-5 accent-[var(--active)]"/></label>)}
           </div>
         ) : token && source==='klipy' ? (
-          <KlipyCatalog key={tab + ':' + (query.trim() || (tab === 'gif' && mood !== 'All' ? mood : ''))} token={token} kind={tab} query={query.trim() || (tab === 'gif' && mood !== 'All' ? mood : '')} disabled={mediaDisabled} onSelect={item => { if (!mediaDisabled) void onMedia(item); }} fallback={<p className="py-5 text-center text-sm opacity-70">KLIPY is not available. Switch to VANTA for your existing packs.</p>} />
+          <KlipyCatalog key={tab + ':' + (query.trim() || (tab === 'gif' && mood !== 'All' ? mood : ''))} token={token} kind={tab} query={query.trim() || (tab === 'gif' && mood !== 'All' ? mood : '')} disabled={mediaDisabled} onSelect={item => { if (!mediaDisabled) void onMedia(item); }} onUseLocal={showLocalPacks} />
         ) : media.length ? (
           <div className={tab === 'gif' ? 'vanta-expression-gif-grid' : 'vanta-expression-sticker-grid'}>{media.map(item => <button type="button" key={item.id} disabled={mediaDisabled} aria-label={`Send ${item.name}`} title={item.name} onClick={() => { if (mediaDisabled) return; onPreferencesChange(previous => ({...previous, recentMedia: recent(previous.recentMedia, item.id)})); void onMedia(item); }} className="vanta-chat-expression-option vanta-expression-media disabled:opacity-50">
             {/* eslint-disable-next-line @next/next/no-img-element */}

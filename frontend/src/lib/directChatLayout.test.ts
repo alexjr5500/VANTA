@@ -76,6 +76,11 @@ describe('Direct messaging in-flow layout contract', () => {
     expect(css).toMatch(/\.vanta-direct-latest-button\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;[^}]*box-shadow:\s*none;/);
   });
 
+  it('uses native text rendering in direct, group and channel composers', () => {
+    expect(chat).toMatch(/<MentionTextarea\s+nativeText\s+surfaceClassName=/);
+    expect(chat).toContain('vanta-chat-native-composer-surface');
+    expect(css).toContain('.vanta-chat-native-composer-surface textarea { display: block; }');
+  });
   it('uses compact chat search and clears pending requests when returning to compose', () => {
     expect(chat).toContain('role="search" aria-label="Search conversation"');
     expect(chat).toContain('messageSearchAbortRef.current?.abort()');

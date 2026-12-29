@@ -4508,8 +4508,8 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   {activeConv.type === 'channel' && messageInput.trim() && <button type="button" disabled={recordingState !== 'idle'} onClick={()=>{messageInputRef.current?.blur();setChannelEditorOpen(true);}} className="absolute right-1 top-0 z-[2] grid h-9 w-9 place-items-center text-[var(--text-secondary)]" aria-label="Expand post editor"><Maximize2 size={16}/></button>}
                   <div className="absolute bottom-full left-0 right-0 mb-2 z-[95]"><MentionSuggestions mention={mentions} className="rounded-2xl" /></div>
                   <MentionTextarea
-                    nativeText={activeConv.type === 'channel'}
-                    surfaceClassName="rounded-2xl bg-[#27313d] focus-within:bg-[#354252]"
+                    nativeText
+                    surfaceClassName={activeConv.type === 'channel' ? 'rounded-2xl bg-[#27313d] focus-within:bg-[#354252]' : 'vanta-chat-native-composer-surface'}
                     ref={messageInputRef}
                     rows={1}
                     value={messageInput}
