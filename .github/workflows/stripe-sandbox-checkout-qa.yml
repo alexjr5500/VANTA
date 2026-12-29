@@ -1,0 +1,105 @@
+name: VANTA Stripe sandbox coin checkout QA
+
+# Before merge, an explicit operator-approved branch push triggers this job.
+# Normal PR CI executes only the synthetic rehearsal, outside this environment.
+on:
+  push:
+    branches: [prepare-monetization-release-safety]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vanta-stripe-sandbox-checkout-qa
+  cancel-in-progress: false
+
+jobs:
+  checkout-qa:
+    name: Actual Stripe sandbox coin checkout and independent evidence
+    if: >-
+      github.repository == 'alexjr5500/VANTA' &&
+      github.ref == 'refs/heads/prepare-monetization-release-safety' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' &&
+        github.event.head_commit.message == 'Run protected Stripe sandbox checkout QA'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: vanta-finance-sandbox
+    env:
+      NODE_ENV: test
+      VANTA_CI_STRIPE_CHECKOUT_QA: 'yes'
+      VANTA_FINANCE_SANDBOX_APPROVED: ${{ vars.VANTA_FINANCE_SANDBOX_APPROVED }}
+      VANTA_STRIPE_SANDBOX_CHECKOUT_APPROVED: ${{ vars.VANTA_STRIPE_SANDBOX_CHECKOUT_APPROVED }}
+    services:
+      postgres:
+        image: postgres:16
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: vanta_stripe_checkout_qa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d vanta_stripe_checkout_qa"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Require separate checkout authorization and protected runner
+        run: |
+          test "$VANTA_FINANCE_SANDBOX_APPROVED" = true
+          test "$VANTA_STRIPE_SANDBOX_CHECKOUT_APPROVED" = true
+          test "${RUNNER_DEBUG:-0}" != 1
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Test fail-closed runner guards (no provider access)
+        run: node --test backend/scripts/stripe-sandbox-credential-check.test.mjs backend/scripts/stripe-sandbox-checkout-qa.test.cjs
+      - name: Install backend dependencies (no Stripe credentials)
+        run: npm --prefix backend install --include=dev --no-audit --no-fund
+      - name: Generate Prisma and provision fresh checkout schema
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_stripe_checkout_qa
+        run: |
+          ./node_modules/.bin/prisma generate
+          ./node_modules/.bin/prisma db push --skip-generate
+      - name: Build actual backend services (no Stripe credentials)
+        run: npm --prefix backend run build
+      - name: Provision least-privilege disposable reader and assert read-only permissions
+        env:
+          QA_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash backend/scripts/stripe-sandbox-checkout-db-reader.sh
+      - name: Seed exactly one synthetic wallet and canonical $1 package
+        env:
+          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_stripe_checkout_qa
+        run: node backend/scripts/stripe-sandbox-checkout-qa.cjs prepare
+      - name: Independently reverify read-only sandbox credential
+        env:
+          VANTA_STRIPE_RECONCILIATION_TEST_KEY: ${{ secrets.VANTA_STRIPE_RECONCILIATION_TEST_KEY }}
+          VANTA_STRIPE_RECONCILIATION_ACCOUNT: ${{ secrets.VANTA_STRIPE_RECONCILIATION_ACCOUNT }}
+        run: node backend/scripts/stripe-sandbox-checkout-qa.cjs read-preflight
+      - name: Create actual hosted test checkout and wait for operator test card
+        env:
+          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_stripe_checkout_qa
+          VANTA_STRIPE_CHECKOUT_TEST_KEY: ${{ secrets.VANTA_STRIPE_CHECKOUT_TEST_KEY }}
+          VANTA_STRIPE_RECONCILIATION_ACCOUNT: ${{ secrets.VANTA_STRIPE_RECONCILIATION_ACCOUNT }}
+        run: node backend/scripts/stripe-sandbox-checkout-qa.cjs checkout
+      - name: Verify completed order and processor evidence with read-only keys and database
+        env:
+          VANTA_FINANCE_SANDBOX_DATABASE_URL: postgresql://stripeqa_reader:stripeqa_reader@127.0.0.1:5432/vanta_stripe_checkout_qa
+          VANTA_STRIPE_RECONCILIATION_TEST_KEY: ${{ secrets.VANTA_STRIPE_RECONCILIATION_TEST_KEY }}
+          VANTA_STRIPE_RECONCILIATION_ACCOUNT: ${{ secrets.VANTA_STRIPE_RECONCILIATION_ACCOUNT }}
+        run: node backend/scripts/stripe-sandbox-checkout-qa.cjs evidence
+      - name: Remove temporary credential fingerprint (no uploads)
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/vanta-stripe-checkout-readkey.sha256"

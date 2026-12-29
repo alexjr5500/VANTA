@@ -548,6 +548,36 @@ jobs:
         run: npm --prefix backend run test -- --runInBand src/__tests__/funding-settlement.postgres.integration.test.ts src/__tests__/funding-stripe-evidence.postgres.integration.test.ts src/__tests__/funding-google-play-evidence.test.ts
       - name: Verify read-only funding inventory against disposable PostgreSQL
         run: docker exec -i "${{ job.services.postgres.id }}" psql -X -U test -d vanta_live_ci --set=ON_ERROR_STOP=1 < backend/scripts/monetization-funding-inventory.sql
+      - name: Create a fresh Stripe QA rehearsal database (synthetic only)
+        run: docker exec "${{ job.services.postgres.id }}" createdb -U test vanta_stripe_checkout_qa
+      - name: Provision Stripe QA schema without provider credentials
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_stripe_checkout_qa
+        run: |
+          ./node_modules/.bin/prisma generate
+          ./node_modules/.bin/prisma db push --skip-generate
+      - name: Build compiled checkout service for disposable rehearsal
+        run: npm --prefix backend run build
+      - name: Provision Stripe rehearsal read-only role
+        env:
+          NODE_ENV: test
+          VANTA_CI_STRIPE_CHECKOUT_QA: 'yes'
+          QA_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash backend/scripts/stripe-sandbox-checkout-db-reader.sh
+      - name: Rehearse protected runner fixture and compiled module loading (no secrets)
+        env:
+          NODE_ENV: test
+          VANTA_CI_STRIPE_CHECKOUT_QA: 'yes'
+          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_stripe_checkout_qa
+        run: node backend/scripts/stripe-sandbox-checkout-qa.cjs prepare
+      - name: Rehearse actual checkout, wallet credit, duplicate status and independent evidence using synthetic Stripe transport
+        env:
+          NODE_ENV: test
+          VANTA_CI_STRIPE_CHECKOUT_QA: 'yes'
+          VANTA_CI_STRIPE_CHECKOUT_REHEARSAL: 'yes'
+          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_stripe_checkout_qa
+        run: npm --prefix backend run test -- --runInBand src/__tests__/shop-card.sandbox-checkout.postgres.integration.test.ts
 
   staging-load-harness:
     name: Staging load harness safety tests (no external traffic)
@@ -557,7 +587,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test backend/scripts/staging-load-test.test.mjs backend/scripts/evaluate-performance.test.mjs backend/scripts/acceptance-preflight.test.mjs backend/scripts/acceptance-migrate.test.mjs backend/scripts/acceptance-provider-probe.test.mjs backend/scripts/stripe-sandbox-credential-check.test.mjs
+      - run: node --test backend/scripts/staging-load-test.test.mjs backend/scripts/evaluate-performance.test.mjs backend/scripts/acceptance-preflight.test.mjs backend/scripts/acceptance-migrate.test.mjs backend/scripts/acceptance-provider-probe.test.mjs backend/scripts/stripe-sandbox-credential-check.test.mjs backend/scripts/stripe-sandbox-checkout-qa.test.cjs
 
   database-streaming-replication:
     name: Disposable PostgreSQL streaming replica and fenced failover
