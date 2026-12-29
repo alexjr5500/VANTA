@@ -80,6 +80,17 @@ describe('Reel media finalization', () => {
     expect(res.status).toHaveBeenCalledWith(200);
   });
 
+  it('persists the generated poster and keeps an explicit creator poster', async () => {
+    const generated = 'https://example.test/generated.jpg';
+    const explicit = 'https://example.test/selected.jpg';
+    (prisma.uploadedFile.findUnique as jest.Mock).mockResolvedValue({ ...uploaded, thumbnailUrl: generated });
+    await finalizeReel(request() as any, makeResponse());
+    expect(tx.video.update).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ thumbnailUrl: generated }) }));
+    (prisma.video.findUnique as jest.Mock).mockResolvedValue({ ...originalReel, thumbnailUrl: explicit });
+    await finalizeReel(request() as any, makeResponse());
+    expect(tx.video.update).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ thumbnailUrl: explicit }) }));
+  });
+
   it('does not publish when an upload has been deleted, reassigned, or linked elsewhere', async () => {
     tx.uploadedFile.updateMany.mockResolvedValue({ count: 0 });
     const res = makeResponse();

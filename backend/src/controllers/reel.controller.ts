@@ -7,6 +7,7 @@ import { uploadService } from "../services";
 import { contentViewService } from "../services/content-view.service";
 import { buildReelFeed } from "../services/reel-feed.service";
 import { mapCurrentReelHls } from "../services/reel-hls-mapping";
+import { recoverReelPosters } from "../services/reel-posters";
 import { BADGE_USER_SELECT, enrichItemAuthors, enrichPublicUser } from "../services/public-verification";
 
 // This response field is enabled only after HLS acceptance testing.
@@ -121,7 +122,7 @@ export const finalizeReel = async (req: AuthRequest, res: Response): Promise<voi
         where: { id: reel.id, creatorId: userId },
         data: {
           videoUrl: file.url,
-          thumbnailUrl: reel.thumbnailUrl || null,
+          thumbnailUrl: reel.thumbnailUrl || file.thumbnailUrl || null,
           duration: duration ?? reel.duration,
           publishStatus: "PUBLISHED",
         },
@@ -216,6 +217,7 @@ export const getReels = async (req: AuthRequest, res: Response): Promise<void> =
     // A Reel may have had an upload replaced while older records are still
     // linked. Never pair the current MP4 with a stale upload's HLS manifest.
     const hlsByReel = mapCurrentReelHls(reels, hlsFiles);
+    const postersByReel = await recoverReelPosters(reels);
 
     const giftTotals = pageReelIds.length ? await prisma.giftTransaction.groupBy({
       by: ["videoId"],
@@ -237,7 +239,7 @@ export const getReels = async (req: AuthRequest, res: Response): Promise<void> =
         description: reel.description,
         videoUrl: reel.videoUrl,
         hlsUrl: hlsByReel.get(reel.id) ?? null,
-        thumbnailUrl: reel.thumbnailUrl,
+        thumbnailUrl: reel.thumbnailUrl || postersByReel.get(reel.id) || null,
         duration: reel.duration,
         views: reel.views,
         likes: reel._count.likes,
@@ -325,6 +327,7 @@ export const getReelById = async (req: AuthRequest, res: Response): Promise<void
         select: { hlsUrl: true },
       }) : null;
 
+    const postersByReel = await recoverReelPosters([reel]);
     const { creator, likes, saves, reposts, _count, ...rest } = reel as any;
     const gifts = await prisma.giftTransaction.aggregate({
       where: { videoId: reel.id, status: "COMPLETED" },
@@ -336,6 +339,7 @@ export const getReelById = async (req: AuthRequest, res: Response): Promise<void
     }) : null;
     res.status(200).json(enrichItemAuthors({
       ...rest,
+      thumbnailUrl: reel.thumbnailUrl || postersByReel.get(reel.id) || null,
       hlsUrl: derivative?.hlsUrl ?? null,
       isGifted: Boolean(viewerGift),
       creator,

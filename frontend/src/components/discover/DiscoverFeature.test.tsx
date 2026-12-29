@@ -9,7 +9,7 @@ const render = (feature?: DiscoverFeatureData) => renderToStaticMarkup(<Discover
 
 describe('Discover media-first feature', () => {
   it('renders no fake feature on an empty feed', () => expect(render()).toBe(''));
-  it('renders one bounded title and creator metadata plus a video fallback', () => {
+  it('renders one bounded title and creator metadata plus a compact fallback', () => {
     const html = render({ kind: 'reel', item: { title: 'A real title', description: 'Long duplicate description', videoUrl: 'https://example.test/reel.mp4', author: { username: 'anime' } } });
     expect(html).toContain('Discover pick');
     expect(html).toContain('data-discover-feature-title');
@@ -17,12 +17,16 @@ describe('Discover media-first feature', () => {
     expect(html).toContain('A real title');
     expect(html).toContain('anime · Reel');
     expect(html).not.toContain('Long duplicate description');
+    expect(html).toContain('data-discover-feature-compact');
+    expect(html).not.toContain('data-discover-feature-media');
     expect(html).not.toContain('<video');
     expect(html).not.toContain('src="https://example.test/reel.mp4"');
   });
   it('uses a real poster when one is supplied without requesting the video', () => {
     const html = render({ kind: 'reel', item: { title: 'Real Reel', videoUrl: 'https://example.test/reel.mp4', thumbnail: 'https://example.test/poster.jpg' } });
     expect(html).toContain('src="https://example.test/poster.jpg"');
+    expect(html).toContain('data-discover-feature-media');
+    expect(html).not.toContain('data-discover-feature-compact');
     expect(html).not.toContain('src="https://example.test/reel.mp4"');
   });
   it('uses the existing profile avatar for a creator feature', () => {
