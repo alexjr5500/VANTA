@@ -199,6 +199,21 @@ async function assertCheckoutCredential(env) {
   const balance = await stripe.balance.retrieve();
   requireCondition(balance.object === 'balance' && balance.livemode === false, 'Checkout credential did not verify test mode');
 }
+// Exact allowlists only: never print a raw provider error, URL, identifier,
+// response body, database diagnostic, request header, or unexpected property.
+function sanitizedCheckoutFailure(stage, error) {
+  const reason = ['SESSION_LIVE','SESSION_ID_MISMATCH','URL_MISSING','URL_NOT_HTTPS',
+    'URL_HOST_MISMATCH','URL_AUTHORITY_INVALID','URL_LEGACY_TEST_PATH','URL_PATH_MISMATCH','URL_INVALID']
+    .includes(error?.checkoutQaReason) ? ' (' + error.checkoutQaReason + ')' : '';
+  const status = Number.isInteger(error?.statusCode) && error.statusCode >= 100 && error.statusCode <= 599
+    ? ' (HTTP ' + error.statusCode + ')' : '';
+  const db = ['P2002','P2003','P2025','P2028','P2034'].includes(error?.code) ? ' (DB ' + error.code + ')' : '';
+  const app = ['Could not bind checkout session','Card test checkout unavailable','Order unavailable',
+    'Coin package unavailable','Unexpected provider session'].includes(error?.message)
+    ? ' (' + error.message + ')' : '';
+  return 'Checkout QA failed at ' + stage + status + db + reason + app +
+    '; inspect Stripe sandbox Workbench if an API call failed';
+}
 async function checkout(env) {
   const db = newDatabase(WRITE_URL);
   let serviceDb;
@@ -260,9 +275,7 @@ async function checkout(env) {
     if (error instanceof QaError) throw error;
     // Stripe SDK errors can contain credentials, private account IDs, URLs,
     // response bodies and headers. Only a fixed stage and numeric status pass.
-    const status = Number.isInteger(error?.statusCode) && error.statusCode >= 100 && error.statusCode <= 599
-      ? ' (HTTP ' + error.statusCode + ')' : '';
-    throw new QaError('Checkout QA failed at ' + stage + status + '; inspect Stripe sandbox Workbench if an API call failed');
+    throw new QaError(sanitizedCheckoutFailure(stage, error));
   } finally {
     delete process.env.VANTA_SHOP_STRIPE_SECRET_KEY;
     delete process.env.VANTA_SHOP_STRIPE_WEBHOOK_SECRET;
@@ -338,5 +351,5 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = {assertRunner, assertSeparateKey, assertVerifiedReadKey, assertWallet, assertOrder, assertPurchaseLedger, assertFixture,
+module.exports = {sanitizedCheckoutFailure, assertRunner, assertSeparateKey, assertVerifiedReadKey, assertWallet, assertOrder, assertPurchaseLedger, assertFixture,
   WRITE_URL, READ_URL, PAYER, PACKAGE, BRANCH, MODE, CHECKOUT_KEY, READ_KEY, ACCOUNT};

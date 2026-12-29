@@ -21,9 +21,27 @@ function cents(n: number) {
   if (!Number.isSafeInteger(value) || value <= 0 || Math.abs(n - value / 100) > 1e-8) throw new Error('Invalid catalog price');
   return value;
 }
+// Fixed reason tokens aid sandbox diagnostics without leaking the hosted URL.
+export function stripeTestCheckoutUrlRejection(url: unknown): string | null {
+  if (typeof url !== 'string' || !url) return 'URL_MISSING';
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'https:') return 'URL_NOT_HTTPS';
+    if (u.hostname !== 'checkout.stripe.com') return 'URL_HOST_MISMATCH';
+    if (u.username || u.password || u.port) return 'URL_AUTHORITY_INVALID';
+    if (!u.pathname.startsWith('/c/pay/cs_test_')) {
+      return u.pathname.startsWith('/pay/cs_test_') ? 'URL_LEGACY_TEST_PATH' : 'URL_PATH_MISMATCH';
+    }
+    return null;
+  } catch { return 'URL_INVALID'; }
+}
 export function isStripeTestCheckoutUrl(url: unknown): url is string {
-  if (typeof url !== 'string') return false;
-  try { const u = new URL(url); return u.protocol === 'https:' && u.hostname === 'checkout.stripe.com' && !u.username && !u.password && !u.port && u.pathname.startsWith('/c/pay/cs_test_'); } catch { return false; }
+  return stripeTestCheckoutUrlRejection(url) === null;
+}
+function rejectTestCheckoutSession(reason: string): never {
+  // Preserve the public service error text. The isolated QA runner may report
+  // only the fixed allowlisted reason token, never the URL or response.
+  throw Object.assign(new Error('Unexpected provider session'), { checkoutQaReason: reason });
 }
 async function orderFor(card: ShopCardCheckout) {
   if (card.product === 'coins') return prisma.purchaseOrder.findFirst({ where: { id: card.orderId, userId: card.payerId, provider: 'stripe', paymentMethod: 'stripe-card', paymentMode: 'test' } });
@@ -78,7 +96,9 @@ export async function createShopCardCheckout(payerId: string, input: Record<stri
     payment_intent_data: { metadata: { vantaCheckoutId: card.id, vantaOrderId: card.orderId } },
     line_items: [{ quantity: 1, price_data: { currency: 'usd', unit_amount: card.amountCents, product_data: { name: product === 'coins' && 'coins' in order ? order.coins + ' VANTA Coins (test)' : 'VANTA Verification Badge (test)' } } }],
   }, { idempotencyKey: 'vanta-shop-card-test:' + card.id });
-  if (session.livemode || !session.id.startsWith('cs_test_') || !isStripeTestCheckoutUrl(session.url)) throw new Error('Unexpected provider session');
+  if (session.livemode) rejectTestCheckoutSession('SESSION_LIVE');
+  if (typeof session.id !== 'string' || !session.id.startsWith('cs_test_')) rejectTestCheckoutSession('SESSION_ID_MISMATCH');
+  if (!isStripeTestCheckoutUrl(session.url)) rejectTestCheckoutSession(stripeTestCheckoutUrlRejection(session.url) || 'URL_INVALID');
   const bound = await prisma.shopCardCheckout.updateMany({ where: { id: card.id, sessionId: null }, data: { sessionId: session.id } });
   if (bound.count !== 1) throw new Error('Could not bind checkout session');
   return { orderId: card.orderId, product, amount: card.amountCents / 100, currency: 'USD', checkoutUrl: session.url, mode: 'card-test', expiresAt: card.expiresAt.toISOString() };

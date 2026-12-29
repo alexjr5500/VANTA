@@ -26,7 +26,7 @@ jest.mock('../services/notification.service', () => ({ notificationService: { cr
 jest.mock('../services/blockchain-verifier.service', () => ({ blockchainTxVerifier: { verifyTransaction: jest.fn() } }));
 jest.mock('../services/email.service', () => ({ emailService: {} }));
 jest.mock('../services/verification-payment.service', () => ({ verificationPaymentService: {} }));
-import { createShopCardCheckout, checkShopCardCheckout } from '../services/shop-card.service';
+import { createShopCardCheckout, checkShopCardCheckout, stripeTestCheckoutUrlRejection, isStripeTestCheckoutUrl } from '../services/shop-card.service';
 import { createStripeSandboxEvidenceReader } from '../services/funding-stripe-evidence.candidate';
 
 const writer = 'postgresql://test:test@127.0.0.1:5432/vanta_stripe_checkout_qa';
@@ -116,4 +116,21 @@ const isRehearsal = process.env.VANTA_CI_STRIPE_CHECKOUT_REHEARSAL === 'yes';
       await expect(db.wallet.update({where:{userId:payer},data:{coinBalance:999}})).rejects.toThrow();
     }finally{await db.$disconnect();}
   },30000);
+});
+
+test('checkout URL diagnostics preserve the strict existing acceptance boundary',()=> {
+  const canonical='https://checkout.stripe.com/c/pay/cs_test_fixture#synthetic';
+  expect(isStripeTestCheckoutUrl(canonical)).toBe(true);
+  expect(stripeTestCheckoutUrlRejection(canonical)).toBeNull();
+  for (const [url,reason] of [
+    [null,'URL_MISSING'], ['not-a-url','URL_INVALID'],
+    ['http://checkout.stripe.com/c/pay/cs_test_fixture','URL_NOT_HTTPS'],
+    ['https://example.com/c/pay/cs_test_fixture','URL_HOST_MISMATCH'],
+    ['https://username@checkout.stripe.com/c/pay/cs_test_fixture','URL_AUTHORITY_INVALID'],
+    ['https://checkout.stripe.com/pay/cs_test_fixture','URL_LEGACY_TEST_PATH'],
+    ['https://checkout.stripe.com/c/pay/cs_live_fixture','URL_PATH_MISMATCH'],
+  ]) {
+    expect(isStripeTestCheckoutUrl(url)).toBe(false);
+    expect(stripeTestCheckoutUrlRejection(url)).toBe(reason);
+  }
 });

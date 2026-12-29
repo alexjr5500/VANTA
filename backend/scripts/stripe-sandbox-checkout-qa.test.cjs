@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
-const { assertRunner, assertSeparateKey, assertVerifiedReadKey, assertWallet, assertOrder, assertPurchaseLedger,
+const { sanitizedCheckoutFailure, assertRunner, assertSeparateKey, assertVerifiedReadKey, assertWallet, assertOrder, assertPurchaseLedger,
   WRITE_URL, READ_URL, PAYER, PACKAGE, BRANCH, MODE, CHECKOUT_KEY, READ_KEY, ACCOUNT } = require('./stripe-sandbox-checkout-qa.cjs');
 const rkey = ['rk','test','syntheticReadQA123456'].join('_');
 const ckey = ['rk','test','syntheticCheckoutQA123456'].join('_');
@@ -76,4 +76,18 @@ test('requires exactly one canonical purchase ledger movement and matching test 
   for(const rows of [[],[row,row],[{...row,amount:99}],[{...row,fee:1}],[{...row,currency:'USD'}],[{...row,metadata:'bad'}]]) {
     assert.throws(()=>assertPurchaseLedger(rows,completedOrder,completedWallet),/ledger/);
   }
+});
+
+test('diagnostics report only fixed reason tokens, numeric HTTP status and allowlisted local errors',()=>{
+  const stage='create Stripe test checkout';
+  const reason=sanitizedCheckoutFailure(stage,{checkoutQaReason:'URL_LEGACY_TEST_PATH',message:'Unexpected provider session'});
+  assert.match(reason,/URL_LEGACY_TEST_PATH/);
+  assert.match(reason,/Unexpected provider session/);
+  assert.match(sanitizedCheckoutFailure(stage,{statusCode:403,message:'secret private raw response'}),/HTTP 403/);
+  assert.match(sanitizedCheckoutFailure(stage,{code:'P2002',message:'private DB error'}),/DB P2002/);
+  assert.match(sanitizedCheckoutFailure(stage,{message:'Could not bind checkout session'}),/Could not bind checkout session/);
+  const sensitive='sensitive-synthetic-url-and-key';
+  const hidden=sanitizedCheckoutFailure(stage,{checkoutQaReason:sensitive,statusCode:sensitive,code:sensitive,message:sensitive});
+  assert.equal(hidden.includes(sensitive),false);
+  assert.equal(sanitizedCheckoutFailure(stage,{message:'Unexpected provider session '+sensitive}).includes(sensitive),false);
 });
