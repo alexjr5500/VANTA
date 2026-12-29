@@ -113,8 +113,25 @@ const isRehearsal = process.env.VANTA_CI_STRIPE_CHECKOUT_REHEARSAL === 'yes';
         return Response.json(objects[url.pathname]);
       };
       const verify=createStripeSandboxEvidenceReader(['rk','test','syntheticReadonlyQA123'].join('_'),account,fetcher);
-      expect(await verify(observed.order,observed.card)).toMatchObject({grossCents:100,feeCents:33,
-        netProviderBalanceCents:67,status:'SANDBOX_BALANCE_PENDING',cashEligibleCents:0});
+      const usd=await verify(observed.order,observed.card);
+      expect(usd).toMatchObject({version:2,purchaseCurrency:'USD',grossCents:100,
+        settlementCurrency:'USD',settlementGrossMinor:100,settlementFeeMinor:33,settlementNetMinor:67,
+        settlementExchangeRate:null,status:'SANDBOX_BALANCE_PENDING',cashEligibleCents:0});
+      // Repeat the same read-only order binding with the observed sandbox FX
+      // amounts, using only mocked Stripe transport and the same USD test order.
+      const balance=objects['/v1/balance_transactions/'+balanceId] as Record<string,unknown>;
+      Object.assign(balance,{currency:'aud',amount:154,fee:39,net:115,exchange_rate:1.5356,balance_type:'payments'});
+      const aud=await verify(observed.order,observed.card);
+      expect(aud).toMatchObject({version:2,purchaseCurrency:'USD',grossCents:100,
+        settlementCurrency:'AUD',settlementGrossMinor:154,settlementFeeMinor:39,settlementNetMinor:115,
+        settlementExchangeRate:1.5356,status:'SANDBOX_BALANCE_PENDING',cashEligibleCents:0});
+      const {assertEvidenceSummary,assertFixture}=require('../../scripts/stripe-sandbox-checkout-qa.cjs');
+      expect(()=>assertEvidenceSummary({...usd,refundCents:usd.successfulRefundCents})).not.toThrow();
+      expect(()=>assertEvidenceSummary({...aud,refundCents:aud.successfulRefundCents})).not.toThrow();
+      expect(await db.$transaction(async tx=>{
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        return assertFixture(tx,true);
+      })).toBe(created.orderId);
       await expect(db.wallet.update({where:{userId:payer},data:{coinBalance:999}})).rejects.toThrow();
     }finally{await db.$disconnect();}
   },30000);
