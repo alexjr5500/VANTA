@@ -25,13 +25,13 @@ export default function WalletActivity({token, hidden}: {token: string; hidden: 
   const sums = report?.buckets.reduce((a,b) => ({incoming:a.incoming+b.incoming,outgoing:a.outgoing+b.outgoing,purchases:a.purchases+b.purchases,giftsSent:a.giftsSent+b.giftsSent,giftsReceived:a.giftsReceived+b.giftsReceived,transferFees:a.transferFees+b.transferFees,net:a.net+b.net}), {incoming:0,outgoing:0,purchases:0,giftsSent:0,giftsReceived:0,transferFees:0,net:0});
   const max = Math.max(1, ...(report?.buckets.flatMap(b => [b.incoming,b.outgoing]) ?? []));
   return (
-    <section className="space-y-4 border-b border-[var(--border)] px-1 pb-5" aria-label="Wallet activity">
+    <section className="space-y-4 px-1 pb-2" aria-label="Wallet activity">
       <div className="flex flex-wrap items-center justify-between gap-x-3">
         <h2 className="text-base font-semibold">Coin activity</h2>
         <div className="flex gap-1" aria-label="Activity period">
           {([7, 30, 90] as const).map(n => (
             <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(n)}
-              className={'min-h-11 border-b-2 px-2 text-xs font-medium ' + (days === n ? 'border-[var(--vanta-gold)] text-[var(--vanta-gold-bright)]' : 'border-transparent text-[var(--text-secondary)]')}>
+              className={'min-h-11 rounded-full px-3 text-xs font-medium ' + (days === n ? 'bg-[var(--surface-secondary)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)]')}>
               {n}d
               <span className="sr-only"> days</span>
             </button>
