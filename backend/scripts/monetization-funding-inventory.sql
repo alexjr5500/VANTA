@@ -227,6 +227,105 @@ SELECT count(*) FILTER (WHERE status IN ('PENDING','PROCESSING','APPROVED','PAYO
               OR "netAmount"::numeric <> round("netAmount"::numeric,2) END) AS fraction_cent_withdrawals
 FROM "Withdrawal";
 
+-- Canonical USD wallet cross-check, aggregate-only. This is deliberately a
+-- conservative subset rather than a replacement for reconcileWallet (which
+-- writes reconciliation/audit log rows). Any non-USD gift credit might be a
+-- legacy cash gift, so exclude its wallet until the metadata is reviewed.
+-- Unrecognized/ambiguous USD evidence also excludes the wallet. Float-to-
+-- numeric conversion is diagnostic; it is not an exact-cent ledger migration.
+WITH usd_rows AS (
+  SELECT t."userId", t."walletId", t.type, t.status,
+         CASE WHEN t.amount::text IN ('NaN','Infinity','-Infinity')
+              THEN NULL ELSE t.amount::numeric END AS amount_usd
+  FROM "WalletTransaction" t WHERE t.currency='USD'
+), checked AS (
+  SELECT r.*, w.id AS expected_wallet_id,
+         CASE WHEN r.amount_usd IS NULL THEN true
+           WHEN abs(r.amount_usd)*100 > 9007199254740991
+             OR r.amount_usd <> round(r.amount_usd,2) THEN true
+           WHEN r.type IN ('CREATOR_EARNING','ADMIN_CREDIT') AND r.amount_usd < 0 THEN true
+           ELSE false END AS invalid_amount,
+         (r.type NOT IN ('CREATOR_EARNING','ADMIN_CREDIT','WITHDRAWAL','ADMIN_DEBIT')
+           OR r.status NOT IN ('PENDING','COMPLETED','FAILED','CANCELLED','REVERSED')
+           OR (r.status='PENDING' AND r.type <> 'WITHDRAWAL')
+           OR r."walletId" IS DISTINCT FROM w.id OR w.id IS NULL
+           OR r.status='REVERSED') AS ambiguous
+  FROM usd_rows r LEFT JOIN "Wallet" w ON w."userId"=r."userId"
+), usd_by_wallet AS (
+  SELECT "userId", count(*) AS usd_rows,
+         count(*) FILTER (WHERE invalid_amount OR ambiguous) AS review_rows,
+         COALESCE(sum(CASE WHEN NOT invalid_amount AND NOT ambiguous
+           AND status IN ('PENDING','COMPLETED') THEN
+             CASE WHEN type IN ('CREATOR_EARNING','ADMIN_CREDIT') THEN amount_usd*100
+                  ELSE -abs(amount_usd)*100 END
+           ELSE 0 END),0) AS canonical_ledger_cents
+  FROM checked GROUP BY "userId"
+), wallet_comparison AS (
+  SELECT w.id,
+         CASE WHEN w."earningsBalance"::text IN ('NaN','Infinity','-Infinity')
+              THEN NULL ELSE w."earningsBalance"::numeric END AS stored_usd,
+         COALESCE(u.review_rows,0) AS review_rows,
+         COALESCE(u.canonical_ledger_cents,0) AS ledger_cents,
+         EXISTS (SELECT 1 FROM "WalletTransaction" t
+           WHERE t."userId"=w."userId" AND t.type='GIFT_RECEIVED'
+             AND t.currency IS DISTINCT FROM 'USD') AS possible_legacy_gift
+  FROM "Wallet" w LEFT JOIN usd_by_wallet u ON u."userId"=w."userId"
+), classified AS (
+  SELECT *, CASE WHEN stored_usd IS NULL THEN false
+           ELSE stored_usd >= 0 AND stored_usd=round(stored_usd,2)
+             AND stored_usd*100<=9007199254740991 AND abs(ledger_cents)<=9007199254740991
+             AND review_rows=0 AND NOT possible_legacy_gift END AS comparable
+  FROM wallet_comparison
+)
+SELECT count(*) AS wallets_considered,
+       count(*) FILTER (WHERE comparable) AS canonical_usd_comparable,
+       count(*) FILTER (WHERE comparable AND stored_usd*100=ledger_cents) AS canonical_usd_matches,
+       count(*) FILTER (WHERE comparable AND stored_usd*100<>ledger_cents) AS canonical_usd_discrepancies,
+       count(*) FILTER (WHERE NOT comparable) AS usd_wallets_requiring_manual_review,
+       count(*) FILTER (WHERE possible_legacy_gift) AS wallets_with_possible_legacy_cash_gift,
+       count(*) FILTER (WHERE review_rows>0) AS wallets_with_ambiguous_usd_rows,
+       COALESCE(sum(abs(stored_usd*100-ledger_cents))
+         FILTER (WHERE comparable AND stored_usd*100<>ledger_cents),0) AS absolute_canonical_difference_cents
+FROM classified;
+
+-- Ledger records without a matching wallet owner/link must be reviewed even
+-- when their owner is absent from the wallet comparison above.
+SELECT count(*) FILTER (WHERE w.id IS NULL) AS usd_ledger_rows_without_wallet_owner,
+       count(*) FILTER (WHERE w.id IS NOT NULL AND t."walletId" IS DISTINCT FROM w.id) AS usd_ledger_rows_with_wrong_or_missing_wallet_link
+FROM "WalletTransaction" t LEFT JOIN "Wallet" w ON w."userId"=t."userId"
+WHERE t.currency='USD';
+
+-- Subscription accounting is a separate creator-earnings source. Subscription
+-- ids are reused by upsert/renewal; do not demand exactly one ledger pair per
+-- subscription id. Compare counts over its lifetime, never infer settlement or
+-- eligibility from a matched pair, and do not expose subscription/user ids.
+WITH subscription_links AS (
+  SELECT s.id,
+         count(t.id) FILTER (WHERE t.type='SUBSCRIPTION' AND t.currency='VANTA'
+           AND t."userId"=s."subscriberId" AND t.status='COMPLETED') AS completed_spends,
+         count(t.id) FILTER (WHERE t.type='CREATOR_EARNING' AND t.currency='USD'
+           AND t."userId"=s."creatorId" AND t.status='COMPLETED') AS completed_earnings,
+         count(t.id) FILTER (WHERE t.type='SUBSCRIPTION' AND t.status='COMPLETED'
+           AND (t.currency<>'VANTA' OR t."userId"<>s."subscriberId")) AS wrong_spend_rows,
+         count(t.id) FILTER (WHERE t.type='CREATOR_EARNING' AND t.status='COMPLETED'
+           AND (t.currency<>'USD' OR t."userId"<>s."creatorId")) AS wrong_earning_rows
+  FROM "CreatorSubscription" s LEFT JOIN "WalletTransaction" t
+    ON t.reference=s.id AND t.type IN ('SUBSCRIPTION','CREATOR_EARNING')
+  GROUP BY s.id
+)
+SELECT count(*) AS subscription_records,
+       COALESCE(sum(completed_spends),0) AS linked_completed_subscription_spends,
+       COALESCE(sum(completed_earnings),0) AS linked_completed_subscription_earnings,
+       count(*) FILTER (WHERE completed_spends<>completed_earnings
+         OR wrong_spend_rows>0 OR wrong_earning_rows>0) AS subscription_link_review,
+       count(*) FILTER (WHERE completed_spends=0 AND completed_earnings=0) AS subscriptions_without_completed_ledger_pair
+FROM subscription_links;
+
+SELECT count(*) AS subscription_spends_without_current_subscription_record
+FROM "WalletTransaction" t
+WHERE t.type='SUBSCRIPTION' AND t.status='COMPLETED'
+  AND NOT EXISTS (SELECT 1 FROM "CreatorSubscription" s WHERE s.id=t.reference);
+
 -- End explicitly without committing even a read-only transaction.
 ROLLBACK;
 
