@@ -19,16 +19,12 @@ import { readContentPrefs } from '@/lib/useContentPrefs';
 import { scheduleStartupResources } from '@/lib/startupResources';
 import { isSettingsPage, settingsScrollKey, parseSettingsScrollOffset } from '@/lib/settingsPersistence';
 import {
-  MessageCircle,
   Video,
-  Clapperboard,
   Bell,
-  User,
   Settings,
   LogOut,
   X,
   Home,
-  Compass,
   Bookmark,
   Sparkles,
   Gift,
@@ -36,6 +32,8 @@ import {
   Plus,
 } from 'lucide-react';
 import VantaLogo from '@/components/ui/VantaLogo';
+import { PrimaryNavIcon } from '@/components/navigation/PrimaryNavIcon';
+import { PRIMARY_NAVIGATION, activePrimaryNavigation } from '@/lib/primaryNavigation';
 import Avatar from '@/components/ui/Avatar';
 
 
@@ -515,6 +513,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const isAuthPage = ['/login', '/register', '/forgot-password', '/terms', '/privacy', '/community-guidelines', '/download', '/'].includes(pathname || '');
   // Chat is a separate application surface with /chat as its only route.
   const isChatPage = pathname?.startsWith('/chat');
+  const selectedPrimaryNav = activePrimaryNavigation(pathname);
   // Conversation view (direct, group, or channel) is immersive; keep the
   // bottom navigation only on the Chat inbox/list surface.
   const isChatConversation = pathname === '/chat' && Boolean(searchParams.get('conversation'));
@@ -775,7 +774,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             transition={{ duration: persistentBottomNav || reduceMotion ? 0 : 0.22, ease: 'easeInOut' }}
             style={{ pointerEvents: hideBottomNav ? 'none' : 'auto' }}
             className={cn(
-              'z-40 w-full border-t border-white/[0.10] bg-[var(--nav-surface)] pb-[var(--vanta-native-safe-bottom,env(safe-area-inset-bottom,0px))] shadow-none',
+              'z-40 w-full border-t border-transparent bg-[var(--nav-surface)] pb-[var(--vanta-native-safe-bottom,env(safe-area-inset-bottom,0px))] shadow-none',
               // In Settings the navigation owns its real height as a flex sibling
               // of main. The scroll viewport ends above it without a guessed spacer.
               persistentSettingsNav ? 'relative shrink-0 vanta-settings-nav' : isCreatorStudio ? 'relative shrink-0 vanta-creator-bottom-nav' : isConnections ? 'relative shrink-0' : 'fixed inset-x-0 bottom-[var(--vanta-kb,0px)] will-change-transform'
@@ -784,26 +783,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             aria-hidden={hideBottomNav || undefined}
           >
             <div className="mx-auto grid min-h-16 w-full max-w-5xl grid-cols-5 items-center px-2 pt-1">
-              {[
-                { href: '/home', icon: Home, label: 'Home' },
-                { href: '/discover', icon: Compass, label: 'Discover' },
-                { href: '/reels', icon: Clapperboard, label: 'Reels' },
-                { href: '/chat', icon: MessageCircle, label: 'Chat' },
-                { href: '/profile', icon: User, label: 'Profile' },
-              ].map((item) => {
-                const Icon = item.icon;
-                const active = item.href === '/chat' ? isChatPage : pathname === item.href || pathname?.startsWith(`${item.href}/`);
+              {PRIMARY_NAVIGATION.map((item) => {
+                const active = selectedPrimaryNav === item.key;
                 return (
-                  <Link key={item.href} href={item.href} {...(item.href === '/profile' && deviceAccountsEligible(user) ? accountHold : {})} tabIndex={hideBottomNav ? -1 : undefined} style={{ color: active ? 'var(--vanta-gold)' : undefined }} className={cn('flex min-h-12 flex-col items-center justify-center gap-1 text-[10px] transition', active ? '!text-theme-accent-base' : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]')} aria-current={active ? 'page' : undefined}>
-                    <span className="relative inline-flex">
-                      <Icon size={item.href === '/chat' ? 22 : 20} strokeWidth={active ? 2.4 : 1.8} style={{ color: active ? 'var(--vanta-gold)' : undefined }} className={active ? '!text-theme-accent-base' : undefined} />
+                  <Link key={item.href} href={item.href} {...(item.href === '/profile' && deviceAccountsEligible(user) ? accountHold : {})} tabIndex={hideBottomNav ? -1 : undefined} className={cn('group flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-lg text-[11px] leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] motion-safe:transition-colors motion-safe:duration-150', active ? 'font-semibold text-[var(--active)]' : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]')} aria-current={active ? 'page' : undefined}>
+                    <span className="relative inline-flex motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-active:scale-95">
+                      <PrimaryNavIcon name={item.key} active={active} />
                       {item.href === '/chat' && chatUnread > 0 && (
                         <span className="absolute -right-3 -top-2 grid h-4 min-w-4 place-items-center rounded-full bg-theme-accent-base px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[var(--nav-surface)]" aria-label={`${chatUnread} unread messages`}>
                           {chatUnread > 99 ? '99+' : chatUnread}
                         </span>
                       )}
                     </span>
-                    <span>{tr(item.label)}</span>
+                    <span className="max-w-full truncate">{tr(item.label)}</span>
                   </Link>
                 );
               })}
