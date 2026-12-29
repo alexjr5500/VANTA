@@ -706,10 +706,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <GlobalGiftAnimations />
 
         {/* ── Global call UI (any page) ─────────────────────────────────────
-            Incoming calls are surfaced as a compact top banner while the user
-            browses; the full call interface opens on Answer (established calls)
-            or immediately for outgoing/ringing/connecting states. The incoming
-            full-screen (ChatCallOverlay) is intentionally not auto-shown.  */}
+            Incoming calls have a dedicated full-screen interface that can collapse
+            into a compact banner; the established call overlay preserves remote
+            audio while minimized.  */}
         <IncomingCallBanner
           status={chatCalls.status}
           callType={chatCalls.callType}
@@ -743,6 +742,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             onCancel={chatCalls.cancelCall}
             onToggleMic={chatCalls.toggleMicrophone}
             onToggleCam={chatCalls.toggleCamera}
+            videoUpgradePrompt={chatCalls.videoUpgradePrompt}
+            videoUpgradeFeedback={chatCalls.videoUpgradeFeedback}
+            onResolveVideoUpgrade={chatCalls.resolveVideoUpgrade}
             onFlipCamera={() => chatCalls.flipCamera()}
           />
         )}

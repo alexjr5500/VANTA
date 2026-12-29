@@ -3827,6 +3827,10 @@ model CallSession {
   iceCandidates  String? // JSON array of the caller's buffered ICE candidates (cold-start answer)
   answeredBy     String? // userId that answered (for multi-device stop-ringing)
   answeredAt     DateTime?
+  videoUpgradeRequestId String?
+  videoUpgradeRequesterId String?
+  videoUpgradeExpiresAt DateTime?
+  videoUpgradeAcceptedAt DateTime?
   endedBy        String?
   endedAt        DateTime?
   createdAt      DateTime @default(now())

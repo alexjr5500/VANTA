@@ -65,6 +65,12 @@ export interface CallAnswerIntent {
   callerName?: string;
 }
 
+export interface VideoUpgradePrompt {
+  requestId: string | null;
+  direction: 'incoming' | 'outgoing';
+  responding: boolean;
+}
+
 export interface UseChatCallsReturn {
   status: CallStatus;
   reconnecting: boolean;
@@ -95,15 +101,18 @@ export interface UseChatCallsReturn {
   cancelCall: () => void;
   toggleMicrophone: () => void;
   toggleCamera: () => void;
+  videoUpgradePrompt: VideoUpgradePrompt | null;
+  videoUpgradeFeedback: string | null;
+  requestVideoUpgrade: () => void;
+  resolveVideoUpgrade: (decision: 'accept' | 'decline' | 'cancel') => void;
   /**
-   * Upgrade a live VOICE call to VIDEO by adding the camera track to the
-   * existing session (SDP renegotiation — the call is never restarted).
+   * Enable this participant's camera only in a mutually authorized VIDEO call.
+   * A voice call must first complete the explicit video upgrade handshake.
    * Returns true when the camera is now sending.
    */
   enableVideo: () => Promise<boolean>;
   /**
-   * Downgrade a live VIDEO call to VOICE: video transmission stops, audio keeps
-   * flowing, the session stays intact and both participants' UI flips to voice.
+   * Stop only this participant's camera. The other camera and audio are unaffected.
    */
   disableVideo: () => Promise<boolean>;
   /** Swap the video camera mid-call (front <-> rear) without renegotiation. */
@@ -317,6 +326,24 @@ export function useChatCalls(options: UseChatCallsOptions): UseChatCallsReturn {
   const [error, setError] = useState<string | null>(null);
   const [permissionError, setPermissionError] = useState<string | null>(null);
   const [endedReason, setEndedReason] = useState<string | null>(null);
+  const [videoUpgradePrompt, setVideoUpgradePrompt] = useState<VideoUpgradePrompt | null>(null);
+  const [videoUpgradeFeedback, setVideoUpgradeFeedback] = useState<string | null>(null);
+  const upgradeRef = useRef<VideoUpgradePrompt | null>(null);
+  const upgradeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const acceptedUpgradeRef = useRef<string | null>(null);
+  const updateUpgrade = useCallback((prompt: VideoUpgradePrompt | null) => {
+    upgradeRef.current = prompt;
+    setVideoUpgradePrompt(prompt);
+    if (upgradeTimerRef.current) clearTimeout(upgradeTimerRef.current);
+    upgradeTimerRef.current = null;
+    if (!prompt) acceptedUpgradeRef.current = null;
+    else upgradeTimerRef.current = setTimeout(() => {
+      upgradeRef.current = null;
+      acceptedUpgradeRef.current = null;
+      setVideoUpgradePrompt(null);
+      setVideoUpgradeFeedback('Video request expired. Voice call continues.');
+    }, prompt.requestId ? 30_000 : 8_000);
+  }, []);
 
   // Refs hold mutable call state so socket callbacks never read stale values.
   const statusRef = useRef<CallStatus>('idle');
@@ -404,6 +431,8 @@ const logCall = useCallback(
   );
 
   const teardownPeerConnection = useCallback(() => {
+    updateUpgrade(null);
+    setVideoUpgradeFeedback(null);
     mediaSetupRef.current = null;
     answerInFlightRef.current = null;
     cameraOperationRef.current = null;
@@ -445,7 +474,7 @@ const logCall = useCallback(
     callSignalingReadyRef.current = false;
     incomingOfferRef.current = null;
     activeAtRef.current = 0;
-  }, []);
+  }, [updateUpgrade]);
 
   const cleanupCall = useCallback(() => {
     teardownPeerConnection();
@@ -517,10 +546,11 @@ const logCall = useCallback(
 
     pc.ontrack = (event) => {
       if (pcRef.current !== pc || !event.track || statusRef.current === 'ended') return;
+      if (event.track.kind === 'video' && sessionRef.current?.type !== 'video') return;
       diag('remote track received', event.track.kind, event.track.readyState, event.streams?.length ?? 0);
       const merged = new MediaStream();
       if (event.streams && event.streams.length > 0) {
-        event.streams[0].getTracks().forEach(track => !merged.getTracks().includes(track) && merged.addTrack(track));
+        event.streams[0].getTracks().forEach(track => { if ((track.kind !== 'video' || sessionRef.current?.type === 'video') && !merged.getTracks().includes(track)) merged.addTrack(track); });
       }
       if (!merged.getTracks().includes(event.track)) merged.addTrack(event.track);
       setRemoteStream((previous) => {
@@ -644,7 +674,7 @@ const answerCallFromPush = useCallback(async (intent: CallAnswerIntent) => {
     }
     if (sessionData.status !== 'RINGING' || sessionData.callId !== intent.callId ||
         sessionData.conversationId !== intent.conversationId || sessionData.callerId !== intent.callerId ||
-        sessionData.calleeId !== userNow.id) return { ok: false, reason: 'unavailable' };
+        sessionData.calleeId !== userNow.id || sessionData.type !== intent.callType.toUpperCase()) return { ok: false, reason: 'unavailable' };
 
     if (!current()) return { ok: false, reason: 'busy' };
     let stream: MediaStream;
@@ -818,24 +848,33 @@ const startCall = useCallback(async (type: CallType) => {
     }
 
     if (sessionRef.current?.callId !== callId || pcRef.current !== pc || (statusRef.current as CallStatus) === 'ended') return;
-    // Persist/announce the initial offer before releasing queued ICE. Socket.IO
-    // preserves event order, so the backend creates CallSession first and can
-    // then safely buffer each candidate for a callee answering from a cold start.
-    socketNow.emit('call:user', {
+    // Async socket handlers can interleave. Wait for the server to persist and
+    // relay the offer before releasing ICE, or the receiver may miss candidates.
+    socketNow.timeout(8000).emit('call:user', {
       conversationId: activeConversationId,
       callId,
       type,
       signalData: pc.localDescription,
+    }, (err: Error | null, result?: { ok: boolean }) => {
+      if (sessionRef.current?.callId !== callId || pcRef.current !== pc || statusRef.current === 'ended') {
+        // Cancellation may have raced the server's asynchronous persistence.
+        if (result?.ok) socketNow.emit('call:cancel', { conversationId: activeConversationId, callId, to: targetPeerId });
+        return;
+      }
+      if (err || !result?.ok) {
+        socketNow.emit('call:cancel', { conversationId: activeConversationId, callId, to: targetPeerId });
+        teardownPeerConnection();
+        setLocalStream(null);
+        setError('Could not reach the call service. Please try again.');
+        setEndedReason('Could not start call');
+        updateStatus('ended');
+        return;
+      }
+      callSignalingReadyRef.current = true;
+      for (const candidate of pendingLocalCandidatesRef.current.splice(0)) {
+        socketNow.emit('call:signal', { conversationId: activeConversationId, callId, data: candidate, to: targetPeerId });
+      }
     });
-    callSignalingReadyRef.current = true;
-    for (const candidate of pendingLocalCandidatesRef.current.splice(0)) {
-      socketNow.emit('call:signal', {
-        conversationId: activeConversationId,
-        callId,
-        data: candidate,
-        to: targetPeerId,
-      });
-    }
 
     // Auto-cancel after the callee does not answer (40–60s safety net so an
     // unanswered call can never ring forever).
@@ -997,32 +1036,62 @@ const declineCall = useCallback(() => {
     setIsMicOn(next);
   }, []);
 
-  const notifyCallMediaUpdate = useCallback((type: CallType) => {
-    const socketNow = socketRef.current;
+  const requestVideoUpgrade = useCallback(() => {
     const session = sessionRef.current;
-    if (!socketNow || !session) return;
-    socketNow.emit('call:media-update', {
-      conversationId: session.conversationId,
-      callId: session.callId,
-      to: session.peerId,
-      type,
+    const socketNow = socketRef.current;
+    if (!session || session.type !== 'voice' || statusRef.current !== 'active' ||
+        !socketNow?.connected || upgradeRef.current) return;
+    const prompt: VideoUpgradePrompt = { requestId: null, direction: 'outgoing', responding: false };
+    setVideoUpgradeFeedback(null);
+    updateUpgrade(prompt);
+    socketNow.timeout(6000).emit('call:video-upgrade-request', {
+      conversationId: session.conversationId, callId: session.callId, to: session.peerId,
+    }, (err: Error | null, result?: { ok: boolean }) => {
+      if (sessionRef.current?.callId !== session.callId || upgradeRef.current !== prompt) return;
+      if (err || !result?.ok) {
+        updateUpgrade(null);
+        setVideoUpgradeFeedback('Video request unavailable. Voice call continues.');
+      }
     });
-    diag('media-update sent', type);
-  }, []);
+  }, [updateUpgrade]);
+
+  const resolveVideoUpgrade = useCallback((decision: 'accept' | 'decline' | 'cancel') => {
+    const session = sessionRef.current;
+    const prompt = upgradeRef.current;
+    const socketNow = socketRef.current;
+    if (!session || session.type !== 'voice' || !prompt?.requestId || prompt.responding ||
+        statusRef.current !== 'active' || !socketNow?.connected ||
+        (decision === 'cancel' ? prompt.direction !== 'outgoing' : prompt.direction !== 'incoming')) return;
+    if (decision === 'accept') acceptedUpgradeRef.current = prompt.requestId;
+    const responding = { ...prompt, responding: true };
+    upgradeRef.current = responding;
+    setVideoUpgradePrompt(responding);
+    socketNow.timeout(6000).emit('call:video-upgrade-resolve', {
+      conversationId: session.conversationId, callId: session.callId, to: session.peerId,
+      requestId: prompt.requestId, decision,
+    }, (err: Error | null, result?: { ok: boolean }) => {
+      if (sessionRef.current?.callId !== session.callId || upgradeRef.current !== responding) return;
+      if (err || !result?.ok) {
+        acceptedUpgradeRef.current = null;
+        updateUpgrade(null);
+        setVideoUpgradeFeedback('Video request is no longer available. Voice call continues.');
+      }
+    });
+  }, [updateUpgrade]);
 
   /** Re-negotiate the SDP so the peer learns about the added/dropped video. */
   const sendRenegotiation = useCallback(async (): Promise<boolean> => {
     const pc = pcRef.current;
     const session = sessionRef.current;
     const socketNow = socketRef.current;
-    if (!pc || !session || !socketNow?.connected || pc.signalingState !== 'stable' || renegotiatingRef.current) return false;
+    if (!pc || !session || session.type !== 'video' || !socketNow?.connected || pc.signalingState !== 'stable' || renegotiatingRef.current) return false;
     renegotiatingRef.current = pc;
     try {
       const offer = await pc.createOffer();
       if (pcRef.current !== pc || sessionRef.current?.callId !== session.callId || (pc.signalingState as RTCSignalingState) !== 'stable') return false;
       await pc.setLocalDescription(offer);
       if (pcRef.current !== pc || sessionRef.current?.callId !== session.callId || !pc.localDescription || pc.localDescription.type !== 'offer') return false;
-      // Do not announce video mode until the remote endpoint has accepted SDP.
+      // Do not enable the local video track until the remote endpoint has accepted SDP.
       const accepted = await new Promise<boolean>(resolve => {
         let timer: ReturnType<typeof setTimeout>;
         const pending = {
@@ -1071,22 +1140,23 @@ const declineCall = useCallback(() => {
       media.getTracks().forEach(track => track.stop());
       return null;
     }
+    videoTrack.enabled = false;
     await applyContinuousAutofocus(videoTrack);
     return videoTrack;
   }, []);
 
   /**
-   * VOICE -> VIDEO mid-call upgrade. The existing PeerConnection and audio keep
-   * running; only the camera track is added and the SDP is re-negotiated.
+   * Independently enable this camera only after video mode has been authorized.
+   * Consent alone never invokes media capture.
    */
   const enableVideo = useCallback(async (): Promise<boolean> => {
     const session = sessionRef.current;
     const stream = localStreamRef.current;
     const pc = pcRef.current;
-    if (!session || !stream || !pc || statusRef.current !== 'active' || cameraOperationRef.current || pc.signalingState !== 'stable') return false;
+    if (!session || session.type !== 'video' || !stream || !pc || statusRef.current !== 'active' || cameraOperationRef.current || pc.signalingState !== 'stable') return false;
     const operation = Symbol('enable-video');
     cameraOperationRef.current = operation;
-    const current = () => cameraOperationRef.current === operation && pcRef.current === pc && sessionRef.current?.callId === session.callId;
+    const current = () => cameraOperationRef.current === operation && pcRef.current === pc && sessionRef.current?.callId === session.callId && sessionRef.current.type === 'video';
     let track: MediaStreamTrack | null = null;
     let sender: RTCRtpSender | undefined;
     let reused = false;
@@ -1099,7 +1169,7 @@ const declineCall = useCallback(() => {
       if (!track) throw Error('No camera was found');
       if (!current()) { track.stop(); return false; }
       track.enabled = false;
-      // Reuse the negotiated video sender after switching to voice; do not
+      // Reuse the negotiated video sender after turning the camera off; do not
       // accumulate detached camera tracks or redundant SDP media sections.
       transceiver = pc.getTransceivers().find(t => t.receiver.track.kind === 'video' && !t.sender.track && t.direction !== 'stopped');
       if (transceiver) {
@@ -1120,14 +1190,12 @@ const declineCall = useCallback(() => {
         if (old !== track) { stream.removeTrack(old); old.stop(); }
       }
       track.enabled = true;
-      if (sessionRef.current) sessionRef.current = { ...sessionRef.current, type: 'video' };
-      setCallType('video');
       setIsCamOn(true);
+      setVideoUpgradeFeedback(null);
       const facing = track.getSettings().facingMode;
       setIsFrontCamera(facing ? facing === 'user' || facing === 'front' : true);
       setLocalStream(new MediaStream(stream.getTracks()));
       setError(null); setPermissionError(null);
-      notifyCallMediaUpdate('video');
       return true;
     } catch (error) {
       if (sender && track && sender.track === track) {
@@ -1141,42 +1209,40 @@ const declineCall = useCallback(() => {
     } finally {
       if (cameraOperationRef.current === operation) cameraOperationRef.current = null;
     }
-  }, [notifyCallMediaUpdate, requestCameraTrack, sendRenegotiation]);
+  }, [requestCameraTrack, sendRenegotiation]);
 
   const disableVideo = useCallback(async (): Promise<boolean> => {
     const session = sessionRef.current;
     const stream = localStreamRef.current;
     const pc = pcRef.current;
-    if (!session || !stream || !pc || cameraOperationRef.current || statusRef.current !== 'active') return false;
+    if (!session || session.type !== 'video' || !stream || !pc || cameraOperationRef.current || statusRef.current !== 'active') return false;
     const operation = Symbol('disable-video');
     cameraOperationRef.current = operation;
     try {
       // Stop camera capture immediately, even if sender detachment fails.
       const tracks = stream.getVideoTracks();
       const senders = pc.getSenders().filter(sender => sender.track?.kind === 'video');
-      tracks.forEach(track => { track.enabled = false; stream.removeTrack(track); track.stop(); });
+      tracks.forEach(track => { track.enabled = false; track.stop(); stream.removeTrack(track); });
       await Promise.all(senders.map(sender => sender.replaceTrack(null).catch(() => undefined)));
       if (pcRef.current !== pc || sessionRef.current?.callId !== session.callId || cameraOperationRef.current !== operation) return false;
-      sessionRef.current = { ...sessionRef.current, type: 'voice' };
-      setCallType('voice');
       setIsCamOn(false);
       setLocalStream(new MediaStream(stream.getTracks()));
       setError(null); setPermissionError(null);
-      notifyCallMediaUpdate('voice');
       return true;
     } finally {
       if (cameraOperationRef.current === operation) cameraOperationRef.current = null;
     }
-  }, [notifyCallMediaUpdate]);
+  }, []);
 
   const toggleCamera = useCallback(() => {
     const session = sessionRef.current;
     const stream = localStreamRef.current;
     if (!session || !stream || cameraOperationRef.current) return;
+    if (session.type === 'voice') { requestVideoUpgrade(); return; }
     const videoActive = session.type === 'video' && stream.getVideoTracks().some(track => track.enabled && track.readyState === 'live');
     if (videoActive) void disableVideo();
     else void enableVideo();
-  }, [disableVideo, enableVideo]);
+  }, [disableVideo, enableVideo, requestVideoUpgrade]);
 
   const flipCamera = useCallback(async (): Promise<boolean> => {
     const session = sessionRef.current;
@@ -1269,6 +1335,8 @@ const declineCall = useCallback(() => {
     if (!socket) return;
 
     const onIncomingCall = (payload: IncomingCallPayload) => {
+      if (!payload.signal || payload.signal.type !== 'offer' ||
+          (payload.type !== 'video' && /^\s*m=video(?:\s|$)/im.test(payload.signal.sdp || ''))) return;
       // A repeated offer for this call must not decline the same call.
       if (sessionRef.current?.callId === payload.callId) return;
       // Already in a call: politely decline so the caller sees a clear outcome.
@@ -1332,11 +1400,6 @@ const declineCall = useCallback(() => {
       if (!session || session.callId !== payload.callId || session.conversationId !== payload.conversationId ||
           session.peerId !== payload.from || statusRef.current === 'ended') return;
       const signal = payload.data as RTCSessionDescriptionInit | RTCIceCandidateInit;
-      // Remote-side answer (caller receives it after callee accepts).
-      if ((signal as RTCSessionDescriptionInit).type === 'answer') {
-        applyRemoteAnswer(signal as RTCSessionDescriptionInit);
-        return;
-      }
       // ICE candidates.
       if ((signal as RTCIceCandidateInit).candidate) {
         const pc = pcRef.current;
@@ -1349,15 +1412,16 @@ const declineCall = useCallback(() => {
       }
     };
 
-    const onCallAccepted = (payload: { callId: string; signal: RTCSessionDescriptionInit }) => {
+    const onCallAccepted = (payload: { callId: string; conversationId: string; by: string; signal: RTCSessionDescriptionInit }) => {
       const session = sessionRef.current;
-      if (!session || session.callId !== payload.callId) return;
+      if (!session || session.callId !== payload.callId || session.conversationId !== payload.conversationId ||
+          session.peerId !== payload.by || !payload.signal || payload.signal.type !== 'answer' ||
+          (session.type === 'voice' && /^\s*m=video(?:\s|$)/im.test(payload.signal.sdp || ''))) return;
       applyRemoteAnswer(payload.signal);
     };
 
     // Apply the callee's SDP answer exactly once. The peer connection moves
-    // have-local-offer -> stable, so any duplicate/late answer (the backend
-    // relays the same answer over `call_accepted` and `call_signal`) is ignored
+    // have-local-offer -> stable, so any duplicate/late answer is ignored
     // instead of throwing "Called in wrong state".
     const applyRemoteAnswer = (signal: RTCSessionDescriptionInit) => {
       const pc = pcRef.current;
@@ -1447,32 +1511,61 @@ const declineCall = useCallback(() => {
       postToServiceWorker({ type: 'vanta-call-handled', callId: payload.callId });
     };
 
-    // The peer switched the call between voice and video WITHOUT ending it.
-    // Keep the local session type in sync so both overlays agree on the mode.
-    const onCallMediaUpdated = (payload: { callId: string; conversationId: string; from: string; type: CallType }) => {
+    // Server-generated request IDs bind the response to one live voice call.
+    const onVideoUpgradeRequested = (payload: { callId: string; conversationId: string; requestId: string; requesterId: string; expiresAt: number }) => {
       const session = sessionRef.current;
-      if (!session || session.callId !== payload.callId || session.conversationId !== payload.conversationId || session.peerId !== payload.from || statusRef.current === 'ended') return;
-      const nextType = payload.type === 'video' ? 'video' : 'voice';
-      sessionRef.current = { ...session, type: nextType };
-      setCallType(nextType);
-      if (nextType === 'voice') {
-        // A voice-only mode must not leave an invisible camera transmitting.
-        cameraOperationRef.current = null;
-        const stream = localStreamRef.current;
-        const pc = pcRef.current;
-        stream?.getVideoTracks().forEach(track => { track.enabled = false; track.stop(); stream.removeTrack(track); });
-        pc?.getSenders().filter(sender => sender.track?.kind === 'video').forEach(sender => { void sender.replaceTrack(null).catch(() => undefined); });
-        if (stream) setLocalStream(new MediaStream(stream.getTracks()));
+      const self = userRef.current?.id;
+      if (!session || !self || session.type !== 'voice' || statusRef.current !== 'active' ||
+          session.callId !== payload.callId || session.conversationId !== payload.conversationId ||
+          typeof payload.requestId !== 'string') return;
+      const direction = payload.requesterId === self ? 'outgoing' : payload.requesterId === session.peerId ? 'incoming' : null;
+      if (!direction) return;
+      const previous = upgradeRef.current;
+      if (previous?.requestId === payload.requestId) return;
+      // Another device's outgoing request is never an intent on this device.
+      if (direction === 'outgoing' && (!previous || previous.direction !== 'outgoing' || previous.requestId)) return;
+      if (previous?.requestId) return;
+      setVideoUpgradeFeedback(null);
+      updateUpgrade({ requestId: payload.requestId, direction, responding: false });
+    };
+
+    const onVideoUpgradeResolved = (payload: { callId: string; conversationId: string; requestId: string; decision: 'accept' | 'decline' | 'cancel'; by: string }) => {
+      const session = sessionRef.current;
+      const prompt = upgradeRef.current;
+      const self = userRef.current?.id;
+      if (!session || session.type !== 'voice' || statusRef.current !== 'active' ||
+          session.callId !== payload.callId || session.conversationId !== payload.conversationId ||
+          !prompt || prompt.requestId !== payload.requestId) return;
+      const requester = prompt.direction === 'outgoing' ? self : session.peerId;
+      const recipient = prompt.direction === 'incoming' ? self : session.peerId;
+      if (payload.by !== (payload.decision === 'cancel' ? requester : recipient)) return;
+      if (payload.decision === 'accept') {
+        // On the receiving device require a local explicit accept gesture too.
+        if (prompt.direction === 'incoming' && acceptedUpgradeRef.current !== payload.requestId) {
+          updateUpgrade(null);
+          return;
+        }
+        sessionRef.current = { ...session, type: 'video' };
+        setCallType('video');
         setIsCamOn(false);
+        setVideoUpgradeFeedback('Video accepted. Turn on your camera when ready.');
+      } else {
+        setVideoUpgradeFeedback(payload.decision === 'decline' ? 'Video request declined. Voice call continues.' : 'Video request cancelled. Voice call continues.');
       }
-      // The peer's upgrade never activates our camera without our consent.
-      diag('media-update received', nextType);
+      updateUpgrade(null);
+    };
+
+    const onUpgradeSocketDisconnect = () => {
+      if (upgradeRef.current) {
+        updateUpgrade(null);
+        setVideoUpgradeFeedback('Video request interrupted. Voice call continues.');
+      }
     };
 
     const onCallRenegotiate = (payload: { callId: string; conversationId: string; data: RTCSessionDescriptionInit; from: string }) => {
       const session = sessionRef.current;
       const pc = pcRef.current;
-      if (!session || !pc || session.callId !== payload.callId || session.conversationId !== payload.conversationId ||
+      if (!session || session.type !== 'video' || !pc || session.callId !== payload.callId || session.conversationId !== payload.conversationId ||
           session.peerId !== payload.from || statusRef.current === 'ended' || !payload.data) return;
       const current = () => pcRef.current === pc && sessionRef.current?.callId === session.callId;
       void (async () => {
@@ -1520,7 +1613,9 @@ const declineCall = useCallback(() => {
     socket.on('call_declined', onCallDeclinedByPeer);
     socket.on('call_cancelled', onCallCancelledByPeer);
     socket.on('call_unreachable', onCallUnreachable);
-    socket.on('call_media_updated', onCallMediaUpdated);
+    socket.on('call_video_upgrade_requested', onVideoUpgradeRequested);
+    socket.on('call_video_upgrade_resolved', onVideoUpgradeResolved);
+    socket.on('disconnect', onUpgradeSocketDisconnect);
     socket.on('call_renegotiate', onCallRenegotiate);
     socket.on('call_ringing_stopped', onRingingStopped);
 
@@ -1532,11 +1627,13 @@ const declineCall = useCallback(() => {
       socket.off('call_declined', onCallDeclinedByPeer);
       socket.off('call_cancelled', onCallCancelledByPeer);
       socket.off('call_unreachable', onCallUnreachable);
-      socket.off('call_media_updated', onCallMediaUpdated);
+      socket.off('call_video_upgrade_requested', onVideoUpgradeRequested);
+      socket.off('call_video_upgrade_resolved', onVideoUpgradeResolved);
+      socket.off('disconnect', onUpgradeSocketDisconnect);
       socket.off('call_renegotiate', onCallRenegotiate);
       socket.off('call_ringing_stopped', onRingingStopped);
     };
-  }, [socket, cleanupCall, flushPendingCandidates, logCall, teardownPeerConnection, updateStatus]);
+  }, [socket, cleanupCall, flushPendingCandidates, logCall, teardownPeerConnection, updateStatus, updateUpgrade]);
 
 // Abort any active call when the chat screen unmounts or the socket
   // disconnects, and write the call-history line the same way manual hangup does.
@@ -1592,6 +1689,10 @@ const declineCall = useCallback(() => {
     cancelCall,
     toggleMicrophone,
     toggleCamera,
+    videoUpgradePrompt,
+    videoUpgradeFeedback,
+    requestVideoUpgrade,
+    resolveVideoUpgrade,
     enableVideo,
     disableVideo,
     flipCamera,

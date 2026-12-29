@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { chatService } from '../services/chat.service';
 import { notificationService } from '../services/notification.service';
 import { callSessionService } from '../services/call-session.service';
+import { canRelayVideo, requestVideoUpgrade, resolveVideoUpgrade, validCallDescription } from '../services/call-video-consent';
 import { presenceRegistry } from '../services/push/presence-registry';
 import { pushNotificationService } from '../services/push/push-notification.service';
 import { prisma } from '../prisma';
@@ -300,17 +301,19 @@ export const handleChatSocket = (io: Server, cluster?: { ready: () => boolean })
     // channels always reject these events.
 
     // Caller -> server -> callee. Carries the initial SDP offer.
-    socket.on('call:user', async (data: any) => {
+    socket.on('call:user', async (data: any, ack?: (result: { ok: boolean }) => void) => {
+      const respond = (ok: boolean) => { if (typeof ack === 'function') ack({ ok }); };
       const { conversationId, callId, type, signalData } = data || {};
-      if (!conversationId || !callId) return;
+      if (typeof conversationId !== 'string' || typeof callId !== 'string') return respond(false);
       const calleeId = await getDirectCallPeer(conversationId, userId);
-      if (!calleeId) return;
+      if (!calleeId) return respond(false);
 
       const caller = await prisma.user.findUnique({
         where: { id: userId },
         select: { username: true, fullName: true, avatar: true },
       }).catch(() => null);
       const callType = type === 'video' ? 'video' : 'voice';
+      if (!validCallDescription(signalData, 'offer', callType === 'video')) return respond(false);
 
       // Persist the call server-side so an OFFLINE callee can still be reached
       // via push and answer from a cold start (the offer is stored and served
@@ -327,7 +330,7 @@ export const handleChatSocket = (io: Server, cluster?: { ready: () => boolean })
       } catch (error) {
         console.error('[chat] failed to persist call session:', error?.message || error);
         // A rejected or unpersisted call must never ring or bypass call privacy.
-        return;
+        return respond(false);
       }
 
       // Realtime ring for online callees (existing in-app UX) — never blocks an
@@ -341,6 +344,9 @@ export const handleChatSocket = (io: Server, cluster?: { ready: () => boolean })
         avatar: caller?.avatar || null,
         signal: signalData,
       });
+
+      // The caller releases buffered ICE only after the persisted offer is relayed.
+      respond(true);
 
       // OS-level push: rings the callee's devices EVEN when the app is closed,
       // backgrounded, locked, or recently terminated.
@@ -364,22 +370,29 @@ export const handleChatSocket = (io: Server, cluster?: { ready: () => boolean })
       }
     });
 
-    // Relay ICE candidates and SDP answers between the two call participants.
+    // Relay only ICE candidates; SDP must pass the authorized offer/answer paths.
     socket.on('call:signal', async (data: any) => {
       const { conversationId, callId, to, data: signal } = data || {};
       if (!to || !conversationId || !callId) return;
       const peer = await getDirectCallPeer(conversationId, userId);
       if (!peer || peer !== to) return;
+      if (!signal || typeof signal.candidate !== 'string' || !signal.candidate || signal.candidate.length > 20000 || signal.type || signal.sdp) return;
+      const candidate = {
+        candidate: signal.candidate,
+        sdpMid: typeof signal.sdpMid === 'string' ? signal.sdpMid : null,
+        sdpMLineIndex: Number.isInteger(signal.sdpMLineIndex) ? signal.sdpMLineIndex : null,
+        usernameFragment: typeof signal.usernameFragment === 'string' ? signal.usernameFragment : null,
+      };
       // Buffer the caller's ICE candidates while the call is still ringing so an
       // offline callee can fetch them when answering from a cold-start push.
       if (signal && typeof signal === 'object' && (signal as any).candidate) {
         try {
-          await callSessionService.bufferCallerCandidate(callId, to, JSON.stringify(signal));
+          await callSessionService.bufferCallerCandidate(callId, to, JSON.stringify(candidate));
         } catch (error) {
           // Best-effort — realtime relay below still works.
         }
       }
-      io.to(`user_${to}`).emit('call_signal', { callId, conversationId, data: signal, from: userId });
+      io.to(`user_${to}`).emit('call_signal', { callId, conversationId, data: candidate, from: userId });
     });
 
     // Callee accepted: relay the SDP answer back to the caller.
@@ -392,6 +405,7 @@ export const handleChatSocket = (io: Server, cluster?: { ready: () => boolean })
       // a push answer + an in-app answer racing each other never double-answer.
       const session = await callSessionService.getSession(callId).catch(() => null);
       if (!session || session.calleeId !== userId || session.callerId !== to || session.conversationId !== conversationId || session.expiresAt <= new Date()) return;
+      if (!validCallDescription(signal, 'answer', session.type === 'VIDEO')) return;
       const result = await callSessionService.transition(callId, ['RINGING'], 'ANSWERED', { answeredBy: userId }).catch(() => null);
       if (result?.changed) {
         io.to(`user_${to}`).emit('call_accepted', { callId, conversationId, signal, by: userId });
@@ -423,9 +437,11 @@ export const handleChatSocket = (io: Server, cluster?: { ready: () => boolean })
       if (!to || !conversationId || !callId) return;
       const peer = await getDirectCallPeer(conversationId, userId);
       if (!peer || peer !== to) return;
+      const session = await callSessionService.getSession(callId).catch(() => null);
+      if (!session || session.conversationId !== conversationId || session.callerId !== userId || session.calleeId !== to) return;
       const result = await callSessionService.transition(callId, ['RINGING'], 'CANCELLED').catch(() => null);
-      io.to(`user_${to}`).emit('call_cancelled', { callId, conversationId, by: userId });
       if (result?.changed) {
+        io.to(`user_${to}`).emit('call_cancelled', { callId, conversationId, by: userId });
         // Notify the callee: the ringing notification must disappear everywhere.
         io.to(`user_${to}`).emit('call_ringing_stopped', { callId, conversationId, reason: 'cancelled' });
         void pushNotificationService.notifyCallResolution(to, callId, 'call_cancelled').catch(() => undefined);
@@ -438,38 +454,61 @@ export const handleChatSocket = (io: Server, cluster?: { ready: () => boolean })
       if (!to || !conversationId || !callId) return;
       const peer = await getDirectCallPeer(conversationId, userId);
       if (!peer || peer !== to) return;
+      const session = await callSessionService.getSession(callId).catch(() => null);
+      if (!session || session.conversationId !== conversationId ||
+          !((session.callerId === userId && session.calleeId === to) || (session.calleeId === userId && session.callerId === to))) return;
       const result = await callSessionService.transition(callId, ['RINGING', 'ANSWERED'], 'ENDED', { endedBy: userId }).catch(() => null);
-      io.to(`user_${to}`).emit('call_ended', { callId, conversationId, by: userId });
       if (result?.changed) {
+        io.to(`user_${to}`).emit('call_ended', { callId, conversationId, by: userId });
         void pushNotificationService.notifyCallResolution(to, callId, 'call_ended').catch(() => undefined);
       }
     });
 
-    // Mid-call media-type change (voice <-> video). The WebRTC connection stays
-    // alive — this only tells the peer to flip its call UI so both sides agree
-    // on whether the call is currently a voice or a video call.
-    socket.on('call:media-update', async (data: any) => {
-      const { conversationId, callId, to, type } = data || {};
-      if (!to || !conversationId || !callId) return;
-      const peer = await getDirectCallPeer(conversationId, userId);
-      if (!peer || peer !== to) return;
-      io.to(`user_${to}`).emit('call_media_updated', {
-        callId,
-        conversationId,
-        from: userId,
-        type: type === 'video' ? 'video' : 'voice',
-      });
+    // Explicit consent is authoritative across socket workers/devices.
+    // The database atomically grants only one unexpired request in an answered
+    // voice call, never an upgrade via the legacy one-way media-update event.
+    socket.on('call:video-upgrade-request', async (data: any, ack?: (result: { ok: boolean }) => void) => {
+      const respond = (ok: boolean) => { if (typeof ack === 'function') ack({ ok }); };
+      const { conversationId, callId, to } = data || {};
+      if (typeof conversationId !== 'string' || typeof callId !== 'string' || typeof to !== 'string') return respond(false);
+      try {
+        const peer = await getDirectCallPeer(conversationId, userId);
+        if (!peer || peer !== to) return respond(false);
+        const request = await requestVideoUpgrade({ conversationId, callId, userId, peerId: to });
+        if (!request) return respond(false);
+        io.to([`user_${userId}`, `user_${to}`]).emit('call_video_upgrade_requested', { callId, conversationId, ...request });
+        respond(true);
+      } catch { respond(false); }
     });
 
-    // SDP renegotiation between the two call participants. Used to add the
-    // video track to a live voice call (or drop it) without ending the call.
-    // Only verified direct-chat participants can relay renegotiation payloads.
+    socket.on('call:video-upgrade-resolve', async (data: any, ack?: (result: { ok: boolean }) => void) => {
+      const respond = (ok: boolean) => { if (typeof ack === 'function') ack({ ok }); };
+      const { conversationId, callId, to, requestId, decision } = data || {};
+      if (typeof conversationId !== 'string' || typeof callId !== 'string' || typeof to !== 'string' ||
+          typeof requestId !== 'string' || !['accept', 'decline', 'cancel'].includes(decision)) return respond(false);
+      try {
+        const peer = await getDirectCallPeer(conversationId, userId);
+        if (!peer || peer !== to) return respond(false);
+        const changed = await resolveVideoUpgrade({ conversationId, callId, userId, peerId: to }, requestId, decision);
+        if (!changed) return respond(false);
+        io.to([`user_${userId}`, `user_${to}`]).emit('call_video_upgrade_resolved', { callId, conversationId, requestId, decision, by: userId });
+        respond(true);
+      } catch { respond(false); }
+    });
+
+    // Old clients cannot grant themselves video by sending media-update.
+    // Camera on/off is local to each participant after consent.
+    socket.on('call:media-update', () => { /* Legacy notice intentionally ignored. */ });
+
     socket.on('call:renegotiate', async (data: any) => {
       const { conversationId, callId, to, data: signal } = data || {};
-      if (!to || !conversationId || !callId || !signal) return;
-      const peer = await getDirectCallPeer(conversationId, userId);
-      if (!peer || peer !== to) return;
-      io.to(`user_${to}`).emit('call_renegotiate', { callId, conversationId, data: signal, from: userId });
+      if (typeof conversationId !== 'string' || typeof callId !== 'string' || typeof to !== 'string') return;
+      if (!validCallDescription(signal, 'offer', true) && !validCallDescription(signal, 'answer', true)) return;
+      try {
+        const peer = await getDirectCallPeer(conversationId, userId);
+        if (!peer || peer !== to || !await canRelayVideo({ conversationId, callId, userId, peerId: to })) return;
+        io.to(`user_${to}`).emit('call_renegotiate', { callId, conversationId, data: signal, from: userId });
+      } catch { /* Privacy fails closed. Existing voice media is unaffected. */ }
     });
 
   });

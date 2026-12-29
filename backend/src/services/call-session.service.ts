@@ -76,23 +76,10 @@ export class CallSessionService {
       if (!followsCallee) throw new Error("This user only accepts calls from followers");
     }
     const expiresAt = new Date(Date.now() + CALL_RING_TIMEOUT_MS);
-    const session = await prisma.callSession.upsert({
-      where: { callId: input.callId },
-      update: {
-        conversationId: input.conversationId,
-        callerId: input.callerId,
-        calleeId: input.calleeId,
-        type: input.type === "video" ? "VIDEO" : "VOICE",
-        status: "RINGING",
-        offerSdp: input.offerSdp || undefined,
-        iceCandidates: null,
-        answeredBy: null,
-        answeredAt: null,
-        endedBy: null,
-        endedAt: null,
-        expiresAt,
-      },
-      create: {
+    // Never replace an existing call ID: replaying call:user must not reset an
+    // answered session or change its media type without the recipient's consent.
+    const session = await prisma.callSession.create({
+      data: {
         callId: input.callId,
         conversationId: input.conversationId,
         callerId: input.callerId,
