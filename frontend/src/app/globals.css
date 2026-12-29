@@ -5853,3 +5853,192 @@ html.light .vanta-wallet-ui .wallet-pending { color: #805911; }
 html.light .vanta-wallet-ui .wallet-failed { color: #a51b39; }
 
 .vanta-shop-screen[data-wallet-product="coins"] .wallet-sheet-handle > span { background: #8a8a8a; }
+
+/* Chat index: flat, compact list chrome. Open conversation headers and the
+   shared app navigation retain their own sizing and safe-area ownership. */
+.vanta-chat-list {
+  container-type: inline-size;
+  --chat-list-safe-bottom: var(--vanta-native-safe-bottom, env(safe-area-inset-bottom, 0px));
+}
+.vanta-chat-list-header {
+  display: flex;
+  flex: none;
+  min-height: 60px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 16px 10px;
+}
+.vanta-chat-list-title {
+  flex: 0 0 auto;
+  font-size: 26px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  color: var(--text-primary);
+}
+.vanta-chat-list-actions { display: flex; flex-shrink: 0; align-items: center; gap: 2px; }
+.vanta-chat-list-action {
+  display: flex;
+  min-width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-inline: 8px;
+  border-radius: 12px;
+  color: var(--chat-accent-ink);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 140ms ease;
+}
+.vanta-chat-list-controls { padding: 0 12px 6px; }
+.vanta-chat-list .vanta-chat-list-search {
+  height: 44px;
+  padding: 0 14px 0 40px;
+  border: 0;
+  border-radius: 15px;
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+  font-size: 14px;
+}
+.vanta-chat-list-search::placeholder { color: var(--text-secondary); }
+.vanta-chat-list-filters {
+  display: grid;
+  grid-template-columns: repeat(5,minmax(0,1fr));
+  gap: 3px;
+  margin-top: 8px;
+  align-items: center;
+}
+.vanta-chat-list-filter {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 2px;
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.15;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.vanta-chat-list-filter[aria-pressed="true"] { color: var(--chat-accent-ink); }
+.vanta-chat-list-filter[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 6px 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--chat-accent-soft);
+}
+.vanta-chat-list-scroll { padding-bottom: 12px; }
+.chat-screen[data-chat-index="true"] .vanta-chat-list-scroll {
+  /* The shell nav is fixed. Reserve its height outside the scrollport and
+     add scrollable clearance for the floating compose action. */
+  margin-bottom: calc(65px + var(--chat-list-safe-bottom));
+  padding-bottom: 68px;
+  scroll-padding-bottom: 68px;
+}
+html.vanta-native-global-edge .vanta-chat-list { --chat-list-safe-bottom: 0px; }
+.vanta-chat-list-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 65px;
+  padding: 9px 14px;
+  text-align: left;
+  user-select: none;
+  transition: background-color 140ms ease;
+}
+.vanta-chat-list-row-selected,
+.vanta-chat-list-row-active { background: var(--chat-accent-soft); }
+.vanta-chat-list-row-top,
+.vanta-chat-list-row-bottom { display: flex; align-items: center; min-width: 0; gap: 6px; }
+.vanta-chat-list-row-bottom { margin-top: 4px; }
+.vanta-chat-list-name {
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.vanta-chat-list-time {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.vanta-chat-list-preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.3;
+}
+.vanta-chat-list-preview.italic { color: var(--chat-accent-ink); }
+.vanta-chat-list-preview-unread { color: var(--text-primary); font-weight: 550; }
+.vanta-chat-list-meta { color: var(--text-secondary); font-weight: 400; }
+.vanta-chat-list-kind {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border: 1px solid var(--background);
+  border-radius: 50%;
+  background: var(--surface-secondary);
+  color: var(--text-secondary);
+}
+.vanta-chat-list-unread {
+  display: inline-grid;
+  min-width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  place-items: center;
+  padding-inline: 5px;
+  border-radius: 99px;
+  background: var(--active);
+  color: var(--active-foreground);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.vanta-chat-compose-trigger {
+  right: 16px;
+  bottom: max(80px, calc(76px + var(--vanta-native-safe-bottom,env(safe-area-inset-bottom,0px)) + var(--vanta-kb,0px)));
+  width: 52px;
+  height: 52px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--active);
+  color: var(--active-foreground);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+.vanta-chat-compose-trigger:active { transform: scale(.96); }
+@media (hover: hover) {
+  .vanta-chat-list-action:hover,
+  .vanta-chat-list-filter:not([aria-pressed="true"]):hover,
+  .vanta-chat-list-row:not(.vanta-chat-list-row-selected):not(.vanta-chat-list-row-active):hover { background: var(--surface-secondary); }
+  .vanta-chat-compose-trigger:hover { background: var(--active-bright); }
+}
+@container (max-width: 339px) {
+  .vanta-chat-requests-label { display: none; }
+  .vanta-chat-list-title { font-size: 24px; }
+  .vanta-chat-list-filter { font-size: 11px; }
+  .vanta-chat-list-row { gap: 10px; padding-inline: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vanta-chat-list-action, .vanta-chat-list-filter, .vanta-chat-list-row, .vanta-chat-compose-trigger { transition: none; }
+  .vanta-chat-compose-trigger:active { transform: none; }
+}
