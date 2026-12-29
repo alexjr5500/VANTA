@@ -71,12 +71,52 @@ describe('read-only Stripe sandbox evidence collector',()=>{
     const f=fixture(),report=await f.read(f.order,f.card);
     expect(f.calls).toEqual([f.path.account,f.path.session,f.path.intent,f.path.charge,
       f.path.balance,f.path.refunds,f.path.disputes,f.path.charge]);
-    expect(report).toMatchObject({grossCents:1000,feeCents:55,netProviderBalanceCents:945,
+    expect(report).toMatchObject({version:2,purchaseCurrency:'USD',grossCents:1000,settlementCurrency:'USD',
+      settlementGrossMinor:1000,settlementFeeMinor:55,settlementNetMinor:945,settlementExchangeRate:null,
       status:'SANDBOX_BALANCE_AVAILABLE',cashEligibleCents:0,successfulRefundCents:0,lostDisputeCents:0});
     expect(JSON.stringify(report)).not.toMatch(/never-persist|4242|syntheticfixture123/);
     expect((await f.read(f.order,f.card)).fingerprint).toBe(report.fingerprint);
     f.objects[f.path.balance].status='pending';
     expect(await f.read(f.order,f.card)).toMatchObject({status:'SANDBOX_BALANCE_PENDING',cashEligibleCents:0});
+  });
+  test('reconciles a $1 USD checkout with pending AUD balance, keeping currency amounts separate',async()=>{
+    const f=fixture();
+    const order={...f.order,amount:1,coins:100},card={...f.card,amountCents:100};
+    f.objects[f.path.session].amount_total=100;
+    Object.assign(f.objects[f.path.intent],{amount:100,amount_received:100});
+    Object.assign(f.objects[f.path.charge],{amount:100,amount_captured:100});
+    const balance=f.objects[f.path.balance];
+    Object.assign(balance,{currency:'aud',amount:154,fee:39,net:115,exchange_rate:1.5356,status:'pending',balance_type:'payments'});
+    const report=await f.read(order,card);
+    expect(report).toMatchObject({version:2,purchaseCurrency:'USD',grossCents:100,
+      settlementCurrency:'AUD',settlementGrossMinor:154,settlementFeeMinor:39,settlementNetMinor:115,
+      settlementExchangeRate:1.5356,status:'SANDBOX_BALANCE_PENDING',balanceAvailable:false,cashEligibleCents:0});
+    expect(report).not.toHaveProperty('feeCents');expect(report).not.toHaveProperty('netProviderBalanceCents');
+    expect(f.calls).toEqual([f.path.account,f.path.session,f.path.intent,f.path.charge,f.path.balance,
+      f.path.refunds,f.path.disputes,f.path.charge]);
+    expect((await f.read(order,card)).fingerprint).toBe(report.fingerprint);
+    balance.status='available';
+    expect(await f.read(order,card)).toMatchObject({status:'SANDBOX_BALANCE_AVAILABLE',cashEligibleCents:0});
+    // A dispute remains an order-currency event; even available converted funds
+    // in the sandbox cannot be treated as bank settlement or cash backing.
+    f.dispute('needs_response');
+    f.objects[f.path.disputes].data[0].amount=100;
+    expect(await f.read(order,card)).toMatchObject({status:'REVIEW_REQUIRED',cashEligibleCents:0});
+  });
+  test('rejects unsafe FX, currency mismatches and wrong balance arithmetic; accepts exact half-up rounding',async()=>{
+    const f=fixture(),balance=f.objects[f.path.balance];
+    const valid={...balance,currency:'aud',amount:1540,fee:390,net:1150,exchange_rate:1.54};
+    for(const bad of [{exchange_rate:null},{exchange_rate:0},{exchange_rate:-1.54},
+      {exchange_rate:'1.54'},{exchange_rate:1.53},{currency:'eur'},{currency:'usd'},
+      {amount:1539,net:1149},{fee:389},{net:1151},{balance_type:'risk_reserved'},
+      {source:'ch_wrong'},{type:'refund'}]){
+      Object.assign(balance,valid,bad);
+      await expect(f.read(f.order,f.card)).rejects.toThrow(/balance|settlement currency/i);
+      // Reset between cases, including optional fields not in the original fixture.
+      for(const field of Object.keys(bad))if(!(field in valid))delete balance[field];
+    }
+    Object.assign(balance,valid,{exchange_rate:1.5395}); // 1000 * 1.5395 = 1539.5
+    expect(await f.read(f.order,f.card)).toMatchObject({settlementGrossMinor:1540,cashEligibleCents:0});
   });
   test('refuses live and nonrestricted keys, live orders, wrong local binding and wrong provider account',async()=>{
     const f=fixture();
@@ -170,6 +210,24 @@ const url=process.env.VANTA_CI_FINANCE_DATABASE_URL;
       FROM ${locking.table('stripe_sandbox_observation')} WHERE order_id=${f.order.id} ORDER BY created_at`;
     expect(rows).toEqual([{status:'SANDBOX_BALANCE_AVAILABLE',cash:BigInt(0)},{status:'REVIEW_REQUIRED',cash:BigInt(0)}]);
     await expect(db.$executeRaw`DELETE FROM ${locking.table('stripe_sandbox_observation')} WHERE order_id=${f.order.id}`).rejects.toThrow();
+    expect(await db.wallet.findUniqueOrThrow({where:{userId:f.order.userId}})).toMatchObject({coinBalance:1000,earningsBalance:0});
+    expect(await ledger.inspect(f.order.userId)).toMatchObject({coins:0,backing:0,recorded:0,held:0});
+  },30000);
+  test('stores converted sandbox balance as explicit AUD evidence without changing wallet or funding',async()=>{
+    const f=await setup();
+    Object.assign(f.objects[f.path.balance],{currency:'aud',amount:1536,fee:390,net:1146,
+      exchange_rate:1.5356,status:'pending'});
+    const first=await observe(f),second=await observe(f);
+    expect(first.evidence).toMatchObject({purchaseCurrency:'USD',grossCents:1000,settlementCurrency:'AUD',
+      settlementGrossMinor:1536,settlementFeeMinor:390,settlementNetMinor:1146,
+      status:'SANDBOX_BALANCE_PENDING',cashEligibleCents:0});
+    expect(first.replayed).toBe(false);expect(second.replayed).toBe(true);
+    const rows=await db.$queryRaw<{evidence:Record<string,unknown>;cash:bigint}[]>`SELECT evidence,cash_eligible_cents AS cash
+      FROM ${locking.table('stripe_sandbox_observation')} WHERE order_id=${f.order.id}`;
+    expect(rows).toHaveLength(1);
+    expect(rows[0].evidence).toMatchObject({version:2,purchaseCurrency:'USD',settlementCurrency:'AUD',
+      settlementGrossMinor:1536,settlementFeeMinor:390,settlementNetMinor:1146});
+    expect(rows[0].cash).toBe(BigInt(0));
     expect(await db.wallet.findUniqueOrThrow({where:{userId:f.order.userId}})).toMatchObject({coinBalance:1000,earningsBalance:0});
     expect(await ledger.inspect(f.order.userId)).toMatchObject({coins:0,backing:0,recorded:0,held:0});
   },30000);

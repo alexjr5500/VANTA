@@ -31,10 +31,28 @@ async function main(){
     });
     const evidence=await read(result.order,result.card);
     // Safe summary only, not raw order/session IDs, account, secret, or response.
-    console.log(JSON.stringify({provider:'stripe',mode:'test',status:evidence.status,
-      grossCents:evidence.grossCents,feeCents:evidence.feeCents,netProviderBalanceCents:evidence.netProviderBalanceCents,
+    console.log(JSON.stringify({version:evidence.version,provider:'stripe',mode:'test',status:evidence.status,
+      purchaseCurrency:evidence.purchaseCurrency,grossCents:evidence.grossCents,
+      settlementCurrency:evidence.settlementCurrency,settlementGrossMinor:evidence.settlementGrossMinor,
+      settlementFeeMinor:evidence.settlementFeeMinor,settlementNetMinor:evidence.settlementNetMinor,
+      settlementExchangeRate:evidence.settlementExchangeRate,
       refundCents:evidence.successfulRefundCents,lostDisputeCents:evidence.lostDisputeCents,cashEligibleCents:0,
       observedAt:evidence.observedAt},null,2));
   }finally{await db.$disconnect();}
 }
-main().catch(()=>{console.error('Stripe sandbox acceptance failed; check read-only access, key permissions, account and completed test checkout.');process.exitCode=1;});
+main().catch((error:unknown)=>{
+  // Fixed diagnostics only: never output a raw SDK, DB or provider message.
+  const reason=error instanceof Error?error.message:'';
+  switch(reason){
+    case 'Stripe balance transaction does not match captured charge':
+      console.error('STRIPE_EVIDENCE_BALANCE_MISMATCH');break;
+    case 'Unsupported Stripe sandbox settlement currency':
+      console.error('STRIPE_EVIDENCE_UNSUPPORTED_SETTLEMENT_CURRENCY');break;
+    case 'Stripe balance FX amount does not match captured charge':
+      console.error('STRIPE_EVIDENCE_FX_AMOUNT_MISMATCH');break;
+    case 'Stripe sandbox evidence retrieval failed':
+      console.error('STRIPE_EVIDENCE_GET_FAILED');break;
+    default:console.error('STRIPE_EVIDENCE_ACCEPTANCE_FAILED');
+  }
+  process.exitCode=1;
+});

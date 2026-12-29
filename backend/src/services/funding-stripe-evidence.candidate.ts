@@ -26,6 +26,37 @@ const id=(v:unknown,prefix:string):v is string=>typeof v==='string'&&v.startsWit
   v.length>prefix.length&&v.length<=150&&/^[A-Za-z0-9_]+$/.test(v);
 const time=(v:Date|null)=>v instanceof Date&&Number.isFinite(v.getTime());
 const digest=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
+
+// USD and AUD both have two decimal places. Support the observed USD -> AUD
+// sandbox cohort only; unknown settlement currencies remain review blockers.
+// Interpret the provider's decimal FX rate exactly, rounding to the nearest
+// settlement minor unit (positive half-up). Never estimate a USD fee or net.
+function convertedMinor(gross:number,rate:unknown):number|null{
+  if(typeof rate!=='number'||!Number.isFinite(rate)||rate<=0)return null;
+  const parts=/^(\d+)(?:\.(\d+))?$/.exec(String(rate));
+  if(!parts)return null;
+  const fraction=parts[2]??'';
+  const denominator=BigInt('1'+'0'.repeat(fraction.length));
+  const numerator=BigInt(gross)*BigInt(parts[1]+fraction);
+  const rounded=Number((numerator*BigInt(2)+denominator)/(denominator*BigInt(2)));
+  return positive(rounded)?rounded:null;
+}
+function validateBalance(balance:Obj,balanceId:string,chargeId:string,gross:number){
+  if(balance.object!=='balance_transaction'||balance.id!==balanceId||balance.source!==chargeId||
+    balance.type!=='charge'||balance.reporting_category!=='charge'||
+    (balance.balance_type!==undefined&&balance.balance_type!=='payments')||
+    !positive(balance.amount)||!integer(balance.fee)||!integer(balance.net)||balance.net!==balance.amount-balance.fee||
+    !positive(balance.available_on)||!['available','pending'].includes(String(balance.status)))
+    throw new Error('Stripe balance transaction does not match captured charge');
+  if(balance.currency!=='usd'&&balance.currency!=='aud')
+    throw new Error('Unsupported Stripe sandbox settlement currency');
+  if(balance.currency==='usd'?(balance.exchange_rate!==null||balance.amount!==gross):
+    convertedMinor(gross,balance.exchange_rate)!==balance.amount)
+    throw new Error('Stripe balance FX amount does not match captured charge');
+  return {settlementCurrency:balance.currency==='usd'?'USD' as const:'AUD' as const,
+    settlementGrossMinor:balance.amount,settlementFeeMinor:balance.fee,settlementNetMinor:balance.net,
+    settlementExchangeRate:balance.exchange_rate as number|null,settlementAvailableOn:balance.available_on};
+}
 function assertBinding(order:StripeEvidenceOrder,card:StripeEvidenceCheckout){
   const gross=Math.round(order.amount*100);
   if(order.provider!=='stripe'||order.paymentMode!=='test'||order.paymentMethod!=='stripe-card'||order.currency!=='USD'||
@@ -108,11 +139,7 @@ export function createStripeSandboxEvidenceReader(restrictedKey:string,expectedA
     const first=await get('charges/'+chargeId);
     const c=validateCharge(first,chargeId,b.intentId,b.gross);
     const balance=await get('balance_transactions/'+c.balanceId);
-    if(balance.object!=='balance_transaction'||balance.id!==c.balanceId||balance.source!==chargeId||
-      balance.currency!=='usd'||balance.amount!==b.gross||balance.type!=='charge'||balance.reporting_category!=='charge'||
-      balance.exchange_rate!==null||!integer(balance.fee)||!integer(balance.net)||balance.net!==b.gross-balance.fee||
-      !positive(balance.available_on)||!['available','pending'].includes(String(balance.status)))
-      throw new Error('Stripe balance transaction does not match captured charge');
+    const settlement=validateBalance(balance,c.balanceId,chargeId,b.gross);
     const refundList=boundedList(await get('refunds',{charge:chargeId,limit:'100'}),'re_');
     const disputeList=boundedList(await get('disputes',{charge:chargeId,limit:'100'}),'du_');
     const refunds=refundList.map(r=>{
@@ -147,11 +174,11 @@ export function createStripeSandboxEvidenceReader(restrictedKey:string,expectedA
     // Do not add it to refunds, subtract it from wallet balances, or release a hold.
     const lostDisputeCents=disputes.filter(d=>d.status==='lost').reduce((sum,d)=>sum+d.amountCents,0);
     if(!integer(lostDisputeCents)||lostDisputeCents>b.gross)throw new Error('Conflicting Stripe dispute amounts');
-    const balanceAvailable=balance.status==='available'&&balance.available_on<=Math.floor(Date.now()/1000);
+    const balanceAvailable=balance.status==='available'&&settlement.settlementAvailableOn<=Math.floor(Date.now()/1000);
     const review=refunds.length>0||disputes.length>0||c.disputed||order.status==='REFUNDED'||order.refundedAt!==null;
-    const evidence={version:1,provider:'stripe',mode:'test',accountId:expectedAccount,orderId:order.id,checkoutId:card.id,
+    const evidence={version:2,provider:'stripe',mode:'test',accountId:expectedAccount,orderId:order.id,checkoutId:card.id,
       sessionId:b.sessionId,paymentIntentId:b.intentId,chargeId,balanceTransactionId:c.balanceId,
-      currency:'USD',grossCents:b.gross,feeCents:balance.fee,netProviderBalanceCents:balance.net,balanceAvailable,
+      purchaseCurrency:'USD',grossCents:b.gross,...settlement,balanceAvailable,
       successfulRefundCents,lostDisputeCents,refunds,disputes,
       status:review?'REVIEW_REQUIRED':balanceAvailable?'SANDBOX_BALANCE_AVAILABLE':'SANDBOX_BALANCE_PENDING',
       cashEligibleCents:0 as const};

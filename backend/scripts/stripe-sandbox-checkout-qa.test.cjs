@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
-const { sanitizedCheckoutFailure, assertRunner, assertSeparateKey, assertVerifiedReadKey, assertWallet, assertOrder, assertPurchaseLedger,
+const { sanitizedCheckoutFailure, sanitizedEvidenceFailure, assertEvidenceSummary, assertRunner, assertSeparateKey, assertVerifiedReadKey, assertWallet, assertOrder, assertPurchaseLedger,
   WRITE_URL, READ_URL, PAYER, PACKAGE, BRANCH, MODE, CHECKOUT_KEY, READ_KEY, ACCOUNT } = require('./stripe-sandbox-checkout-qa.cjs');
 const rkey = ['rk','test','syntheticReadQA123456'].join('_');
 const ckey = ['rk','test','syntheticCheckoutQA123456'].join('_');
@@ -92,4 +92,28 @@ test('diagnostics report only fixed reason tokens, numeric HTTP status and allow
   const hidden=sanitizedCheckoutFailure(stage,{checkoutQaReason:sensitive,statusCode:sensitive,code:sensitive,message:sensitive});
   assert.equal(hidden.includes(sensitive),false);
   assert.equal(sanitizedCheckoutFailure(stage,{message:'Unexpected provider session '+sensitive}).includes(sensitive),false);
+});
+
+test('independent QA accepts USD or audited AUD evidence with exact amounts and no cash eligibility',()=>{
+  const usd={version:2,provider:'stripe',mode:'test',status:'SANDBOX_BALANCE_PENDING',
+    purchaseCurrency:'USD',grossCents:100,settlementCurrency:'USD',settlementGrossMinor:100,
+    settlementFeeMinor:33,settlementNetMinor:67,settlementExchangeRate:null,refundCents:0,lostDisputeCents:0,cashEligibleCents:0};
+  assert.doesNotThrow(()=>assertEvidenceSummary(usd));
+  const aud={...usd,settlementCurrency:'AUD',settlementGrossMinor:154,settlementExchangeRate:1.5356,
+    settlementFeeMinor:39,settlementNetMinor:115};
+  assert.doesNotThrow(()=>assertEvidenceSummary(aud));
+  assert.doesNotThrow(()=>assertEvidenceSummary({...aud,settlementExchangeRate:1.535,status:'SANDBOX_BALANCE_AVAILABLE'}));
+  for(const bad of [{version:1},{purchaseCurrency:'AUD'},{grossCents:154},{settlementCurrency:'EUR'},
+    {settlementCurrency:'USD'},{settlementGrossMinor:153,settlementNetMinor:114},
+    {settlementExchangeRate:0},{settlementExchangeRate:null},{settlementExchangeRate:'1.5356'},
+    {settlementFeeMinor:40},{settlementNetMinor:116},{cashEligibleCents:1},
+    {status:'REVIEW_REQUIRED'},{refundCents:1},{lostDisputeCents:1},{mode:'live'}]){
+    assert.throws(()=>assertEvidenceSummary({...aud,...bad}));
+  }
+  assert.throws(()=>assertEvidenceSummary({...usd,settlementExchangeRate:1}));
+});
+test('evidence failures expose only exact allowlisted reason tokens',()=>{
+  assert.match(sanitizedEvidenceFailure('STRIPE_EVIDENCE_FX_AMOUNT_MISMATCH\n'),/STRIPE_EVIDENCE_FX_AMOUNT_MISMATCH/);
+  assert.doesNotMatch(sanitizedEvidenceFailure('STRIPE_EVIDENCE_FX_AMOUNT_MISMATCH private-response'),/private-response|FX_AMOUNT/);
+  assert.doesNotMatch(sanitizedEvidenceFailure('private-response'),/private-response/);
 });

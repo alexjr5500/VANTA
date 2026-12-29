@@ -283,6 +283,42 @@ async function checkout(env) {
     try { if (serviceDb) await serviceDb.$disconnect(); } finally { await db.$disconnect(); }
   }
 }
+// Independently validate only the sanitized versioned evidence summary. The
+// USD purchase is distinct from the processor balance in its own currency.
+function assertEvidenceSummary(value) {
+  const nonnegative = n => Number.isSafeInteger(n) && n >= 0;
+  requireCondition(value?.version === 2 && value.provider === 'stripe' && value.mode === 'test' &&
+    ['SANDBOX_BALANCE_AVAILABLE', 'SANDBOX_BALANCE_PENDING'].includes(value.status) &&
+    value.purchaseCurrency === 'USD' && value.grossCents === 100 &&
+    ['USD','AUD'].includes(value.settlementCurrency) &&
+    nonnegative(value.settlementGrossMinor) && value.settlementGrossMinor > 0 &&
+    nonnegative(value.settlementFeeMinor) && nonnegative(value.settlementNetMinor) &&
+    value.settlementGrossMinor - value.settlementFeeMinor === value.settlementNetMinor &&
+    value.refundCents === 0 && value.lostDisputeCents === 0 && value.cashEligibleCents === 0,
+    'Independent sandbox evidence requires review; not a clean completed checkout');
+  if (value.settlementCurrency === 'USD') {
+    requireCondition(value.settlementExchangeRate === null && value.settlementGrossMinor === 100,
+      'Independent sandbox USD amount mismatch');
+    return;
+  }
+  // The candidate only accepts decimal positive rates; repeat the exact
+  // positive half-up conversion for the canonical $1 purchase here.
+  const rate = value.settlementExchangeRate;
+  const parts = typeof rate === 'number' && Number.isFinite(rate) && rate > 0 &&
+    /^(\d+)(?:\.(\d+))?$/.exec(String(rate));
+  requireCondition(parts, 'Independent sandbox FX rate mismatch');
+  const fraction = parts[2] || '';
+  const den = BigInt('1' + '0'.repeat(fraction.length));
+  const num = 100n * BigInt(parts[1] + fraction);
+  requireCondition((2n * num + den) / (2n * den) === BigInt(value.settlementGrossMinor),
+    'Independent sandbox FX amount mismatch');
+}
+function sanitizedEvidenceFailure(stderr) {
+  const reason = typeof stderr === 'string' ? stderr.trim() : '';
+  const safe = ['STRIPE_EVIDENCE_BALANCE_MISMATCH','STRIPE_EVIDENCE_UNSUPPORTED_SETTLEMENT_CURRENCY',
+    'STRIPE_EVIDENCE_FX_AMOUNT_MISMATCH','STRIPE_EVIDENCE_GET_FAILED','STRIPE_EVIDENCE_ACCEPTANCE_FAILED'];
+  return 'Independent read-only Stripe evidence collector did not pass' + (safe.includes(reason) ? ' (' + reason + ')' : '');
+}
 async function evidence(env) {
   assertVerifiedReadKey(env[READ_KEY], readFileSync(fingerprintPath(env), 'utf8'));
   requireCondition(validAccount(env[ACCOUNT]), 'Pinned sandbox account required');
@@ -305,22 +341,18 @@ async function evidence(env) {
       VANTA_STRIPE_RECONCILIATION_TEST_ORDER_ID: orderId},
     encoding: 'utf8', timeout: 120000, maxBuffer: 65536,
   });
-  requireCondition(result.status === 0, 'Independent read-only Stripe evidence collector did not pass');
+  requireCondition(result.status === 0, sanitizedEvidenceFailure(result.stderr));
   let value;
   try { value = JSON.parse(result.stdout); } catch { throw new QaError('Invalid sanitized evidence summary'); }
-  requireCondition(value.provider === 'stripe' && value.mode === 'test' &&
-    ['SANDBOX_BALANCE_AVAILABLE', 'SANDBOX_BALANCE_PENDING'].includes(value.status) &&
-    value.grossCents === 100 && Number.isSafeInteger(value.feeCents) && value.feeCents >= 0 &&
-    Number.isSafeInteger(value.netProviderBalanceCents) && value.netProviderBalanceCents >= 0 &&
-    value.netProviderBalanceCents + value.feeCents === 100 && value.refundCents === 0 &&
-    value.lostDisputeCents === 0 && value.cashEligibleCents === 0,
-    'Independent sandbox evidence requires review; not a clean completed checkout');
+  assertEvidenceSummary(value);
   report(JSON.stringify({
     result: 'VANTA_STRIPE_SANDBOX_CHECKOUT_VERIFIED',
     mode: 'test', checkoutVerified: true, walletLedgerVerified: true,
     providerBalanceVerified: true, providerBalanceState: value.status,
-    grossCents: value.grossCents, feeCents: value.feeCents,
-    netProviderBalanceCents: value.netProviderBalanceCents, refundCents: 0,
+    purchaseCurrency: value.purchaseCurrency, grossCents: value.grossCents,
+    settlementCurrency: value.settlementCurrency, settlementGrossMinor: value.settlementGrossMinor,
+    settlementFeeMinor: value.settlementFeeMinor, settlementNetMinor: value.settlementNetMinor,
+    settlementExchangeRate: value.settlementExchangeRate, refundCents: 0,
     lostDisputeCents: 0, spendableTestCoins: 100, cashEligibleCents: 0,
     webhookDeliveryVerified: false, bankSettlementVerified: false,
   }, null, 2));
@@ -352,5 +384,5 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = {sanitizedCheckoutFailure, assertRunner, assertSeparateKey, assertVerifiedReadKey, assertWallet, assertOrder, assertPurchaseLedger, assertFixture,
+module.exports = {sanitizedCheckoutFailure, sanitizedEvidenceFailure, assertEvidenceSummary, assertRunner, assertSeparateKey, assertVerifiedReadKey, assertWallet, assertOrder, assertPurchaseLedger, assertFixture,
   WRITE_URL, READ_URL, PAYER, PACKAGE, BRANCH, MODE, CHECKOUT_KEY, READ_KEY, ACCOUNT};

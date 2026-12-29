@@ -23,7 +23,7 @@ npm --prefix backend run build
 npm --prefix backend run finance:stripe-sandbox-check
 ```
 
-The command refuses production NODE_ENV, a default database URL, or missing credentials, and reads the stored sandbox order in a READ ONLY transaction before making authenticated fixed-host GET requests. It returns a sanitized summary only: gross, fee, net provider balance, refund/dispute amounts, observed state and zero eligible cash. Share that summary only. If it fails, check sandbox status, credentials, account mapping and read permissions without printing the secret. The local operator must ensure the selected database actually is isolated; the command cannot prove infrastructure ownership from a URI. A successfully captured sandbox payment can still have pending Stripe balance. Neither case establishes real settled cash.
+The command refuses production NODE_ENV, a default database URL, or missing credentials, and reads the stored sandbox order in a READ ONLY transaction before making authenticated fixed-host GET requests. It returns a versioned sanitized summary only: USD purchase gross, separate processor balance currency/gross/fee/net in that currency's minor units, provider FX rate, USD refund/dispute amounts, observed state and zero eligible cash. USD and the observed USD-to-AUD sandbox cohort are supported; other settlement currencies or inconsistent conversion values stop for review. No production FX accounting or cash release is implied. Share that summary only. If it fails, check sandbox status, credentials, account mapping and read permissions without printing the secret. The local operator must ensure the selected database actually is isolated; the command cannot prove infrastructure ownership from a URI. A successfully captured sandbox payment can still have pending Stripe balance. Neither case establishes real settled cash.
 
 ## 2. Historical read-only financial inventory
 
@@ -46,7 +46,7 @@ Confirm Google Play's [Payments policy](https://support.google.com/googleplay/an
 ## 4. Release decision
 
 - Prior CI: 13/13 jobs plus secret scan and 8/8 Stripe mock/disposable DB cases passed. New Google Play and expanded historical inventory CI must pass.
-- Actual Stripe sandbox acceptance summary: pending.
+- Actual Stripe sandbox acceptance summary: wallet crediting and replay verified; independent evidence failed on USD/AUD settlement mismatch. Currency-aware candidate regression verification and a fresh protected end-to-end acceptance are pending.
 - Real Google Play native binding, purchase/earnings and bank settlement evidence: pending.
 - Historical aggregate snapshot and reviewed liability reconciliation: pending.
 - Runtime eligibility rollout, dispute-to-paid-liability recovery, compliance and approved release: pending.
