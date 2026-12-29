@@ -13,6 +13,7 @@ import com.google.firebase.messaging.RemoteMessage
 
 class VantaFirebaseMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
+        if (BuildConfig.DEBUG && BuildConfig.MOBILE_SANDBOX_QA) return
         super.onNewToken(token)
         getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
@@ -26,6 +27,7 @@ class VantaFirebaseMessagingService : FirebaseMessagingService() {
     // This override relies on the pinned Firebase Messaging SDK implementation;
     // compilation and the regression contract must be checked on SDK upgrades.
     override fun handleIntent(intent: Intent) {
+        if (BuildConfig.DEBUG && BuildConfig.MOBILE_SANDBOX_QA) return
         if (intent.action != "com.google.android.c2dm.intent.RECEIVE" &&
             intent.action != "com.google.firebase.messaging.RECEIVE_DIRECT_BOOT") {
             super.handleIntent(intent)
@@ -48,6 +50,7 @@ class VantaFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        if (BuildConfig.DEBUG && BuildConfig.MOBILE_SANDBOX_QA) return
         super.onMessageReceived(message)
         synchronized(OWNER_DISPLAY_LOCK) {
             displayForCurrentOwner(message)

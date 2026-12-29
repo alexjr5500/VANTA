@@ -233,10 +233,10 @@ class MainActivity : Activity() {
         }
         VantaCallNotifications.createChannel(this)
         // Notification permission is requested only after an explicit in-app opt-in.
-        if (!(BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA)) FirebaseMessaging.getInstance().setNotificationDelegationEnabled(false).addOnCompleteListener {
+        if (!(BuildConfig.DEBUG && (BuildConfig.AGE_REVIEW_LOCAL_QA || BuildConfig.MOBILE_SANDBOX_QA))) FirebaseMessaging.getInstance().setNotificationDelegationEnabled(false).addOnCompleteListener {
             publishNativeFcmToken()
         }
-        if (!(BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA)) FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+        if (!(BuildConfig.DEBUG && (BuildConfig.AGE_REVIEW_LOCAL_QA || BuildConfig.MOBILE_SANDBOX_QA))) FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
             getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE).edit()
                 .putString(VantaFirebaseMessagingService.KEY_FCM_TOKEN, token).apply()
             publishNativeFcmToken(token)
@@ -390,7 +390,7 @@ class MainActivity : Activity() {
                     view.loadUrl(destination)
                 }
             })
-            if (!(BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA)) {
+            if (!(BuildConfig.DEBUG && (BuildConfig.AGE_REVIEW_LOCAL_QA || BuildConfig.MOBILE_SANDBOX_QA))) {
                 addView(android.widget.Button(this@MainActivity).apply {
                     text = "Open backup website"
                     setOnClickListener {
@@ -476,9 +476,9 @@ class MainActivity : Activity() {
                 }
 
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                    if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA) {
+                    if (BuildConfig.DEBUG && (BuildConfig.AGE_REVIEW_LOCAL_QA || BuildConfig.MOBILE_SANDBOX_QA)) {
                         val uri = request.url
-                        val allowed = if (BuildConfig.AGE_REVIEW_HOSTED_QA) {
+                        val allowed = if (BuildConfig.AGE_REVIEW_HOSTED_QA || BuildConfig.MOBILE_SANDBOX_QA) {
                             uri.scheme == "https" && uri.host in VANTA_HOSTS && (uri.port == -1 || uri.port == 443) && uri.userInfo == null
                         } else {
                             uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port in setOf(3000, 5000) && uri.userInfo == null
@@ -501,7 +501,7 @@ class MainActivity : Activity() {
                     val uri = request.url
                     if (isTrustedPage(uri.toString())) return false
 
-                    if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA) return true
+                    if (BuildConfig.DEBUG && (BuildConfig.AGE_REVIEW_LOCAL_QA || BuildConfig.MOBILE_SANDBOX_QA)) return true
                     if (uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null) {
                         openExternalWebsite(uri)
                     }
@@ -748,7 +748,7 @@ class MainActivity : Activity() {
     }
 
     private fun publishNativeFcmToken(tokenOverride: String? = null) {
-        if (BuildConfig.DEBUG && BuildConfig.AGE_REVIEW_LOCAL_QA) return
+        if (BuildConfig.DEBUG && (BuildConfig.AGE_REVIEW_LOCAL_QA || BuildConfig.MOBILE_SANDBOX_QA)) return
         if (isDestroyed || isFinishing || !::webView.isInitialized || webView.url.isNullOrBlank() || !isTrustedPage(webView.url)) return
         val token = tokenOverride ?: getSharedPreferences(VantaFirebaseMessagingService.PREFS, MODE_PRIVATE)
             .getString(VantaFirebaseMessagingService.KEY_FCM_TOKEN, null)
@@ -1159,6 +1159,7 @@ class MainActivity : Activity() {
     // The browser owns its own rendering process. External content is never
     // loaded into the WebView that has authenticated VANTA JS bridges.
     private fun openExternalWebsite(uri: Uri) {
+        if (BuildConfig.DEBUG && BuildConfig.MOBILE_SANDBOX_QA) return
         val mode = nativeSettings.getString("external_links", "browser")
         // OAuth provider authorization must retain its existing browser flow.
         val oauthHost = uri.host in setOf("accounts.google.com", "oauth.telegram.org")
@@ -1338,6 +1339,7 @@ class MainActivity : Activity() {
         // trusted for server authentication; this is only a local display fence.
         @JavascriptInterface
         fun setPushOwnerFence(nonce: String?, owner: String?, requestId: String?) {
+            if (BuildConfig.DEBUG && BuildConfig.MOBILE_SANDBOX_QA) return
             if (nonce != nativeSettingsNonce || !galleryPageTrusted ||
                 requestId.isNullOrBlank() || !requestId.matches(Regex("[A-Za-z0-9_-]{1,80}")) ||
                 (owner != null && !owner.matches(Regex("[A-Za-z0-9_-]{1,128}")))) return
@@ -1364,6 +1366,7 @@ class MainActivity : Activity() {
         // A failed rotation leaves the local display fence closed.
         @JavascriptInterface
         fun rotateFencedPushToken(nonce: String?, requestId: String?) {
+            if (BuildConfig.DEBUG && BuildConfig.MOBILE_SANDBOX_QA) return
             if (nonce != nativeSettingsNonce || !galleryPageTrusted ||
                 requestId.isNullOrBlank() || !requestId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) return
             runOnUiThread {
@@ -1512,6 +1515,7 @@ class MainActivity : Activity() {
         // initiate this runtime permission request, using the current bridge nonce.
         @JavascriptInterface
         fun requestNotificationPermission(nonce: String?): Boolean {
+            if (BuildConfig.DEBUG && BuildConfig.MOBILE_SANDBOX_QA) return false
             if (nonce != nativeSettingsNonce || !galleryPageTrusted) return false
             runOnUiThread {
                 if (destroying || isFinishing || !galleryPageTrusted || !::webView.isInitialized ||

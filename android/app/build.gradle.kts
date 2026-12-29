@@ -27,6 +27,8 @@ val ageReviewLocalQa = providers.gradleProperty("vantaAgeReviewLocalQa").orNull 
 val ageReviewHostedQa = providers.gradleProperty("vantaAgeReviewHostedQa").orNull == "true"
 require(!(ageReviewLocalQa && ageReviewHostedQa)) { "Choose exactly one QA mode" }
 require(!(ageReviewLocalQa || ageReviewHostedQa) || gradle.startParameter.taskNames.all { !it.contains("release", ignoreCase = true) }) { "Local age QA cannot build a release" }
+// Temporary tester-owned sandbox; exact host only, never a wildcard and never in release.
+val mobileSandboxQaOrigin = "https://sb-1d44ikl58dl7.vercel.run"
 val vantaDebugOrigin = providers.gradleProperty("vantaDebugOrigin")
     .orElse(providers.environmentVariable("VANTA_DEBUG_ORIGIN"))
     .orNull
@@ -38,7 +40,7 @@ vantaDebugOrigin?.let { origin ->
     val url = URI(origin)
     require(
         url.scheme == "https" &&
-        url.host?.endsWith("-vanta-73db.vercel.app") == true &&
+        (url.host?.endsWith("-vanta-73db.vercel.app") == true || origin == mobileSandboxQaOrigin) &&
         url.port == -1 &&
         url.rawPath.isNullOrEmpty() &&
         url.rawQuery == null &&
@@ -102,6 +104,7 @@ android {
         manifestPlaceholders["vantaCleartext"] = "false"
         manifestPlaceholders["vantaFcmAutoInit"] = "true"
         manifestPlaceholders["vantaAppLabel"] = "VANTA"
+        buildConfigField("boolean", "MOBILE_SANDBOX_QA", "false")
         buildConfigField("boolean", "AGE_REVIEW_LOCAL_QA", "false")
         buildConfigField("boolean", "AGE_REVIEW_HOSTED_QA", "false")
         buildConfigField("String", "VANTA_ORIGIN", "\"https://vanta-nu.vercel.app\"")
@@ -131,6 +134,11 @@ android {
                 buildConfigField("boolean", "AGE_REVIEW_HOSTED_QA", ageReviewHostedQa.toString())
                 buildConfigField("String", "VANTA_ORIGIN", if (ageReviewHostedQa) "\"https://age-qa-https-qa.up.railway.app\"" else "\"http://127.0.0.1:3000\"")
             } else if (vantaDebugOrigin != null) {
+                if (vantaDebugOrigin == mobileSandboxQaOrigin) {
+                    manifestPlaceholders["vantaFcmAutoInit"] = "false"
+                    manifestPlaceholders["vantaAppLabel"] = "VANTA Mobile QA"
+                    buildConfigField("boolean", "MOBILE_SANDBOX_QA", "true")
+                }
                 buildConfigField("String", "VANTA_ORIGIN", "\"$vantaDebugOrigin\"")
             }
         }

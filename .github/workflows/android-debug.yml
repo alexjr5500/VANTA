@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/unified-media-picker-vanta
+      - qa/mobile-debug-sandbox-20261229
     paths:
       - "android/**"
       - ".github/workflows/android-debug.yml"
@@ -52,13 +53,21 @@ jobs:
       - name: Assemble debug APK
         working-directory: android
         env:
-          VANTA_DEBUG_ORIGIN: ${{ github.event_name == 'workflow_dispatch' && inputs.preview_origin || '' }}
+          VANTA_DEBUG_ORIGIN: ${{ github.ref_name == 'qa/mobile-debug-sandbox-20261229' && 'https://sb-1d44ikl58dl7.vercel.run' || (github.event_name == 'workflow_dispatch' && inputs.preview_origin || '') }}
         run: gradle --no-daemon --stacktrace assembleDebug
 
+      - name: Assert isolated QA origin
+        if: github.ref_name == 'qa/mobile-debug-sandbox-20261229'
+        working-directory: android
+        run: |
+          config=app/build/generated/source/buildConfig/debug/com/vanta/app/BuildConfig.java
+          grep -F 'VANTA_ORIGIN = "https://sb-1d44ikl58dl7.vercel.run";' "$config"
+          grep -F 'MOBILE_SANDBOX_QA = true;' "$config"
+          grep -F 'APPLICATION_ID = "com.vanta.app.debug";' "$config"
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.event_name == 'workflow_dispatch' && inputs.preview_origin != '' && 'vanta-android-preview-debug' || 'vanta-android-debug' }}
+          name: ${{ github.ref_name == 'qa/mobile-debug-sandbox-20261229' && 'vanta-mobile-qa-debug' || (github.event_name == 'workflow_dispatch' && inputs.preview_origin != '' && 'vanta-android-preview-debug' || 'vanta-android-debug') }}
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
