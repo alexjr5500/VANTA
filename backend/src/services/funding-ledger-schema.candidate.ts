@@ -32,6 +32,11 @@ export function fundingLedgerSchemaStatements(schema: string): string[] {
     'CREATE TABLE ' + q('stripe_sandbox_binding') + " (order_id text PRIMARY KEY, account_id text NOT NULL, checkout_id text NOT NULL UNIQUE, session_id text NOT NULL UNIQUE, intent_id text NOT NULL UNIQUE, charge_id text NOT NULL UNIQUE, balance_tx_id text NOT NULL UNIQUE)",
     'CREATE TABLE ' + q('stripe_sandbox_observation') + " (fingerprint text PRIMARY KEY CHECK(fingerprint ~ '^[0-9a-f]{64}$'), order_id text NOT NULL REFERENCES " + q('stripe_sandbox_binding') + "(order_id), observed_at timestamptz NOT NULL, status text NOT NULL CHECK(status IN ('REVIEW_REQUIRED','SANDBOX_BALANCE_AVAILABLE','SANDBOX_BALANCE_PENDING')), cash_eligible_cents bigint NOT NULL CHECK(cash_eligible_cents=0), evidence jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp())",
     'CREATE INDEX ON ' + q('stripe_sandbox_observation') + ' (order_id,observed_at)',
+    // Native purchase and report evidence only; no funding root or payout is created.
+    'CREATE TABLE ' + q('play_coin_binding') + " (order_id text PRIMARY KEY, payer_id text NOT NULL, product_id text NOT NULL, account_binding text NOT NULL, google_order_digest text NOT NULL UNIQUE CHECK(google_order_digest ~ '^[0-9a-f]{64}$'), token_digest text NOT NULL UNIQUE CHECK(token_digest ~ '^[0-9a-f]{64}$'), coins bigint NOT NULL CHECK(coins>0), gross_cents bigint NOT NULL CHECK(gross_cents>0))",
+    'CREATE TABLE ' + q('play_report_generation') + " (period text PRIMARY KEY CHECK(period ~ '^20[0-9]{2}(0[1-9]|1[0-2])$'), generation text NOT NULL CHECK(generation ~ '^[1-9][0-9]{0,30}$'), archive_digest text NOT NULL CHECK(archive_digest ~ '^[0-9a-f]{64}$'), csv_digest text NOT NULL CHECK(csv_digest ~ '^[0-9a-f]{64}$'))",
+    'CREATE TABLE ' + q('play_observation') + " (fingerprint text PRIMARY KEY CHECK(fingerprint ~ '^[0-9a-f]{64}$'), order_id text NOT NULL REFERENCES " + q('play_coin_binding') + "(order_id), status text NOT NULL CHECK(status IN ('REVIEW_REQUIRED','REPORT_MATCHED_UNSETTLED')), cash_eligible_cents bigint NOT NULL CHECK(cash_eligible_cents=0), evidence jsonb NOT NULL, observed_at timestamptz NOT NULL DEFAULT clock_timestamp())",
+    'CREATE INDEX ON ' + q('play_observation') + ' (order_id,observed_at)',
     'CREATE INDEX ON ' + q('settlement_adjustment') + ' (order_id,kind)',
     'CREATE INDEX ON ' + q('purchase_settlement') + ' (recipient_id,created_at)',
     'CREATE INDEX ON ' + q('lot') + ' (owner_id, id) WHERE coins>0',
@@ -76,7 +81,7 @@ export function fundingLedgerSchemaStatements(schema: string): string[] {
         END CASE;
         RETURN NEW;
       END; $funding$`,
-    ...['scope_lock','event','root','lot','movement','root_parent','earning','earning_root','withdrawal_reservation','withdrawal_allocation','purchase_settlement','purchase_settlement_claim','settlement_adjustment','withdrawal_payout','stripe_sandbox_binding','stripe_sandbox_observation']
+    ...['scope_lock','event','root','lot','movement','root_parent','earning','earning_root','withdrawal_reservation','withdrawal_allocation','purchase_settlement','purchase_settlement_claim','settlement_adjustment','withdrawal_payout','stripe_sandbox_binding','stripe_sandbox_observation','play_coin_binding','play_report_generation','play_observation']
       .map(name => 'CREATE TRIGGER funding_guard_change BEFORE UPDATE OR DELETE ON ' + q(name) +
         ' FOR EACH ROW EXECUTE FUNCTION ' + q('guard_change') + '()'),
 
@@ -219,3 +224,4 @@ export function fundingLedgerSchemaStatements(schema: string): string[] {
       ' DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ' + q('check_complete') + '()'),
   ];
 }
+

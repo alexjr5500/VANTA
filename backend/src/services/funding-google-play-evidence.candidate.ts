@@ -113,16 +113,19 @@ export function reconcileGooglePlayEarnings(b:PlayCoinBinding,purchase:PlayPurch
   validateBinding(b);
   if(purchase.googleOrderId!==b.googleOrderId||purchase.productId!==b.productId||purchase.tokenDigest!==b.tokenDigest)
     throw new Error('Play purchase and report binding mismatch');
+  if(!['PURCHASED','CANCELLED','PENDING'].includes(purchase.state)||typeof purchase.test!=='boolean'||
+    typeof purchase.acknowledged!=='boolean'||typeof purchase.consumed!=='boolean'||
+    !whole(purchase.refundableQuantity)||purchase.refundableQuantity>1)throw new Error('Invalid Play purchase evidence state');
   if(!reports.length||reports.length>24)throw new Error('Play monthly evidence required (maximum 24 periods)');
   const sorted=[...reports].sort((a,b)=>a.period.localeCompare(b.period)),seen=new Set<string>();
   let gross=0,fees=0,taxes=0,refunds=0,feeRefunds=0,other=0,chargebacks=0,charges=0,feeRows=0,matched=0,unknown=0;
   let review=purchase.state!=='PURCHASED'||purchase.test||!purchase.acknowledged||!purchase.consumed||purchase.refundableQuantity!==1;
-  const sources:{period:string;generation:string;digest:string}[]=[];
+  const sources:{period:string;generation:string;digest:string;csvDigest:string}[]=[];
   for(let i=0;i<sorted.length;i++){
     const report=sorted[i],pn=periodNumber(report.period);
     if(i>0&&pn!==periodNumber(sorted[i-1].period)+1)throw new Error('Duplicate or missing Play report period');
     if(!/^[1-9][0-9]{0,30}$/.test(report.generation)||!shaHex(report.archiveDigest))throw new Error('Invalid Play archive evidence');
-    sources.push({period:report.period,generation:report.generation,digest:report.archiveDigest});
+    sources.push({period:report.period,generation:report.generation,digest:report.archiveDigest,csvDigest:sha(report.csv)});
     const [header,...rows]=parsePlayReportCsv(report.csv);
     if(new Set(header).size!==header.length||columns.some(c=>!header.includes(c)))throw new Error('Missing or duplicate Play report columns');
     const idx=Object.fromEntries(columns.map(c=>[c,header.indexOf(c)])) as Record<typeof columns[number],number>;
@@ -156,7 +159,7 @@ export function reconcileGooglePlayEarnings(b:PlayCoinBinding,purchase:PlayPurch
   const netReported=safeSum(safeSum(safeSum(gross,-fees),-taxes),-refunds);
   const reportedNetUsdCents=safeSum(safeSum(safeSum(netReported,feeRefunds),-chargebacks),other);
   if(reportedNetUsdCents<=0)review=true;
-  const evidence={version:1,provider:'google-play',packageName:VANTA_PLAY_PACKAGE,orderId:b.orderId,
+  const evidence={version:2,provider:'google-play',packageName:VANTA_PLAY_PACKAGE,orderId:b.orderId,
     googleOrderDigest:sha(b.googleOrderId),tokenDigest:b.tokenDigest,productId:b.productId,currency:'USD',sources,
     purchaseState:purchase.state,test:purchase.test,acknowledged:purchase.acknowledged,consumed:purchase.consumed,
     matchedRows:matched,chargeRows:charges,unknownAdjustmentRows:unknown,grossCents:gross,feeCents:fees,taxCents:taxes,
@@ -164,3 +167,4 @@ export function reconcileGooglePlayEarnings(b:PlayCoinBinding,purchase:PlayPurch
     status:review?'REVIEW_REQUIRED':'REPORT_MATCHED_UNSETTLED',cashEligibleCents:0 as const};
   return {...evidence,fingerprint:sha(JSON.stringify(evidence))};
 }
+

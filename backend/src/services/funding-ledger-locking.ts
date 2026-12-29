@@ -3,7 +3,7 @@ import { fundingSchemaName } from './funding-ledger-schema.candidate';
 
 type Tx = Prisma.TransactionClient;
 export type FundingTable = 'scope_lock' | 'root' | 'lot' | 'event' | 'movement' | 'root_parent' |
-  'earning' | 'earning_root' | 'withdrawal_reservation' | 'withdrawal_allocation' | 'purchase_settlement' | 'purchase_settlement_claim' | 'settlement_adjustment' | 'withdrawal_payout' | 'stripe_sandbox_binding' | 'stripe_sandbox_observation';
+  'earning' | 'earning_root' | 'withdrawal_reservation' | 'withdrawal_allocation' | 'purchase_settlement' | 'purchase_settlement_claim' | 'settlement_adjustment' | 'withdrawal_payout' | 'stripe_sandbox_binding' | 'stripe_sandbox_observation' | 'play_coin_binding' | 'play_report_generation' | 'play_observation';
 
 /** Candidate lock protocol, not connected to a production handler.
  * All mutations must share a transaction with their wallet ledger. Lock order:
@@ -74,3 +74,4 @@ export class FundingLedgerLocking {
     return rows.map(r=>r.id);
   }
 }
+

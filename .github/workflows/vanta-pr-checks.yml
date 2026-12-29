@@ -545,7 +545,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_live_ci
           VANTA_CI_FINANCE_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/vanta_live_ci
-        run: npm --prefix backend run test -- --runInBand src/__tests__/funding-settlement.postgres.integration.test.ts src/__tests__/funding-stripe-evidence.postgres.integration.test.ts src/__tests__/funding-google-play-evidence.test.ts
+        run: npm --prefix backend run test -- --runInBand src/__tests__/funding-settlement.postgres.integration.test.ts src/__tests__/funding-stripe-evidence.postgres.integration.test.ts src/__tests__/funding-google-play-evidence.test.ts src/__tests__/funding-google-play-journal.postgres.integration.test.ts
       - name: Verify read-only funding inventory against disposable PostgreSQL
         run: docker exec -i "${{ job.services.postgres.id }}" psql -X -U test -d vanta_live_ci --set=ON_ERROR_STOP=1 < backend/scripts/monetization-funding-inventory.sql
       - name: Create a fresh Stripe QA rehearsal database (synthetic only)
@@ -757,3 +757,4 @@ jobs:
         run: |
           docker run --rm --entrypoint sh vanta-api-ci -ec 'test -s backend/dist/index.js; test -s backend/dist/deploy/migrate-deploy.js; node --version; ffprobe -version; age --version; cd backend; node -e "require(\"sharp\"); require(\"@prisma/client\")"'
           docker run --rm -e DATABASE_URL=postgresql://test:test@127.0.0.1:5432/vanta_test --entrypoint sh vanta-api-ci -ec 'cd backend; ./node_modules/.bin/prisma validate --schema prisma/schema.prisma'
+

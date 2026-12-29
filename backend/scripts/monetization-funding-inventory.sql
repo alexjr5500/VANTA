@@ -182,5 +182,51 @@ LEFT JOIN "ShopTreasuryTransfer" t ON t."invoiceId"=i.id
 LEFT JOIN "ShopCardCheckout" c ON c."orderId"=o.id AND c.product='coins' AND c."payerId"=o."userId"
 WHERE o.status IN ('COMPLETED','REFUNDED');
 
+-- Exclusive historical classification: these are review queues, NOT balance
+-- changes or cash-backed eligibility. Every order belongs to exactly one bucket.
+-- Never infer Play provenance from a provider label or store availability.
+WITH classified AS (
+  SELECT CASE
+    WHEN coins <= 0 OR amount <= 0 OR amount::text IN ('NaN','Infinity','-Infinity') THEN 'INVALID_RECORDED_ORDER'
+    WHEN "paymentMode" = 'test' THEN 'TEST_EXCLUDED'
+    WHEN status IN ('REFUNDED','CANCELLED','FAILED') OR "refundedAt" IS NOT NULL THEN 'REFUND_OR_FAILED_REVIEW'
+    WHEN status <> 'COMPLETED' THEN 'NONCOMPLETED_REVIEW'
+    WHEN "paymentMode" IS DISTINCT FROM 'live' THEN 'UNKNOWN_MODE_REVIEW'
+    WHEN "confirmedAt" IS NULL THEN 'MISSING_CONFIRMATION_REVIEW'
+    WHEN provider IN ('google-play','google_play','googleplay','playstore') THEN 'PLAY_BINDING_AND_SETTLEMENT_REQUIRED'
+    WHEN provider = 'stripe' THEN 'STRIPE_SETTLEMENT_REQUIRED'
+    WHEN provider = 'crypto' THEN 'CRYPTO_SETTLEMENT_REQUIRED'
+    ELSE 'OTHER_PROVIDER_REVIEW' END AS review_bucket,
+    coins, currency, amount
+  FROM "PurchaseOrder"
+)
+SELECT review_bucket, count(*) AS orders,
+       COALESCE(sum(coins::bigint),0) AS recorded_coins,
+       COALESCE(sum(CASE WHEN currency='USD' AND amount::text NOT IN ('NaN','Infinity','-Infinity')
+                        THEN amount::numeric ELSE 0 END),0) AS recorded_usd_gross_not_settled,
+       count(*) FILTER (WHERE currency IS DISTINCT FROM 'USD') AS non_usd_orders
+FROM classified GROUP BY review_bucket ORDER BY review_bucket;
+
+-- Aggregate liability checks. A fraction of a cent is ambiguous for the
+-- approved exact-cent model. Keep unknown earnings and paid/reserved
+-- withdrawals separate rather than netting them against gross coin purchases.
+SELECT count(*) FILTER (WHERE CASE
+          WHEN "earningsBalance"::text IN ('NaN','Infinity','-Infinity') THEN false
+          ELSE "earningsBalance"::numeric <> round("earningsBalance"::numeric,2) END) AS fraction_cent_wallets,
+       count(*) FILTER (WHERE "earningsBalance" > 0 AND "earningsBalance"::text NOT IN ('NaN','Infinity','-Infinity')) AS positive_earnings_wallets,
+       COALESCE(sum(CASE WHEN "earningsBalance" > 0 AND "earningsBalance"::text NOT IN ('NaN','Infinity','-Infinity')
+                         THEN "earningsBalance"::numeric ELSE 0 END),0) AS positive_recorded_earnings_usd_needing_provenance
+FROM "Wallet";
+
+SELECT count(*) FILTER (WHERE status IN ('PENDING','PROCESSING','APPROVED','PAYOUT_RESERVED')) AS open_withdrawals,
+       count(*) FILTER (WHERE status='COMPLETED') AS recorded_paid_withdrawals,
+       count(*) FILTER (WHERE currency <> 'USD') AS non_usd_withdrawals,
+       count(*) FILTER (WHERE CASE WHEN amount::text IN ('NaN','Infinity','-Infinity')
+            OR fee::text IN ('NaN','Infinity','-Infinity') OR "netAmount"::text IN ('NaN','Infinity','-Infinity') THEN false
+            ELSE amount::numeric <> round(amount::numeric,2) OR fee::numeric <> round(fee::numeric,2)
+              OR "netAmount"::numeric <> round("netAmount"::numeric,2) END) AS fraction_cent_withdrawals
+FROM "Withdrawal";
+
 -- End explicitly without committing even a read-only transaction.
 ROLLBACK;
+
