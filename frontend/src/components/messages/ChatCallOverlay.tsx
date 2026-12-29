@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
   FlipVertical2,
+  ChevronDown,
+  ChevronUp,
   Mic,
   MicOff,
   Phone,
@@ -11,11 +13,9 @@ import {
   Video,
   VideoOff,
   Volume2,
-  Loader2,
-  ShieldAlert,
 } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
-import type { CallStatus, CallType } from '@/lib/hooks/useChatCalls';
+import type { CallStatus, CallType, VideoUpgradePrompt } from '@/lib/hooks/useChatCalls';
 import { cn } from '@/lib/utils';
 
 // ============================================================================
@@ -47,6 +47,9 @@ export interface ChatCallOverlayProps {
   onCancel: () => void;
   onToggleMic: () => void;
   onToggleCam: () => void;
+  videoUpgradePrompt: VideoUpgradePrompt | null;
+  videoUpgradeFeedback: string | null;
+  onResolveVideoUpgrade: (decision: 'accept' | 'decline' | 'cancel') => void;
   onFlipCamera: () => Promise<boolean> | boolean;
 }
 
@@ -123,8 +126,8 @@ function useLiveVideo(stream: MediaStream | null): boolean {
  * "microphone is ON but I hear nothing" symptom. This element also retries
  * autoplay on the next user gesture.
  */
-function RemoteAudio({ stream }: { stream: MediaStream | null }) {
-  const ref = useRef<HTMLAudioElement | null>(null);
+function RemoteAudio({ stream, audioRef }: { stream: MediaStream | null; audioRef: RefObject<HTMLAudioElement> }) {
+  const ref = audioRef;
   useEffect(() => {
     const audio = ref.current;
     if (!audio || !stream) return;
@@ -148,13 +151,13 @@ function RemoteAudio({ stream }: { stream: MediaStream | null }) {
       window.removeEventListener('keydown', resume);
       if (audio.srcObject === stream) audio.srcObject = null;
     };
-  }, [stream]);
+  }, [stream, ref]);
   return <audio ref={ref} autoPlay className="hidden" aria-hidden="true" />;
 }
 
 function ControlIconButton({ onClick, active, label, icon, danger, positive, disabled }: { onClick: () => void; active?: boolean; label: string; icon: ReactNode; danger?: boolean; positive?: boolean; disabled?: boolean }) {
-  return <button type="button" onClick={onClick} disabled={disabled} aria-label={label} aria-pressed={active} className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center text-xs text-white/90 disabled:opacity-50">
-    <span className={cn('grid h-14 w-14 max-w-full place-items-center rounded-full', danger ? 'bg-[var(--error)] text-white' : positive ? 'bg-[var(--success)] text-white' : active === false ? 'bg-[var(--active-soft)] text-[var(--active-bright)] ring-1 ring-[var(--active-border)]' : 'bg-[var(--chat-input)] text-white ring-1 ring-white/10')}>{icon}</span>
+  return <button type="button" onClick={onClick} disabled={disabled} aria-label={label} aria-pressed={active} className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center text-xs text-[var(--chat-ink)] disabled:opacity-50">
+    <span className={cn('grid h-14 w-14 max-w-full place-items-center rounded-full', danger ? 'bg-[var(--error)] text-white' : positive ? 'bg-[var(--success)] text-white' : active === false ? 'bg-[var(--chat-input)] text-[var(--chat-accent-ink)]' : 'bg-[var(--chat-input)] text-[var(--chat-ink)]')}>{icon}</span>
     <span className="max-w-full break-words leading-tight">{label}</span>
   </button>;
 }
@@ -183,9 +186,28 @@ export default function ChatCallOverlay(props: ChatCallOverlayProps) {
     onCancel,
     onToggleMic,
     onToggleCam,
+    videoUpgradePrompt,
+    videoUpgradeFeedback,
+    onResolveVideoUpgrade,
     onFlipCamera,
   } = props;
 
+  const [minimized, setMinimized] = useState(false);
+  const [audioOutputSupported, setAudioOutputSupported] = useState(false);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    const devices = navigator.mediaDevices as (MediaDevices & { selectAudioOutput?: () => Promise<MediaDeviceInfo> }) | undefined;
+    setAudioOutputSupported(typeof devices?.selectAudioOutput === 'function' &&
+      typeof (HTMLMediaElement.prototype as HTMLMediaElement & { setSinkId?: (id: string) => Promise<void> }).setSinkId === 'function');
+  }, []);
+  useEffect(() => { if (status === 'idle' || status === 'ended' || videoUpgradePrompt?.direction === 'incoming') setMinimized(false); }, [status, videoUpgradePrompt?.direction]);
+  const chooseAudioOutput = async () => {
+    const devices = navigator.mediaDevices as MediaDevices & { selectAudioOutput?: () => Promise<MediaDeviceInfo> };
+    const audio = audioRef.current as (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null;
+    if (!devices?.selectAudioOutput || !audio?.setSinkId) return;
+    try { const selected = await devices.selectAudioOutput(); await audio.setSinkId(selected.deviceId); }
+    catch (error) { if ((error as DOMException)?.name !== 'NotAllowedError') setCameraFeedback('Could not change audio output.'); }
+  };
   const [cameraBusy, setCameraBusy] = useState(false);
   const [cameraFeedback, setCameraFeedback] = useState('');
   const cameraLock = useRef(false);
@@ -220,24 +242,24 @@ export default function ChatCallOverlay(props: ChatCallOverlayProps) {
         initial={reduceMotion ? false : { opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: reduceMotion ? 0 : 0.2 }}
-        className="vanta-call-screen fixed inset-0 z-[120] grid place-items-center bg-[var(--chat-wall)] px-6 backdrop-blur-2xl"
+        className="vanta-call-screen fixed inset-0 z-[120] grid place-items-center bg-[var(--chat-wall)] px-6"
         role="dialog"
         aria-modal="true"
         aria-label={endedReason || 'Call ended'}
         data-call-status="ended"
       >
         <div className="flex w-full max-w-sm flex-col items-center gap-5 text-center">
-          <div className="grid h-16 w-16 place-items-center rounded-full bg-white/[0.06] text-white/70 ring-1 ring-white/10">
+          <div className="grid h-16 w-16 place-items-center rounded-full bg-[var(--chat-input)] text-[var(--chat-ink)]">
             <PhoneOff size={26} />
           </div>
           <div>
-            <h2 className="text-lg font-semibold text-white">{endedReason || 'Call ended'}</h2>
+            <h2 className="text-lg font-semibold text-[var(--chat-ink)]">{endedReason || 'Call ended'}</h2>
             <p className="mt-1 text-sm text-[var(--chat-muted)]">{peerName || 'VANTA user'}</p>
           </div>
           <button
             type="button"
             onClick={onEnd}
-            className="min-h-11 rounded-full bg-[var(--chat-input)] px-8 py-2.5 text-sm font-medium text-white ring-1 ring-white/10 transition hover:bg-[var(--surface-hover)] active:scale-95"
+            className="min-h-11 rounded-full bg-[var(--chat-input)] px-8 py-2.5 text-sm font-medium text-[var(--chat-ink)] transition hover:bg-[var(--surface-hover)] active:scale-95"
           >
             Done
           </button>
@@ -247,167 +269,103 @@ export default function ChatCallOverlay(props: ChatCallOverlayProps) {
   }
 
 
-return (
-    <motion.div
-      initial={reduceMotion ? false : { opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: reduceMotion ? 0 : 0.2 }}
-      className="vanta-call-screen fixed inset-0 z-[120] flex flex-col overflow-hidden bg-[var(--chat-wall)] backdrop-blur-2xl"
-      role="dialog"
-      aria-modal="true"
-      aria-label={connectionLabel}
-      data-call-status={status}
-    >
-      {/* Top bar */}
-      <div className="relative z-10 flex items-center justify-between px-4 pt-[max(16px,var(--chat-safe-top))] sm:px-6">
-        <div className="flex items-center gap-2 text-xs text-[var(--chat-muted)]">
-          <span className={cn("h-2 w-2 rounded-full", status === "active" && !reconnecting ? "bg-[var(--success)]" : reconnecting ? "bg-[var(--warning)]" : "bg-[var(--active)]")} />
-          <span role="status" aria-live="polite">{connectionLabel}</span>
-        </div>
-        <div className="flex items-center gap-2 text-[11px] text-[var(--chat-muted)]">
-          {status === 'active' && <span className="tabular-nums">{formatTimer(durationSeconds)}</span>}
-          {isVideo && status !== 'active' && <Video size={13} className="text-[var(--active-bright)]" />}
-          {!isVideo && status !== 'active' && <Volume2 size={13} className="text-[var(--active-bright)]" />}
-        </div>
-      </div>
+  const connected = status === 'active' || status === 'connecting';
+  const timer = formatTimer(durationSeconds);
+  const activeVideo = isVideo && remoteStream && remoteVideoLive;
 
-      {/* Remote video / fallback content */}
-      <div className="relative z-0 min-h-0 flex-1">
-        {isVideo && remoteStream && remoteVideoLive ? (
-          <StreamVideo
-            stream={remoteStream}
-            className="absolute inset-0 h-full w-full bg-black object-contain"
-          />
-        ) : (
-          <div className="absolute inset-0 grid place-items-center bg-[var(--background)]">
-            <div className="flex flex-col items-center gap-5 text-center">
-              <div className="relative flex h-20 w-20 items-center justify-center">
-                <span className="absolute -inset-1 animate-ping rounded-full border-2 border-[var(--active-border)]" aria-hidden="true" />
-                <Avatar
-                  userId={peerId} src={peerAvatar}
-                  alt={peerName || 'Caller'}
-                  size="2xl"
-                  wrapperClassName="!h-full !w-full"
-                  className={cn(
-                    'ring-2 ring-white/[0.12]',
-                    (status === 'outgoing' || status === 'ringing' || status === 'incoming') && 'animate-pulse'
-                  )}
-                />
-              </div>
-              <div>
-                <h2 className="max-w-[80vw] truncate text-xl font-semibold text-white">{peerName || 'VANTA user'}</h2>
-                <p className="mt-1 text-sm text-[var(--chat-muted)]">{connectionLabel}</p>
-                {(status === 'connecting' || reconnecting) && (
-                  <span className="mt-2 inline-flex items-center gap-2 text-xs text-[var(--chat-accent-ink)]">
-                    <Loader2 size={13} className="animate-spin" /> {reconnecting ? "Waiting for the connection to recover…" : "Establishing connection…"}
-                  </span>
-                )}
-              </div>
+  return (
+    <>
+      {connected && <RemoteAudio stream={remoteStream} audioRef={audioRef} />}
+      {minimized && connected ? (
+        <div className="vanta-call-screen fixed inset-x-3 top-[max(12px,var(--chat-safe-top))] z-[120] mx-auto flex max-w-md items-center gap-3 rounded-xl bg-[var(--chat-chrome)] p-3 text-[var(--chat-ink)]" role="region" aria-label="Ongoing call">
+          <Avatar userId={peerId} src={peerAvatar} alt={peerName || 'Caller'} size="md" />
+          <button type="button" onClick={() => setMinimized(false)} className="min-h-11 min-w-0 flex-1 text-left" aria-label="Return to call">
+            <span className="block truncate text-sm font-semibold">{peerName || 'VANTA user'}</span>
+            <span className="block text-xs text-[var(--chat-muted)]">{status === 'active' && !reconnecting ? timer : connectionLabel}</span>
+          </button>
+          <button type="button" aria-label="Return to call" onClick={() => setMinimized(false)} className="grid h-11 w-11 place-items-center rounded-full bg-[var(--chat-input)]"><ChevronUp size={20}/></button>
+          <button type="button" aria-label="End call" onClick={onEnd} className="grid h-11 w-11 place-items-center rounded-full bg-[var(--error)] text-white"><PhoneOff size={20}/></button>
+        </div>
+      ) : (
+        <motion.div
+          initial={reduceMotion ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: reduceMotion ? 0 : 0.2 }}
+          className="vanta-call-screen fixed inset-0 z-[120] flex flex-col overflow-hidden bg-[var(--chat-wall)] text-[var(--chat-ink)]"
+          role="dialog" aria-modal="true" aria-label={connectionLabel} data-call-status={status}
+        >
+          <div className="relative z-10 flex min-h-16 shrink-0 items-center justify-center px-4 pt-[max(12px,var(--chat-safe-top))] sm:px-6">
+            {connected && <button type="button" onClick={() => setMinimized(true)} aria-label="Minimize call" className="absolute left-4 grid h-11 w-11 place-items-center rounded-full"><ChevronDown size={24}/></button>}
+            <div className="min-w-0 px-14 text-center">
+              <p className="truncate text-sm font-semibold">{activeVideo ? peerName || 'VANTA user' : status === 'incoming' ? 'VANTA' : isVideo ? 'Video call' : 'Voice call'}</p>
+              {activeVideo && <p className="mt-1 text-xs tabular-nums text-[var(--chat-accent-ink)]" role="status">{reconnecting ? 'Reconnecting…' : timer}</p>}
             </div>
           </div>
-        )}
 
-        {/* Voice calls have no <video> element, so the remote audio track must be
-            routed to a dedicated <audio> sink — otherwise the caller's voice never
-            becomes audible. This was the root cause of silent voice calls. */}
-        {(status === 'active' || status === 'connecting') && (
-          <RemoteAudio stream={remoteStream} />
-        )}
-
-        {isVideo && isCamOn && localStream && localStream.getVideoTracks().some(track => track.readyState === 'live' && track.enabled) && (status === 'active' || status === 'connecting') && (
-          <div className="absolute right-4 top-4 z-20 w-28 overflow-hidden rounded-2xl border border-white/15 bg-[var(--surface)] shadow-2xl sm:right-6 sm:top-6 sm:w-36">
-            <StreamVideo
-              stream={localStream}
-              muted
-              mirror={isFrontCamera}
-              className="aspect-[3/4] w-full object-cover"
-            />
-          </div>
-        )}
-
-        {/* Error / permission banner */}
-        {(error || permissionError || cameraFeedback) && (
-          <div className="absolute inset-x-4 bottom-28 z-20 mx-auto max-w-md rounded-2xl border border-[var(--warning-border)] bg-[var(--warning-bg)] px-4 py-3 text-center text-xs leading-relaxed text-[var(--warning)] backdrop-blur">
-            <ShieldAlert size={14} className="mr-1.5 inline -translate-y-px" />
-            {permissionError || error || cameraFeedback}
-          </div>
-        )}
-      </div>
-
-{/* Controls */}
-      <div className="vanta-call-controls relative z-20 shrink-0 px-4 pb-[max(20px,var(--chat-safe-bottom))] pt-4 sm:px-6">
-        {status === 'incoming' ? (
-          <div className="flex items-center justify-center gap-8">
-            <ControlIconButton
-              onClick={onAccept}
-              label="Accept call"
-              icon={<Phone size={20} />}
-              positive
-            />
-            <ControlIconButton
-              onClick={onDecline}
-              label="Decline call"
-              danger
-              icon={<PhoneOff size={20} />}
-            />
-          </div>
-        ) : (
-          <div className="mx-auto flex max-w-md items-start justify-center gap-2 sm:gap-6">
-            {status === 'active' || status === 'connecting' ? (
-              <>
-                <ControlIconButton
-                  onClick={onToggleMic}
-                  active={isMicOn}
-                  label={isMicOn ? 'Mute microphone' : 'Unmute microphone'}
-                  icon={isMicOn ? <Mic size={20} /> : <MicOff size={20} />}
-                />
-                {isVideo && (
-                    <ControlIconButton
-                      onClick={onToggleCam}
-                      active={isCamOn}
-                      label={isCamOn ? 'Turn camera off' : 'Turn camera on'}
-                      icon={isCamOn ? <Video size={20} /> : <VideoOff size={20} />}
-                    />
-                  )}
-                  {isVideo && isCamOn && (
-                    <ControlIconButton
-                      onClick={() => void flip()}
-                      disabled={cameraBusy}
-                      active
-                      label={isFrontCamera ? 'Switch to rear camera' : 'Switch to front camera'}
-                      icon={<FlipVertical2 size={20} />}
-                    />
-                  )}
-                  {!isVideo && (
-                    <ControlIconButton
-                      onClick={onToggleCam}
-                      active={false}
-                      label="Turn on video"
-                      icon={<VideoOff size={20} />}
-                    />
-                  )}
-                <ControlIconButton
-                  onClick={onEnd}
-                  label="End call"
-                  danger
-                  icon={<PhoneOff size={20} />}
-                />
-              </>
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {activeVideo ? (
+              <StreamVideo stream={remoteStream} className="absolute inset-0 h-full w-full bg-black object-cover" />
             ) : (
-              <ControlIconButton
-                onClick={onCancel}
-                label="Cancel call"
-                danger
-                icon={<PhoneOff size={20} />}
-              />
+              <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 bg-[var(--background)] px-6 text-center">
+                <Avatar userId={peerId} src={peerAvatar} alt={peerName || 'Caller'} size="2xl"
+                  wrapperClassName="!h-[clamp(112px,42vmin,184px)] !w-[clamp(112px,42vmin,184px)]" className="!h-full !w-full" />
+                <div>
+                  <h2 className="max-w-[80vw] truncate text-2xl font-semibold sm:text-3xl">{peerName || 'VANTA user'}</h2>
+                  <p className="mt-2 text-sm tabular-nums text-[var(--chat-accent-ink)] sm:text-base" role="status" aria-live="polite">
+                    {status === 'active' && !reconnecting ? timer : connectionLabel}
+                  </p>
+                  {isVideo && status === 'active' && !remoteVideoLive && <p className="mt-1 text-xs text-[var(--chat-muted)]">{peerName || 'Other participant'}’s camera is off</p>}
+                </div>
+              </div>
+            )}
+            {isVideo && isCamOn && localStream && localStream.getVideoTracks().some(track => track.readyState === 'live' && track.enabled) && connected && (
+              <div className="absolute right-3 top-3 z-20 w-24 overflow-hidden rounded-lg bg-[var(--surface)] sm:w-32">
+                <StreamVideo stream={localStream} muted mirror={isFrontCamera} className="aspect-[3/4] w-full object-cover" />
+              </div>
             )}
           </div>
-        )}
-        <p className="mt-4 text-center text-[10px] text-[var(--chat-muted)]">
-          Private call between you and {peerName || 'the other person'}.
-        </p>
-      </div>
-    </motion.div>
+
+          <div className="vanta-call-controls relative z-20 shrink-0 px-4 pb-[max(22px,var(--chat-safe-bottom))] pt-4">
+            {videoUpgradePrompt && (
+              <section className="mx-auto mb-4 max-w-md rounded-xl bg-[var(--chat-input)] p-4" aria-label="Video call request">
+                <p className="text-sm font-semibold">{videoUpgradePrompt.direction === 'incoming' ? (peerName || 'The other participant') + ' wants to switch to video' : 'Requesting video call'}</p>
+                <p className="mt-1 text-xs text-[var(--chat-muted)]">{videoUpgradePrompt.direction === 'incoming' ? 'Your camera stays off unless you turn it on.' : 'Waiting for permission. Your voice call continues.'}</p>
+                <div className="mt-3 flex gap-2">
+                  {videoUpgradePrompt.direction === 'incoming' ? <>
+                    <button type="button" disabled={videoUpgradePrompt.responding} onClick={() => onResolveVideoUpgrade('decline')} className="min-h-11 flex-1 rounded-lg bg-[var(--surface)] px-3 text-sm font-medium disabled:opacity-50">Decline</button>
+                    <button type="button" disabled={videoUpgradePrompt.responding} onClick={() => onResolveVideoUpgrade('accept')} className="min-h-11 flex-1 rounded-lg bg-[var(--success)] px-3 text-sm font-medium text-white disabled:opacity-50">Accept video</button>
+                  </> : <button type="button" disabled={!videoUpgradePrompt.requestId || videoUpgradePrompt.responding} onClick={() => onResolveVideoUpgrade('cancel')} className="min-h-11 rounded-lg bg-[var(--surface)] px-4 text-sm font-medium disabled:opacity-50">Cancel request</button>}
+                </div>
+              </section>
+            )}
+            {(error || permissionError || cameraFeedback || videoUpgradeFeedback) && (
+              <p role="status" aria-live="polite" className="mx-auto mb-3 max-w-md text-center text-xs leading-relaxed text-[var(--chat-muted)]">
+                {permissionError || error || cameraFeedback || videoUpgradeFeedback}
+              </p>
+            )}
+            {status === 'incoming' ? (
+              <div className="mx-auto flex max-w-sm items-center gap-8">
+                <ControlIconButton onClick={onAccept} label="Accept" icon={<Phone size={22}/>} positive />
+                <ControlIconButton onClick={onDecline} label="Decline" icon={<PhoneOff size={22}/>} danger />
+              </div>
+            ) : (
+              <div className="mx-auto flex max-w-md items-start justify-center gap-2 sm:gap-6">
+                {!connected && localStream && <ControlIconButton onClick={onToggleMic} active={isMicOn} label={isMicOn ? 'Mute' : 'Unmute'} icon={isMicOn ? <Mic size={22}/> : <MicOff size={22}/>} />}
+                {connected && <>
+                  {audioOutputSupported && <ControlIconButton onClick={() => void chooseAudioOutput()} label="Audio output" icon={<Volume2 size={22}/>} />}
+                  <ControlIconButton onClick={onToggleMic} active={isMicOn} label={isMicOn ? 'Mute' : 'Unmute'} icon={isMicOn ? <Mic size={22}/> : <MicOff size={22}/>} />
+                  <ControlIconButton onClick={onToggleCam} disabled={status !== 'active' || reconnecting || !!videoUpgradePrompt} active={isVideo && isCamOn}
+                    label={isVideo ? (isCamOn ? 'Camera off' : 'Camera on') : 'Request video'}
+                    icon={isVideo && isCamOn ? <VideoOff size={22}/> : <Video size={22}/>} />
+                  {isVideo && isCamOn && <ControlIconButton onClick={() => void flip()} disabled={cameraBusy} label="Flip camera" icon={<FlipVertical2 size={22}/>} />}
+                </>}
+                <ControlIconButton onClick={connected ? onEnd : onCancel} label={connected ? 'End call' : 'Cancel'} icon={<PhoneOff size={22}/>} danger />
+              </div>
+            )}
+          </div>
+        </motion.div>
+      )}
+    </>
   );
 }

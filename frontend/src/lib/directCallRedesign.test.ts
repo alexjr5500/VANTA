@@ -72,7 +72,7 @@ describe('Video call stabilization contracts', () => {
     expect(overlay).toContain('controls={false}');
     expect(overlay).toContain('webkit-media-controls-start-playback-button');
     expect(overlay).toContain('remoteStream && remoteVideoLive');
-    expect(overlay).toContain('<RemoteAudio stream={remoteStream} />');
+    expect(overlay).toContain('<RemoteAudio stream={remoteStream} audioRef={audioRef} />');
   });
 });
 
@@ -83,5 +83,29 @@ describe('Video upgrade acceptance contract', () => {
     expect(hook).toContain('pending.finish(false), 12000');
     expect(hook).toContain('videoAnswerRef.current.finish(true)');
     expect(hook).toContain('videoAnswerRef.current?.finish(false)');
+  });
+});
+
+describe('Video request privacy and independent camera controls', () => {
+  it('requests server consent instead of capturing from voice mode', () => {
+    expect(hook).toContain("if (session.type === 'voice') { requestVideoUpgrade(); return; }");
+    expect(hook).toContain("session.type !== 'video' || !stream || !pc");
+    expect(hook).toContain("call:video-upgrade-request");
+    expect(hook).toContain("call:video-upgrade-resolve");
+    expect(hook).not.toContain("socket.on('call_media_updated'");
+  });
+  it('requires an explicit local acceptance on the receiving device and never captures automatically', () => {
+    const resolve = hook.slice(hook.indexOf('const onVideoUpgradeResolved'), hook.indexOf('const onUpgradeSocketDisconnect'));
+    expect(resolve).toContain('prompt.requestId !== payload.requestId');
+    expect(resolve).toContain('acceptedUpgradeRef.current !== payload.requestId');
+    expect(resolve).toContain('setIsCamOn(false)');
+    expect(resolve).not.toContain('requestCameraTrack');
+    expect(resolve).not.toContain('enableVideo');
+  });
+  it('renders actionable request and decline controls and keeps audio mounted when minimized', () => {
+    expect(overlay).toContain("onResolveVideoUpgrade('accept')");
+    expect(overlay).toContain("onResolveVideoUpgrade('decline')");
+    expect(overlay).toContain("onResolveVideoUpgrade('cancel')");
+    expect(overlay.indexOf('<RemoteAudio')).toBeLessThan(overlay.indexOf('{minimized && connected'));
   });
 });

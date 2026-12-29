@@ -13,7 +13,7 @@ jest.mock("../prisma", () => ({
     callSession: {
       findUnique: jest.fn(),
       findMany: jest.fn(),
-      upsert: jest.fn(),
+      create: jest.fn(),
       update: jest.fn(),
       updateMany: jest.fn(),
     },
@@ -65,7 +65,7 @@ describe("CallSessionService", () => {
   });
 
   test("startCall persists a RINGING session with an expiry", async () => {
-    (prisma.callSession.upsert as jest.Mock).mockResolvedValue(ring());
+    (prisma.callSession.create as jest.Mock).mockResolvedValue(ring());
     const session = await service.startCall({
       callId: "call-1",
       conversationId: "conv-1",
@@ -75,9 +75,9 @@ describe("CallSessionService", () => {
       offerSdp: "v=0...offer",
     });
     expect(session.status).toBe("RINGING");
-    const options = (prisma.callSession.upsert as jest.Mock).mock.calls[0][0];
-    expect(options.create.calleeId).toBe("bob");
-    expect(options.create.offerSdp).toBe("v=0...offer");
+    const options = (prisma.callSession.create as jest.Mock).mock.calls[0][0];
+    expect(options.data.calleeId).toBe("bob");
+    expect(options.data.offerSdp).toBe("v=0...offer");
   });
 
   test("startCall blocks recipients who disabled calls", async () => {
@@ -85,7 +85,7 @@ describe("CallSessionService", () => {
     await expect(service.startCall({
       callId: "call-private", conversationId: "conv-1", callerId: "alice", calleeId: "bob", type: "voice",
     })).rejects.toThrow("This user is not accepting calls");
-    expect(prisma.callSession.upsert).not.toHaveBeenCalled();
+    expect(prisma.callSession.create).not.toHaveBeenCalled();
   });
 
   test("startCall allows follower-only calls only from an existing follower", async () => {
@@ -94,9 +94,9 @@ describe("CallSessionService", () => {
     await expect(service.startCall({
       callId: "call-private", conversationId: "conv-1", callerId: "alice", calleeId: "bob", type: "voice",
     })).rejects.toThrow("This user only accepts calls from followers");
-    expect(prisma.callSession.upsert).not.toHaveBeenCalled();
+    expect(prisma.callSession.create).not.toHaveBeenCalled();
     (prisma.follow.findUnique as jest.Mock).mockResolvedValue({ id: "follow-1" });
-    (prisma.callSession.upsert as jest.Mock).mockResolvedValue(ring());
+    (prisma.callSession.create as jest.Mock).mockResolvedValue(ring());
     await expect(service.startCall({
       callId: "call-allowed", conversationId: "conv-1", callerId: "alice", calleeId: "bob", type: "voice",
     })).resolves.toBeDefined();
