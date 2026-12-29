@@ -203,7 +203,8 @@ async function assertCheckoutCredential(env) {
 // response body, database diagnostic, request header, or unexpected property.
 function sanitizedCheckoutFailure(stage, error) {
   const reason = ['SESSION_LIVE','SESSION_ID_MISMATCH','URL_MISSING','URL_NOT_HTTPS',
-    'URL_HOST_MISMATCH','URL_AUTHORITY_INVALID','URL_LEGACY_TEST_PATH','URL_PATH_MISMATCH','URL_INVALID']
+    'URL_HOST_MISMATCH','URL_AUTHORITY_INVALID','URL_LEGACY_TEST_PATH','URL_PATH_MISMATCH','URL_INVALID',
+    'URL_LIVE_MARKER','URL_EMPTY_ROUTE','SESSION_BINDING_MISMATCH','SESSION_NOT_OPEN_UNPAID']
     .includes(error?.checkoutQaReason) ? ' (' + error.checkoutQaReason + ')' : '';
   const status = Number.isInteger(error?.statusCode) && error.statusCode >= 100 && error.statusCode <= 599
     ? ' (HTTP ' + error.statusCode + ')' : '';

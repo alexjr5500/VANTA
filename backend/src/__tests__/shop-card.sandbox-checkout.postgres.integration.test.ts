@@ -9,7 +9,9 @@ const mockSessionId = 'cs_test_synthetic_checkout_qa';
 const mockCreate = jest.fn(async (input: any) => {
   mockMetadata = input.metadata;
   mockReference = input.client_reference_id;
-  return { id: mockSessionId, livemode: false, url: 'https://checkout.stripe.com/c/pay/' + mockSessionId };
+  return {id: mockSessionId, livemode: false, mode:'payment', status:'open', payment_status:'unpaid',
+    currency:'usd', amount_total:100, client_reference_id:mockReference, metadata:mockMetadata,
+    url:'https://checkout.stripe.com/c/session/opaque-synthetic-fixture#synthetic'};
 });
 const mockRetrieve = jest.fn(async () => {
   const base = {id: mockSessionId, livemode: false, mode: 'payment', status: mockPaid ? 'complete' : 'open',
@@ -118,17 +120,20 @@ const isRehearsal = process.env.VANTA_CI_STRIPE_CHECKOUT_REHEARSAL === 'yes';
   },30000);
 });
 
-test('checkout URL diagnostics preserve the strict existing acceptance boundary',()=> {
+test('opaque Stripe URL formats stay accepted while rejecting invalid origins, credentials and explicit live links',()=> {
   const canonical='https://checkout.stripe.com/c/pay/cs_test_fixture#synthetic';
-  expect(isStripeTestCheckoutUrl(canonical)).toBe(true);
-  expect(stripeTestCheckoutUrlRejection(canonical)).toBeNull();
+  const opaque='https://checkout.stripe.com/c/session/opaque-synthetic-fixture#synthetic';
+  for (const url of [canonical,opaque,'https://checkout.stripe.com/pay/cs_test_fixture']) {
+    expect(isStripeTestCheckoutUrl(url)).toBe(true);
+    expect(stripeTestCheckoutUrlRejection(url)).toBeNull();
+  }
   for (const [url,reason] of [
-    [null,'URL_MISSING'], ['not-a-url','URL_INVALID'],
+    [null,'URL_MISSING'], ['not-a-url','URL_NOT_HTTPS'],
     ['http://checkout.stripe.com/c/pay/cs_test_fixture','URL_NOT_HTTPS'],
     ['https://example.com/c/pay/cs_test_fixture','URL_HOST_MISMATCH'],
     ['https://username@checkout.stripe.com/c/pay/cs_test_fixture','URL_AUTHORITY_INVALID'],
-    ['https://checkout.stripe.com/pay/cs_test_fixture','URL_LEGACY_TEST_PATH'],
-    ['https://checkout.stripe.com/c/pay/cs_live_fixture','URL_PATH_MISMATCH'],
+    ['https://checkout.stripe.com/c/pay/cs_live_fixture','URL_LIVE_MARKER'],
+    ['https://checkout.stripe.com/','URL_EMPTY_ROUTE'],
   ]) {
     expect(isStripeTestCheckoutUrl(url)).toBe(false);
     expect(stripeTestCheckoutUrlRejection(url)).toBe(reason);

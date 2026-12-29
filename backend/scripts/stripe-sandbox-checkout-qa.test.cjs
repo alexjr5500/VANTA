@@ -83,6 +83,8 @@ test('diagnostics report only fixed reason tokens, numeric HTTP status and allow
   const reason=sanitizedCheckoutFailure(stage,{checkoutQaReason:'URL_LEGACY_TEST_PATH',message:'Unexpected provider session'});
   assert.match(reason,/URL_LEGACY_TEST_PATH/);
   assert.match(reason,/Unexpected provider session/);
+  assert.match(sanitizedCheckoutFailure(stage,{checkoutQaReason:'SESSION_BINDING_MISMATCH'}),/SESSION_BINDING_MISMATCH/);
+  assert.match(sanitizedCheckoutFailure(stage,{checkoutQaReason:'URL_LIVE_MARKER'}),/URL_LIVE_MARKER/);
   assert.match(sanitizedCheckoutFailure(stage,{statusCode:403,message:'secret private raw response'}),/HTTP 403/);
   assert.match(sanitizedCheckoutFailure(stage,{code:'P2002',message:'private DB error'}),/DB P2002/);
   assert.match(sanitizedCheckoutFailure(stage,{message:'Could not bind checkout session'}),/Could not bind checkout session/);
