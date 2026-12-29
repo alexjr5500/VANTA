@@ -3,11 +3,13 @@
 import VantaCoinIcon from '@/components/ui/VantaCoinIcon';
 
 import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { X, Copy, Share2, Shield, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { apiGet } from '@/lib/apiClient';
 import Avatar from '@/components/ui/Avatar';
 import { useWalletDialog } from './useWalletDialog';
+import { useWalletSheet } from './useWalletSheet';
 
 type ReceiveData = { username: string; link: string; qrCode: string };
 interface Props { open: boolean; walletId?: string; onClose: () => void }
@@ -20,6 +22,7 @@ export default function ReceiveCoinsModal({ open, onClose }: Props) {
   const [notice, setNotice] = useState('');
   const [retry, setRetry] = useState(0);
   const ref = useWalletDialog<HTMLDivElement>(open, onClose);
+  const sheet = useWalletSheet(onClose);
   useEffect(() => {
     let current = true;
     setData(null); setNotice(''); setError('');
@@ -43,9 +46,11 @@ export default function ReceiveCoinsModal({ open, onClose }: Props) {
     }
     await copy(data.link, 'Receiving link');
   }
-  if (!open) return null;
-  return <div className="fixed inset-0 z-[101] grid place-items-center bg-black/70 p-3" onClick={onClose}>
-    <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Receive VANTA Coins" onClick={event => event.stopPropagation()} className="vanta-wallet-ui w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--background-secondary)] p-4 sm:p-6">
+  return <AnimatePresence>{open && <>
+    <motion.div key="receive-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[100] bg-black/55" onClick={onClose} />
+    <motion.div key="receive-sheet" {...sheet.motionProps} ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Receive VANTA Coins" className="vanta-wallet-ui wallet-sheet z-[101]">
+      {sheet.enabled && <div className="wallet-sheet-handle" aria-hidden="true" onPointerDown={sheet.start}><span /></div>}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 pt-2 sm:px-6">
       <header className="flex items-center justify-between gap-3"><h2 className="flex items-center gap-2 text-lg font-semibold text-[var(--text-primary)]"><VantaCoinIcon size={24} decorative />Receive VANTA</h2><button type="button" aria-label="Close" onClick={onClose} className="grid h-11 w-11 place-items-center"><X size={20}/></button></header>
       <div className="flex flex-col items-center gap-2 py-4">
         <Avatar userId={user?.id} name={user?.fullName || user?.username} size="xl" src={typeof user?.avatar === 'string' ? user.avatar : undefined} alt={user?.username || 'Your profile'} verified={Boolean(user?.verified)}/>
@@ -54,10 +59,11 @@ export default function ReceiveCoinsModal({ open, onClose }: Props) {
         {data && <><div className="rounded-lg bg-white p-2"><img src={data.qrCode} alt="QR code for your VANTA receiving link" width={240} height={240} className="h-auto max-w-full"/></div><p className="text-center text-xs text-[var(--text-secondary)]">Scan using a phone camera or share the link.</p></>}
       </div>
       {error && <div role="alert" className="rounded-xl border border-[var(--border)] p-3 text-sm">{error}<button type="button" onClick={() => setRetry(v => v + 1)} className="ml-2 min-h-11 text-[var(--vanta-gold-bright)]"><RefreshCw size={14} className="inline"/> Retry</button></div>}
-      <button type="button" disabled={!user?.username} onClick={() => copy('@' + user?.username, 'Username')} className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)]"><Copy size={16}/>Copy username</button>
-      {data && <><p className="my-3 select-all break-all border-y border-[var(--border)] py-3 text-xs text-[var(--text-secondary)]">{data.link}</p><div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => copy(data.link, 'Receiving link')} className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border)]"><Copy size={15}/>Copy link</button><button type="button" onClick={share} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--vanta-gold)] font-semibold text-black"><Share2 size={15}/>Share</button></div></>}
+      <button type="button" disabled={!user?.username} onClick={() => copy('@' + user?.username, 'Username')} className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--surface-secondary)]"><Copy size={16}/>Copy username</button>
+      {data && <><p className="my-3 select-all break-all rounded-xl bg-[var(--surface-secondary)] p-3 text-xs text-[var(--text-secondary)]">{data.link}</p><div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => copy(data.link, 'Receiving link')} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--surface-secondary)]"><Copy size={15}/>Copy link</button><button type="button" onClick={share} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--vanta-gold)] font-semibold text-black"><Share2 size={15}/>Share</button></div></>}
       {notice && <p role="status" className="mt-2 text-sm">{notice}</p>}
       <p className="mt-4 flex gap-2 text-xs leading-relaxed text-[var(--text-secondary)]"><Shield className="shrink-0 text-[var(--vanta-gold-bright)]" size={16}/>A receiving link identifies your account, not a payment authorization. Never share your PIN, password or verification code.</p>
-    </div>
-  </div>;
+      </div>
+    </motion.div>
+  </>}</AnimatePresence>;
 }

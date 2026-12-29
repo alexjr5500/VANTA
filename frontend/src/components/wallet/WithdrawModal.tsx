@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { apiGet, apiPost } from '@/lib/apiClient';
 import { useWalletDialog } from './useWalletDialog';
+import { useWalletSheet } from './useWalletSheet';
 import { readWalletReceipt, downloadWalletReceipt, type WalletReceipt } from '@/lib/walletReceipt';
 
 interface WithdrawModalProps {
@@ -36,7 +37,9 @@ function WithdrawModalContent({ open, balance, hideBalance = false, walletAddres
   const [twoFactorCode, setTwoFactorCode] = useState('');
 
   const submitLock = useRef(false);
-  const dialogRef = useWalletDialog<HTMLDivElement>(open, onClose, sending || step === 'processing' || step === 'success', step);
+  const dismissLocked = sending || step === 'processing' || step === 'success';
+  const dialogRef = useWalletDialog<HTMLDivElement>(open, onClose, dismissLocked, step);
+  const sheet = useWalletSheet(() => { if (!submitLock.current && !dismissLocked) onClose(); }, dismissLocked);
   const fee = amount > 0 ? Math.round(amount * 0.10 * 100) / 100 : 0;
   const netAmount = amount > 0 ? Math.round((amount - fee) * 100) / 100 : 0;
 
@@ -118,30 +121,28 @@ function WithdrawModalContent({ open, balance, hideBalance = false, walletAddres
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-md"
+            className="fixed inset-0 z-[100] bg-black/55"
             onClick={() => !sending && step !== 'processing' && step !== 'success' && onClose()}
           />
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 30 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 30 }}
-            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-            className="vanta-wallet-ui fixed inset-x-0 top-[max(12px,var(--vanta-edge-safe-top,env(safe-area-inset-top)))] bottom-[max(12px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))] z-[101] mx-auto flex min-h-0 w-[calc(100%-1.5rem)] max-w-[456px] flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--background-secondary)]"
+            {...sheet.motionProps}
+            className="vanta-wallet-ui wallet-sheet wallet-sheet-tall z-[101]"
             role="dialog"
             aria-modal="true"
             aria-label="Withdraw earnings"
             ref={dialogRef}
             tabIndex={-1}
           >
+            {sheet.enabled && <div className="wallet-sheet-handle" aria-hidden="true" onPointerDown={sheet.start}><span /></div>}
             {/* Header */}
-            <div className="flex items-center justify-between px-4 py-4 sm:px-6 border-b border-white/[0.06] shrink-0">
+            <div className="flex items-center justify-between px-5 py-3 sm:px-6 shrink-0">
               <div className="flex items-center gap-3">
                 <div className="shrink-0">
                   <ArrowUpFromLine size={16} className="text-[var(--text-primary)]" />
                 </div>
                 <div>
                   <h2 className="text-lg font-bold text-[var(--text-primary)]">Withdraw Earnings</h2>
-                  <p className="text-[10px] text-[var(--text-secondary)]">
+                  <p className="text-xs text-[var(--text-secondary)]">
                     {step === 'form' && 'Enter withdrawal details'}
                     {step === 'review' && 'Review and confirm'}
                     {step === 'processing' && 'Processing withdrawal'}
@@ -155,9 +156,9 @@ function WithdrawModalContent({ open, balance, hideBalance = false, walletAddres
             </div>
 
             {/* Body */}
-            <div className="flex-1 overflow-y-auto scrollbar-hide p-4 sm:p-6">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-hide px-5 pb-5 pt-2 sm:px-6">
               {/* Balance */}
-              <div className="mb-5 border-b border-[var(--border)] pb-3 flex items-center justify-between gap-3">
+              <div className="mb-5 rounded-xl bg-[var(--surface-secondary)] p-3 flex items-center justify-between gap-3">
                 <span className="text-xs text-[var(--text-secondary)]">Available balance</span>
                 <span className="text-sm font-bold text-[var(--text-primary)]">{hideBalance ? '••••••' : '$' + balance.toFixed(2)}</span>
               </div>

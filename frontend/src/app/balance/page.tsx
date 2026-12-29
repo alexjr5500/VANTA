@@ -12,10 +12,11 @@ import {
   ArrowUpRight, ArrowDownLeft, Gift, Loader2,
   History, Search, Shield, Ban, X,
   ArrowUpFromLine, Download, ChevronRight,
-  TrendingUp, DollarSign, Eye, EyeOff, ArrowLeft, RefreshCw, Headphones
+  TrendingUp, DollarSign, Eye, EyeOff, ArrowLeft, RefreshCw, Headphones, Plus, BadgeCheck
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import VantaCoinIcon from '@/components/ui/VantaCoinIcon';
+import VantaLogo from '@/components/ui/VantaLogo';
 import GiftArtwork from '@/components/gifts/GiftArtwork';
 import { giftVisualQuality } from '@/lib/giftCatalog';
 import { formatCoinsCompact, resolveWalletSpendable, transferDeductionBudget, type WalletTransferLimits } from '@/lib/wallet';
@@ -29,6 +30,7 @@ import { readWalletReceipt, downloadWalletReceipt } from '@/lib/walletReceipt';
 import { VANTA_SUPPORT_EMAIL } from '@/lib/socialLinks';
 import { parseReceivingLink, receivingOrigins } from '@/lib/walletReceivingLink';
 import { useWalletDialog } from '@/components/wallet/useWalletDialog';
+import { useWalletSheet } from '@/components/wallet/useWalletSheet';
 
 // ============================================================================
 // TRANSACTION TYPE HELPERS
@@ -160,7 +162,9 @@ export default function BalancePage() {
   const [twoFactor, setTwoFactor] = useState<boolean | null>(null);
   const requestVersion = useRef(0);
   const loadMoreLock = useRef(false);
+  const walletTabsRef = useRef<HTMLDivElement>(null);
   const detailsRef = useWalletDialog<HTMLDivElement>(Boolean(selectedTx), () => setSelectedTx(null));
+  const detailsSheet = useWalletSheet(() => setSelectedTx(null));
 
   // Deep links (e.g. wallet notifications land on /balance/transactions, which
   // redirects to /balance?tab=transactions) must select the requested tab on
@@ -174,6 +178,16 @@ export default function BalancePage() {
   }, []);
 
   /** Switch tabs and keep the `?tab=` query in sync so reloads stay on the view. */
+  useEffect(() => {
+    const strip = walletTabsRef.current;
+    const selected = strip?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+    if (!strip || !selected) return;
+    const a = strip.getBoundingClientRect();
+    const b = selected.getBoundingClientRect();
+    if (b.left < a.left) strip.scrollLeft -= a.left - b.left + 4;
+    else if (b.right > a.right) strip.scrollLeft += b.right - a.right + 4;
+  }, [activeTab, loading]);
+
   const changeTab = useCallback((tab: BalanceTab) => {
     setActiveTab(tab);
     if (typeof window === 'undefined') return;
@@ -385,18 +399,24 @@ export default function BalancePage() {
     );
   }
 
+  const verificationLink = (
+    <button type="button" onClick={() => router.push('/verification/badge')} className="wallet-history-row flex min-h-14 w-full items-center gap-3 rounded-xl px-1 text-left text-sm font-medium">
+        <span className="wallet-action-icon !h-10 !w-10"><BadgeCheck size={19} aria-hidden="true" /></span><span className="flex-1">Verification Badge</span><ChevronRight size={16} aria-hidden="true" />
+      </button>
+  );
+
   return (
     <MotionConfig reducedMotion="user">
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      className="vanta-wallet-ui mx-auto min-h-[calc(100dvh-5rem)] w-full min-w-0 space-y-2.5 pb-[calc(5rem+env(safe-area-inset-bottom))]"
+      className="vanta-wallet-ui vanta-wallet-page mx-auto min-h-[calc(100dvh-5rem)] w-full min-w-0 space-y-6 pb-[calc(5rem+env(safe-area-inset-bottom))]"
     >
       {/* Header — Discover-style full-bleed sticky bar that stays fixed at the top
           while the balance and transaction content scroll beneath it. */}
-      <header className="sticky top-0 z-30 relative -mx-4 flex h-14 w-[calc(100%+2rem)] shrink-0 items-center gap-2.5 border-b border-white/[.08] bg-[var(--header-surface)] px-4 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 relative -mx-4 flex h-14 w-[calc(100%+2rem)] shrink-0 items-center gap-2.5 bg-[var(--background)] px-4">
         <button type="button" onClick={() => router.back()} aria-label="Go back" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-white/[.05] hover:text-[var(--text-primary)]"><ArrowLeft size={20} /></button>
-        <h1 className="min-w-0 flex-1 truncate text-base font-semibold text-[var(--text-primary)]">VANTA Shop</h1>
+        <div className="flex min-w-0 flex-1 items-center gap-2"><VantaLogo size={26} className="shrink-0" /><h1 className="min-w-0 truncate text-base font-semibold text-[var(--text-primary)]">VANTA Shop</h1></div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <button type="button" onClick={fetchWallet} aria-label="Refresh wallet" className="grid h-11 w-11 place-items-center rounded-lg text-[var(--vanta-gold-bright)]"><RefreshCw size={18}/></button>
           <button
@@ -404,22 +424,19 @@ export default function BalancePage() {
             onClick={() => { setHideBalance(!hideBalance); setSelectedTx(null); }}
             aria-label={hideBalance ? 'Show wallet summaries' : 'Hide wallet summaries'}
             aria-pressed={hideBalance}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[var(--surface-secondary)] text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--surface-secondary)] text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
           >
             {hideBalance ? <EyeOff size={18} /> : <Eye size={18} />}
           </button>
         </div>
       </header>
 
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => setShowBuyModal(true)} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 text-sm font-semibold">VANTA Coins</button>
-        <button type="button" onClick={() => router.push('/verification/badge')} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 text-sm font-semibold">Verification Badge</button>
-      </div>
       {/* Main Balance Card */}
       <motion.section
-        initial={{ opacity: 0, y: 14 }}
+        initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        className="relative rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5"
+        transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+        className="relative px-1 pb-1"
         aria-label="Spendable wallet balance"
       >
         <div className="relative">
@@ -428,11 +445,11 @@ export default function BalancePage() {
             {isFrozen && <span className="flex items-center gap-1 text-xs font-medium text-red-300"><Ban size={14} aria-hidden="true"/>Frozen</span>}
           </div>
           <div className="mt-2 flex min-w-0 items-center gap-3">
-            <VantaCoinIcon size={38} decorative />
-            <h2 className="min-w-0 break-all text-[clamp(2rem,9vw,3.25rem)] font-semibold leading-none tracking-tight text-[var(--text-primary)] tabular-nums">{displayCoins(spendable)}</h2>
+            <VantaCoinIcon size={32} decorative />
+            <h2 className="min-w-0 break-all text-[clamp(2.45rem,10vw,3.6rem)] font-semibold leading-none tracking-[-0.045em] text-[var(--text-primary)] tabular-nums">{displayCoins(spendable)}</h2>
           </div>
           <p className="mt-2 text-xs text-[var(--text-secondary)]">VANTA Coins · platform currency, not cash</p>
-          <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-[var(--border)] pt-4">
+          <dl className="mt-5 grid grid-cols-2 gap-4">
             <div className="min-w-0"><dt className="text-xs text-[var(--text-secondary)]">Total coins</dt><dd className="mt-1 break-all text-sm font-semibold tabular-nums">{displayCoins(coinBalance)}</dd></div>
             <div className="min-w-0"><dt className="text-xs text-[var(--text-secondary)]">Locked coins</dt><dd className="mt-1 break-all text-sm font-semibold tabular-nums">{displayCoins(wallet.lockedCoins)}</dd></div>
           </dl>
@@ -448,37 +465,29 @@ export default function BalancePage() {
           {isFrozen && <p role="status" className="mt-3 rounded-lg border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-300">Your wallet is frozen. Transfers and withdrawals are unavailable.</p>}
           {!isFrozen && !limits && <p className="mt-2 text-xs text-[var(--text-secondary)]">Transfer limits unavailable. Refresh before sending.</p>}
           {admission !== 'allowed' && <p role="status" className="mt-3 rounded-lg border border-[var(--border)] p-3 text-sm text-[var(--text-secondary)]">{admissionMessage(admission)} Wallet balances and history remain available.</p>}
-          {/* Quick Actions */}
-          <div className="mt-2 grid w-full grid-cols-2 gap-2 min-[360px]:grid-cols-4">
-            <button
-              onClick={() => setShowBuyModal(true)}
-              className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg bg-[var(--vanta-gold)] px-2 py-2.5 text-xs font-bold text-black transition active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <VantaCoinIcon size={20} decorative />
-               {admission === 'allowed' ? 'Buy' : 'Shop'}
+          {/* The wallet actions retain their existing availability checks. */}
+          <div className="wallet-actions my-6 grid w-full grid-cols-4 gap-1">
+            <button type="button" onClick={() => setShowBuyModal(true)} className="wallet-action">
+              <span className="wallet-action-icon wallet-action-primary"><Plus size={23} aria-hidden="true" /></span>
+              {admission === 'allowed' ? 'Buy' : 'Shop'}
             </button>
-            <button
-              onClick={() => setShowSendModal(true)}
-              disabled={admission !== 'allowed' || isFrozen || transferBudget <= 0}
-              className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-[var(--surface-secondary)] px-2 py-2.5 text-xs font-medium text-[var(--text-primary)] active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <ArrowUpRight size={16} className="text-[var(--vanta-gold-bright)]" />
-               Send
+            <button type="button" onClick={() => setShowSendModal(true)} disabled={admission !== 'allowed' || isFrozen || transferBudget <= 0} className="wallet-action">
+              <span className="wallet-action-icon"><ArrowUpRight size={22} aria-hidden="true" /></span>
+              Send
             </button>
-            <button type="button" onClick={() => setShowReceiveModal(true)} className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-secondary)] px-1 py-2 text-xs font-medium"><ArrowDownLeft size={18} className="text-[var(--vanta-gold-bright)]"/>Receive</button>
-            <button
-              disabled={admission !== 'allowed' || isFrozen || spendable <= 0}
-              onClick={() => router.push('/gifts')}
-              className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-[var(--surface-secondary)] px-2 py-2.5 text-xs font-medium text-[var(--text-primary)] active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Gift size={16} className="text-[var(--vanta-gold-bright)]" />
+            <button type="button" onClick={() => setShowReceiveModal(true)} className="wallet-action">
+              <span className="wallet-action-icon"><ArrowDownLeft size={22} aria-hidden="true" /></span>
+              Receive
+            </button>
+            <button type="button" disabled={admission !== 'allowed' || isFrozen || spendable <= 0} onClick={() => router.push('/gifts')} className="wallet-action">
+              <span className="wallet-action-icon"><Gift size={22} aria-hidden="true" /></span>
               Gift
             </button>
           </div>
           {isCreator && (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
-              <div><p className="text-xs text-[var(--text-secondary)]">Creator earnings</p><p className="mt-1 text-base font-semibold tabular-nums">{displayUsd(earningsBalance)}</p></div>
-              {earningsBalance > 0 && <button type="button" onClick={() => setShowWithdrawModal(true)} disabled={admission !== 'allowed' || isFrozen} className="min-h-11 rounded-lg border border-[var(--border)] px-3 text-sm font-medium text-[var(--vanta-gold-bright)] disabled:opacity-50">Withdraw</button>}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--surface-secondary)] px-4 py-3.5">
+              <div><p className="text-xs text-[var(--text-secondary)]">Creator earnings</p><p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">{displayUsd(earningsBalance)}</p></div>
+              {earningsBalance > 0 && <button type="button" onClick={() => setShowWithdrawModal(true)} disabled={admission !== 'allowed' || isFrozen} className="wallet-accent-link min-h-11 rounded-full px-3 text-sm font-semibold disabled:opacity-50">Withdraw</button>}
             </div>
           )}
         </div>
@@ -487,7 +496,7 @@ export default function BalancePage() {
       {recipientLinkError && <p role="alert" className="rounded-xl bg-[var(--surface)] p-3 text-sm text-red-300">{recipientLinkError}</p>}
       {historyErrors.length > 0 && <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/20 bg-[var(--surface)] p-3 text-sm text-[var(--text-secondary)]"><span>Could not load: {historyErrors.join(', ')}.</span><button type="button" onClick={fetchWallet} className="min-h-11 font-semibold text-[var(--vanta-gold-bright)]">Retry</button></div>}
       {/* Tabs */}
-      <div className="flex w-full min-w-0 items-center gap-3 overflow-x-auto border-b border-[var(--border)] scrollbar-hide">
+      <div className="flex w-full min-w-0 items-center gap-1 overflow-x-auto px-1 py-1 scrollbar-hide" ref={walletTabsRef} role="group" aria-label="Wallet sections">
         {[
           { id: 'overview', label: 'Overview' },
           { id: 'transactions', label: 'Transactions' },
@@ -502,8 +511,8 @@ export default function BalancePage() {
             aria-pressed={activeTab === tab.id}
             type="button"
             className={cn(
-               'flex min-h-11 shrink-0 items-center justify-center border-b-2 px-1 py-2 text-xs font-semibold whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold-bright)]',
-              activeTab === tab.id ? 'border-[var(--vanta-gold)] text-[var(--vanta-gold-bright)]' : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+               'wallet-section-tab flex min-h-11 shrink-0 items-center justify-center rounded-full px-3.5 py-2 text-sm font-medium whitespace-nowrap',
+              activeTab === tab.id ? 'bg-[var(--surface-secondary)] text-[var(--text-primary)] font-semibold' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             )}
           >
             {tab.label}
@@ -514,14 +523,15 @@ export default function BalancePage() {
       {/* ============ OVERVIEW TAB ============ */}
       {activeTab === 'overview' && (
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="space-y-3"
+          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+          className="space-y-6"
         >
 
           {/* Recent Transactions */}
-          <section className="border-b border-[var(--border)] px-1 pb-3">
-            <div className="flex items-center justify-between mb-4">
+          <section className="px-1 pb-2">
+            <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-semibold text-[var(--text-primary)]">Recent activity</h2>
               </div>
@@ -550,9 +560,9 @@ export default function BalancePage() {
                     <button
                       key={tx.id}
                       onClick={() => {setReceiptNotice(''); setSelectedTx(tx);}}
-                      className="flex min-h-14 w-full items-center gap-3 rounded-lg p-2 text-left transition hover:bg-white/[0.03]"
+                      className="wallet-history-row flex min-h-[64px] w-full items-center gap-3 rounded-xl px-1 py-2 text-left"
                     >
-                      <div className={cn('w-9 h-9 rounded-lg flex items-center justify-center border shrink-0', 'bg-[var(--surface-secondary)] border-[var(--border)]')}>
+                      <div className={'h-10 w-10 rounded-full flex items-center justify-center shrink-0 bg-[var(--surface-secondary)]'}>
                         {getTxIcon(tx.type)}
                       </div>
                       <div className="flex-1 min-w-0">
@@ -568,7 +578,7 @@ export default function BalancePage() {
                         </div>
                       </div>
                       <div className="min-w-0 max-w-[48%] shrink-0 break-all text-right">
-                        <p className={cn('text-sm font-bold tabular-nums', isIncoming ? 'text-emerald-400' : 'text-[var(--text-primary)]')}>
+                        <p className={cn('text-sm font-bold tabular-nums', isIncoming ? 'wallet-positive' : 'text-[var(--text-primary)]')}>
                           {sign}{isUsd ? '$' : ''}{formattedAmount} {tx.currency === 'VANTA' && <VantaCoinIcon size={14} />}
                         </p>
                         <p className="text-[11px] text-[var(--text-secondary)]">{tx.status}</p>
@@ -580,8 +590,10 @@ export default function BalancePage() {
             )}
           </section>
 
+          {verificationLink}
+
           {token && <WalletActivity token={token} hidden={hideBalance}/>}
-          <details className="border-y border-[var(--border)] px-1 py-1 text-sm">
+          <details className="px-1 py-1 text-sm">
             <summary className="min-h-11 cursor-pointer py-3 font-medium">Lifetime coin summary</summary>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 pb-4">
               {[
@@ -593,8 +605,8 @@ export default function BalancePage() {
             </dl>
           </details>
           {/* Recent Gifts */}
-          <section className="border-b border-[var(--border)] px-1 pb-3">
-            <div className="flex items-center justify-between mb-4">
+          <section className="px-1 pb-2">
+            <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 <Gift size={16} className="text-[var(--vanta-gold-bright)]" />
                 <h2 className="text-sm font-semibold text-[var(--text-primary)]">Recent gifts</h2>
@@ -620,8 +632,8 @@ export default function BalancePage() {
                   const counterparty = isIncoming ? gift.sender : gift.receiver;
                   const displayName = counterparty?.fullName || counterparty?.username || 'Unknown';
                   return (
-                    <div key={gift.id} className="flex items-center gap-4 p-3 rounded-lg hover:bg-white/[0.03] transition-colors">
-                      <div className="w-9 h-9 rounded-lg bg-white/[0.035] flex items-center justify-center shrink-0">
+                    <div key={gift.id} className="flex min-h-[64px] items-center gap-3 px-1 py-3 rounded-xl">
+                      <div className="h-10 w-10 rounded-full bg-[var(--surface-secondary)] flex items-center justify-center shrink-0">
                         {gift.gift ? <GiftArtwork slug={gift.gift.slug} name={gift.gift.name} size={38} quality={giftVisualQuality(gift.gift)} /> : <Gift size={16} className="text-[var(--vanta-gold-bright)]" />}
                       </div>
                       <div className="flex-1 min-w-0">
@@ -634,7 +646,7 @@ export default function BalancePage() {
                         </p>
                       </div>
                       <div className="min-w-0 max-w-[48%] shrink-0 break-all text-right">
-                        <p className={cn('text-sm font-bold', isIncoming ? 'text-emerald-400' : 'text-[var(--text-primary)]')}>
+                        <p className={cn('text-sm font-bold', isIncoming ? 'wallet-positive' : 'text-[var(--text-primary)]')}>
                           {isIncoming ? '+' : '-'}{(gift.amount ?? 0).toLocaleString()} <VantaCoinIcon size={14} />
                         </p>
                         <p className="text-[11px] text-[var(--text-secondary)]">{isIncoming ? 'Received' : 'Sent'}</p>
@@ -648,8 +660,8 @@ export default function BalancePage() {
 
           {/* Creator Earnings Preview */}
           {isCreator && (
-            <section className="rounded-lg border border-white/[0.08] bg-[var(--surface)] p-5">
-              <div className="flex items-center justify-between mb-4">
+            <section className="rounded-2xl bg-[var(--surface-secondary)] p-5">
+              <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
                   <TrendingUp size={16} className="text-[var(--vanta-gold-bright)]" />
                   <h2 className="text-base font-bold text-[var(--text-primary)]">Creator Earnings</h2>
@@ -662,15 +674,15 @@ export default function BalancePage() {
                 </button>
               </div>
               <div className="grid grid-cols-2  gap-3">
-                <div className="rounded-2xl bg-white/[0.03] border border-white/[0.06] p-4">
+                <div className="min-w-0 px-1 py-3">
                   <p className="text-[10px] uppercase tracking-[0.2em] text-[var(--text-secondary)]">Available</p>
                   <p className="mt-1 text-xl font-bold text-[var(--text-primary)]">{displayUsd(earningsBalance)}</p>
                 </div>
-                <div className="rounded-2xl bg-white/[0.03] border border-white/[0.06] p-4">
+                <div className="min-w-0 px-1 py-3">
                   <p className="text-[10px] uppercase tracking-[0.2em] text-[var(--text-secondary)]">Lifetime</p>
                   <p className="mt-1 text-xl font-bold text-[var(--text-primary)]">{displayUsd(lifetimeEarnings)}</p>
                 </div>
-                <div className="rounded-2xl bg-white/[0.03] border border-white/[0.06] p-4">
+                <div className="min-w-0 px-1 py-3">
                   <p className="text-[10px] uppercase tracking-[0.2em] text-[var(--text-secondary)]">Completed payouts</p>
                   <p className="mt-1 text-xl font-bold text-[var(--text-primary)]">{(settledUsd === null ? 'Unavailable' : displayUsd(settledUsd))}</p>
                 </div>
@@ -683,8 +695,9 @@ export default function BalancePage() {
       {/* ============ TRANSACTIONS TAB ============ */}
       {activeTab === 'transactions' && (
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
           className="space-y-4"
         >
           {/* Search & Filters */}
@@ -736,7 +749,7 @@ export default function BalancePage() {
           <p role="status" className="text-xs text-[var(--text-secondary)]">{hideBalance ? 'History hidden by wallet privacy.' : `${historyRows.length} of ${transactionTotal} matching transactions loaded. CSV exports up to 10,000 matching records.`}</p>
           {/* Transaction List */}
           {hideBalance ? null : historyLoading ? <p role="status">Loading transactions…</p> : historyError ? <p role="alert" className="text-sm">{historyError} <button type="button" onClick={()=>setHistoryRetry(v=>v+1)} className="min-h-11 text-[var(--vanta-gold-bright)]">Retry</button></p> : filteredTx.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-center rounded-3xl bg-white/[0.02] border border-white/[0.04]">
+            <div className="flex flex-col items-center justify-center px-4 py-12 text-center">
               <History size={32} className="text-[var(--vanta-gold-bright)] opacity-65 mb-3" />
               <h3 className="text-[var(--text-primary)] font-medium text-base mb-1">{hasFilters ? 'No matching transactions' : 'No transactions yet'}</h3>
               <p className="text-[var(--text-secondary)] text-sm max-w-xs">
@@ -754,14 +767,11 @@ export default function BalancePage() {
                 return (
                   <div key={tx.id}>
                   {(i === 0 || formatDate(filteredTx[i-1].createdAt) !== formatDate(tx.createdAt)) && <h3 className="px-2 pt-3 text-xs font-semibold text-[var(--text-secondary)]">{formatDate(tx.createdAt)}</h3>}
-                  <motion.button
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: Math.min(i * 0.02, 0.5) }}
+                  <button type="button"
                     onClick={() => {setReceiptNotice(''); setSelectedTx(tx);}}
-                    className="w-full flex items-center gap-4 p-4 rounded-lg hover:bg-white/[0.03] transition-colors text-left"
+                    className="wallet-history-row flex min-h-[64px] w-full items-center gap-3 rounded-xl px-1 py-3 text-left"
                   >
-                    <div className={cn('w-9 h-9 rounded-lg flex items-center justify-center border shrink-0', 'bg-[var(--surface-secondary)] border-[var(--border)]')}>
+                    <div className={'h-10 w-10 rounded-full flex items-center justify-center shrink-0 bg-[var(--surface-secondary)]'}>
                       {getTxIcon(tx.type)}
                     </div>
                     <div className="flex-1 min-w-0">
@@ -781,23 +791,23 @@ export default function BalancePage() {
                           </>
                         )}
                         <span className={cn(
-                          'text-[10px] px-1.5 py-0.5 rounded-full border',
-                          tx.status === 'COMPLETED' && 'text-emerald-400 border-emerald-400/20 bg-emerald-400/[.05]',
-                          tx.status === 'PENDING' && 'text-amber-400 border-amber-400/20 bg-amber-400/[.05]',
-                          tx.status === 'FAILED' && 'text-red-400 border-red-400/20 bg-red-400/[.05]',
-                          tx.status === 'REVERSED' && 'text-orange-400 border-orange-400/20 bg-orange-400/[.05]',
+                          'text-xs px-1.5 py-0.5 rounded-full',
+                          tx.status === 'COMPLETED' && 'wallet-positive',
+                          tx.status === 'PENDING' && 'wallet-pending',
+                          tx.status === 'FAILED' && 'wallet-failed',
+                          tx.status === 'REVERSED' && 'wallet-pending',
                         )}>
                           {tx.status}
                         </span>
                       </div>
                     </div>
                     <div className="min-w-0 max-w-[48%] shrink-0 break-all text-right">
-                      <p className={cn('text-sm font-bold tabular-nums', isIncoming ? 'text-emerald-400' : 'text-[var(--text-primary)]')}>
+                      <p className={cn('text-sm font-bold tabular-nums', isIncoming ? 'wallet-positive' : 'text-[var(--text-primary)]')}>
                         {sign}{isUsd ? '$' : ''}{formattedAmount} {tx.currency === 'VANTA' && <VantaCoinIcon size={14} />}
                       </p>
                       <p className="text-[11px] text-[var(--text-secondary)]">Balance: {isUsd ? '$' : ''}{isUsd ? Number(tx.balance ?? 0).toFixed(2) : (tx.balance ?? 0).toLocaleString()}</p>
                     </div>
-                  </motion.button>
+                  </button>
                   </div>
                 );
               })}
@@ -812,8 +822,9 @@ export default function BalancePage() {
       {/* ============ GIFTS TAB ============ */}
       {activeTab === 'gifts' && (
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
           className="space-y-4"
         >
           <div className="flex items-center justify-between">
@@ -831,7 +842,7 @@ export default function BalancePage() {
           </div>
 
           {hideBalance ? <p className="text-sm text-[var(--text-secondary)]">Gift history hidden by wallet privacy.</p> : historyErrors.includes('Gifts') ? <p className="py-4 text-sm text-[var(--text-secondary)]">Gift history could not load. Use Retry above.</p> : gifts.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-center rounded-3xl bg-white/[0.02] border border-white/[0.04]">
+            <div className="flex flex-col items-center justify-center px-4 py-12 text-center">
               <Gift size={32} className="text-[var(--vanta-gold-bright)] opacity-65 mb-3" />
               <h3 className="text-[var(--text-primary)] font-medium text-base mb-1">No gift activity yet</h3>
               <p className="text-[var(--text-secondary)] text-sm max-w-xs">
@@ -850,9 +861,9 @@ export default function BalancePage() {
                     initial={{ opacity: 0, x: -10 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: Math.min(i * 0.02, 0.5) }}
-                    className="flex items-center gap-4 p-4 rounded-lg hover:bg-white/[0.03] transition-colors"
+                    className="flex min-h-[64px] items-center gap-3 px-1 py-3 rounded-xl"
                   >
-                    <div className="w-9 h-9 rounded-lg bg-white/[0.035] flex items-center justify-center shrink-0">
+                    <div className="h-10 w-10 rounded-full bg-[var(--surface-secondary)] flex items-center justify-center shrink-0">
                       {gift.gift ? <GiftArtwork slug={gift.gift.slug} name={gift.gift.name} size={38} quality={giftVisualQuality(gift.gift)} /> : <Gift size={16} className="text-[var(--vanta-gold-bright)]" />}
                     </div>
                     <div className="flex-1 min-w-0">
@@ -873,7 +884,7 @@ export default function BalancePage() {
                       </div>
                     </div>
                     <div className="min-w-0 max-w-[48%] shrink-0 break-all text-right">
-                      <p className={cn('text-sm font-bold', isIncoming ? 'text-emerald-400' : 'text-[var(--text-primary)]')}>
+                      <p className={cn('text-sm font-bold', isIncoming ? 'wallet-positive' : 'text-[var(--text-primary)]')}>
                         {isIncoming ? '+' : '-'}{(gift.amount ?? 0).toLocaleString()} <VantaCoinIcon size={14} />
                       </p>
                       <p className="text-[11px] text-[var(--text-secondary)]">{isIncoming ? 'Received' : 'Sent'}</p>
@@ -889,8 +900,9 @@ export default function BalancePage() {
       {/* ============ EARNINGS TAB ============ */}
       {activeTab === 'earnings' && isCreator && (
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
           className="space-y-4"
         >
           <div className="grid grid-cols-2  gap-3">
@@ -906,9 +918,9 @@ export default function BalancePage() {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.04 }}
-                className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4"
+                className="min-w-0 rounded-2xl bg-[var(--surface-secondary)] p-4"
               >
-                <div className="w-8 h-8 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-[var(--text-secondary)] mb-2">
+                <div className="w-8 h-8 rounded-full bg-[var(--surface)] flex items-center justify-center text-[var(--text-secondary)] mb-2">
                   {stat.icon}
                 </div>
                 <p className="text-lg font-bold text-[var(--text-primary)]">{hideBalance ? hidden : stat.value}</p>
@@ -929,7 +941,7 @@ export default function BalancePage() {
 
           <p className="rounded-xl bg-[var(--surface)] p-3 text-xs text-[var(--text-secondary)]">Withdrawal requests require at least $10 and incur a 10% fee. Only verified completed settlements are included in completed payouts.</p>
           {earningsBalance === 0 && (
-            <div className="flex flex-col items-center justify-center py-16 text-center rounded-3xl bg-white/[0.02] border border-white/[0.04]">
+            <div className="flex flex-col items-center justify-center px-4 py-12 text-center">
               <TrendingUp size={32} className="text-[var(--vanta-gold-bright)] opacity-65 mb-3" />
               <h3 className="text-[var(--text-primary)] font-medium text-base mb-1">No earnings yet</h3>
               <p className="text-[var(--text-secondary)] text-sm max-w-xs">
@@ -943,8 +955,9 @@ export default function BalancePage() {
       {/* ============ WITHDRAWALS TAB ============ */}
       {activeTab === 'withdrawals' && isCreator && (
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
           className="space-y-4"
         >
           <div className="flex items-center justify-between">
@@ -964,7 +977,7 @@ export default function BalancePage() {
           </div>
 
           {hideBalance ? <p className="text-sm text-[var(--text-secondary)]">Withdrawal history hidden by wallet privacy.</p> : historyErrors.includes('Withdrawals') ? <p className="py-4 text-sm text-[var(--text-secondary)]">Withdrawal history could not load. Use Retry above.</p> : withdrawals.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-center rounded-3xl bg-white/[0.02] border border-white/[0.04]">
+            <div className="flex flex-col items-center justify-center px-4 py-12 text-center">
               <ArrowUpFromLine size={32} className="text-[var(--vanta-gold-bright)] opacity-65 mb-3" />
               <h3 className="text-[var(--text-primary)] font-medium text-base mb-1">No withdrawals yet</h3>
               <p className="text-[var(--text-secondary)] text-sm max-w-xs">
@@ -974,8 +987,8 @@ export default function BalancePage() {
           ) : (
             <div className="space-y-1">
               {withdrawals.map((wd: any) => (
-                <div key={wd.id} className="flex items-center gap-4 p-4 rounded-lg hover:bg-white/[0.03] transition-colors">
-                  <div className="w-9 h-9 rounded-lg bg-white/[0.035] flex items-center justify-center shrink-0">
+                <div key={wd.id} className="flex min-h-[64px] items-center gap-3 px-1 py-3 rounded-xl">
+                  <div className="h-10 w-10 rounded-full bg-[var(--surface-secondary)] flex items-center justify-center shrink-0">
                     <ArrowUpFromLine size={16} className="text-[var(--vanta-gold-bright)]" />
                   </div>
                   <div className="flex-1 min-w-0">
@@ -994,10 +1007,10 @@ export default function BalancePage() {
                   </div>
                   <div className="min-w-0 max-w-[48%] shrink-0 break-all text-right">
                     <span className={cn(
-                      'text-[10px] px-2 py-0.5 rounded-full border',
-                      wd.status === 'COMPLETED' && 'text-emerald-400 border-emerald-400/20 bg-emerald-400/[.05]',
-                      wd.status === 'PENDING' && 'text-amber-400 border-amber-400/20 bg-amber-400/[.05]',
-                      wd.status === 'FAILED' && 'text-red-400 border-red-400/20 bg-red-400/[.05]',
+                      'text-xs px-2 py-0.5 rounded-full',
+                      wd.status === 'COMPLETED' && 'wallet-positive',
+                      wd.status === 'PENDING' && 'wallet-pending',
+                      wd.status === 'FAILED' && 'wallet-failed',
                     )}>
                       {wd.status}
                     </span>
@@ -1013,8 +1026,9 @@ export default function BalancePage() {
       {/* ============ SECURITY TAB ============ */}
       {activeTab === 'security' && (
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
           className="space-y-4"
         >
           <div className="px-1">
@@ -1023,11 +1037,11 @@ export default function BalancePage() {
               <h2 className="text-base font-bold text-[var(--text-primary)]">Balance Security</h2>
             </div>
 
-            <div className="divide-y divide-[var(--border)]">
+            <div className="space-y-1">
               <div className="py-4">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs text-[var(--text-secondary)]">Wallet PIN</span>
-                  <span className={cn('text-xs', hasPin ? 'text-emerald-400' : 'text-amber-400')}>
+                  <span className={cn('text-xs', hasPin ? 'wallet-positive' : 'text-amber-400')}>
                     {hasPin ? 'Set' : 'Not Set'}
                   </span>
                 </div>
@@ -1051,7 +1065,7 @@ export default function BalancePage() {
               <div className="py-4">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs text-[var(--text-secondary)]">USDT Wallet</span>
-                  <span className={cn('text-xs', usdtWalletAddress ? 'text-emerald-400' : 'text-[var(--text-secondary)]')}>
+                  <span className={cn('text-xs', usdtWalletAddress ? 'wallet-positive' : 'text-[var(--text-secondary)]')}>
                     {usdtWalletAddress ? 'Connected' : 'Not Set'}
                   </span>
                 </div>
@@ -1064,7 +1078,7 @@ export default function BalancePage() {
               <div className="py-4">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs text-[var(--text-secondary)]">Account Status</span>
-                  <span className={cn('text-xs', isFrozen ? 'text-red-400' : 'text-emerald-400')}>
+                  <span className={cn('text-xs', isFrozen ? 'text-red-400' : 'wallet-positive')}>
                     {isFrozen ? 'Frozen' : 'Active'}
                   </span>
                 </div>
@@ -1077,15 +1091,17 @@ export default function BalancePage() {
         </motion.div>
       )}
 
-      {activeTab === 'security' && <section className="border-b border-[var(--border)] p-4" aria-label="Wallet transfer limits"><h2 className="mb-2 flex items-center gap-2 text-sm font-semibold"><Shield size={16} className="text-[var(--vanta-gold-bright)]"/>Transfer limits</h2>{limits ? <dl className="space-y-2 text-xs"><div className="flex justify-between gap-2"><dt>Daily limit</dt><dd>{displayCoins(limits.dailyLimit)} <VantaCoinIcon size={14} /> </dd></div><div className="flex justify-between gap-2"><dt>Remaining today (UTC)</dt><dd>{displayCoins(limits.dailyRemaining)} <VantaCoinIcon size={14} /> </dd></div><div className="flex justify-between gap-2"><dt>Single transfer limit</dt><dd>{displayCoins(limits.singleTxLimit)} <VantaCoinIcon size={14} /> </dd></div><p className="text-[var(--text-secondary)]">Limits include transfer fees.</p></dl> : <p className="text-xs text-[var(--text-secondary)]">Unavailable. Refresh wallet.</p>}</section>}
-      {activeTab === 'overview' && <button type="button" onClick={()=>changeTab('security')} className="flex min-h-14 w-full items-center gap-3 border-b border-[var(--border)] px-1 text-left text-sm font-medium"><Shield size={19} className="text-[var(--vanta-gold-bright)]" aria-hidden="true"/><span className="flex-1">Wallet security and limits</span><ChevronRight size={16} aria-hidden="true"/></button>}
-      {(activeTab === 'overview' || activeTab === 'security') && <details className="border-b border-[var(--border)] px-1 pb-3 text-sm"><summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 font-medium"><Headphones size={19} className="text-[var(--vanta-gold-bright)]" aria-hidden="true"/><span className="flex-1">Help &amp; support</span><ChevronRight size={16} aria-hidden="true"/></summary>
+      {activeTab === 'security' && <section className="rounded-2xl bg-[var(--surface-secondary)] p-4" aria-label="Wallet transfer limits"><h2 className="mb-2 flex items-center gap-2 text-sm font-semibold"><Shield size={16} className="text-[var(--vanta-gold-bright)]"/>Transfer limits</h2>{limits ? <dl className="space-y-2 text-xs"><div className="flex justify-between gap-2"><dt>Daily limit</dt><dd>{displayCoins(limits.dailyLimit)} <VantaCoinIcon size={14} /> </dd></div><div className="flex justify-between gap-2"><dt>Remaining today (UTC)</dt><dd>{displayCoins(limits.dailyRemaining)} <VantaCoinIcon size={14} /> </dd></div><div className="flex justify-between gap-2"><dt>Single transfer limit</dt><dd>{displayCoins(limits.singleTxLimit)} <VantaCoinIcon size={14} /> </dd></div><p className="text-[var(--text-secondary)]">Limits include transfer fees.</p></dl> : <p className="text-xs text-[var(--text-secondary)]">Unavailable. Refresh wallet.</p>}</section>}
+      {activeTab === 'overview' && <button type="button" onClick={()=>changeTab('security')} className="flex min-h-14 w-full items-center gap-3 px-1 text-left text-sm font-medium"><Shield size={19} className="text-[var(--vanta-gold-bright)]" aria-hidden="true"/><span className="flex-1">Wallet security and limits</span><ChevronRight size={16} aria-hidden="true"/></button>}
+      {(activeTab === 'overview' || activeTab === 'security') && <details className="px-1 pb-3 text-sm"><summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 font-medium"><Headphones size={19} className="text-[var(--vanta-gold-bright)]" aria-hidden="true"/><span className="flex-1">Help &amp; support</span><ChevronRight size={16} aria-hidden="true"/></summary>
         <details className="text-sm"><summary className="cursor-pointer py-2">Coins and locked balance</summary><p className="text-xs leading-relaxed text-[var(--text-secondary)]">VANTA Coins are platform currency, not withdrawable cash. Reserved coins cannot be spent until released. Creator earnings are separate.</p></details>
         <details className="text-sm"><summary className="cursor-pointer py-2">Transfers and fees</summary><p className="text-xs leading-relaxed text-[var(--text-secondary)]">Transfers carry a 5% fee rounded up to whole coins. Check the recipient and total debit before confirming. If the result is uncertain, check history before sending again.</p></details>
         <details className="text-sm"><summary className="cursor-pointer py-2">Purchases and withdrawals</summary><p className="text-xs leading-relaxed text-[var(--text-secondary)]">Coin purchases remain under maintenance. Eligible earnings withdrawals are request-only and subject to review and settlement verification.</p></details>
         <div className="flex flex-wrap gap-2"><button type="button" onClick={()=>router.push('/settings/help')} className="min-h-11 rounded-lg border border-[var(--border)] px-3 text-xs">Help Center</button><a href={'mailto:'+VANTA_SUPPORT_EMAIL+'?subject='+encodeURIComponent('VANTA wallet support')} className="flex min-h-11 items-center rounded-lg bg-[var(--vanta-gold)] px-3 text-xs font-semibold text-black">Contact support</a></div>
       </details>}
       {/* Transaction Details Modal */}
+      {activeTab !== 'overview' && verificationLink}
+
       <AnimatePresence>
         {selectedTx && (
           <>
@@ -1093,23 +1109,22 @@ export default function BalancePage() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-md"
+              className="fixed inset-0 z-[100] bg-black/55"
               onClick={() => setSelectedTx(null)}
             />
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-x-0 top-[max(12px,env(safe-area-inset-top))] bottom-[max(12px,env(safe-area-inset-bottom))] z-[101] mx-auto flex min-h-0 w-[calc(100%-1.5rem)] max-w-[456px] flex-col overflow-hidden rounded-3xl border border-white/[0.08] bg-[var(--background-secondary)] shadow-2xl backdrop-blur-2xl"
+              {...detailsSheet.motionProps}
+              className="vanta-wallet-ui wallet-sheet z-[101]"
               role="dialog"
               aria-modal="true"
               aria-label="Transaction details"
               ref={detailsRef}
               tabIndex={-1}
             >
-              <div className="flex items-center justify-between px-4 py-4 sm:px-6 border-b border-white/[0.06] shrink-0">
+              {detailsSheet.enabled && <div className="wallet-sheet-handle" aria-hidden="true" onPointerDown={detailsSheet.start}><span /></div>}
+              <div className="flex items-center justify-between px-5 py-3 sm:px-6 shrink-0">
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-white/[0.06] border border-white/[0.08] flex items-center justify-center">
+                  <div className="h-10 w-10 rounded-full bg-[var(--surface-secondary)] flex items-center justify-center">
                     {getTxIcon(selectedTx.type)}
                   </div>
                   <div>
@@ -1122,15 +1137,15 @@ export default function BalancePage() {
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto scrollbar-hide p-4 sm:p-6 space-y-4">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-hide p-5 sm:p-6 space-y-4">
                 <div className="text-center">
-                  <p className={cn('text-3xl font-bold tabular-nums', selectedTx.isIncoming ? 'text-emerald-400' : 'text-[var(--text-primary)]')}>
+                  <p className={cn('text-3xl font-bold tabular-nums', selectedTx.isIncoming ? 'wallet-positive' : 'text-[var(--text-primary)]')}>
                     {selectedTx.isIncoming ? '+' : '-'}{selectedTx.currency === 'USD' ? '$' : ''}{selectedTx.currency === 'USD' ? Math.abs(selectedTx.displayAmount ?? selectedTx.amount ?? 0).toFixed(2) : Math.abs(selectedTx.displayAmount ?? selectedTx.amount ?? 0).toLocaleString()} {selectedTx.currency === 'VANTA' && <VantaCoinIcon size={24} decorative />}
                   </p>
                   <p className="mt-1 text-xs text-[var(--text-secondary)]">{selectedTx.currency === 'USD' ? 'USD / USDT' : 'VANTA Coins'}</p>
                 </div>
 
-                <div className="rounded-2xl bg-white/[0.02] border border-white/[0.06] p-4 space-y-2.5">
+                <div className="rounded-2xl bg-[var(--surface-secondary)] p-4 space-y-3">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-[var(--text-secondary)]">Type</span>
                     <span className="font-medium text-[var(--text-primary)]">{formatTxLabel(selectedTx.type)}</span>
@@ -1149,7 +1164,7 @@ export default function BalancePage() {
                     <span className="text-[var(--text-secondary)]">Status</span>
                     <span className={cn(
                       'font-medium',
-                      selectedTx.status === 'COMPLETED' && 'text-emerald-400',
+                      selectedTx.status === 'COMPLETED' && 'wallet-positive',
                       selectedTx.status === 'PENDING' && 'text-amber-400',
                       selectedTx.status === 'FAILED' && 'text-red-400',
                     )}>
@@ -1183,7 +1198,7 @@ export default function BalancePage() {
                 )}
               </div>
 
-              <div className="shrink-0 border-t border-white/[0.06] px-4 py-4 sm:px-6">
+              <div className="shrink-0 px-5 pb-5 pt-2 sm:px-6">
                 <button
                   onClick={() => setSelectedTx(null)}
                   className="w-full py-2.5 rounded-2xl bg-white/[0.05] border border-white/[0.08] text-sm font-medium text-[var(--text-primary)] hover:bg-white/[0.08] transition-all"

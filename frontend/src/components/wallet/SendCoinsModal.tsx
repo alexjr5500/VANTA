@@ -16,6 +16,7 @@ import VerificationBadge from '@/components/ui/VerificationBadge';
 import type { VerificationType } from '@/types/verification';
 import { calculateTransferFee, maxTransferableCoins } from '@/lib/wallet';
 import { useWalletDialog } from './useWalletDialog';
+import { useWalletSheet } from './useWalletSheet';
 import { readWalletReceipt, downloadWalletReceipt, type WalletReceipt } from '@/lib/walletReceipt';
 import { parseReceivingLink, receivingOrigins } from '@/lib/walletReceivingLink';
 import ReceivingScanner from './ReceivingScanner';
@@ -69,7 +70,9 @@ function SendCoinsModalContent({ open, balance, hideBalance = false, transferBud
   const [searchRetry, setSearchRetry] = useState(0);
   const [notice, setNotice] = useState('');
   const submitLock = useRef(false);
-  const dialogRef = useWalletDialog<HTMLDivElement>(open, onClose, sending || resending || step === 'processing' || step === 'success', step);
+  const dismissLocked = sending || resending || step === 'processing' || step === 'success';
+  const dialogRef = useWalletDialog<HTMLDivElement>(open, onClose, dismissLocked, step);
+  const sheet = useWalletSheet(() => { if (!submitLock.current && !dismissLocked) onClose(); }, dismissLocked);
   const budget = Math.min(balance, transferBudget);
   const maxAmount = maxTransferableCoins(budget);
   const fee = calculateTransferFee(amount);
@@ -143,7 +146,7 @@ function SendCoinsModalContent({ open, balance, hideBalance = false, transferBud
     return () => { current = false; if (searchTimer.current) clearTimeout(searchTimer.current); };
   }, [recipientQuery, step, open, token, searchRetry]);
 
-  const usePaymentLink = (value: string) => {
+  const verifyPaymentLink = (value: string) => {
     const id = parseReceivingLink(value, receivingOrigins());
     setShowScanner(false); setError('');
     if (!id || id === user?.id) { setError('Use a valid VANTA receiving link belonging to another account.'); return; }
@@ -280,30 +283,28 @@ function SendCoinsModalContent({ open, balance, hideBalance = false, transferBud
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-md"
+            className="fixed inset-0 z-[100] bg-black/55"
             onClick={() => !sending && !resending && step !== 'processing' && step !== 'success' && onClose()}
           />
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 30 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 30 }}
-            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-            className="vanta-wallet-ui fixed inset-x-0 top-[max(12px,var(--vanta-edge-safe-top,env(safe-area-inset-top)))] bottom-[max(12px,var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom)))] z-[101] mx-auto flex min-h-0 w-[calc(100%-1.5rem)] max-w-[456px] flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--background-secondary)]"
+            {...sheet.motionProps}
+            className="vanta-wallet-ui wallet-sheet wallet-sheet-tall z-[101]"
             role="dialog"
             aria-modal="true"
             aria-label="Send VANTA"
             ref={dialogRef}
             tabIndex={-1}
           >
+            {sheet.enabled && <div className="wallet-sheet-handle" aria-hidden="true" onPointerDown={sheet.start}><span /></div>}
             {/* Header */}
-            <div className="flex items-center justify-between px-4 py-4 sm:px-6 border-b border-white/[0.06] shrink-0">
+            <div className="flex items-center justify-between px-5 py-3 sm:px-6 shrink-0">
               <div className="flex items-center gap-3">
                 <div className="shrink-0">
                   <VantaCoinIcon size={28} decorative />
                 </div>
                 <div>
                   <h2 className="text-lg font-bold text-[var(--text-primary)]">Send VANTA</h2>
-                  <p className="text-[10px] text-[var(--text-secondary)]">
+                  <p className="text-xs text-[var(--text-secondary)]">
                     {step === 'recipient' && 'Who would you like to send to?'}
                     {step === 'amount' && 'How much VANTA?'}
                     {step === 'review' && 'Review and confirm your transfer'}
@@ -319,9 +320,9 @@ function SendCoinsModalContent({ open, balance, hideBalance = false, transferBud
             </div>
 
             {/* Body */}
-            <div className="flex-1 overflow-y-auto scrollbar-hide p-4 sm:p-6">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-hide px-5 pb-5 pt-2 sm:px-6">
               {/* Balance */}
-              <div className="mb-5 border-b border-[var(--border)] pb-3 flex items-center justify-between gap-3">
+              <div className="mb-5 rounded-xl bg-[var(--surface-secondary)] p-3 flex items-center justify-between gap-3">
                 <span className="text-xs text-[var(--text-secondary)]">Available to spend</span>
                 <span className="text-sm font-bold text-[var(--text-primary)]">{hideBalance ? '••••••' : balance.toLocaleString()} <VantaCoinIcon size={14} className="inline-block text-[var(--vanta-gold-bright)]" /></span>
               </div>
@@ -356,9 +357,9 @@ function SendCoinsModalContent({ open, balance, hideBalance = false, transferBud
                   <div className="space-y-2 border-y border-[var(--border)] py-3">
                     <label htmlFor="wallet-payment-link" className="text-sm font-semibold">Receiving link</label>
                     <input id="wallet-payment-link" type="url" value={paymentLink} onChange={e=>setPaymentLink(e.target.value)} maxLength={2048} placeholder="Paste a VANTA receiving link" className="min-h-11 w-full rounded-lg bg-[var(--surface-secondary)] px-3 text-sm"/>
-                    <div className="grid grid-cols-2 gap-2"><button type="button" disabled={!paymentLink.trim() || resolvingLink} onClick={()=>usePaymentLink(paymentLink)} className="min-h-11 rounded-lg bg-[var(--vanta-gold)] text-sm font-semibold text-black disabled:opacity-50">Verify link</button><button type="button" onClick={()=>setShowScanner(v=>!v)} disabled={resolvingLink} className="min-h-11 rounded-lg border border-[var(--border)] text-sm">Scan QR</button></div>
+                    <div className="grid grid-cols-2 gap-2"><button type="button" disabled={!paymentLink.trim() || resolvingLink} onClick={()=>verifyPaymentLink(paymentLink)} className="min-h-11 rounded-lg bg-[var(--vanta-gold)] text-sm font-semibold text-black disabled:opacity-50">Verify link</button><button type="button" onClick={()=>setShowScanner(v=>!v)} disabled={resolvingLink} className="min-h-11 rounded-lg border border-[var(--border)] text-sm">Scan QR</button></div>
                     {resolvingLink && <p role="status" className="text-xs">Verifying recipient…</p>}
-                    {showScanner && <ReceivingScanner onScan={usePaymentLink} onCancel={()=>setShowScanner(false)}/>}
+                    {showScanner && <ReceivingScanner onScan={verifyPaymentLink} onCancel={()=>setShowScanner(false)}/>}
                   </div>
                   {recipientQuery.length < 2 && <p className="text-sm text-[var(--text-secondary)]">Enter at least two characters to search.</p>}
                   {searching && (
@@ -390,7 +391,7 @@ function SendCoinsModalContent({ open, balance, hideBalance = false, transferBud
                               {u.fullName || u.username}
                               {u.verified && u.verificationType && <VerificationBadge verified type={u.verificationType} size="xs" className="ml-1" />}
                             </p>
-                            <p className="text-[10px] text-[var(--text-secondary)]">@{u.username}</p>
+                            <p className="text-xs text-[var(--text-secondary)]">@{u.username}</p>
                           </div>
                           <ArrowRight size={14} className="text-[var(--text-primary)]/20" />
                         </motion.button>
@@ -414,7 +415,7 @@ function SendCoinsModalContent({ open, balance, hideBalance = false, transferBud
                     <Avatar userId={selectedUser.id} name={selectedUser.fullName || selectedUser.username} src={selectedUser.avatar} alt={selectedUser.username} size="md" />
                     <div>
                       <p className="text-sm font-medium text-[var(--text-primary)]">{selectedUser.fullName || selectedUser.username}</p>
-                      <p className="text-[10px] text-[var(--text-secondary)]">@{selectedUser.username}</p>
+                      <p className="text-xs text-[var(--text-secondary)]">@{selectedUser.username}</p>
                     </div>
                   </div>
 
