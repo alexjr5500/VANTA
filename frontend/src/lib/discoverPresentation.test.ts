@@ -23,6 +23,14 @@ describe('Discover feature presentation', () => {
     expect(featuredContent({ ...empty, reels: [missing, previewable] }, media, item => Boolean(media(item)))?.item).toBe(previewable);
     expect(featuredContent({ ...empty, reels: [missing] }, media, () => false)?.item).toBe(missing);
   });
+  it('does not let a posterless Reel displace an available image-backed feature', () => {
+    const reel = { id: 'missing' };
+    const post = { id: 'post', thumbnail: 'image' };
+    const videoPost = { id: 'unpreviewable', thumbnail: 'video' };
+    const sources = { ...empty, reels: [reel], trending: [videoPost, post] };
+    expect(featuredContent(sources, media, () => false, item => media(item) === 'image')).toEqual({ kind: 'post', item: post });
+    expect(featuredContent(sources, media, () => false, () => false)).toEqual({ kind: 'reel', item: reel });
+  });
   it('chooses media-backed posts without inserting placeholder content', () => {
     const post = { id: 'post', thumbnail: 'image' };
     expect(featuredContent({ ...empty, trending: [{ id: 'text-only' }], posts: [post] }, media)?.item).toBe(post);

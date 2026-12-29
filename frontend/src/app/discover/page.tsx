@@ -204,7 +204,13 @@ export default function DiscoverPage() {
     observer.observe(element); return () => observer.disconnect();
   }, [category, cursor, debouncedQuery, loadDiscover, loading, loadingMore, loadMoreError]);
 
-  const featured = useMemo(() => featuredContent({ live, reels, trending, posts, creators }, mediaOf, item => videoPosterCandidates(videoSourceOf(item), thumbnailOf(item)).length > 0), [creators, live, posts, reels, trending]);
+  const featured = useMemo(() => featuredContent({ live, reels, trending, posts, creators }, mediaOf,
+    item => videoPosterCandidates(videoSourceOf(item), thumbnailOf(item)).length > 0,
+    item => {
+      const image = mediaOf(item);
+      const video = videoSourceOf(item) || (isVideoMediaSource(image) ? image : '');
+      return video ? videoPosterCandidates(video, thumbnailOf(item)).length > 0 : Boolean(image);
+    }), [creators, live, posts, reels, trending]);
   const topics = useMemo(() => {
     const candidates = [...communities.map(item => categoryName(item.category)), ...live.map(item => categoryName(item.category)), ...posts.flatMap(item => Array.isArray(item.hashtags) ? item.hashtags : [])]
       .filter((topic): topic is string => Boolean(topic)).map(topic => topic.replace(/^#/, ''));

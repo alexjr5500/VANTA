@@ -4197,6 +4197,15 @@ html.light :is(.vanta-messaging-theme,.vanta-direct-info-shell,.vanta-call-scree
   min-height: 42px;
   padding: 11px 4px;
 }
+/* A single native text layer shares the caret, composition and wrapping
+   metrics with Android's IME. Keep the outer chat pill as the only surface. */
+.vanta-messaging-theme .vanta-direct-input-row .vanta-chat-native-composer-surface,
+.vanta-messaging-theme .vanta-direct-input-row .vanta-chat-native-composer-surface textarea {
+  background: transparent !important;
+  color: var(--chat-ink);
+  box-shadow: none;
+}
+.vanta-chat-native-composer-surface textarea { display: block; }
 .vanta-direct-input-row textarea::placeholder { color: var(--chat-muted); }
 .vanta-direct-input-row > button { width: 44px !important; min-width: 44px; height: 44px !important; }
 .vanta-direct-input-row > :is(.vanta-composer-attachment,.vanta-composer-emoji) { color: var(--chat-muted); background: transparent; }
