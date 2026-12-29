@@ -7,6 +7,7 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import { API_BASE_URL } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import AndroidLaunchTelemetry from "@/components/AndroidLaunchTelemetry";
+import CookieConsentSheet from "@/components/CookieConsentSheet";
 
 const ANALYTICS_KEY = "vanta_cookie_analytics_consent";
 const MARKETING_KEY = "vanta_cookie_marketing_consent";
@@ -217,33 +218,10 @@ export default function AnalyticsWrapper() {
       {!suspended && !sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <Analytics />}
       {!suspended && !sensitiveRoute && consentIsCurrent && !consentLoading && analyticsConsent === "granted" && <SpeedInsights />}
       {(pathname === "/login" || pathname === "/download") && !token && promptReady && !authLoading && !promptChoice && (
-        <aside
-          role="dialog"
-          aria-label="Cookie preferences"
-          className="fixed bottom-4 left-4 right-4 z-[100] mx-auto max-w-xl rounded-2xl border border-white/15 bg-[#1F2630] p-4 shadow-2xl"
-        >
-          <p className="text-sm font-semibold text-white">Your privacy matters</p>
-          <p className="mt-1 text-xs leading-5 text-gray-300">
-            VANTA uses optional analytics and marketing cookies to improve the experience and measure referrals.
-            Essential functionality remains enabled. You can change this choice later in Privacy Center.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => saveConsent(true, true)}
-              className="flex-1 rounded-lg border border-white/20 px-3 py-2.5 text-xs font-semibold text-white"
-            >
-              Accept optional cookies
-            </button>
-            <button
-              type="button"
-              onClick={() => saveConsent(false, false)}
-              className="flex-1 rounded-lg border border-white/20 px-3 py-2.5 text-xs font-semibold text-white"
-            >
-              Reject optional cookies
-            </button>
-          </div>
-        </aside>
+        <CookieConsentSheet
+          onAccept={() => void saveConsent(true, true)}
+          onReject={() => void saveConsent(false, false)}
+        />
       )}
     </>
   );
