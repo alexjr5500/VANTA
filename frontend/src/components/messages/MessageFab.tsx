@@ -257,7 +257,7 @@ export default function MessageFab({
         aria-label={open ? 'Close new conversation menu' : 'Start a conversation'}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="vanta-floating-action fixed bottom-[max(5rem,calc(env(safe-area-inset-bottom)+4.25rem+var(--vanta-kb,0px)))] right-4 z-[79] grid h-[52px] w-[52px] place-items-center md:bottom-6 md:right-6"
+        className="vanta-chat-compose-trigger fixed z-[79] grid place-items-center"
       >
         <Plus
           size={25}

@@ -74,13 +74,25 @@ describe('Full-screen chat creation contracts', () => {
     expect(chat).toContain('aria-label="Custom auto delete days"');
     expect(chat).toContain("...(createType === 'group' ? { autoDeleteSeconds } : {})");
   });
-  it('keeps Requests at the left of the chat header and leaves the filters and notifications intact', () => {
+  it('uses the approved Chats heading and retains accessible utility actions and filters', () => {
     const header = chat.slice(chat.indexOf('{/* Conversation List */}'), chat.indexOf('{/* Search */}', chat.indexOf('{/* Conversation List */}')));
-    expect(header).not.toContain('>Chats</h1>');
-    expect(header).toMatch(/<div className="flex items-center gap-3">\s*<button[^\n]+aria-label="Message requests"/);
+    expect(header).toContain('>Chats</h1>');
     expect(header).toContain("router.push('/chat/requests')");
-    expect(header).toContain('aria-label="Open notifications"');
+    expect(header).toContain('aria-label="Message requests"');
+    expect(header).toContain('aria-label="Open saved messages and bookmarks"');
+    expect(header).toContain("router.push('/notifications')");
+    expect(header).toContain('Open notifications');
     expect(chat).toContain("value === 'all' ? 'Chats'");
+    expect(chat).toContain('aria-pressed={filter === value}');
+  });
+  it('keeps list metadata and unread indicators visible without crushing long names or previews', () => {
+    expect(chat).toContain('vanta-chat-list-kind');
+    expect(chat).toContain('vanta-chat-list-unread');
+    expect(chat).toContain('vanta-chat-list-name truncate');
+    expect(css).toMatch(/\.vanta-chat-list-preview\s*\{[^}]*text-overflow: ellipsis/);
+    expect(css).toContain('@container (max-width: 339px)');
+    expect(css).toContain('scroll-padding-bottom: 68px');
+    expect(fab).toContain('vanta-chat-compose-trigger');
   });
   it('prevents stale username search responses and keeps the auto-delete value readable', () => {
     expect(chat).toContain('const requestId = ++newChatSearchRequestRef.current');

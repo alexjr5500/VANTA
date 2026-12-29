@@ -3613,6 +3613,7 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     <motion.div
       initial={reduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
+      data-chat-index={showMobileList ? "true" : undefined}
       data-chat-conversation-open={activeConversation && !showMobileList ? "true" : undefined}
       data-chat-create-open={newMessageOpen || createModalOpen ? "true" : undefined}
       data-chat-library-open={savedChatOpen ? "true" : undefined}
@@ -3624,40 +3625,46 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
     >
       {/* Conversation List */}
       <div className={cn(
-        'vanta-chat-list flex h-full min-h-0 w-full shrink-0 flex-col border-r border-[var(--border)] bg-[var(--background)] md:w-[360px] md:max-w-[38vw]',
+        'vanta-chat-list flex h-full min-h-0 min-w-0 w-full shrink-0 flex-col bg-[var(--background)] md:w-[360px] md:max-w-[38vw]',
+        activeConversation && !showMobileList && 'md:border-r md:border-[var(--border)]',
         !showMobileList && 'hidden md:flex'
       )}>
         {/* Header */}
-        <div className="flex h-14 min-h-14 shrink-0 items-center justify-between border-b border-white/[0.08] px-4">
-          <div className="flex items-center gap-3">
-            <button type="button" onClick={() => router.push('/chat/requests')} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] px-3 text-xs font-medium text-[var(--vanta-gold)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--vanta-gold)]" aria-label="Message requests"><UserPlus size={16} /> Requests</button>
-            <button type="button" onClick={() => setSavedChatOpen(true)} aria-label="Open saved messages and bookmarks" className="vanta-share-icon"><Bookmark size={20}/></button>
+        <header className="vanta-chat-list-header">
+          <h1 className="vanta-chat-list-title">Chats</h1>
+          <div className="vanta-chat-list-actions">
+            <button type="button" onClick={() => router.push('/chat/requests')} className="vanta-chat-list-action vanta-chat-requests-action" aria-label="Message requests">
+              <UserPlus size={20} aria-hidden="true" /><span className="vanta-chat-requests-label">Requests</span>
+            </button>
+            <button type="button" onClick={() => setSavedChatOpen(true)} aria-label="Open saved messages and bookmarks" className="vanta-chat-list-action"><Bookmark size={21} aria-hidden="true"/></button>
+            <button type="button" onClick={() => router.push('/notifications')} aria-label={notificationUnread > 0 ? `Open notifications, ${notificationUnread} unread` : 'Open notifications'} className="vanta-chat-list-action relative">
+              <Bell size={21} aria-hidden="true" />
+              {notificationUnread > 0 && <span aria-hidden="true" className="absolute right-0 top-0 grid h-4 min-w-4 place-items-center rounded-full bg-theme-accent-classic px-1 text-[9px] font-bold leading-none text-black">{notificationUnread > 99 ? '99+' : notificationUnread}</span>}
+            </button>
           </div>
-          <button type="button" onClick={() => router.push('/notifications')} aria-label="Open notifications" className="relative grid h-10 w-10 shrink-0 place-items-center rounded-lg text-theme-accent-bright transition hover:bg-white/[.06] hover:text-theme-accent-light">
-            <Bell size={18} />
-            {notificationUnread > 0 && <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-theme-accent-classic px-1 text-[9px] font-bold leading-none text-black">{notificationUnread > 99 ? '99+' : notificationUnread}</span>}
-          </button>
-        </div>
+        </header>
 
         {/* Search */}
-        <div className="shrink-0 px-3 py-2.5">
+        <div className="vanta-chat-list-controls shrink-0">
           <div className="relative">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+            <Search size={17} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]" />
             <input
-              type="text"
+              type="search"
+              aria-label="Search chats"
+              autoComplete="off"
+              enterKeyHint="search"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               placeholder="Search chats"
-              className="w-full rounded-lg border border-white/[0.08] bg-[var(--surface-secondary)] py-2.5 pl-9 pr-4 text-sm text-white placeholder-gray-500 outline-none transition-all"
+              className="vanta-chat-list-search w-full"
             />
           </div>
-          <div className="mt-2 grid grid-cols-5 gap-1 rounded-lg bg-white/[0.035] p-0.5" role="tablist" aria-label="Conversation types">
+          <div className="vanta-chat-list-filters" role="group" aria-label="Conversation types">
             {(['all', 'direct', 'group', 'channel', 'unread'] as const).map(value => {
               const label = value === 'all' ? 'Chats' : value === 'direct' ? 'People' : value === 'group' ? 'Groups' : value === 'channel' ? 'Channels' : 'Unread';
-              return <button key={value} type="button" role="tab" aria-selected={filter === value} onClick={() => setFilter(value)} className={cn('min-w-0 rounded-lg px-1.5 py-2 text-[10px] font-medium transition', filter === value ? 'bg-theme-accent-classic/15 text-theme-accent-light shadow-sm' : 'text-white/45 hover:bg-white/[0.04] hover:text-white/80')}><span className="block truncate">{label}</span></button>;
+              return <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} className="vanta-chat-list-filter">{label}</button>;
             })}
           </div>
-          
         </div>
 
         {selectedConversationIds.size > 0 && (
@@ -3670,12 +3677,12 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
         {deepLinkIssue && deepLinkIssue === requestedConversationId && !conversations.some(conversation => conversation.id === deepLinkIssue) && <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[.08] px-4 py-3 text-xs text-white/65"><span>Could not open the requested conversation. Your other chats are still available.</span><button type="button" className="shrink-0 text-theme-accent-bright" onClick={() => void fetchConversations(true).catch(() => undefined)}>Retry</button></div>}
         {error && loadedConversationSession.current === token && <div role="status" className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[.08] px-4 py-3 text-xs text-white/65"><span>Could not refresh chats. Your loaded conversations are still available.</span><button type="button" className="shrink-0 min-h-11 px-3 text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]" onClick={() => void fetchConversations()}>Retry</button></div>}
         {/* Conversation List */}
-        <PullToRefresh onRefresh={() => fetchConversations(true)} className="min-h-0 w-full flex-1 touch-pan-y" ariaLabel="Your conversations">
+        <PullToRefresh onRefresh={() => fetchConversations(true)} className="vanta-chat-list-scroll min-h-0 w-full flex-1 touch-pan-y" ariaLabel="Your conversations">
           {filteredConversations.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
               <MessageCircle size={28} className="text-white/10 mb-3" />
-              <p className="text-sm text-white/70">Your conversations start here.</p>
-              <p className="text-xs text-white/35 mt-1">Connect with people and creators on VANTA.</p>
+              <p className="text-sm font-medium text-[var(--text-primary)]">{searchQuery.trim() ? 'No matching chats' : filter !== 'all' ? 'No conversations in this category' : 'Your conversations start here.'}</p>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">{searchQuery.trim() ? 'Try a different name or message.' : filter === 'all' ? 'Connect with people and creators on VANTA.' : 'Choose another filter to view your chats.'}</p>
             </div>
           ) : (
             filteredConversations.map((conv) => (
@@ -3692,71 +3699,71 @@ const [pendingNewMessage, setPendingNewMessage] = useState(false);
                   clearConversationLongPress();
                   setSelectedConversationIds(current => current.has(conv.id) ? current : new Set([conv.id]));
                 }}
+                aria-pressed={selectedConversationIds.size > 0 ? selectedConversationIds.has(conv.id) : undefined}
+                aria-current={activeConversation === conv.id ? 'true' : undefined}
                 className={cn(
-                  'w-full flex items-center gap-2.5 px-3 py-2.5 transition-colors text-left select-none',
-                  selectedConversationIds.has(conv.id)
-                    ? 'bg-theme-accent-classic/[0.12] border-l-2 border-theme-accent-classic'
-                    : activeConversation === conv.id
-                      ? 'bg-theme-accent-classic/[0.07] border-l-2 border-theme-accent-classic'
-                      : 'hover:bg-white/[0.02] border-l-2 border-transparent'
+                  'vanta-chat-list-row',
+                  selectedConversationIds.has(conv.id) && 'vanta-chat-list-row-selected',
+                  activeConversation === conv.id && 'vanta-chat-list-row-active'
                 )}
               >
                 <div className="relative shrink-0">
-                  {selectedConversationIds.size > 0 && <span className={cn('absolute -left-1.5 -top-1.5 z-10 grid h-4 w-4 place-items-center rounded-full border', selectedConversationIds.has(conv.id) ? 'border-theme-accent-classic bg-theme-accent-classic text-black' : 'border-white/35 bg-[#111] text-transparent')}>{selectedConversationIds.has(conv.id) && <Check size={11} strokeWidth={3}/>}</span>}
-                  <Avatar userId={conv.partnerId} src={conv.avatar} alt={conv.name} size="md" wrapperClassName="!h-10 !w-10" className="!h-10 !w-10" />
+                  {selectedConversationIds.size > 0 && <span aria-hidden="true" className={cn('absolute -left-1 -top-1 z-10 grid h-4 w-4 place-items-center rounded-full border', selectedConversationIds.has(conv.id) ? 'border-theme-accent-classic bg-theme-accent-classic text-black' : 'border-[var(--border-strong)] bg-[var(--background)] text-transparent')}>{selectedConversationIds.has(conv.id) && <Check size={11} strokeWidth={3}/>}</span>}
+                  <Avatar userId={conv.partnerId} src={conv.avatar} name={conv.name} alt={conv.name} size="md" wrapperClassName="!h-11 !w-11" className="!h-11 !w-11" />
                   {conv.type === 'direct' && conv.online && (
-                    <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#0a0a0f]" />
+                    <span role="img" aria-label="Online" className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[var(--background)] bg-emerald-400" />
                   )}
-                  {conv.type !== 'direct' && <span className="absolute -top-1 -right-1 rounded-full border border-white/10 bg-[var(--surface-secondary)] p-1 text-white/50">{conv.type === 'channel' ? <Megaphone size={9} /> : <Users size={9} />}</span>}
+                  {conv.type !== 'direct' && <span role="img" aria-label={conv.type === 'channel' ? 'Channel' : 'Group'} className="vanta-chat-list-kind">{conv.type === 'channel' ? <Megaphone size={10} aria-hidden="true" /> : <Users size={10} aria-hidden="true" />}</span>}
                 </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between">
-                    <p className="flex items-center gap-1 text-sm font-semibold text-white truncate">{conv.name}{conv.verified && conv.verificationType && <VerificationBadge verified type={conv.verificationType} size="xs" className="shrink-0" />}</p>
+                <div className="min-w-0 flex-1">
+                  <div className="vanta-chat-list-row-top">
+                    <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                      <span className="vanta-chat-list-name truncate">{conv.name}</span>
+                      {conv.verified && conv.verificationType && <VerificationBadge verified type={conv.verificationType} size="xs" className="shrink-0" />}
+                    </div>
                     {conv.lastMessage && (
-                      <span className="text-[11px] text-gray-500 shrink-0 ml-2">
+                      <time dateTime={conv.lastMessage.timestamp} className="vanta-chat-list-time">
                         {formatRelativeChatTime(conv.lastMessage.timestamp)}
-                      </span>
+                      </time>
                     )}
                   </div>
-                  <div className="flex items-center gap-2 mt-0.5">
+                  <div className="vanta-chat-list-row-bottom">
                     {typingByConversation[conv.id] && conv.type !== 'channel' ? (
-                      <p className="text-xs italic text-white/60 truncate flex-1">typing…</p>
+                      <p className="vanta-chat-list-preview italic text-[var(--chat-accent-ink)]">typing…</p>
                     ) : (
-                      <>
+                      <p className={cn('vanta-chat-list-preview', conv.unread > 0 && 'vanta-chat-list-preview-unread')}>
                         {(conv.type === 'group' || conv.type === 'channel') && (
-                          <span className="text-[11px] text-gray-500 shrink-0">
+                          <span className="vanta-chat-list-meta">
                             {conv.type === 'group'
-                              ? `${conv.memberCount || 0} members${conv.onlineMemberCount ? ` · ${conv.onlineMemberCount} online` : ''}`
-                              : `${conv.memberCount || 1} subscribers`}
+                              ? `${conv.memberCount || 0} ${conv.memberCount === 1 ? 'member' : 'members'}${conv.onlineMemberCount ? ` · ${conv.onlineMemberCount} online` : ''}`
+                              : `${conv.memberCount || 1} ${(conv.memberCount || 1) === 1 ? 'subscriber' : 'subscribers'}`}
+                            {' · '}
                           </span>
                         )}
                         {conv.lastMessage ? (
-                          <p className={cn('text-xs truncate flex-1', conv.unread > 0 ? 'font-semibold text-white/85' : 'text-gray-500')}>
-                            {conv.unread > 0 ? (
-                              <span className="mr-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-theme-accent-classic px-1 align-middle text-[9px] font-bold leading-none text-black">{conv.unread > 99 ? '99+' : conv.unread}</span>
-                            ) : conv.lastMessage.isOwn ? (
-                              conv.lastMessage.read
-                                ? <CheckCheck size={10} className="inline mr-1 text-white/70" />
-                                : <Check size={10} className="inline mr-1 text-gray-500" />
-                            ) : null}
-                            {conv.lastMessage.type === 'STORY_REPLY' && <span className="inline-flex items-center gap-1 rounded bg-theme-accent-classic/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-theme-accent-classic"><MessageCircle size={9} />Story reply</span>}
+                          <>
+                            {conv.unread === 0 && conv.lastMessage.isOwn && (conv.lastMessage.read
+                              ? <CheckCheck size={13} className="mr-1 inline-block align-[-2px]" aria-label="Read" />
+                              : <Check size={13} className="mr-1 inline-block align-[-2px]" aria-label="Sent" />)}
+                            {conv.lastMessage.type === 'STORY_REPLY' && <span className="text-[var(--chat-accent-ink)]">Story reply · </span>}
                             {(conv.type === 'group' || conv.type === 'channel') && conv.lastMessage.sender && conv.lastMessage.sender !== 'Unknown' && (
-                              <span className="font-medium text-white/60">{conv.lastMessage.isOwn ? 'You' : conv.lastMessage.sender}: </span>
+                              <span className="font-medium">{conv.lastMessage.isOwn ? 'You' : conv.lastMessage.sender}: </span>
                             )}
                             {conv.lastMessage.text.trim() || (conv.lastMessage.hasAttachments ? (conv.lastMessage.type === 'AUDIO' ? 'Voice message' : 'Attachment') : conv.lastMessage.type === 'SYSTEM' ? 'System message' : conv.lastMessage.type === 'AUDIO' ? 'Voice message' : conv.lastMessage.type === 'CALL' ? 'Call' : conv.lastMessage.type === 'WALLET' ? 'Wallet update' : conv.lastMessage.type === 'POLL' ? 'Poll' : 'Message')}
-                          </p>
+                          </>
                         ) : (
-                          <p className="text-xs text-gray-500 truncate flex-1">{conv.type === 'group' ? 'Group created' : conv.type === 'channel' ? 'Channel created' : 'No chats yet'}</p>
+                          conv.type === 'group' ? 'Group created' : conv.type === 'channel' ? 'Channel created' : 'No chats yet'
                         )}
-                      </>
+                      </p>
                     )}
-                    {conv.muted && <BellOff size={11} className="shrink-0 text-white/30" />}
+                    {conv.muted && <BellOff size={13} className="shrink-0 text-[var(--text-secondary)]" aria-label="Muted" />}
+                    {conv.unread > 0 && <span className="vanta-chat-list-unread" aria-label={`${conv.unread} unread messages`}>{conv.unread > 99 ? '99+' : conv.unread}</span>}
                   </div>
                 </div>
               </button>
             ))
           )}
-          {conversationCursor && <div className="flex justify-center py-3"><button onClick={loadMoreConversations} className="rounded-full bg-white/[0.04] px-3 py-1 text-[10px] text-white/40">Load more</button></div>}
+          {conversationCursor && <div className="flex justify-center py-3"><button onClick={loadMoreConversations} className="min-h-11 rounded-full px-4 text-xs font-medium text-[var(--chat-accent-ink)]">Load more</button></div>}
         </PullToRefresh>
       </div>
 
