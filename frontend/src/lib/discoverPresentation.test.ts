@@ -17,6 +17,12 @@ describe('Discover feature presentation', () => {
     expect(featuredContent({ ...empty, creators: [creator] }, media)).toEqual({ kind: 'creator', item: creator });
     expect(featuredContent(empty, media)).toBeUndefined();
   });
+  it('prefers a reel with a real preview without hiding other reels', () => {
+    const missing = { id: 'missing' };
+    const previewable = { id: 'preview', thumbnail: 'image' };
+    expect(featuredContent({ ...empty, reels: [missing, previewable] }, media, item => Boolean(media(item)))?.item).toBe(previewable);
+    expect(featuredContent({ ...empty, reels: [missing] }, media, () => false)?.item).toBe(missing);
+  });
   it('chooses media-backed posts without inserting placeholder content', () => {
     const post = { id: 'post', thumbnail: 'image' };
     expect(featuredContent({ ...empty, trending: [{ id: 'text-only' }], posts: [post] }, media)?.item).toBe(post);

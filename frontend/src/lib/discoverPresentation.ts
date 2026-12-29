@@ -7,9 +7,11 @@ export type DiscoverFeatureData = { kind: FeatureKind; item: DiscoverItem };
 export function featuredContent(
   sources: { live: DiscoverItem[]; reels: DiscoverItem[]; trending: DiscoverItem[]; posts: DiscoverItem[]; creators: DiscoverItem[] },
   mediaOf: (item: DiscoverItem) => string,
+  hasReelPoster?: (item: DiscoverItem) => boolean,
 ): DiscoverFeatureData | undefined {
   if (sources.live[0]) return { kind: 'live', item: sources.live[0] };
-  if (sources.reels[0]) return { kind: 'reel', item: sources.reels[0] };
+  const reel = (hasReelPoster && sources.reels.find(hasReelPoster)) || sources.reels[0];
+  if (reel) return { kind: 'reel', item: reel };
   const post = sources.trending.find(mediaOf) || sources.posts.find(mediaOf);
   if (post) return { kind: 'post', item: post };
   if (sources.creators[0]) return { kind: 'creator', item: sources.creators[0] };

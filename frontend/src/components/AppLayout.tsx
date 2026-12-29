@@ -609,7 +609,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div data-vanta-edge-surface={isVAiPage ? 'vai' : isReelsPage || isStoryPage || isGoLivePage || isLiveViewer ? 'media' : isChatPage && pathname === '/chat' ? 'chat' : isHomePage || isDiscoverPage || (isProfilePage && !isEditProfilePage && !persistentSettingsNav) ? 'feed' : 'standard'} data-vanta-edge-nav={showBottomNav ? 'visible' : 'hidden'} className={cn(
+    <div data-vanta-edge-surface={isVAiPage ? 'vai' : isReelsPage || isStoryPage || isGoLivePage || isLiveViewer ? 'media' : isChatPage && pathname === '/chat' ? 'chat' : isHomePage || isDiscoverPage || (isProfilePage && !isEditProfilePage && !persistentSettingsNav) ? 'feed' : 'standard'} data-vanta-edge-nav={showBottomNav ? 'visible' : 'hidden'} data-vanta-discover-shell={isDiscoverPage ? '' : undefined} className={cn(
       // TRUE FULL-SCREEN shell: the shell IS the browser/device viewport at every
       // breakpoint. No phone-frame max-width, no desktop letterboxing. All pages
       // scroll inside the shell's [data-vanta-scroll] region; immersive surfaces

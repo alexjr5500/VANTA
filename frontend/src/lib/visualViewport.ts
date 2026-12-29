@@ -3,6 +3,7 @@
 import type { CSSProperties } from 'react';
 import { createFrameCoalescer, viewportChanged } from './viewportScheduling';
 import { calculateViewportGeometry } from './viewportGeometry';
+import { calculateKeyboardVisibility, type KeyboardVisibility } from './keyboardVisibility';
 
 /**
  * VANTA global visual-viewport / mobile-keyboard helper.
@@ -21,6 +22,7 @@ export type VisualViewportState = {
 const DEFAULTS: VisualViewportState = { height: 0, offsetTop: 0, keyboard: 0, open: false };
 let current: VisualViewportState = { ...DEFAULTS };
 let mounted = false;
+let keyboardVisibility: KeyboardVisibility = { restingHeight: 0, width: 0, visible: false };
 
 function hasEditableFocus(): boolean {
   if (typeof document === 'undefined') return false;
@@ -53,7 +55,13 @@ function applyToRoot(state: VisualViewportState): void {
 
 function sync(force = false): void {
   const next = readState();
-  if (!force && !viewportChanged(current, next)) return;
+  const wasVisible = keyboardVisibility.visible;
+  keyboardVisibility = calculateKeyboardVisibility(keyboardVisibility, {
+    height: window.innerHeight, width: window.innerWidth, editable: hasEditableFocus(),
+    overlap: next.open, scale: window.visualViewport?.scale,
+  });
+  document.documentElement.classList.toggle('vanta-keyboard-visible', keyboardVisibility.visible);
+  if (!force && !viewportChanged(current, next) && wasVisible === keyboardVisibility.visible) return;
   current = next;
   applyToRoot(current);
   if (typeof window !== 'undefined') {
@@ -91,9 +99,10 @@ export function mountVisualViewport(): () => void {
     scheduler.dispose();
     mounted = false;
     current = { ...DEFAULTS };
+    keyboardVisibility = { restingHeight: 0, width: 0, visible: false };
     const root = document.documentElement;
     for (const key of ['--vanta-vh', '--vanta-vh-offset', '--vanta-kb', '--vanta-safe-bottom', '--vanta-visible-safe-bottom']) root.style.removeProperty(key);
-    root.classList.remove('vanta-keyboard-overlap');
+    root.classList.remove('vanta-keyboard-overlap', 'vanta-keyboard-visible');
   };
 }
 
