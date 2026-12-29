@@ -28,7 +28,10 @@ import {
   Bookmark,
   Sparkles,
   Gift,
-  WalletCards,
+  Store,
+  Download,
+  LayoutDashboard,
+  ChevronRight,
   Plus,
 } from 'lucide-react';
 import VantaLogo from '@/components/ui/VantaLogo';
@@ -74,11 +77,11 @@ const mainNavItems = [
   { href: '/homes', icon: Home, label: 'Homes', group: 'Explore' },
   { href: '/bookmarks', icon: Bookmark, label: 'Bookmarks', group: 'Explore' },
   { href: '/creator/v-ai', icon: Sparkles, label: 'V-Ai', group: 'Explore' },
-  { href: '/creator', icon: Sparkles, label: 'Creator Studio', group: 'Creator & Shop' },
-  { href: '/balance', icon: WalletCards, label: 'VANTA Shop', group: 'Creator & Shop' },
+  { href: '/creator', icon: LayoutDashboard, label: 'Creator Studio', group: 'Creator & Shop' },
+  { href: '/balance', icon: Store, label: 'VANTA Shop', group: 'Creator & Shop' },
   { href: '/gifts', icon: Gift, label: 'Gifts', group: 'Creator & Shop' },
   { href: '/settings', icon: Settings, label: 'Settings', group: 'Account' },
-  { href: '/download', icon: Sparkles, label: 'Get VANTA app', group: 'Account' },
+  { href: '/download', icon: Download, label: 'Get VANTA app', group: 'Account' },
 ];
 
 // Keep the shell quiet; content and creators provide the visual focus.
@@ -86,7 +89,7 @@ const BackgroundEffects = memo(function BackgroundEffects() {
   return <div className="pointer-events-none fixed inset-0 z-0 bg-[var(--background)]" />;
 });
 
-// Mobile menu drawer — premium redesign
+// Discover drawer: secondary destinations, grouped around the existing routes.
 const MobileMenu = memo(function MobileMenu({
   open,
   onClose,
@@ -140,7 +143,7 @@ const MobileMenu = memo(function MobileMenu({
           <motion.button
             type="button"
             aria-label="Close menu"
-            className="fixed inset-0 z-40 cursor-default bg-black/65" tabIndex={-1}
+            className="fixed inset-0 z-[60] cursor-default bg-black/55" tabIndex={-1}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -151,7 +154,7 @@ const MobileMenu = memo(function MobileMenu({
             role="dialog"
             aria-modal="true"
             aria-label="VANTA navigation"
-            className="fixed inset-y-0 left-0 z-50 flex h-[var(--vanta-vh,100dvh)] w-[85vw] max-w-[340px] flex-col overflow-hidden bg-[var(--surface)] pt-[var(--vanta-edge-safe-top,env(safe-area-inset-top))] pb-[var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))] shadow-[0_20px_70px_rgba(0,0,0,0.72)]"
+            className="fixed inset-y-0 left-0 z-[61] flex h-[var(--vanta-vh,100dvh)] w-[82vw] max-w-[340px] flex-col overflow-hidden bg-[var(--surface)] pt-[var(--vanta-edge-safe-top,env(safe-area-inset-top))] pb-[var(--vanta-edge-safe-bottom,env(safe-area-inset-bottom))]"
             initial={reducedMotion ? false : { x: '-100%' }}
             animate={{ x: 0 }}
             exit={{ x: '-100%' }}
@@ -161,88 +164,81 @@ const MobileMenu = memo(function MobileMenu({
             onTouchEnd={event => { const start = touchStart.current; const t = event.changedTouches[0]; touchStart.current = null; if (start && t && start.x - t.clientX > 70 && Math.abs(t.clientY - start.y) < 50) onClose(); }}
           >
             
-            <div className="flex h-14 shrink-0 items-center justify-between px-4">
-              <div className="flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-secondary)]">
-                  <VantaLogo size={16} className="text-theme-accent-base" />
-                </div>
-                <span className="text-base font-semibold tracking-[.18em] text-theme-accent-base">VANTA</span>
+            <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-5">
+              <div className="flex min-w-0 items-center gap-3">
+                <VantaLogo size={28} />
+                <span aria-hidden="true" className="truncate text-base font-semibold tracking-[.18em] text-[var(--active)]">VANTA</span>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                className="grid h-11 w-11 place-items-center rounded-xl text-[var(--text-primary)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] transition-colors"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--text-primary)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] transition-colors"
                 aria-label="Close menu"
               >
-                <X size={18} />
+                <X size={22} strokeWidth={1.8} />
               </button>
             </div>
 
-            {/* User card */}
             {user && (
-              <Link href="/profile" onClick={onClose} aria-label="Open your profile" className="mx-3 rounded-xl px-2 py-3 hover:bg-[var(--surface-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]">
-                <div className="flex items-center gap-3">
-                  <Avatar
-                    src={user.profile?.avatarUrl || user.avatarUrl || user.avatar}
-                    userId={user.id}
-                    name={user.fullName || user.username}
-                    alt={user.username || 'User'}
-                    size="md"
-                    status="online"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-[var(--text-primary)] truncate">{user.fullName || user.username || 'Guest'}</p>
-                    <p className="text-xs text-[var(--text-secondary)]">@{user.username || 'user'}</p>
-                  </div>
+              <Link href="/profile" onClick={onClose} aria-label="Open your profile" className="mx-3 mb-2 flex min-h-[72px] shrink-0 items-center gap-3 rounded-lg px-2 py-2 hover:bg-[var(--surface-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]">
+                <Avatar
+                  src={user.profile?.avatarUrl || user.avatarUrl || user.avatar}
+                  userId={user.id}
+                  name={user.fullName || user.username}
+                  alt={user.username || 'User'}
+                  size="lg"
+                  status="online"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-base font-semibold text-[var(--text-primary)]">{user.fullName || user.username || 'Guest'}</p>
+                  <p className="truncate text-sm text-[var(--text-secondary)]">@{user.username || 'user'}</p>
                 </div>
+                <ChevronRight size={17} className="shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
               </Link>
             )}
 
-            <nav className="flex-1 overflow-y-auto scrollbar-hide px-3 py-3" role="navigation" aria-label="More VANTA destinations">
-              <div className="flex flex-col gap-1">
-                {visibleNavItems.map((item, index) => {
-                  const isActive = pathname === item.href || pathname?.startsWith(item.href + '/');
-                  const Icon = item.icon;
-                  return (
-                    <React.Fragment key={item.href}>
-                    {(index === 0 || visibleNavItems[index - 1].group !== item.group) && <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">{tr(item.group)}</p>}
-                    <Link
-                      href={item.href}
-                      onClick={onClose}
-                      aria-current={isActive ? 'page' : undefined}
-                      className={cn(
-                        'flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]',
-                        isActive
-                          ? 'border-[var(--active-border)] bg-[var(--active-soft)] text-[var(--text-primary)] font-semibold'
-                          : 'border-transparent bg-transparent text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'
-                      )}
-                    >
-                      <span className="relative">
-                        <Icon size={17} aria-hidden="true" className="text-[var(--active)]" />
-                        {navBadgeFor(item.href) > 0 && (
-                          <span className="absolute -right-2 -top-2 grid h-4 min-w-[16px] place-items-center rounded-full bg-theme-accent-base px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[var(--surface)]">
-                            {navBadgeFor(item.href) > 99 ? '99+' : navBadgeFor(item.href)}
-                          </span>
+            <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-hide px-3 py-2" aria-label="More VANTA destinations">
+              {['Explore', 'Creator & Shop', 'Account'].map(group => (
+                <section key={group} aria-label={tr(group)} className="mb-4 last:mb-0">
+                  <h2 className="px-2 pb-1.5 text-xs font-medium uppercase tracking-wide text-[var(--text-secondary)]">{tr(group)}</h2>
+                  {visibleNavItems.filter(item => item.group === group).map(item => {
+                    const isActive = pathname === item.href || pathname?.startsWith(item.href + '/');
+                    const Icon = item.icon;
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={onClose}
+                        aria-current={isActive ? 'page' : undefined}
+                        className={cn(
+                          'flex min-h-12 w-full min-w-0 items-center gap-3 rounded-lg px-2 py-2 transition-colors active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]',
+                          isActive ? 'bg-[var(--active-soft)] font-semibold text-[var(--active)]' : 'text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'
                         )}
-                      </span>
-                      <span className="text-sm">{tr(item.label)}</span>
-                    </Link>
-                    </React.Fragment>
-                  );
-                })}
-              </div>
-
+                      >
+                        <span className="relative grid w-7 shrink-0 place-items-center">
+                          <Icon size={21} strokeWidth={1.8} aria-hidden="true" className={isActive ? 'text-[var(--active)]' : 'text-[var(--text-secondary)]'} />
+                          {navBadgeFor(item.href) > 0 && (
+                            <span className="absolute -right-2 -top-2 grid h-4 min-w-[16px] place-items-center rounded-full bg-theme-accent-base px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[var(--surface)]">
+                              {navBadgeFor(item.href) > 99 ? '99+' : navBadgeFor(item.href)}
+                            </span>
+                          )}
+                        </span>
+                        <span className="min-w-0 break-words text-sm">{tr(item.label)}</span>
+                      </Link>
+                    );
+                  })}
+                </section>
+              ))}
             </nav>
 
-            {/* Bottom actions */}
-            <div className="shrink-0 border-t border-[var(--border)] px-3 py-2">
+            <div className="shrink-0 px-3 pb-3 pt-2">
               {confirmLogout ? <div className="space-y-2 px-2 py-1"><p className="text-sm text-[var(--text-primary)]">Log out of VANTA?</p><div className="flex gap-2"><button type="button" className="min-h-11 flex-1 rounded-lg bg-[var(--surface-secondary)] text-sm" onClick={() => setConfirmLogout(false)}>Cancel</button><button type="button" className="min-h-11 flex-1 rounded-lg text-sm text-[var(--error)]" onClick={onLogout}>Log out</button></div></div> : <button
                 type="button"
                 onClick={() => setConfirmLogout(true)}
-                className="flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 w-full text-sm text-[var(--error)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] transition-colors mt-1"
+                className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-2 text-sm font-medium text-[var(--error)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)] transition-colors"
                 aria-label="Logout"
               >
-                <LogOut size={16} />
+                <span className="grid w-7 shrink-0 place-items-center"><LogOut size={21} strokeWidth={1.8} aria-hidden="true" /></span>
                 {tr('Logout')}
               </button>}
             </div>
@@ -525,7 +521,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const isHomePage = pathname === '/home';
   const isEditProfilePage = pathname === '/profile/editprofile';
   // Discover is a primary tab like Home — it renders its own full-bleed,
-  // edge-to-edge sticky header (VANTA wordmark) and grabs the whole shell,
+  // edge-to-edge compact header and grabs the whole shell,
   // so it must not be inset by the default `px-4 py-5` page padding.
   const isDiscoverPage = pathname === '/discover';
   const isCommunityInvite = Boolean(pathname && /^\/communities\/[^/]+\/?$/.test(pathname));

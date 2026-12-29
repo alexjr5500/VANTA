@@ -10,6 +10,8 @@ import BookmarkIcon from '@/components/ui/BookmarkIcon';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { readDefaultSection } from '@/lib/defaultSection';
 import { AnimatePresence, motion } from 'framer-motion';
+import { DiscoverFeature } from '@/components/discover/DiscoverFeature';
+import { featuredContent, featureDestination } from '@/lib/discoverPresentation';
 import {
   ArrowRight, Bookmark, Check, ChevronRight, CircleAlert, Compass, Eye,
   Flame, Hash, Heart, Loader2, Menu, MessageCircle, Play, Radio, RefreshCw, Search,
@@ -34,7 +36,7 @@ type Category = 'forYou' | 'trending' | 'homes' | 'creators' | 'reels' | 'live' 
 type SearchFilter = 'all' | 'people' | 'posts' | 'reels' | 'live' | 'communities' | 'topics';
 
 const CATEGORIES: Array<[Category, string]> = [
-  ['forYou', 'For You'], ['trending', 'Trending'], ['homes', 'VANTA Homes'],
+  ['forYou', 'For You'], ['trending', 'Trending'], ['homes', 'Homes'],
   ['creators', 'Creators'], ['reels', 'Reels'], ['live', 'Live'], ['communities', 'Communities'],
 ];
 const SEARCH_FILTERS: Array<[SearchFilter, string]> = [
@@ -64,7 +66,7 @@ const engagement = (item: Item) => Number(item.views || item.viewCount || 0) + N
 const profileFollowers = (profile: Item) => Number(profile.followersCount ?? profile._count?.followers ?? 0);
 const isVideo = (item: Item) => item.type === 'video' || item.type === 'reel' || Boolean(item.videoUrl || item.playbackUrl || item.duration);
 const categoryName = (value: any) => typeof value === 'string' ? value : value?.name || '';
-const scrollPageTop = (el: HTMLDivElement | null) => el?.scrollTo?.({ top: 0, behavior: 'smooth' });
+const scrollPageTop = (el: HTMLDivElement | null) => el?.scrollTo?.({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 
 export default function DiscoverPage() {
   const { token, user } = useAuth();
@@ -97,7 +99,6 @@ export default function DiscoverPage() {
   const [error, setError] = useState('');
   const [commentsFor, setCommentsFor] = useState<Item>();
   const [shareFor, setShareFor] = useState<Item>();
-  const [headerCollapsed, setHeaderCollapsed] = useState(false);
 
   const loadDiscover = useCallback(async (append = false, nextCursor?: string, background = false) => {
     if (!token) return;
@@ -176,17 +177,6 @@ export default function DiscoverPage() {
     return () => { current = false; window.clearInterval(interval); };
   }, [token]);
   useEffect(() => {
-    const scroller = pageScrollRef.current;
-    if (!scroller) return;
-    let frame = 0;
-    const handleScroll = () => {
-      if (frame) cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => setHeaderCollapsed(scroller.scrollTop > 64));
-    };
-    scroller.addEventListener('scroll', handleScroll, { passive: true });
-    return () => { scroller.removeEventListener('scroll', handleScroll); if (frame) cancelAnimationFrame(frame); };
-  }, []);
-  useEffect(() => {
     if (category !== 'homes') return;
     let current = true;
     setHomesLoading(true);
@@ -214,7 +204,7 @@ export default function DiscoverPage() {
     observer.observe(element); return () => observer.disconnect();
   }, [category, cursor, debouncedQuery, loadDiscover, loading, loadingMore, loadMoreError]);
 
-  const featured = useMemo(() => live[0] || reels[0] || trending.find(mediaOf) || posts.find(mediaOf) || creators[0], [creators, live, posts, reels, trending]);
+  const featured = useMemo(() => featuredContent({ live, reels, trending, posts, creators }, mediaOf), [creators, live, posts, reels, trending]);
   const topics = useMemo(() => {
     const candidates = [...communities.map(item => categoryName(item.category)), ...live.map(item => categoryName(item.category)), ...posts.flatMap(item => Array.isArray(item.hashtags) ? item.hashtags : [])]
       .filter((topic): topic is string => Boolean(topic)).map(topic => topic.replace(/^#/, ''));
@@ -329,41 +319,50 @@ export default function DiscoverPage() {
       if (reason?.name !== 'AbortError') toast.error('Share failed', reason?.message);
     }
   };
+  const selectCategory = (next: Category) => { setCategory(next); scrollPageTop(pageScrollRef.current); };
   const selectTopic = (topic: string) => { setQuery(topic); setSearchFilter('all'); searchRef.current?.focus(); scrollPageTop(pageScrollRef.current); };
 
   return <div data-vanta-page="discover" className="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-[var(--background)] text-[var(--text-primary)]">
-    <header className="relative z-30 flex h-12 shrink-0 items-center justify-between bg-[var(--header-surface)] px-3">
-      <button type="button" onClick={openAppMenu} aria-label="Open menu" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-theme-accent-bright transition hover:bg-theme-accent-base/10 hover:text-theme-accent-light"><Menu size={19}/></button>
-      <DiscoverFestiveBrand />
+    <header className="relative z-30 flex h-12 shrink-0 items-center bg-[var(--header-surface)] px-3">
+      <div className="mx-auto flex w-full max-w-[900px] min-w-0 items-center gap-2 sm:px-2">
+        <button type="button" onClick={openAppMenu} aria-label="Open menu" aria-haspopup="dialog" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--active)] transition-colors hover:bg-[var(--surface-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]"><Menu size={23} strokeWidth={2}/></button>
+        <h1 className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight">Discover</h1>
+        <DiscoverFestiveBrand />
+        <button type="button" onClick={() => void loadDiscover()} disabled={loading} aria-label="Refresh Discover" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]"><RefreshCw size={20} className={loading ? 'motion-safe:animate-spin' : undefined}/></button>
+      </div>
     </header>
-    <PullToRefresh scrollRef={pageScrollRef} onRefresh={refreshDiscover}>
-    <div className="w-full min-w-0 max-w-none space-y-4 px-0 pb-28 pt-1">
-      <main className="mx-auto w-full max-w-[900px] min-w-0 px-3 sm:px-5 lg:px-6">
-        <div className={cn('sticky top-0 z-30 -mx-3 px-3 py-1 transition-all duration-300', headerCollapsed ? 'flex items-center gap-2 bg-[var(--header-surface)]' : 'space-y-2 bg-[var(--background)]')}>
-          <section className={cn('flex items-center justify-between gap-3 transition-all duration-300', headerCollapsed ? 'mb-0 min-w-0' : 'mb-2')} aria-label="Discover"><div className="min-w-0 flex-1"><h1 className={cn('font-semibold tracking-tight text-theme-accent-bright transition-all duration-300', headerCollapsed ? 'truncate text-xs' : 'text-base sm:text-lg')}>Explore the world of VANTA</h1>{!headerCollapsed && <p className="mt-0.5 text-[11px] text-[var(--text-secondary)] sm:text-xs">Discover creators, trending content, communities and more.</p>}</div>{!headerCollapsed && <button type="button" onClick={() => void loadDiscover()} aria-label="Refresh Discover" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-theme-accent-bright transition hover:bg-white/[.05] hover:text-white"><RefreshCw size={16}/></button>}</section>
-          <section className={cn('relative z-20 transition-all duration-300', headerCollapsed ? 'mb-0 min-w-0 flex-1' : 'mb-3')} aria-label="Search VANTA"><div className={cn('group flex items-center gap-3 rounded-lg border border-white/[.08] bg-[var(--surface)] transition focus-within:border-white/[.16] focus-within:bg-[var(--surface-active)]', headerCollapsed ? 'min-h-9 gap-2 rounded-lg px-2' : 'min-h-11 px-3.5')}><Search size={18} className="shrink-0 text-theme-accent-bright"/><input ref={searchRef} value={query} onChange={event => setQuery(event.target.value)} placeholder="Search VANTA..." aria-label="Search people, posts, reels, live streams, communities, and topics" className={cn('min-w-0 flex-1 bg-transparent text-white outline-none placeholder:text-[var(--text-muted)]', headerCollapsed ? 'h-9 text-xs' : 'h-11 text-base')}/>{searching && <Loader2 size={17} className="animate-spin text-[var(--text-secondary)]"/>}{query && <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-white/[.06] hover:text-white"><X size={17}/></button>}</div>
+    <PullToRefresh scrollRef={pageScrollRef} onRefresh={refreshDiscover} ariaLabel="Discover content">
+      <main className="mx-auto w-full max-w-[900px] min-w-0 px-4 pb-28 sm:px-5 lg:px-6">
+        <div className="sticky top-0 z-30 -mx-4 bg-[var(--background)] px-4 pt-2 sm:-mx-5 sm:px-5 lg:-mx-6 lg:px-6">
+          <section className="relative z-20 min-w-0" aria-label="Search VANTA">
+            <div className="group flex min-h-12 items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 transition-colors focus-within:border-[var(--active)]">
+              <Search size={20} className="shrink-0 text-[var(--active)]"/>
+              <input ref={searchRef} value={query} onChange={event => setQuery(event.target.value)} placeholder="Search VANTA" aria-label="Search people, posts, reels, live streams, communities, and topics" className="h-12 min-w-0 flex-1 bg-transparent text-base text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"/>
+              {searching && <Loader2 size={17} className="shrink-0 motion-safe:animate-spin text-[var(--text-secondary)]"/>}
+              {query && <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]"><X size={18}/></button>}
+            </div>
             <AnimatePresence>{debouncedQuery && <motion.div initial={{ opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} className="absolute left-0 right-0 top-full mt-2 overflow-hidden rounded-lg border border-white/[.1] bg-[var(--surface)] shadow-2xl"><div className="flex overflow-x-auto border-b border-white/[.08] px-2 scrollbar-hide" role="tablist" aria-label="Search result filters">{SEARCH_FILTERS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={searchFilter === id} onClick={() => setSearchFilter(id)} className={cn('relative min-h-11 shrink-0 px-3 text-xs', searchFilter === id ? 'text-theme-accent-bright after:absolute after:inset-x-3 after:bottom-0 after:h-px after:bg-theme-accent-bright' : 'text-[var(--text-secondary)] hover:text-theme-accent-bright')}>{label}</button>)}</div><SearchResults query={debouncedQuery} filter={searchFilter} results={searchResults} searching={searching} open={(item: Item) => openSearchResult(item, router)} follow={follow} onTopic={selectTopic}/></motion.div>}</AnimatePresence>
           </section>
+          {!debouncedQuery && <nav className="flex min-w-0 gap-3 overflow-x-auto scrollbar-hide" aria-label="Discover categories">{CATEGORIES.map(([id, label]) => <button key={id} type="button" onClick={() => selectCategory(id)} aria-current={category === id ? 'page' : undefined} className={cn('relative min-h-12 shrink-0 whitespace-nowrap px-1 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--active)]', category === id ? 'font-semibold text-[var(--active)] after:absolute after:inset-x-0 after:bottom-1 after:h-0.5 after:rounded-full after:bg-[var(--active)]' : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]')}>{label}</button>)}</nav>}
         </div>
-        {!debouncedQuery && <nav className="mb-3 flex gap-1 overflow-x-auto scrollbar-hide" aria-label="Discover categories">{CATEGORIES.map(([id, label]) => <button key={id} type="button" onClick={() => { setCategory(id); scrollPageTop(pageScrollRef.current); }} aria-current={category === id ? 'page' : undefined} className={cn('min-h-9 shrink-0 rounded-full px-3 text-xs font-medium transition', category === id ? 'bg-theme-accent-base text-theme-accent-tint-deep hover:bg-theme-accent-bright' : 'bg-[var(--surface)] text-[var(--text-secondary)] hover:text-theme-accent-bright')}>{label}</button>)}</nav>}
 
         {!query.trim() && category === 'forYou' && <CelebrationStrip />}
-        {loading ? <DiscoverSkeleton/> : error ? <ErrorState retry={() => void loadDiscover()}/> : !debouncedQuery && <div className="space-y-5">
+        {loading ? <DiscoverSkeleton/> : error ? <ErrorState retry={() => void loadDiscover()}/> : !debouncedQuery && <div className="space-y-6 pt-3">
           {category === 'forYou' && <>
             {!hasForYouContent ? <EmptyState icon={Compass} title="Nothing to explore yet." actionLabel="Refresh Discover" onAction={() => void loadDiscover()}/> : <>
-              <Featured item={featured} open={() => openItem(featured, router)} hideEmpty/>
-              <TrendingSection items={trending} open={(item: Item) => openItem(item, router)} setCategory={setCategory} hideEmpty/>
-              <CreatorSection title="POPULAR CREATORS" subtitle="Creators people are connecting with now" profiles={[...creators].sort((a, b) => profileFollowers(b) - profileFollowers(a)).slice(0, 8)} follow={follow} open={(profile: Item) => router.push(`/profile/${profile.username}`)} hideEmpty/>
-              <ReelSection items={reels} open={(item: Item) => openItem({ ...item, type: 'video' }, router)} setCategory={setCategory} hideEmpty/>
-              <LiveSection items={live} open={(item: Item) => openItem({ ...item, type: 'live' }, router)} setCategory={setCategory} hideEmpty/>
-              <CommunitySection items={communities} join={joinCommunity} open={(item: Item) => router.push(`/communities/${item.id}`)} setCategory={setCategory} hideEmpty/>
-              <PostSection title="POPULAR POSTS" items={posts.slice(0, 6)} mutate={mutatePost} comment={setCommentsFor} share={setShareFor} openProfile={(name: string) => router.push(`/profile/${name}`)} hideEmpty/>
+              <DiscoverFeature feature={featured} mediaOf={mediaOf} videoSourceOf={videoSourceOf} thumbnailOf={thumbnailOf} open={() => { if (!featured) return; const destination = featureDestination(featured); if (destination) router.push(destination); else openItem(featured.item, router); }}/>
+              <TrendingSection items={trending} open={(item: Item) => openItem(item, router)} setCategory={selectCategory} hideEmpty/>
+              <CreatorSection title="Popular creators" subtitle="Creators people are connecting with now" profiles={[...creators].sort((a, b) => profileFollowers(b) - profileFollowers(a)).slice(0, 8)} follow={follow} open={(profile: Item) => router.push(`/profile/${profile.username}`)} hideEmpty/>
+              <ReelSection items={reels} open={(item: Item) => openItem({ ...item, type: 'video' }, router)} setCategory={selectCategory} hideEmpty/>
+              <LiveSection items={live} open={(item: Item) => openItem({ ...item, type: 'live' }, router)} setCategory={selectCategory} hideEmpty/>
+              <CommunitySection items={communities} join={joinCommunity} open={(item: Item) => router.push(`/communities/${item.id}`)} setCategory={selectCategory} hideEmpty/>
+              <PostSection title="Popular posts" items={posts.slice(0, 6)} mutate={mutatePost} comment={setCommentsFor} share={setShareFor} openProfile={(name: string) => router.push(`/profile/${name}`)} hideEmpty/>
             </>}
           </>}
-          {category === 'trending' && <><TrendingSection items={trending} open={(item: Item) => openItem(item, router)}/><PostSection title="TRENDING POSTS" items={trending.filter(item => item.type === 'post' || Boolean(item.content))} mutate={mutatePost} comment={setCommentsFor} share={setShareFor} openProfile={(name: string) => router.push(`/profile/${name}`)}/></>}
-          {category === 'creators' && <><CreatorSection title="POPULAR CREATORS" subtitle="Established voices across VANTA" profiles={[...creators].sort((a, b) => profileFollowers(b) - profileFollowers(a))} follow={follow} open={(profile: Item) => router.push(`/profile/${profile.username}`)}/><CreatorSection title="RISING CREATORS" subtitle="Recently active creators building momentum" profiles={rising} follow={follow} open={(profile: Item) => router.push(`/profile/${profile.username}`)}/></>}
-          {category === 'reels' && <ReelSection items={reels} open={(item: Item) => openItem({ ...item, type: 'video' }, router)}/>} 
-          {category === 'live' && <LiveSection items={live} open={(item: Item) => openItem({ ...item, type: 'live' }, router)} setCategory={setCategory}/>} 
+          {category === 'trending' && <><TrendingSection items={trending} open={(item: Item) => openItem(item, router)}/><PostSection title="Trending posts" items={trending.filter(item => item.type === 'post' || Boolean(item.content))} mutate={mutatePost} comment={setCommentsFor} share={setShareFor} openProfile={(name: string) => router.push(`/profile/${name}`)}/></>}
+          {category === 'creators' && <><CreatorSection title="Popular creators" subtitle="Established voices across VANTA" profiles={[...creators].sort((a, b) => profileFollowers(b) - profileFollowers(a))} follow={follow} open={(profile: Item) => router.push(`/profile/${profile.username}`)}/><CreatorSection title="Rising creators" subtitle="Recently active creators building momentum" profiles={rising} follow={follow} open={(profile: Item) => router.push(`/profile/${profile.username}`)}/></>}
+          {category === 'reels' && <ReelSection items={reels} open={(item: Item) => openItem({ ...item, type: 'video' }, router)}/>}
+          {category === 'live' && <LiveSection items={live} open={(item: Item) => openItem({ ...item, type: 'live' }, router)} setCategory={selectCategory}/>}
           {category === 'homes' && <section className="space-y-5" aria-label="Available VANTA Homes properties">
             <div className="relative overflow-hidden rounded-xl border border-theme-accent-base/25 bg-[var(--surface)] p-4 sm:p-5">
               <div className="relative z-10 max-w-xl"><span className="text-[10px] font-bold uppercase tracking-[.24em] text-theme-accent-soft">VANTA Homes</span><h2 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">Find a place that feels like yours.</h2><p className="mt-2 max-w-lg text-sm leading-relaxed text-white/65">Explore available homes and rentals shared by property owners on VANTA.</p><button type="button" onClick={() => router.push('/homes')} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg bg-theme-accent-base px-4 py-2 text-sm font-semibold text-theme-accent-tint-deep transition hover:bg-theme-accent-soft">Browse all homes <ArrowRight size={16}/></button></div>
@@ -372,11 +371,10 @@ export default function DiscoverPage() {
             <div className="flex items-end justify-between gap-3"><div><h3 className="text-base font-semibold text-white">Available properties</h3><p className="mt-1 text-xs text-white/45">Latest listings from landlords and property owners</p></div><button type="button" onClick={() => router.push('/homes')} className="shrink-0 text-xs font-semibold text-theme-accent-soft hover:text-white">Filters &amp; search</button></div>
             {homesLoading ? <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{[0,1,2,3].map((n) => <div key={n} className="animate-pulse overflow-hidden rounded-2xl border border-white/[.08] bg-white/[.025]"><div className="aspect-[4/3] bg-white/[.06]"/><div className="space-y-3 p-4"><div className="h-4 w-2/3 rounded bg-white/[.07]"/><div className="h-3 w-1/2 rounded bg-white/[.05]"/></div></div>)}</div> : homesError ? <div role="alert" className="rounded-2xl border border-white/[.08] bg-white/[.025] p-6 text-center"><p className="text-sm text-white/70">{homesError}</p><button type="button" onClick={() => setHomesRetryCount((count) => count + 1)} className="mt-3 min-h-11 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2 text-sm text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]">Try again</button></div> : homeListings.length ? <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{homeListings.map((listing) => <PropertyCard key={listing.id} listing={listing}/>)}</div> : <EmptyState icon={Compass} title="No homes available right now." actionLabel="Explore VANTA Homes" onAction={() => router.push('/homes')}/>}
           </section>}
-          {category === 'communities' && <CommunitySection items={communities} join={joinCommunity} open={(item: Item) => router.push(`/communities/${item.id}`)} setCategory={setCategory}/>} 
+          {category === 'communities' && <CommunitySection items={communities} join={joinCommunity} open={(item: Item) => router.push(`/communities/${item.id}`)} setCategory={selectCategory}/>}
           {category === 'forYou' && <div ref={sentinel} className="flex min-h-10 items-center justify-center">{loadingMore && <Loader2 className="animate-spin text-[var(--text-muted)]"/>}{loadMoreError && <button type="button" onClick={() => void loadDiscover(true, cursor)} className="rounded-lg px-4 py-2 text-xs text-theme-accent-base hover:bg-white/[.05]">Couldn&apos;t load more. Retry</button>}</div>}
         </div>}
       </main>
-      </div>
     </PullToRefresh>
     <AnimatePresence>{commentsFor && token && <CommentPanel postId={cleanId(commentsFor)} postAuthor={creatorOf(commentsFor)} initialCount={Number(commentsFor.comments || commentsFor._count?.comments || 0)} token={token} currentUser={user} onClose={() => setCommentsFor(undefined)} onCountChange={value => setPosts(rows => rows.map(item => item.id === commentsFor.id ? { ...item, comments: value } : item))}/>} {shareFor && <ShareSheet close={() => setShareFor(undefined)} share={share}/>}</AnimatePresence>
   </div>;
@@ -394,46 +392,52 @@ function SearchResults({ query, filter, results, searching, open, follow, onTopi
 }
 function SearchRow({ item, open, follow }: any) { const person = item.__kind === 'person' ? item : creatorOf(item); const image = item.__kind === 'person' ? item.avatar : mediaOf(item) || person.avatar; const topic = item.__kind === 'topics'; const topicName = String(item.name || item.tag || item.value || item.title || '').replace(/^#/, ''); return <div className="flex items-center gap-3 rounded-lg px-2 py-2 transition hover:bg-white/[.04]"><button type="button" onClick={open} className="flex min-w-0 flex-1 items-center gap-3 text-left">{item.__kind === 'person' ? <Avatar userId={item.id} name={item.fullName || item.username} src={image} alt={item.username || 'Person'} size="md"/> : <span className="flex h-11 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md bg-[var(--surface-active)]">{topic ? <Hash size={17}/> : image ? <img src={resolveMediaUrl(image)} alt="" className="h-full w-full object-cover"/> : item.__kind === 'live' ? <Radio size={17}/> : item.__kind === 'community' ? <Users size={17}/> : <Compass size={17}/>}</span>}<span className="min-w-0"><b className="block truncate text-sm font-medium text-[#e8e8e8]">{topic ? `#${topicName}` : item.fullName || item.name || item.title || item.content || person.fullName || person.username || 'VANTA content'}</b><small className="block truncate text-[var(--text-muted)]">{topic ? 'Explore topic' : item.username ? `@${item.username}` : categoryName(item.category) || (person.username ? `@${person.username}` : item.__kind)}</small></span></button>{follow && <FollowButton active={Boolean(item.following || item.isFollowing)} onClick={follow}/>}</div>; }
 
-function Featured({ item, open, hideEmpty }: { item?: Item; open: () => void; hideEmpty?: boolean }) {
-  if (!item) return hideEmpty ? null : <EmptyState title="Nothing featured yet." actionLabel="Refresh Discover" onAction={() => location.reload()}/>;
-  const creator = creatorOf(item);
-  const image = mediaOf(item) || creator.avatar || item.avatar;
-  const video = videoSourceOf(item);
-  const rawTitle = item.title || item.content || item.fullName || creator.fullName || creator.username || categoryName(item.category) || '';
-  const title = /^untitled/i.test(rawTitle) ? 'Reel' : rawTitle;
-  const description = item.description || item.bio || (creator.username ? '@' + creator.username : '');
-  if (!title) return hideEmpty ? null : <EmptyState title="Nothing featured yet." actionLabel="Refresh Discover" onAction={() => location.reload()}/>;
-
-  return (
-    <motion.section initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} aria-labelledby="featured-heading">
-      <button type="button" onClick={open} className="group flex w-full min-w-0 items-center gap-3 py-2 text-left">
-        <span className="relative h-[76px] w-[112px] shrink-0 overflow-hidden rounded-lg bg-[var(--surface-active)]">
-          {video || isVideoSource(image) ? <VideoThumbnail source={video || image} poster={thumbnailOf(item)} /> : image ? <img src={resolveMediaUrl(image)} alt="" loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"/> : <span className="flex h-full items-center justify-center text-[var(--text-secondary)]"><Compass size={20}/></span>}
-          <span className="absolute bottom-1 left-1 rounded bg-black/75 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-theme-accent-bright">Featured</span>
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[10px] font-semibold uppercase tracking-[.16em] text-theme-accent-base">Discover pick</span>
-          <span id="featured-heading" className="mt-1 block line-clamp-2 text-sm font-semibold leading-snug text-white">{title}</span>
-          {description && <span className="mt-1 block line-clamp-1 text-xs text-[var(--text-secondary)]">{description}</span>}
-        </span>
-        <ArrowRight size={17} className="mr-1 shrink-0 text-[var(--text-secondary)] transition group-hover:translate-x-0.5 group-hover:text-theme-accent-bright"/>
-      </button>
-    </motion.section>
-  );
+function SectionHeading({ title, subtitle, action, onAction }: any) {
+  return <div className="mb-2 flex min-w-0 items-center justify-between gap-3">
+    <div className="min-w-0">
+      <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">{title}</h2>
+      {subtitle && <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{subtitle}</p>}
+    </div>
+    {action && <button type="button" onClick={onAction} className="flex min-h-11 shrink-0 items-center gap-1 rounded-md text-sm font-medium text-[var(--active)] hover:text-theme-accent-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]">{action}<ChevronRight size={15} aria-hidden="true"/></button>}
+  </div>;
 }
-function SectionHeading({ title, subtitle, action, onAction }: any) { return <div className="mb-3 flex items-end justify-between gap-4"><div><h2 className="text-xs font-semibold tracking-[.17em] text-theme-accent-bright">{title}</h2>{subtitle && <p className="mt-1 text-xs text-[var(--text-muted)]">{subtitle}</p>}</div>{action && <button type="button" onClick={onAction} className="flex min-h-9 items-center gap-1 text-xs text-theme-accent-bright hover:text-theme-accent-light">{action}<ChevronRight size={14}/></button>}</div>; }
-function TrendingSection({ items, open, setCategory, hideEmpty }: any) { if (!items.length) return hideEmpty ? null : <EmptyState title="Nothing is trending yet." actionLabel="Explore creators" onAction={() => setCategory?.('creators')}/>; return <section><SectionHeading title="TRENDING NOW" subtitle="What is moving across VANTA" action={setCategory && 'View all'} onAction={() => setCategory?.('trending')}/><div>{items.slice(0, 6).map((item: Item, index: number) => { const creator = creatorOf(item); const top = index < 3; return <button key={item.id} type="button" onClick={() => open(item)} className="group flex w-full items-center gap-3 px-3 py-2 text-left transition hover:bg-white/[.03]"><span className={cn('w-5 shrink-0 text-center text-[11px] font-semibold tabular-nums', top ? 'text-theme-accent-base' : 'text-[var(--text-muted)]')}>{String(index + 1).padStart(2, '0')}</span><span className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-white/[.06] bg-[var(--surface-active)]">{videoSourceOf(item) || isVideoSource(mediaOf(item)) ? <VideoThumbnail source={videoSourceOf(item) || mediaOf(item)} poster={thumbnailOf(item)} /> : mediaOf(item) ? <img src={mediaOf(item)} alt="" loading="lazy" className="h-full w-full object-cover transition group-hover:scale-[1.03]"/> : <span className="flex h-full items-center justify-center text-[var(--text-muted)]"><Flame size={17}/></span>}</span><span className="min-w-0 flex-1"><b className="line-clamp-1 text-sm font-medium text-[#e8e8e8]">{isVideo(item) ? reelDisplayTitle(item) : item.title || item.content || item.description || 'Trending on VANTA'}</b><small className="mt-0.5 block truncate text-xs text-[var(--text-muted)]">{creator.fullName || creator.username || item.category || 'VANTA'} · {count(engagement(item))} interactions</small></span><ChevronRight size={15} className="shrink-0 text-[var(--text-muted)] transition group-hover:translate-x-0.5 group-hover:text-theme-accent-bright"/></button>; })}</div></section>; }
+function TrendingSection({ items, open, setCategory, hideEmpty }: any) {
+  if (!items.length) return hideEmpty ? null : <EmptyState title="Nothing is trending yet." actionLabel="Explore creators" onAction={() => setCategory?.('creators')}/>;
+  return <section aria-label="Trending now">
+    <SectionHeading title="Trending now" action={setCategory && 'View all'} onAction={() => setCategory?.('trending')}/>
+    <ol className="space-y-1">
+      {items.slice(0, 6).map((item: Item, index: number) => {
+        const creator = creatorOf(item);
+        const title = isVideo(item) ? reelDisplayTitle(item) : item.title || item.content || item.description || 'Trending on VANTA';
+        const video = videoSourceOf(item) || (isVideoSource(mediaOf(item)) ? mediaOf(item) : '');
+        return <li key={item.id}>
+          <button type="button" onClick={() => open(item)} className="group flex min-h-[60px] w-full min-w-0 items-center gap-3 rounded-lg py-1.5 text-left transition-colors hover:bg-[var(--surface-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--active)]">
+            <span className={cn('w-6 shrink-0 text-center text-xs font-semibold tabular-nums', index < 3 ? 'text-[var(--active)]' : 'text-[var(--text-secondary)]')}>{String(index + 1).padStart(2, '0')}</span>
+            <span className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-[var(--surface-active)]">
+              {video ? <VideoThumbnail source={video} poster={thumbnailOf(item)}/> : mediaOf(item) ? <img src={mediaOf(item)} alt="" loading="lazy" className="h-full w-full object-cover"/> : <span className="grid h-full place-items-center text-[var(--text-secondary)]"><Flame size={19} aria-hidden="true"/></span>}
+            </span>
+            <span className="min-w-0 flex-1">
+              <b className="block truncate text-sm font-medium text-[var(--text-primary)]">{title}</b>
+              <small className="mt-1 block truncate text-xs text-[var(--text-secondary)]">{creator.fullName || creator.username || item.category || 'VANTA'} · {count(engagement(item))} interactions</small>
+            </span>
+            <ChevronRight size={16} className="mr-1 shrink-0 text-[var(--text-secondary)]" aria-hidden="true"/>
+          </button>
+        </li>;
+      })}
+    </ol>
+  </section>;
+}
 function CreatorSection({ title, subtitle, profiles, follow, open, hideEmpty, setCategory }: any) { if (!profiles.length) return hideEmpty ? null : <EmptyState title="No creators to show yet." actionLabel="Explore VANTA" onAction={() => setCategory?.('forYou')}/>; return <section><SectionHeading title={title} subtitle={subtitle}/><div>{profiles.map((profile: Item) => <article key={profile.id} className="flex min-w-0 items-center gap-3 px-3 py-2.5 transition-colors hover:bg-white/[.035] sm:gap-4 sm:px-4"><button type="button" onClick={() => open(profile)} className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-accent-base"><Avatar userId={profile.id} name={profile.fullName || profile.username} src={profile.profile?.avatarUrl || profile.avatarUrl || profile.avatar} alt={profile.username || 'Creator'} size="md"/></button><button type="button" onClick={() => open(profile)} className="min-w-0 flex-1 text-left"><b className="flex min-w-0 items-center gap-1 truncate text-sm font-semibold text-[#f5f5f5]">{profile.fullName || profile.username}{profile.verified && <Verified type={profile.verificationType} />}</b><small className="mt-0.5 block truncate text-xs text-[var(--text-secondary)]">@{profile.username} <span className="text-[#555]">·</span> {count(profileFollowers(profile))} followers</small>{profile.bio && <p className="mt-1 hidden max-w-2xl truncate text-xs text-[var(--text-secondary)] sm:block">{profile.bio}</p>}</button><FollowButton active={Boolean(profile.following || profile.isFollowing)} onClick={() => follow(profile)}/></article>)}</div></section>; }
 function ReelMedia({ item }: { item: Item }) {
   return <VideoThumbnail source={videoSourceOf(item)} poster={thumbnailOf(item)}
     alt={item.title || item.caption || 'Reel'} className="transition duration-500 group-hover:scale-[1.025]" />;
 }
-function ReelSection({ items, open, setCategory }: any) { if (!items.length) return <EmptyState title="No Reels to discover yet." description="Check back as creators publish new short videos."/>; return <section><SectionHeading title="TRENDING REELS" subtitle="Short stories with momentum" action={setCategory && 'View all'} onAction={() => setCategory?.('reels')}/><div className="grid grid-cols-2 gap-3  ">{items.slice(0, setCategory ? 8 : items.length).map((item: Item) => { const creator = creatorOf(item); return <button key={item.id} type="button" onClick={() => open(item)} className="group relative aspect-[9/16] overflow-hidden rounded-lg border border-white/[.08] bg-[var(--surface)] text-left"><ReelMedia item={item}/><div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_45%,rgba(0,0,0,.92)_100%)]"/><span className="absolute left-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/55 text-theme-accent-bright backdrop-blur"><Play size={14} fill="currentColor"/></span><span className="absolute inset-x-3 bottom-3"><b className="line-clamp-2 text-xs font-semibold leading-4 text-white">{item.title || item.caption || item.description || 'VANTA Reel'}</b><small className="mt-1 flex items-center justify-between text-[10px] text-[#b8b8b8]"><span className="truncate">@{creator.username || 'creator'}</span><span className="flex items-center gap-1"><Eye size={10}/>{count(item.views || item.viewCount)}</span></small></span></button>; })}</div></section>; }
-function LiveSection({ items, open, setCategory }: any) { if (!items.length) return <EmptyState icon={Radio} title="No one is live right now." description="Check back soon or explore another category."/>; return <section><SectionHeading title="LIVE NOW" subtitle="Join conversations as they happen" action={setCategory && 'View all'} onAction={() => setCategory?.('live')}/><div className="grid gap-4  ">{items.slice(0, setCategory ? 6 : items.length).map((item: Item) => { const creator = creatorOf(item); const category = categoryName(item.category); return <button key={item.id} type="button" onClick={() => open(item)} className="group text-left"><span className="relative block aspect-video overflow-hidden rounded-lg border border-white/[.08] bg-[var(--surface)]">{mediaOf(item) ? <img src={mediaOf(item)} alt="" loading="lazy" className="h-full w-full object-cover transition group-hover:scale-[1.02]"/> : <span className="flex h-full items-center justify-center text-[var(--text-muted)]"><Radio size={22}/></span>}<span className="absolute left-2 top-2 flex items-center gap-1.5 rounded bg-[#921f2a] px-2 py-1 text-[9px] font-bold tracking-[.12em] text-white"><i className="h-1.5 w-1.5 animate-pulse rounded-full bg-white"/>LIVE</span><span className="absolute bottom-2 right-2 flex items-center gap-1 rounded bg-black/75 px-2 py-1 text-[9px] text-white"><Eye size={10}/>{count(item.viewerCount || item.viewers)}</span></span><span className="mt-2.5 flex items-center gap-2"><span className="relative grid h-9 w-9 shrink-0 place-items-center"><span aria-hidden="true" className="absolute inset-[-3px] rounded-full border-2 border-[#e43d4b] animate-pulse"/><Avatar userId={creator.id} name={creator.fullName || creator.username} src={creator.profile?.avatarUrl || creator.avatarUrl || creator.avatar} alt={creator.username || 'Creator'} size="sm" className="relative z-10 ring-2 ring-[#e43d4b]"/></span><span className="min-w-0"><b className="block truncate text-sm font-medium text-[#e8e8e8]">{item.title || 'Live on VANTA'}</b><small className="flex items-center gap-1.5 truncate text-[var(--text-muted)]"><span className="font-bold tracking-[.1em] text-[#ef5660]">LIVE</span><span className="truncate">{creator.fullName || creator.username}{category ? ` · ${category}` : ''}</span></small></span></span></button>; })}</div></section>; }
+function ReelSection({ items, open, setCategory, hideEmpty }: any) { if (!items.length) return hideEmpty ? null : <EmptyState title="No Reels to discover yet." description="Check back as creators publish new short videos."/>; return <section><SectionHeading title="Trending reels" subtitle="Short stories with momentum" action={setCategory && 'View all'} onAction={() => setCategory?.('reels')}/><div className="grid grid-cols-2 gap-3  ">{items.slice(0, setCategory ? 8 : items.length).map((item: Item) => { const creator = creatorOf(item); return <button key={item.id} type="button" onClick={() => open(item)} className="group relative aspect-[9/16] overflow-hidden rounded-lg border border-white/[.08] bg-[var(--surface)] text-left"><ReelMedia item={item}/><div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_45%,rgba(0,0,0,.92)_100%)]"/><span className="absolute left-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/55 text-theme-accent-bright backdrop-blur"><Play size={14} fill="currentColor"/></span><span className="absolute inset-x-3 bottom-3"><b className="line-clamp-2 text-xs font-semibold leading-4 text-white">{item.title || item.caption || item.description || 'VANTA Reel'}</b><small className="mt-1 flex items-center justify-between text-[10px] text-[#b8b8b8]"><span className="truncate">@{creator.username || 'creator'}</span><span className="flex items-center gap-1"><Eye size={10}/>{count(item.views || item.viewCount)}</span></small></span></button>; })}</div></section>; }
+function LiveSection({ items, open, setCategory, hideEmpty }: any) { if (!items.length) return hideEmpty ? null : <EmptyState icon={Radio} title="No one is live right now." description="Check back soon or explore another category."/>; return <section><SectionHeading title="Live now" subtitle="Join conversations as they happen" action={setCategory && 'View all'} onAction={() => setCategory?.('live')}/><div className="grid gap-4  ">{items.slice(0, setCategory ? 6 : items.length).map((item: Item) => { const creator = creatorOf(item); const category = categoryName(item.category); return <button key={item.id} type="button" onClick={() => open(item)} className="group text-left"><span className="relative block aspect-video overflow-hidden rounded-lg border border-white/[.08] bg-[var(--surface)]">{mediaOf(item) ? <img src={mediaOf(item)} alt="" loading="lazy" className="h-full w-full object-cover transition group-hover:scale-[1.02]"/> : <span className="flex h-full items-center justify-center text-[var(--text-muted)]"><Radio size={22}/></span>}<span className="absolute left-2 top-2 flex items-center gap-1.5 rounded bg-[#921f2a] px-2 py-1 text-[9px] font-bold tracking-[.12em] text-white"><i className="h-1.5 w-1.5 animate-pulse rounded-full bg-white"/>LIVE</span><span className="absolute bottom-2 right-2 flex items-center gap-1 rounded bg-black/75 px-2 py-1 text-[9px] text-white"><Eye size={10}/>{count(item.viewerCount || item.viewers)}</span></span><span className="mt-2.5 flex items-center gap-2"><span className="relative grid h-9 w-9 shrink-0 place-items-center"><span aria-hidden="true" className="absolute inset-[-3px] rounded-full border-2 border-[#e43d4b] animate-pulse"/><Avatar userId={creator.id} name={creator.fullName || creator.username} src={creator.profile?.avatarUrl || creator.avatarUrl || creator.avatar} alt={creator.username || 'Creator'} size="sm" className="relative z-10 ring-2 ring-[#e43d4b]"/></span><span className="min-w-0"><b className="block truncate text-sm font-medium text-[#e8e8e8]">{item.title || 'Live on VANTA'}</b><small className="flex items-center gap-1.5 truncate text-[var(--text-muted)]"><span className="font-bold tracking-[.1em] text-[#ef5660]">LIVE</span><span className="truncate">{creator.fullName || creator.username}{category ? ` · ${category}` : ''}</span></small></span></span></button>; })}</div></section>; }
 function CommunitySection({ items, join, open, setCategory, hideEmpty }: { items: Item[]; join: (item: Item) => void; open: (item: Item) => void; setCategory?: (category: Category) => void; hideEmpty?: boolean }) {
   if (!items.length) return hideEmpty ? null : <EmptyState icon={Users} title="Nothing here yet." description="Public Groups and Channels will appear here as people create them."/>;
   return <section>
-    <SectionHeading title="COMMUNITIES TO EXPLORE" subtitle="Public Groups and Channels on VANTA" action={setCategory && 'View all'} onAction={() => setCategory?.('communities')}/>
+    <SectionHeading title="Communities to explore" subtitle="Public Groups and Channels on VANTA" action={setCategory && 'View all'} onAction={() => setCategory?.('communities')}/>
     <div className="grid gap-2">
       {items.slice(0, setCategory ? 6 : items.length).map(item => {
         const active = Boolean(item.joined || item.isMember);

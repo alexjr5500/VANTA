@@ -53,9 +53,9 @@ export function DiscoverFestiveBrand() {
   const { events } = useCelebrations();
   const event = events[0];
   if (!event) return null;
-  return <span className="pointer-events-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2">
+  return <span className="pointer-events-none flex shrink-0 items-center gap-2">
     <FestiveLogoMark key={event.id} kind={event.kind} size={28} />
-    <span className="text-sm font-semibold tracking-[.16em] text-theme-accent-base" aria-hidden="true">VANTA</span>
+    <span className="hidden text-sm font-semibold tracking-[.16em] text-theme-accent-base sm:inline" aria-hidden="true">VANTA</span>
   </span>;
 }
 
