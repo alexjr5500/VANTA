@@ -1,5 +1,5 @@
 import type Stripe from 'stripe';
-import { isStripeTestCheckoutUrl, validatePaidCardSession } from '../services/shop-card.service';
+import { isStripeTestCheckoutUrl, assertOpenTestCardSession, assertTestCardSessionBinding, validatePaidCardSession } from '../services/shop-card.service';
 
 jest.mock('../prisma', () => ({ prisma: {} }));
 jest.mock('../services/wallet.service', () => ({ walletService: {} }));
@@ -34,8 +34,24 @@ describe('Stripe paid checkout proof', () => {
     intent.latest_charge = { ...(intent.latest_charge as Stripe.Charge), ...patch };
     expect(() => validatePaidCardSession(card, s)).toThrow();
   });
-  test('accepts only official hosted test checkout URLs', () => {
-    expect(isStripeTestCheckoutUrl('https://checkout.stripe.com/c/pay/cs_test_abc')).toBe(true);
-    for (const url of ['https://checkout.stripe.com.evil.test/c/pay/cs_test_abc', 'https://checkout.stripe.com/c/pay/cs_live_abc', 'http://checkout.stripe.com/c/pay/cs_test_abc', 'https://evil.test/c/pay/cs_test_abc']) expect(isStripeTestCheckoutUrl(url)).toBe(false);
+  test('accepts opaque provider-owned HTTPS URLs, not only a historical path', () => {
+    for (const url of ['https://checkout.stripe.com/c/pay/cs_test_abc', 'https://checkout.stripe.com/pay/cs_test_abc',
+      'https://checkout.stripe.com/c/session/opaque-test-fixture#synthetic']) expect(isStripeTestCheckoutUrl(url)).toBe(true);
+    for (const url of ['https://checkout.stripe.com.evil.test/c/pay/cs_test_abc', 'https://checkout.stripe.com/c/pay/cs_live_abc',
+      'http://checkout.stripe.com/c/pay/cs_test_abc', 'https://evil.test/c/pay/cs_test_abc',
+      'https://user:password@checkout.stripe.com/c/session/opaque', 'https://checkout.stripe.com:444/c/session/opaque',
+      'https://checkout.stripe.com/', 'https://checkout.stripe.com/c/session/opaque?session=cs_live_abc',
+      ' https://checkout.stripe.com/c/session/opaque', null]) expect(isStripeTestCheckoutUrl(url)).toBe(false);
+  });
+  test('open session needs separately verified test identity, amount, metadata and unpaid status', () => {
+    const open = { ...session(), status: 'open', payment_status: 'unpaid', payment_intent: null,
+      url: 'https://checkout.stripe.com/c/session/opaque-test-fixture#synthetic' } as Stripe.Checkout.Session;
+    expect(() => assertOpenTestCardSession({...card, sessionId:null}, open)).not.toThrow();
+    expect(() => assertTestCardSessionBinding(card, open)).not.toThrow();
+    for (const patch of [{livemode:true}, {livemode:undefined}, {id:'cs_live_abc'}, {id:'cs_test_wrong'},
+      {amount_total:100}, {currency:'eur'}, {mode:'subscription'}, {client_reference_id:'other'},
+      {metadata:{...meta,product:'badge'}}, {status:'complete'}, {payment_status:'paid'}]) {
+      expect(() => assertOpenTestCardSession(card, {...open,...patch} as Stripe.Checkout.Session)).toThrow();
+    }
   });
 });

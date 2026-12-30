@@ -1,0 +1,57 @@
+name: VANTA Stripe sandbox credential QA
+
+# A protected environment is configured by the repository owner first.
+# A dedicated, explicit branch push is used while PR #419 is still a draft:
+# GitHub workflow_dispatch requires the workflow on the default branch.
+on:
+  push:
+    branches: [prepare-monetization-release-safety]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vanta-stripe-sandbox-credential-qa
+  cancel-in-progress: false
+
+jobs:
+  credential-qa:
+    name: Read-only Stripe sandbox credential and permissions
+    if: >-
+      github.repository == 'alexjr5500/VANTA' &&
+      github.ref == 'refs/heads/prepare-monetization-release-safety' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' &&
+        github.event.head_commit.message == 'Run protected Stripe sandbox credential check'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: vanta-finance-sandbox
+    steps:
+      - name: Require owner-configured sandbox gate
+        env:
+          VANTA_FINANCE_SANDBOX_APPROVED: ${{ vars.VANTA_FINANCE_SANDBOX_APPROVED }}
+        run: |
+          test "$VANTA_FINANCE_SANDBOX_APPROVED" = true || {
+            echo 'Sandbox environment has not been enabled by the operator.'
+            exit 1
+          }
+          test "${RUNNER_DEBUG:-0}" != 1 || {
+            echo 'Disable Actions debug logging before running credential QA.'
+            exit 1
+          }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Test probe policy and error redaction (synthetic, no provider access)
+        run: node --test backend/scripts/stripe-sandbox-credential-check.test.mjs
+      - name: Verify read-only sandbox credential
+        env:
+          NODE_ENV: test
+          VANTA_STRIPE_RECONCILIATION_TEST_KEY: ${{ secrets.VANTA_STRIPE_RECONCILIATION_TEST_KEY }}
+          VANTA_STRIPE_RECONCILIATION_ACCOUNT: ${{ secrets.VANTA_STRIPE_RECONCILIATION_ACCOUNT }}
+        run: node backend/scripts/stripe-sandbox-credential-check.mjs

@@ -285,6 +285,32 @@ describe('Withdrawal authorization row fencing', () => {
 });
 
 describe('Withdrawal payout reservation', () => {
+  test.each([
+    { amount: 100, fee: 10, netAmount: 99 },
+    { amount: 100, fee: -1, netAmount: 101 },
+    { amount: 100, fee: 10.001, netAmount: 89.999 },
+    { amount: 0, fee: 0, netAmount: 0 },
+    { amount: Infinity, fee: 10, netAmount: 90 },
+  ])('rejects inconsistent persisted amounts before reservation: %j', async amounts => {
+    const tx = txMock();
+    tx.withdrawal.findUnique.mockResolvedValue({ ...pendingWithdrawal, ...amounts });
+    (prisma.$transaction as jest.Mock).mockImplementation((cb: (t: any) => unknown) => cb(tx));
+    await expect(walletService.reserveWithdrawalPayout('wd1', 'admin1', true)).rejects.toThrow();
+    expect(tx.withdrawal.updateMany).not.toHaveBeenCalled();
+    expect(tx.walletAuditLog.create).not.toHaveBeenCalled();
+  });
+  test('does not verify a reserved payout with inconsistent amounts', async () => {
+    (prisma.withdrawal.findUnique as jest.Mock).mockResolvedValue({ ...reservedWithdrawal, netAmount: 99 });
+    await expect(walletService.processWithdrawal('wd1', 'admin1', validTxHash)).rejects.toThrow('Withdrawal settlement amounts are invalid');
+    expect(blockchainTxVerifier.verifyTransaction).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+  test('does not refund inconsistent pending withdrawal amounts', async () => {
+    (prisma.withdrawal.findUnique as jest.Mock).mockResolvedValue({ ...pendingWithdrawal, fee: -1, netAmount: 101 });
+    await expect(walletService.rejectWithdrawal('wd1', 'admin1', 'review')).rejects.toThrow('Withdrawal settlement amounts are invalid');
+    await expect(walletService.cancelWithdrawal('wd1', 'user1')).rejects.toThrow('Withdrawal settlement amounts are invalid');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
   test('requires explicit unsent reconciliation before reserving', async () => {
     await expect(walletService.reserveWithdrawalPayout('wd1', 'admin1', false)).rejects.toThrow('Confirm reconciliation');
     expect(prisma.$transaction).not.toHaveBeenCalled();

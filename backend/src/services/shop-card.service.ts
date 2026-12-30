@@ -21,9 +21,47 @@ function cents(n: number) {
   if (!Number.isSafeInteger(value) || value <= 0 || Math.abs(n - value / 100) > 1e-8) throw new Error('Invalid catalog price');
   return value;
 }
+// The authenticated Stripe Checkout Session object proves test mode. Its hosted
+// URL is opaque: Stripe documents the origin, not a fixed path structure.
+// This validator is only for URLs returned by the trusted Stripe API.
+export function stripeTestCheckoutUrlRejection(url: unknown): string | null {
+  if (typeof url !== 'string' || !url) return 'URL_MISSING';
+  if (!/^https:\/\//i.test(url)) return 'URL_NOT_HTTPS';
+  if (/[\s\\]/.test(url) || Array.from(url).some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)) return 'URL_INVALID';
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'https:') return 'URL_NOT_HTTPS';
+    if (u.hostname !== 'checkout.stripe.com') return 'URL_HOST_MISMATCH';
+    if (u.username || u.password || u.port) return 'URL_AUTHORITY_INVALID';
+    if (/cs_live_/i.test(u.pathname + u.search + u.hash)) return 'URL_LIVE_MARKER';
+    if (u.pathname === '/' && !u.search && !u.hash) return 'URL_EMPTY_ROUTE';
+    return null;
+  } catch { return 'URL_INVALID'; }
+}
 export function isStripeTestCheckoutUrl(url: unknown): url is string {
-  if (typeof url !== 'string') return false;
-  try { const u = new URL(url); return u.protocol === 'https:' && u.hostname === 'checkout.stripe.com' && !u.username && !u.password && !u.port && u.pathname.startsWith('/c/pay/cs_test_'); } catch { return false; }
+  return stripeTestCheckoutUrlRejection(url) === null;
+}
+function rejectTestCheckoutSession(reason: string): never {
+  // Preserve the public service error text. The isolated QA runner may report
+  // only the fixed allowlisted reason token, never the URL or response.
+  throw Object.assign(new Error('Unexpected provider session'), { checkoutQaReason: reason });
+}
+// Validate server-owned order binding independently of the opaque link. The
+// same binding is checked when resuming an existing Stripe test session.
+type CardBinding = Pick<ShopCardCheckout, 'id' | 'orderId' | 'product' | 'amountCents' | 'sessionId'>;
+export function assertTestCardSessionBinding(card: CardBinding, session: Stripe.Checkout.Session) {
+  if (session.livemode !== false) rejectTestCheckoutSession('SESSION_LIVE');
+  if (typeof session.id !== 'string' || !/^cs_test_[A-Za-z0-9_]+$/.test(session.id) ||
+    (card.sessionId !== null && session.id !== card.sessionId)) rejectTestCheckoutSession('SESSION_ID_MISMATCH');
+  if (session.mode !== 'payment' || session.currency !== 'usd' || session.amount_total !== card.amountCents ||
+    session.client_reference_id !== card.id || session.metadata?.vantaCheckoutId !== card.id ||
+    session.metadata?.vantaOrderId !== card.orderId || session.metadata?.product !== card.product) {
+    rejectTestCheckoutSession('SESSION_BINDING_MISMATCH');
+  }
+}
+export function assertOpenTestCardSession(card: CardBinding, session: Stripe.Checkout.Session) {
+  assertTestCardSessionBinding(card, session);
+  if (session.status !== 'open' || session.payment_status !== 'unpaid') rejectTestCheckoutSession('SESSION_NOT_OPEN_UNPAID');
 }
 async function orderFor(card: ShopCardCheckout) {
   if (card.product === 'coins') return prisma.purchaseOrder.findFirst({ where: { id: card.orderId, userId: card.payerId, provider: 'stripe', paymentMethod: 'stripe-card', paymentMode: 'test' } });
@@ -78,7 +116,8 @@ export async function createShopCardCheckout(payerId: string, input: Record<stri
     payment_intent_data: { metadata: { vantaCheckoutId: card.id, vantaOrderId: card.orderId } },
     line_items: [{ quantity: 1, price_data: { currency: 'usd', unit_amount: card.amountCents, product_data: { name: product === 'coins' && 'coins' in order ? order.coins + ' VANTA Coins (test)' : 'VANTA Verification Badge (test)' } } }],
   }, { idempotencyKey: 'vanta-shop-card-test:' + card.id });
-  if (session.livemode || !session.id.startsWith('cs_test_') || !isStripeTestCheckoutUrl(session.url)) throw new Error('Unexpected provider session');
+  assertOpenTestCardSession(card, session);
+  if (!isStripeTestCheckoutUrl(session.url)) rejectTestCheckoutSession(stripeTestCheckoutUrlRejection(session.url) || 'URL_INVALID');
   const bound = await prisma.shopCardCheckout.updateMany({ where: { id: card.id, sessionId: null }, data: { sessionId: session.id } });
   if (bound.count !== 1) throw new Error('Could not bind checkout session');
   return { orderId: card.orderId, product, amount: card.amountCents / 100, currency: 'USD', checkoutUrl: session.url, mode: 'card-test', expiresAt: card.expiresAt.toISOString() };
@@ -86,7 +125,7 @@ export async function createShopCardCheckout(payerId: string, input: Record<stri
 
 export function validatePaidCardSession(card: Pick<ShopCardCheckout, 'id' | 'orderId' | 'product' | 'amountCents' | 'sessionId'>, session: Stripe.Checkout.Session): string {
   const intent = session.payment_intent;
-  if (session.livemode || session.id !== card.sessionId || session.mode !== 'payment' || session.status !== 'complete' || session.payment_status !== 'paid' || session.currency !== 'usd' || session.amount_total !== card.amountCents || session.client_reference_id !== card.id || session.metadata?.vantaCheckoutId !== card.id || session.metadata?.vantaOrderId !== card.orderId || session.metadata?.product !== card.product || !intent || typeof intent === 'string') throw new Error('Provider session not verified as paid');
+  if (session.livemode !== false || session.id !== card.sessionId || !/^cs_test_[A-Za-z0-9_]+$/.test(session.id) || session.mode !== 'payment' || session.status !== 'complete' || session.payment_status !== 'paid' || session.currency !== 'usd' || session.amount_total !== card.amountCents || session.client_reference_id !== card.id || session.metadata?.vantaCheckoutId !== card.id || session.metadata?.vantaOrderId !== card.orderId || session.metadata?.product !== card.product || !intent || typeof intent === 'string') throw new Error('Provider session not verified as paid');
   const charge = intent.latest_charge;
   if (intent.livemode || intent.status !== 'succeeded' || intent.currency !== 'usd' || intent.amount !== card.amountCents || intent.amount_received !== card.amountCents || intent.metadata.vantaCheckoutId !== card.id || intent.metadata.vantaOrderId !== card.orderId || !charge || typeof charge === 'string' || charge.livemode || !charge.paid || !charge.captured || charge.refunded || charge.amount_refunded !== 0 || charge.disputed || charge.amount !== card.amountCents || charge.currency !== 'usd') throw new Error('Provider payment not verified');
   return intent.id;
@@ -133,7 +172,8 @@ export async function resumeShopCardCheckout(payerId: string, orderId: string) {
   const order = await orderFor(card);
   if (!order) throw new Error('Order unavailable');
   const session = await stripe.checkout.sessions.retrieve(card.sessionId);
-  if (session.livemode || session.client_reference_id !== card.id) throw new Error('Session mismatch');
+  assertTestCardSessionBinding(card, session);
+  if (session.status === 'open' && session.payment_status !== 'unpaid') rejectTestCheckoutSession('SESSION_NOT_OPEN_UNPAID');
   return { orderId, product: card.product, amount: card.amountCents / 100, currency: 'USD', mode: 'card-test', expiresAt: card.expiresAt.toISOString(), checkoutUrl: !monetizationPaused() && session.status === 'open' && isStripeTestCheckoutUrl(session.url) ? session.url : null,
     status: order.status, ...('coins' in order ? { coins: order.coins } : { planId: order.planId }), recipientUserId: order.recipientUserId };
 }

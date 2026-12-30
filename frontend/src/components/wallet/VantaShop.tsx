@@ -6,6 +6,7 @@ import { motion } from 'framer-motion';
 import { useWalletSheet } from './useWalletSheet';
 import { useShopSystemBars } from '@/lib/nativeSettings';
 import { isShopCustomCoinInput } from '@/lib/shopCustomQuantity';
+import { isHostedCardTestCheckoutUrl } from '@/lib/shopCardCheckoutUrl';
 import { ArrowLeft, Check, ChevronDown, LockKeyhole, CreditCard, Gift, Pencil, Search, User, X, Copy, WalletCards, Bitcoin } from 'lucide-react';
 import VantaCoinIcon from '@/components/ui/VantaCoinIcon';
 import VerificationBadge from '@/components/ui/VerificationBadge';
@@ -27,9 +28,7 @@ function cardFrom(value: unknown): CardOrder {
   const a = obj(value);
   if (a.mode !== 'card-test' || typeof a.orderId !== 'string' || (a.product !== 'coins' && a.product !== 'badge') || typeof a.amount !== 'number' || !Number.isFinite(a.amount) || a.amount <= 0 || typeof a.expiresAt !== 'string') throw new Error('Invalid card order');
   if (a.checkoutUrl != null) {
-    if (typeof a.checkoutUrl !== 'string') throw new Error('Invalid checkout link');
-    const u = new URL(a.checkoutUrl);
-    if (u.protocol !== 'https:' || u.username || u.password || u.port || !(a.provider==='paystack'?u.hostname==='checkout.paystack.com'&&/^\/[A-Za-z0-9_-]+$/.test(u.pathname):u.hostname==='checkout.stripe.com'&&u.pathname.startsWith('/c/pay/cs_test_'))) throw new Error('Invalid checkout link');
+    if (!isHostedCardTestCheckoutUrl(a.checkoutUrl, a.provider)) throw new Error('Invalid checkout link');
   }
   return a as CardOrder;
 }

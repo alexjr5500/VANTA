@@ -16,6 +16,18 @@ describe('Stripe card sandbox release gate', () => {
     delete process.env.VANTA_SHOP_CARD_TEST_ENABLED;
     expect(shopCardEnabled()).toBe(false);
   });
+  test('permits a restricted test checkout key only behind the same sandbox gate', () => {
+    process.env.VANTA_SHOP_STRIPE_SECRET_KEY = ['rk','test','x'.repeat(24)].join('_');
+    expect(shopCardEnabled()).toBe(true);
+    process.env.NODE_ENV = 'production';
+    expect(shopCardEnabled()).toBe(false);
+    process.env.NODE_ENV = 'test';
+    process.env.VANTA_SHOP_SANDBOX_ENABLED = 'false';
+    expect(shopCardEnabled()).toBe(false);
+    process.env.VANTA_SHOP_SANDBOX_ENABLED = 'true';
+    process.env.VANTA_SHOP_STRIPE_SECRET_KEY = ['rk','live','x'.repeat(24)].join('_');
+    expect(shopCardEnabled()).toBe(false);
+  });
   test('rejects production even with test credentials', () => {
     process.env.NODE_ENV = 'production';
     expect(shopCardEnabled()).toBe(false);
