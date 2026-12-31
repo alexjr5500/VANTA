@@ -7,6 +7,8 @@ import { Server, Socket } from 'socket.io';
 import { analyticsEngine } from './analytics.service';
 import { AnalyticsEvent, METRIC_DEFINITIONS } from './analytics.types';
 import { authenticateSocket } from '../security/webSocketSecurity';
+import { authorizeSocketAnalytics } from '../services/analytics-consent-gate';
+import { prisma } from '../prisma';
 
 // Track which clients are subscribed to which analytics events
 interface AnalyticsSubscription {
@@ -149,12 +151,41 @@ export function registerAnalyticsSocketHandlers(io: Server): void {
     // Manually trigger an analytics event.
     // VANTA-004: the userId is always bound to the authenticated socket identity —
     // a client can never attribute an event to another user.
-    socket.on('analytics:track', (data: AnalyticsEvent) => {
-      analyticsEngine.track({
-        ...data,
-        userId,
-        timestamp: new Date().toISOString(),
-      });
+    // Keep the limiter local to this socket so disconnect releases its state.
+    let trackingWindow = Date.now();
+    let trackingCount = 0;
+    let trackingInFlight = 0;
+    socket.on('analytics:track', async (data: AnalyticsEvent) => {
+      if (Date.now() - trackingWindow >= 60_000) {
+        trackingWindow = Date.now();
+        trackingCount = 0;
+      }
+      if (trackingCount >= 60 || trackingInFlight >= 2) return;
+      trackingCount++;
+      trackingInFlight++;
+      try {
+        const allowed = await authorizeSocketAnalytics(data, async (type) => {
+          const latest = await prisma.consentRecord.findFirst({
+            where: { userId, type },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            select: { granted: true },
+          });
+          return latest?.granted === true;
+        });
+        if (!allowed || !socket.connected) return;
+        await analyticsEngine.track({
+          ...data,
+          userId,
+          sessionId: (socket as any).sessionId,
+          ipAddress: undefined,
+          userAgent: undefined,
+          timestamp: new Date().toISOString(),
+        });
+      } catch {
+        // Optional telemetry must not break the socket connection.
+      } finally {
+        trackingInFlight--;
+      }
     });
 
     // Request specific dashboard data

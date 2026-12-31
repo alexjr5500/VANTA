@@ -39,6 +39,7 @@ jest.mock('../services/analytics-events.service', () => ({
 import { prisma } from '../prisma';
 import { analyticsEventsService } from '../services/analytics-events.service';
 import analyticsRoutes from '../routes/analytics.routes';
+import { postHogPilot } from '../services/posthog-pilot';
 
 const JWT_SECRET = 'analytics-identity-test-secret';
 
@@ -152,6 +153,39 @@ describe('/api/analytics telemetry identity (VANTA-007)', () => {
       expect.objectContaining({ eventType: 'page_view', userId: 'real-user', sessionId: 'session-authenticated' }),
       expect.objectContaining({ eventType: 'like', userId: 'real-user', sessionId: 'session-authenticated' }),
     ]);
+  });
+
+
+  test('PostHog QA mirror requires explicit device and server consent and verified identity', async () => {
+    const capture = jest.spyOn(postHogPilot, 'capture').mockResolvedValue('disabled');
+    const token = signToken('real-user', 'session-authenticated');
+    const send = (consent: string, auth = true) => fetch(baseUrl + '/api/analytics/track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-vanta-analytics-consent': consent,
+        'User-Agent': 'VANTAAndroid', ...(auth ? { Authorization: 'Bearer ' + token } : {}) },
+      body: JSON.stringify({ eventType: 'page_view', path: '/discover', userId: 'spoofed' }),
+    });
+    try {
+      expect((await send('denied')).status).toBe(200);
+      expect((await send('granted', false)).status).toBe(200);
+      expect(capture).not.toHaveBeenCalled();
+      (prisma.consentRecord.findFirst as jest.Mock).mockResolvedValue({ granted: false });
+      expect((await send('granted')).status).toBe(204);
+      expect(capture).not.toHaveBeenCalled();
+      (prisma.consentRecord.findFirst as jest.Mock).mockResolvedValue({ granted: true });
+      expect((await send('granted')).status).toBe(200);
+      expect(capture).toHaveBeenCalledTimes(1);
+      expect(capture).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'page_view' }),
+        'real-user', 'android', expect.any(Function));
+      const currentConsent = capture.mock.calls[0][3];
+      expect(await currentConsent()).toBe(true);
+      (prisma.consentRecord.findFirst as jest.Mock).mockResolvedValue({ granted: false });
+      expect(await currentConsent()).toBe(false);
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue({ status: 'SCHEDULED_FOR_DELETION' });
+      expect(await currentConsent()).toBe(false);
+    } finally {
+      capture.mockRestore();
+    }
   });
 
   test('an invalid bearer token is rejected rather than downgraded to anonymous tracking', async () => {
