@@ -211,6 +211,7 @@ jobs:
           src/__tests__/security.admin-rbac.test.ts
           src/__tests__/security.analytics-routes.test.ts
           src/__tests__/security.analytics-identity.test.ts
+          src/__tests__/posthog-pilot.test.ts
           src/__tests__/security.verification-admin-routes.test.ts
           src/__tests__/security.audit-log-hash.test.ts
           src/__tests__/wallet.service.test.ts

@@ -3,6 +3,25 @@ import { analyticsService } from '../services/analytics.service';
 import { analyticsEventsService } from '../services/analytics-events.service';
 import { prisma } from '../prisma';
 import { AuthenticatedRequest } from '../security/authMiddleware';
+import { postHogPilot } from '../services/posthog-pilot';
+
+// Optional, QA-only mirror. Keep provider failure and latency off the REST
+// response and verify the latest account choice immediately before each send.
+function captureProductPilot(req: Request, event: unknown) {
+  const userId = (req as AuthenticatedRequest).user?.userId;
+  if (!userId || req.get('x-vanta-analytics-consent') !== 'granted') return;
+  const platform = /VANTAAndroid/.test(req.get('user-agent') || '') ? 'android' : 'web';
+  void postHogPilot.capture(event, userId, platform, async () => {
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { status: true } });
+    if (user?.status !== 'ACTIVE') return false;
+    const consent = await prisma.consentRecord.findFirst({
+      where: { userId, type: 'analytics' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { granted: true },
+    });
+    return consent?.granted === true;
+  });
+}
 
 export class AnalyticsController {
   // ============================================================
@@ -343,6 +362,7 @@ export class AnalyticsController {
         userAgent: req.headers['user-agent'],
       });
       res.json({ success: true });
+      captureProductPilot(req, event);
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
     }
@@ -366,6 +386,7 @@ export class AnalyticsController {
         }))
       );
       res.json({ success: true });
+      for (const event of events) captureProductPilot(req, event);
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
     }

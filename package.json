@@ -48,10 +48,10 @@
       "minimatch": "11.0.10"
     },
     "engine.io-client": {
-      "ws": "8.23.1"
+      "ws": "8.23.4"
     },
     "webpack-bundle-analyzer": {
-      "ws": "7.5.14"
+      "ws": "7.5.16"
     },
     "eslint": {
       "file-entry-cache": "8.0.0"
